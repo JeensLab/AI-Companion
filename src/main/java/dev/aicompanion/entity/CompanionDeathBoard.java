@@ -1,8 +1,6 @@
 package dev.aicompanion.entity;
 
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +26,7 @@ public final class CompanionDeathBoard {
         List<Place> places = new ArrayList<>();
         for (int index = 0; index < ranked.size(); index++) {
             CompanionDeathSpots.Spot spot = ranked.get(index);
-            places.add(new Place(index + 1, spot.id(), worldName(spot.dimension()),
+            places.add(new Place(index + 1, spot.id(), CompanionWorldNames.worldName(spot.dimension()),
                     spot.pos().getX(), spot.pos().getY(), spot.pos().getZ()));
         }
         return List.copyOf(places);
@@ -42,13 +40,5 @@ public final class CompanionDeathBoard {
         if (store.byId(player.getUUID(), spotId) == null) return false;
         store.taken(player.getUUID(), spotId);
         return true;
-    }
-
-    /** The world of a place as the player reads it in the settings: the three dimensions by their everyday names. */
-    private static String worldName(ResourceKey<Level> dimension) {
-        if (dimension.equals(Level.OVERWORLD)) return "world";
-        if (dimension.equals(Level.NETHER)) return "nether";
-        if (dimension.equals(Level.END)) return "end";
-        return dimension.location().getPath();
     }
 }
