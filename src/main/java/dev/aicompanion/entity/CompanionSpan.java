@@ -19,6 +19,8 @@ final class CompanionSpan {
     private static final int NEAR = 2, FAR = 24;
     /** The player's floor lies this far below his at most, and one block above. */
     private static final int BELOW = 3;
+    /** To a portal the bridge is asked for from this far below it on. */
+    private static final int LAST = 3;
     /** A side of his cell with no floor this deep is the edge of a drop. */
     private static final int DROP = 4;
     /** Ticks on the way without a step or a block laid. */
@@ -29,7 +31,7 @@ final class CompanionSpan {
 
     private final CompanionEntity c;
     private boolean tried, triedAside, outside, walking;
-    private int still, left;
+    private int still, left, height;
     private BlockPos at;
 
     CompanionSpan(CompanionEntity c) { this.c = c; }
@@ -51,15 +53,18 @@ final class CompanionSpan {
             if (!walking) nav.stop();
             return walking;
         }
-        if (tried || !wanted(level, to)) return false;
-        CompanionSearch search = nav.cross(Set.of(to), false);
+        // To a portal from each of the last blocks of the column, through the rock too: the column came up into the roof beside it, where no bridge is laid.
+        boolean portal = c.work.course.sites.climb.leadsTo(to);
+        if (portal && c.getBlockY() != height) tried = false;
+        if (tried || !wanted(level, to, portal)) return false;
+        CompanionSearch search = nav.cross(Set.of(to), portal);
         if (search != null && search.state() == CompanionSearch.State.RUNNING) return true;
-        tried = true;
+        tried = true; height = c.getBlockY();
         Path way = search == null || !search.reached() ? null : search.from(c.position());
         int takes = way == null ? 0 : CompanionCrossing.take(level, way);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "span_bridge", "entity", c.getUUID(), "from", c.blockPosition().toShortString(), "player", to.toShortString(), "blocks", takes, "carried", CompanionLava.plugsCarried(c));
         if (takes == 0 || takes > Math.min(FAR, CompanionLava.plugsCarried(c))) return false;
-        c.workStatus("Кладу к тебе мост.");
+        c.workStatus(c.work.course.sites.climb.leadsTo(to) ? "Кладу мост к порталу." : "Кладу к тебе мост.");
         nav.moveTo(way, 1);
         return set();
     }
@@ -116,12 +121,12 @@ final class CompanionSpan {
 
     private static boolean hollow(ServerLevel level, BlockPos cell) { return level.getBlockState(cell).getCollisionShape(level, cell).isEmpty(); }
 
-    private boolean wanted(ServerLevel level, BlockPos to) {
+    private boolean wanted(ServerLevel level, BlockPos to, boolean portal) {
         BlockPos feet = c.blockPosition();
         int up = to.getY() - feet.getY(), across = Math.max(Math.abs(to.getX() - feet.getX()), Math.abs(to.getZ() - feet.getZ()));
         // The player has a floor under him: one who flies gets no bridge into the air.
-        return c.lavaBridgeOn && c.buildWay() && c.getTarget() == null && up <= 1 && up >= -BELOW && across >= NEAR && across <= FAR
-                && !CompanionBridge.missing(level, to.below()) && edge(level, feet)
+        return c.lavaBridgeOn && c.buildWay() && c.getTarget() == null && up <= (portal ? LAST : 1) && up >= -BELOW && across >= NEAR && across <= FAR
+                && !CompanionBridge.missing(level, to.below()) && (portal || edge(level, feet))
                 && level.getEntitiesOfClass(Ghast.class, c.getBoundingBox().inflate(GHAST), ghast -> ghast.isAlive() && c.hasLineOfSight(ghast)).isEmpty();
     }
 
