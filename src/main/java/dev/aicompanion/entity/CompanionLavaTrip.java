@@ -21,9 +21,11 @@ final class CompanionLavaTrip {
     /** The goal's step and its counter (what the trips have cost; whether one is due), and the item of its dig step. */
     static final String STEP = "expedition:lava", ITEM = "lava";
     /**
-     * Three trips with nothing heard, or six that led to a sound: a fight may drive him off on the way to it. Kept in the save up to {@link CompanionAgenda#MAX_ATTEMPTS}.
+     * Three trips with nothing heard down there, or six that led to a sound or never came to the height: a fight may drive him off on the way. Kept in the save up to {@link CompanionAgenda#MAX_ATTEMPTS}.
      */
     static final int LIMIT = CompanionAgenda.MAX_ATTEMPTS, SILENT = LIMIT / 3, HEARD = LIMIT / 6;
+    /** Hunts for the trip's food that came to nothing, a minute apart, before he asks for it. */
+    private static final int HUNTS = 4;
     /** One is due; due without the whole kit; none is left and he has been sent up from down there. */
     private static final int DUE = 1, AS_IS = 2, UP = 3;
     private static final int TORCHES = 8, SEALS = 16;
@@ -66,6 +68,7 @@ final class CompanionLavaTrip {
         plan.add(new PlannedAction("dig_for_diamonds", 0, 1, ITEM));
         if (!STEP.equals(goal.announced)) c.autonomySay("Поищу лаву под землёй, по звуку.");
         goal.announced = STEP;
+        CompanionLavaByEar.of(c).tripBegins();
         CompanionAgenda.start(server, owner, goal, c, STEP, null, plan, mine);
         return true;
     }
@@ -97,13 +100,22 @@ final class CompanionLavaTrip {
             goal.descendForOre = descends;
             if (waits) return true;
             boolean refused = CompanionAgendaWaits.digRefused(outcome) || outcome.skipped().stream().anyMatch(skipped -> "dig_for_diamonds".equals(skipped.type()));
-            // The kit did not come together: down with what he has, once; but not hungry, that hunt is tried again in a while.
-            if (refused && mine.foodShort(facts)) goal.waitUntil = c.level().getGameTime() + CompanionAgendaWaits.HUNGRY_WAIT_TICKS;
-            else if (refused && trips[1] != AS_IS) { trips[1] = AS_IS; return true; }
+            // Not down hungry: the hunt is tried again in a while, and then it is food he asks for, not lava.
+            if (refused && mine.foodShort(facts)) {
+                if (goal.hungryWaits++ < HUNTS) { goal.waitUntil = c.level().getGameTime() + CompanionAgendaWaits.HUNGRY_WAIT_TICKS; return true; }
+                goal.hungryWaits = 0; trips[1] = 0;
+                String why = "еды мало, а животных поблизости нет." + CompanionAgendaWaits.bringFood(mine, facts) + " Тогда пойду вниз за лавой.";
+                Milestone stage = goal.book().milestones().stream().filter(CompanionLavaTrip::wants).filter(each -> !each.satisfied(facts, goal.fallback, goal.book().milestones())).findFirst().orElse(null);
+                if (stage == null || !CompanionAgendaDetour.setAside(goal, c, stage, why)) CompanionAgenda.block(data, owner, goal, c, why);
+                return true;
+            }
+            // The kit did not come together: down with what he has, once.
+            if (refused && trips[1] != AS_IS) { trips[1] = AS_IS; return true; }
         }
         goal.hungryWaits = 0;
-        boolean heard = CompanionLavaByEar.of(c).ready();
-        trips[0] = Math.min(LIMIT, trips[0] + (heard ? HEARD : SILENT));
+        CompanionLavaByEar ear = CompanionLavaByEar.of(c);
+        boolean heard = ear.ready();
+        trips[0] = Math.min(LIMIT, trips[0] + (heard || !ear.reached() ? HEARD : SILENT));
         goal.workTicks = 0;
         if (!heard && left(goal, c)) return true;
         trips[1] = 0;

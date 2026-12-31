@@ -59,6 +59,8 @@ public final class CompanionLavaByEar {
     /** The way to {@link #place} has opened onto lava in sight, so often. */
     private int opened;
     private boolean lookAgain;
+    /** The trip under way has come to the height he listens at. */
+    private boolean reached;
     private java.util.UUID told;
 
     CompanionLavaByEar(CompanionWork w) { this.w = w; }
@@ -78,6 +80,7 @@ public final class CompanionLavaByEar {
         if (!on || w.job != CompanionWork.Job.EXPEDITION && w.job != CompanionWork.Job.OBSIDIAN || level.dimension() != Level.OVERWORLD) return;
         BlockPos at = w.owner.blockPosition();
         if (at.getY() > feet + ABOVE || at.getY() < feet - BELOW) return;
+        reached = true;
         Vec3 ear = w.owner.getEyePosition();
         for (int look = 0; look < 2 * LOOKS; look++) {
             int range = look < LOOKS ? 16 : 32;
@@ -89,6 +92,10 @@ public final class CompanionLavaByEar {
             CompanionDiagnostics.event(w.owner.diagnosticTrace(), "lava_heard", "about", rough.getX() + " " + rough.getZ(), "at", at.toShortString());
         }
     }
+
+    void tripBegins() { reached = false; }
+
+    boolean reached() { return reached; }
 
     private static boolean sounds(ServerLevel level, BlockPos pos) {
         return level.hasChunkAt(pos) && level.getFluidState(pos).is(FluidTags.LAVA) && level.getBlockState(pos.above()).isAir();
