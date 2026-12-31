@@ -16,6 +16,8 @@ import java.util.*;
 
 /** Session leases, not permanent /forceload entries. Expiry also cleans up crashes/disconnects. */
 public final class CompanionChunks {
+    /** Player data key: whether «Работа вдали от игрока» is on; absent means on. */
+    public static final String CHUNK_LOADING_ENABLED = "aicompanion:chunk_loading_enabled";
     private static final TicketType<UUID> TYPE = TicketType.create("aicompanion_active", Comparator.comparing(UUID::toString), 80);
     private record Lease(ServerLevel level, Set<Long> chunks) { }
     private static final Map<UUID, Lease> LEASES = new HashMap<>();
@@ -136,7 +138,7 @@ public final class CompanionChunks {
     }
     private static boolean enabled(ServerPlayer player) {
         var data = player.getPersistentData();
-        return !data.contains("aicompanion:chunk_loading_enabled") || data.getBoolean("aicompanion:chunk_loading_enabled");
+        return !data.contains(CHUNK_LOADING_ENABLED) || data.getBoolean(CHUNK_LOADING_ENABLED);
     }
     /**
      * Where to look for him when the world is opened again; kept with «Работа вдали» off too, though his chunk is not held then. With the

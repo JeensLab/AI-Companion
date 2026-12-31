@@ -237,7 +237,7 @@ public final class CompanionAgendaDiamonds {
             if (CompanionFacts.of(c).carried(Items.DIAMOND) == 0) goal.record(CompanionAgenda.HAND_OVER, result.evidence().workId(), c.level().getGameTime(), c.getUUID());
         } else if (!neutral) {
             counter[1]++;
-            goal.reason = error != null ? "сбой механики, подробности в журнале диагностики." : CompanionAgenda.reason(outcome == null ? "" : outcome.report());
+            goal.reason = error != null ? CompanionAgenda.MECHANICS_FAILURE : CompanionAgenda.reason(outcome == null ? "" : outcome.report());
         }
         data.setDirty();
     }

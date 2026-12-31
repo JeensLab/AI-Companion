@@ -112,10 +112,15 @@ final class CompanionSocial {
         if (!owner.isAlive() || player == null || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice) return false;
         // As a shout, it is heard through for a moment: the newest warning wins on the client, and a back-off or a foe line must not cover the question.
         warningHeardThrough = owner.level().getGameTime() + 60;
+        announce(event, true);
+        return true;
+    }
+    /** Emits the event's next instant line, marks it said and logs it, with the warning flag when asked. */
+    private void announce(CompanionInstantLines.Event event, boolean warning) {
         emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
         lines.said(event);
-        CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
-        return true;
+        if (warning) CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
+        else CompanionDiagnostics.event("", "instant_line", "line", event.name());
     }
     /** His ready reaction (CompanionGrumble): at once and over the pacing, with the owner within earshot; the caller keeps its own pauses. */
     boolean say(CompanionInstantLines.Event event) {
@@ -124,9 +129,7 @@ final class CompanionSocial {
         if (!owner.isAlive() || !owner.talksOnOwn() || player == null || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice) return false;
         // A fuse warning still being heard is not cut by «Ай!» (the newest warning wins on the client); a fuse still cuts this one.
         if (warningHeard()) return false;
-        emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
-        lines.said(event);
-        CompanionDiagnostics.event("", "instant_line", "line", event.name());
+        announce(event, false);
         return true;
     }
     /** His ready line for an event as the answer to an order (CompanionDanger): the next of its deck, handed back to be the order's own reply, not emitted on its own channel. */

@@ -56,7 +56,7 @@ final class CompanionCourseMemory {
         CompanionActionResult crossing = w.course.water.resume(true);
         if (crossing != null) return crossing;
         if (item == null || world != w.owner.level().dimension() || w.owner.level().getGameTime() - at > KEPT) return null;
-        if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
+        if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked(CompanionActionResult.BUSY);
         // «Продолжай» after «в другую» goes on to that other one, not back to the nearest.
         w.course.sites.resuming = true;
         try {

@@ -8,20 +8,9 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * What the player says about a named place: «запомни это место, это дом» saves a marker, «иди к колодцу», «проведи меня
- * до железного рудника», «отведи меня к даче», «охраняй дачу» and «отнеси ресы в дом» walk to one, «домой» and «иди
- * домой» walk home (a marker named «дом» first, the home he knows otherwise), and «забудь дачу»,
- * «забудь метку дачу», «удали точку дачу» or «забудь всё» take one or every marker off his list. A forget word about a
- * thing, not a place — «забудь, что я говорил», «забудь, где дача», «забудь про молоко», «забудь всё про метку» — names
- * no marker and stays the model's. A name that fits no marker, or one place that more than one marker fits, is answered
- * with one honest question and no walk; two markers
- * named as two legs («иди на второй остров потом на первый остров») are left to the model, which plans the whole route.
- * So is a phrase whose tail is more than a name: «запомни, меня зовут Вася», «сходи в лес, наруби дров», «забудь, я сам».
- * <p>
- * No client classes, so the chat screen and the GameTests read the same phrases. Names are the player's own words: the
- * comparison is generic (stems and Russian case forms), never a list of known place words. What the phrase still says
- * after the name («потом домой») is the {@link Result#leftover()}, so the router can leave a two-step request to the
- * model instead of walking only its first leg.
+ * Parses what the player says about a named place and returns the intent and any leftover for the router.
+ * Names are the player's own words, compared generically; no client classes are used, so the chat screen
+ * and the GameTests read the same phrases.
  */
 public final class CompanionPlaceSpeech {
     /** {@code MODEL}: a ride for the player, a side of the world, a fact to remember, an errand in a place — the model's, read by no

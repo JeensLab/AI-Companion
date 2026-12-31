@@ -239,7 +239,7 @@ final class CompanionParkedOrder {
     /** Starts the rest as a new order, once: the record is consumed first, a second park stores what is then left. */
     private CompanionActionResult takeUp() {
         if (parked == null) return collectOrphan(true, "");
-        if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
+        if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked(CompanionActionResult.BUSY);
         Parked rest = parked;
         parked = null;
         int left = leftOf(rest);
@@ -278,7 +278,7 @@ final class CompanionParkedOrder {
     CompanionActionResult collectOrphan(boolean tell, String output) {
         long batch = owner.level() instanceof net.minecraft.server.level.ServerLevel level ? owner.batches().orphanHere(level, output) : -1;
         if (batch < 0) return null;
-        if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
+        if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked(CompanionActionResult.BUSY);
         CompanionActionResult result = owner.startWork("collect_smelt", String.valueOf(batch), 1);
         if (!result.success()) return result;
         String line = "Схожу заберу из печи то, что там плавилось.";
