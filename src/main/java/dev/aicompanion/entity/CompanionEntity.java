@@ -1452,6 +1452,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean fairTarget(LivingEntity entity, boolean provoked) { return combat.fairTarget(entity, provoked); }
     boolean provokes(LivingEntity entity) { return combat.provokes(entity); }
 
+    /** A player's second in a fire before it sets him alight, not a mob's one tick. */
+    @Override protected int getFireImmuneTicks() { return 20; }
+
     /** The game tells every mob to leave a ghast alone; who may be fought is decided in fairTarget, and a ghast is for the bow. */
     @Override public boolean canAttackType(net.minecraft.world.entity.EntityType<?> type) { return true; }
 

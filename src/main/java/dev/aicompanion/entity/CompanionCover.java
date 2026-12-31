@@ -137,6 +137,8 @@ final class CompanionCover extends Goal {
 
     @Override public boolean canContinueToUse() {
         if (c.level().getGameTime() >= until || !anyAlive()) return false;
+        // A fireball that missed him lit his cell: out of the fire first, a cover is looked for again from there.
+        if (c.level() instanceof ServerLevel level && extinguish.inFlames(level)) return false;
         // A blow of something at his side (a zombie that came after him) is the melee goal's: the cover gives way at once.
         // Goals are asked every second tick: a blow is told by its tick changing, not by being a tick or two old (it was missed half the time).
         if (c.lastHurtTick != hurtSeen) {
