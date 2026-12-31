@@ -30,6 +30,9 @@ import net.minecraft.world.phys.Vec3;
 public final class CompanionPillarPlan {
     private CompanionPillarPlan() { }
 
+    /** A fall the bucket is sure to catch: to here he comes down at two blocks a tick, and it reaches the ground from nearly three over it. */
+    static final int FALL_CAUGHT = 48;
+
     /**
      * How far below his feet a column's foot may be planned: the way's own span, so a foot on the ground under a column he
      * already stands on is found (the owner, 27.11: an ore twenty-three across and four up was refused as «no column he can walk
@@ -634,6 +637,20 @@ public final class CompanionPillarPlan {
             if (level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP)) return pos.getY() + 1;
         }
         return Integer.MIN_VALUE;
+    }
+
+    /**
+     * Ground under a gap in his column (the dragon flies through one of cobblestone and takes blocks out of it), and a water bucket in the bag
+     * for the fall: he goes on down, and does not stay up there for good.
+     */
+    static boolean fallIsCaught(CompanionPillar pillar, ServerLevel level, BlockPos top) {
+        if (!pillar.owner.waterBucket.hasBucketFor(level)) return false;
+        for (int below = 1; below <= FALL_CAUGHT; below++) {
+            BlockPos pos = top.below(below);
+            if (!level.getFluidState(pos).isEmpty()) return false;
+            if (level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP)) return true;
+        }
+        return false;
     }
 
     static double horizontalDistanceSqr(CompanionPillar pillar, BlockPos pos) {

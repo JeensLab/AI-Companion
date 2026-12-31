@@ -117,6 +117,8 @@ public final class CompanionPillar {
     boolean cellWay;
     /** This tick's climb is {@link #tickUnder}'s, or its blocks are being counted: the End's stone goes under his feet for it. */
     boolean under;
+    /** He has stepped off the top of the column to a place beside it, level with it (CompanionCrystalBlow): back onto it before it comes down. */
+    boolean aside;
     /** The last planning of a drop's column found no foot with soil enough for its steps: the refusal says so on later ticks too. */
     boolean cellWayNoSoil;
     /** Whether this climb is a log's: its reach is measured from the eyes, as a player chops (TREE5, #384). */
@@ -163,6 +165,8 @@ public final class CompanionPillar {
         return false;
     }
     public boolean isRecovering() { return recovering; }
+    /** A block of it is being broken: a weapon taken for a foe meanwhile would start it over, every half second. */
+    boolean takingDown() { return recovering && breaking.busy(); }
     /**
      * How far a way reaches, in blocks: the player's own search distance («Дальность поиска»), so he walks as close as he can
      * and builds from there, and a block as far above him as he searches for is still his (the owner, 28.11: «подходит
@@ -510,8 +514,8 @@ public final class CompanionPillar {
                     (sound.getVolume() + 1.0F) * 0.5F, sound.getPitch() * 0.8F);
             level.gameEvent(GameEvent.BLOCK_PLACE, jumpCell, GameEvent.Context.of(owner, state));
             jumpCell = null;
-            // A stand goes up at the pace of a player with mobs on the way; a climb at a tree is unhurried and seen.
-            cooldown = stand ? STAND_INTERVAL : STEP_INTERVAL;
+            // A stand goes up at the pace of a player with mobs on the way, and so with the dragon about; a climb at a tree is unhurried and seen.
+            cooldown = stand || under ? STAND_INTERVAL : STEP_INTERVAL;
             failedJumps = 0;
             stalledTicks = 0;
             lastProgress = owner.position();
@@ -630,10 +634,16 @@ public final class CompanionPillar {
         if (cooldown > 0) return false;
         boolean standingOnTop = Math.abs(owner.getBoundingBox().minY - (pos.getY() + 1.0D)) < 0.15D
                 && CompanionPillarPlan.overlapsColumn(owner.getBoundingBox(), pos);
+        double across = CompanionPillarPlan.horizontalDistanceSqr(this, pos);
+        aside &= across > .04D && across < 9 && Math.abs(owner.getY() - (pos.getY() + 1)) < .5D;
+        if (aside) {
+            owner.getMoveControl().setWantedPosition(pos.getX() + 0.5D, pos.getY() + 1, pos.getZ() + 0.5D, 0.6D);
+            return false;
+        }
         if (standingOnTop) {
             // Do not remove the last landing if somebody has dug out the middle/foundation.
             int landing = CompanionPillarPlan.findLandingY(this, level, pos.below());
-            if (landing == Integer.MIN_VALUE || owner.getY() - landing > 2.1D) return false;
+            if ((landing == Integer.MIN_VALUE || owner.getY() - landing > 2.1D) && !CompanionPillarPlan.fallIsCaught(this, level, pos)) return false;
         } else {
             var eye = owner.getEyePosition();
             boolean seen = eye.distanceToSqr(pos.getCenter()) <= REACH_SQR && CompanionMiningNavigation.visible(owner, eye, pos);

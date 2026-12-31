@@ -488,7 +488,7 @@ public final class OpenRouterConfig {
 
     /** Whether he breaks by hand a crystal of the End he cannot shoot. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue CRYSTAL_BY_HAND = BUILDER
-            .comment("In the fight with the Ender Dragon, a crystal he cannot shoot (no bow or arrows, or no place to shoot from outside its blast) he breaks with a blow from a column of his own blocks two blocks under it, where its pillar shields him from the blast. Off: such crystals are left to the player.")
+            .comment("In the fight with the Ender Dragon, a crystal he cannot shoot (no bow or arrows, or no place to shoot from outside its blast) he breaks with a blow from a column of his own blocks two blocks under it, where its pillar shields him from the blast. High pillars only with a water bucket in his bag for a fall. Off: such crystals are left to the player.")
             .translation("config.aicompanion.crystal_by_hand")
             .define("crystalByHand", true);
 

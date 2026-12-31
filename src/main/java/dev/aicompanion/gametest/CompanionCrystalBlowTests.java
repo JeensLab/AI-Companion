@@ -56,6 +56,12 @@ public final class CompanionCrystalBlowTests {
     @AfterBatch(batch = "crystal_blow_no_way") public static void afterNoWay(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_cage") public static void afterCage(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_hurt") public static void afterHurt(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_forty") public static void afterForty(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_thrown") public static void afterThrown(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_widest") public static void afterWidest(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_bars") public static void afterBars(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_bars_off") public static void afterBarsOff(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_later") public static void afterLater(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_penned") public static void afterPenned(ServerLevel level) { clean(level); }
 
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_bare")
@@ -75,7 +81,61 @@ public final class CompanionCrystalBlowTests {
         broken(h, 2, c, crystal, Items.END_STONE);
     }
 
-    /** A column of thirty: no armour makes the fall off it one to live through, so it is not raised. */
+    /** The height of the End's tallest towers over the island: with a water bucket for the fall he goes up them too. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000, batch = "crystal_blow_forty")
+    public static void withAWaterBucketHeGoesFortyUp(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 4, 40);
+        CompanionEntity c = fighter(h, 64, false);
+        c.setItem(5, new ItemStack(Items.WATER_BUCKET));
+        broken(h, 4, c, crystal);
+    }
+
+    /** Thrown off near the top as a dragon's wings throw: down into his own water, up again, and the crystal is broken. */
+    @GameTest(template = "tall_tree", timeoutTicks = 5000, batch = "crystal_blow_thrown")
+    public static void thrownOffAHighColumnHeLandsInHisWaterAndGoesAgain(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 3, 40);
+        CompanionEntity c = fighter(h, 64, false);
+        c.setItem(4, new ItemStack(Items.COBBLESTONE, 64));
+        c.setItem(5, new ItemStack(Items.WATER_BUCKET));
+        double floor = c.getY();
+        int[] thrown = {0};
+        h.onEachTick(() -> {
+            if (thrown[0] == 0 && c.getY() > floor + 34) { thrown[0] = 1; c.push(0, .2, -.6); }
+            else if (thrown[0] == 1 && c.getY() < floor + 1) thrown[0] = 2;
+        });
+        h.succeedWhen(() -> h.assertTrue(thrown[0] == 2 && crystal.isRemoved() && c.isAlive() && c.getHealth() > c.getMaxHealth() - 3 && count(c, Items.WATER_BUCKET) == 1,
+                "Thrown " + thrown[0] + ", health " + c.getHealth() + ", " + CompanionEndCrystals.state(c) + CompanionEndCrystals.said(c)));
+    }
+
+    /** The widest tower: no cell beside it is within a blow, so he digs into its edge from the top of his column, and comes back onto it to go down. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000, batch = "crystal_blow_widest")
+    public static void atTheWidestTowerHeDigsIntoItsEdge(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 5);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        c.setItem(2, new ItemStack(Items.DIAMOND_PICKAXE));
+        broken(h, 5, c, crystal);
+    }
+
+    /** No bow and a cage: the one bar his blow goes through comes out, and he strikes. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_bars")
+    public static void withNoBowHeBreaksTheCagedOneToo(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        cage(h);
+        broken(h, 2, fighter(h, BLOCKS, false), crystal);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "crystal_blow_bars_off")
+    public static void withCagesSwitchedOffHeLeavesItAndSaysSo(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        cage(h);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        dev.aicompanion.entity.CompanionCrystalCage.setOn(c, false);
+        h.runAtTickTime(300, () -> h.succeedIf(() -> h.assertTrue(crystal.isAlive() && count(c, Items.COBBLESTONE) == BLOCKS
+                // Once, in the one line; how many depends on what else stands near.
+                && CompanionEndCrystals.said(c).size() == 1 && CompanionEndCrystals.said(c).getFirst().endsWith("только ты: залезть и разбить."), "Said " + CompanionEndCrystals.said(c))));
+    }
+
+    /** With nothing to break the fall, a column of thirty: no armour makes the fall off it one to live through, so it is not raised. */
     @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "crystal_blow_high")
     public static void aColumnThatWouldKillHimIsNotRaised(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2, 31);
@@ -83,7 +143,7 @@ public final class CompanionCrystalBlowTests {
         armour(c);
         double floor = c.getY();
         h.runAtTickTime(300, () -> h.succeedIf(() -> h.assertTrue(crystal.isAlive() && count(c, Items.COBBLESTONE) == BLOCKS && c.getY() < floor + .5
-                && CompanionEndCrystals.said(c).equals(java.util.List.of("Нечем сбивать кристаллы: нужны лук и стрелы.")), "Said " + CompanionEndCrystals.said(c))));
+                && CompanionEndCrystals.said(c).equals(java.util.List.of("Нечем сбивать кристаллы: нужны лук и стрелы.", "А дашь ведро воды — залезу и на высокие: сорвусь, так на воду.")), "Said " + CompanionEndCrystals.said(c))));
     }
 
     /** The player comes under the crystal as he climbs: he waits at the top, and «стоп» brings him down from there. */
@@ -117,6 +177,18 @@ public final class CompanionCrystalBlowTests {
         });
         h.succeedWhen(() -> h.assertTrue(phase[0] == 2 && crystal.isRemoved() && c.getHealth() >= c.getMaxHealth() - 1
                 && CompanionEndCrystals.said(c).contains("Дракон рядом — слезаю, пережду."), "Phase " + phase[0] + " " + CompanionEndCrystals.state(c) + CompanionEndCrystals.said(c)));
+    }
+
+    /** The dragon by the tower all along, no bucket: after a minute he says once that he is still at it, and not that he has given it up. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2000, batch = "crystal_blow_later")
+    public static void keptOffForLongHeSaysHeIsStillAtIt(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        Vec3 near = h.absoluteVec(new Vec3(X + .5, TOP + 20, Z + .5)), over = h.absoluteVec(new Vec3(16.5, TOP + 70, 16.5));
+        for (EnderDragon dragon : h.getLevel().getDragons()) if (dragon.distanceToSqr(over) < 1) dragon.moveTo(near.x, near.y, near.z);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        h.runAtTickTime(1100, () -> h.assertTrue(CompanionEndCrystals.said(c).isEmpty(), "Said early " + CompanionEndCrystals.said(c)));
+        h.runAtTickTime(1900, () -> h.succeedIf(() -> h.assertTrue(crystal.isAlive() && count(c, Items.COBBLESTONE) == BLOCKS && CompanionEndCrystals.said(c).size() == 1
+                && CompanionEndCrystals.said(c).getFirst().startsWith("К остальным кристаллам пока не подобраться"), "Said " + CompanionEndCrystals.said(c))));
     }
 
     @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "crystal_blow_wait")
@@ -178,9 +250,9 @@ public final class CompanionCrystalBlowTests {
             if (Math.abs(k) == 5 || Math.abs(l) == 5) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(X + k, GROUND + y, 8 + l), block);
     }
 
-    /** A cage he has opened still has its corner bars: with the arrows gone he does not reach through them. */
+    /** A cage he has opened still has its other bars: with the arrows gone he breaks the one in his way, and does not strike through it. */
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_cage")
-    public static void anOpenedCageIsNotStruckThrough(GameTestHelper h) {
+    public static void withTheArrowsGoneAnOpenedCageIsBrokenByHand(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2);
         cage(h);
         CompanionEntity c = fighter(h, BLOCKS, true);
@@ -191,8 +263,7 @@ public final class CompanionCrystalBlowTests {
         });
         h.succeedWhen(() -> {
             h.assertTrue(opened[0] > 0, "The cage is shut: " + CompanionEndCrystals.state(c));
-            h.assertTrue(CompanionEndCrystals.said(c).stream().noneMatch(line -> line.contains("залезу рядом")), "To it through the bars: " + CompanionEndCrystals.said(c));
-            h.assertTrue(h.getTick() > opened[0] + 600 && crystal.isAlive(), "Waiting");
+            h.assertTrue(crystal.isRemoved() && c.isAlive() && c.getHealth() >= c.getMaxHealth() - 1, "The crystal stands: " + CompanionEndCrystals.state(c) + CompanionEndCrystals.said(c));
         });
     }
 
