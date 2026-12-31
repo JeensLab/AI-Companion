@@ -189,7 +189,8 @@ public final class CompanionSites {
     }
 
     /** The portal itself is walked to from this near it; short of it by so much he stops, as when he leads to one he built. */
-    private static final int LAST_STEPS = 24, SHORT_OF = 3;
+    private static final int LAST_STEPS = 24;
+    static final int SHORT_OF = 3;
     /** Come to: this near a piece of it across the ground. That much above or below him is told. */
     private static final int BESIDE = 8, LEVEL = 6;
     /** To a place under ground or water he comes right over it: a chest of treasure is one block. */
@@ -396,6 +397,9 @@ public final class CompanionSites {
             var player = owner.getOwnerPlayer();
             if (player != null && player.level() == level && course.lags(player.getX(), player.getZ(), course.along())) { owner.movementIntent(null); return false; }
             course.waitingSince = -1;
+            if (climb.arrived()) {
+                course.w.route.stop(); climb.stop(); course.w.finish(true, CompanionPortalBuild.LED); return true;
+            }
             climb.tick(level);
             course.lastAdvance = level.getGameTime();
             if (climb.ended()) closed(level);
@@ -403,7 +407,7 @@ public final class CompanionSites {
         }
         var step = course.w.route.legs(portal, SHORT_OF);
         if (step == CompanionTravel.Step.NEAR) { course.w.route.legsEnd(true); course.w.finish(true, CompanionPortalBuild.LED); }
-        else if (step == CompanionTravel.Step.FAILED) { course.w.route.legsEnd(false); noWay = !climb.begin(level, portal, false); }
+        else if (step == CompanionTravel.Step.FAILED || climb.wanders(portal)) { course.w.route.legsEnd(false); noWay = !climb.begin(level, portal, false); }
         return true;
     }
 
@@ -679,6 +683,7 @@ public final class CompanionSites {
         return null;
     }
 
+    BlockPos portal() { return portal; }
     boolean unseenAhead() { return waited; }
 
     /** The search for the next point is going on. */

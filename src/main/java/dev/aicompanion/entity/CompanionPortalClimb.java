@@ -17,55 +17,105 @@ final class CompanionPortalClimb {
     /** All of it takes no longer; the wait for one rescue to start (its own pause after a failed one is ten seconds); rescues that brought him no nearer. */
     private static final int LIMIT = 20 * 180, WAIT = 20 * 20, IDLE = 2;
 
+    /** Ended with nothing gained, it is tried anew from another place only: this far off. Parts of a way are walked near the portal no longer than this. */
+    private static final int ELSEWHERE = 8, PARTS = 20 * 10;
+
     private final CompanionCourse course;
-    /** The place before the portal while a rescue is asked for or runs; null: he walks. */
+    /** The place before the portal, from the first rescue asked for to the end of the climb; null: he walks. */
     private BlockPos to;
+    /** Where it ended with nothing gained. */
+    private BlockPos failedAt;
     private boolean over, last;
-    private int rescues, waited, idle;
+    private int rescues, waited, idle, parts;
     private long began;
     /** Where the last climb was broken off; not saved: after a load the steps are gone round from first. */
     private BlockPos brokenOff;
-    private double from, top, nearest;
+    /** His height at its start and the highest since; his height and the distance to the place when the last rescue was asked for. */
+    private double from, top, height, apart;
 
     CompanionPortalClimb(CompanionCourse course) { this.course = course; }
 
     void reset() {
         if (began != 0 && !over) brokenOff = course.w.owner.blockPosition();
-        to = null; over = last = false; began = 0;
+        to = failedAt = null; over = last = false; began = 0; parts = 0;
     }
     boolean on() { return to != null; }
     /** A rescue towards this place is this climb: he may bridge and tunnel for it. */
     boolean leadsTo(BlockPos place) { return to != null && to.equals(place); }
+    /** By the portal at its height: as near as he leads to it, or by the place before it, where his way to it counts as walked. */
+    boolean arrived() {
+        var c = course.w.owner;
+        BlockPos portal = course.sites.portal();
+        return portal != null && c.onGround() && c.getY() >= portal.getY() - 1
+                && (c.position().distanceTo(portal.getCenter()) <= CompanionSites.SHORT_OF || to != null && c.blockPosition().distManhattan(to) <= 1);
+    }
     /** It ended short of the portal and nothing is left to try: he went up, and from there no way round is looked for, or the way round was tried before it. */
     boolean ended() { return over && (last || top - from >= 2); }
 
-    /** No way on foot was found from here, {@code last}: nor one round; true when it is climbed for. Once begun, it goes on at the portal's height too: a bridge may be what is left. */
+    /**
+     * Under a portal high over him the walk goes on by parts that end nearer and lead nowhere: in the Nether 31.12 to and fro between two hollows for a
+     * minute. True when that has lasted long enough to be no way; a whole way is walked to its end.
+     */
+    boolean wanders(BlockPos portal) {
+        var c = course.w.owner;
+        parts = portal.getY() - c.getY() < HIGH || c.travel().wholeWay() ? 0 : parts + 1;
+        return parts > PARTS;
+    }
+
+    /** No way on foot was found from here, {@code last}: nor one round; true when it is climbed for. */
     boolean begin(ServerLevel level, BlockPos portal, boolean last) {
         var c = course.w.owner;
-        if (over || began == 0 && portal.getY() - c.getY() < (last || c.recovery.raised(c.blockPosition().below()) || brokenOff != null && brokenOff.closerThan(c.blockPosition(), 2) ? LOW : HIGH)) return false;
-        this.last |= last;
-        to = c.portals.entry(level, portal);
-        double apart = Math.sqrt(c.distanceToSqr(to.getCenter()));
-        if (began == 0) { began = level.getGameTime(); from = top = c.getY(); nearest = apart; idle = 0; }
-        rescues = c.recovery.begun(); waited = 0;
+        parts = 0;
+        if (over && (ended() || failedAt == null || failedAt.closerThan(c.blockPosition(), ELSEWHERE) || level.getGameTime() - began > LIMIT)) return false;
+        if (portal.getY() - c.getY() < (last || c.recovery.raised(c.blockPosition().below()) || brokenOff != null && brokenOff.closerThan(c.blockPosition(), 2) ? LOW : HIGH)) return false;
+        over = false; this.last = last; idle = 0;
+        to = before(level, portal);
+        if (began == 0) began = level.getGameTime();
+        from = top = c.getY();
+        asked();
         return true;
     }
 
-    /** Between two rescues, he has his legs: the next one is waited for, or after one that brought him on he looks for the way on foot anew. */
+    /** Two cells before the portal's plane where he can stand there, not one: a bridge laid to the very next cell carried him on into the portal. */
+    private BlockPos before(ServerLevel level, BlockPos portal) {
+        var c = course.w.owner;
+        BlockPos next = c.portals.entry(level, portal), out = next.offset(next.getX() - portal.getX(), 0, next.getZ() - portal.getZ());
+        return CompanionMiningNavigation.standable(c, out) ? out : next;
+    }
+
+    /** The next rescue is waited for from here. */
+    private void asked() {
+        var c = course.w.owner;
+        rescues = c.recovery.begun(); waited = 0; height = c.getY(); apart = Math.sqrt(c.distanceToSqr(to.getCenter()));
+    }
+
+    /**
+     * Between two rescues, he has his legs: a whole way to the place, if there is one by now, is walked; else the next rescue is waited for where he
+     * stands. Not by parts of a way that end nearer: they led him off his column and back down to where he came from.
+     */
     void tick(ServerLevel level) {
         var c = course.w.owner;
         if (level.getGameTime() - began > LIMIT) { stop(); return; }
+        top = Math.max(top, c.getY());
+        if (!c.getNavigation().isDone()) return;
         if (c.recovery.begun() == rescues) {
             if (++waited > WAIT) stop(); else c.movementIntent(to);
             return;
         }
-        double apart = Math.sqrt(c.distanceToSqr(to.getCenter()));
-        boolean gained = c.getY() >= top + 1 || apart <= nearest - 1;
-        top = Math.max(top, c.getY()); nearest = Math.min(nearest, apart);
-        if (gained) { idle = 0; to = null; c.movementIntent(null); }
-        else if (++idle >= IDLE) stop();
-        else { rescues = c.recovery.begun(); waited = 0; }
+        if (!c.onGround()) return;
+        int busy = c.work.route.busyAnswers();
+        var way = c.work.route.toCells(java.util.Set.of(to), 1);
+        if (way == null && c.work.route.busyAnswers() != busy) return;
+        boolean gained = c.getY() >= height + 1 || Math.sqrt(c.distanceToSqr(to.getCenter())) <= apart - 1;
+        idle = gained ? 0 : idle + 1;
+        if (idle >= IDLE) { stop(); return; }
+        asked();
+        if (way != null) CompanionMiningNavigation.walk(c, way);
     }
 
-    private void stop() { over = true; to = null; course.w.owner.movementIntent(null); }
+    void stop() {
+        over = true; to = null;
+        failedAt = course.w.owner.blockPosition();
+        course.w.owner.movementIntent(null);
+    }
 }

@@ -257,6 +257,9 @@ final class CompanionTravel {
         return arrives(near) ? now + CompanionRoute.farLimit(CompanionMiningNavigation.length(owner, leg)) : 0;
     }
 
+    /** What he walks now leads all the way, not only nearer. */
+    boolean wholeWay() { return leg != null && !legPartial && leg.canReach(); }
+
     /** The leg comes all the way to the goal, or to where the player followed was when it was searched for ({@link #aim}). */
     private boolean arrives(double near) { return leg != null && leg.canReach() && endDistance(leg) <= near + 2 + (following ? AIM_SHIFT : 0); }
 

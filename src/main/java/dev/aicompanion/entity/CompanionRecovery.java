@@ -197,6 +197,8 @@ final class CompanionRecovery {
         if (!(owner.level() instanceof ServerLevel level) || !active) return;
         // The bench set down for a pickaxe is taken again first, past the limits too: left, it shuts the cells beside it to digging.
         if (bench != null && owner.onGround()) { packBench(level); return; }
+        // By the portal he goes no further: a bridge walked to its end took him into it, and the player stayed.
+        if (toPortal && owner.work.course.sites.climb.arrived()) { stop(true); return; }
         // Steps dug up a wall take longer and dig more than a short clearance; still bounded.
         if (++elapsed > (climbing ? 1800 : 600) || placed >= 8 || dug >= (climbing ? 60 : 12) || destination == null) { stop(false); return; }
         if (jumpCell != null) { jump(level); return; }
@@ -238,12 +240,17 @@ final class CompanionRecovery {
         // Up a wall like a player (game log 23.10: a ravine, nothing to build a column from): dig the cell over the head and the
         // two in front one higher, step up, again — a staircase cut into the wall, then the ordinary way once there is one.
         if (destination.getY() > owner.getY() + 1.5 && !span.outside() && stairStep(level)) return;
+        // Pushed to the very edge of his column (the player stands there too), nothing is under his own cell: back to its middle first.
+        if (toPortal && destination.getY() > owner.getY() + .5 && toTheMiddle(level)) return;
         // To the portal no column is begun with fewer blocks than its height takes; what a bridge from its top would take is not counted.
         if (destination.getY() > owner.getY() + .5 && !leftHere() && !(toPortal && blocksCarried() < destination.getY() - owner.getY() - .5) && prepareBlock() && canJump(level)) {
             BlockPos cell = feet();
             double horizontal = Math.pow(owner.getX() - cell.getX() - .5, 2) + Math.pow(owner.getZ() - cell.getZ() - .5, 2);
             if (horizontal > .0144) {
                 owner.getNavigation().stop(); owner.getMoveControl().setWantedPosition(cell.getX() + .5, cell.getY(), cell.getZ() + .5, .6); return;
+            }
+            if (toPortal && !level.getEntities(owner, new AABB(cell), e -> e instanceof net.minecraft.world.entity.player.Player && e.isAlive()).isEmpty()) {
+                owner.getNavigation().stop(); owner.workStatus("Отойди на шаг: ты стоишь там, куда мне ставить блок."); return;
             }
             jumpCell = cell.immutable(); jumpTicks = 0;
             owner.getNavigation().stop(); owner.getJumpControl().jump();
@@ -262,6 +269,15 @@ final class CompanionRecovery {
         // An item just dislodged above the mob may still be falling toward pickup range.
         if (owner.hasPendingLoot() && elapsed < 150) return;
         stop(false);
+    }
+
+    /** Over the edge of the one block that holds him: to the middle of it; false when his cell has a floor of its own. */
+    private boolean toTheMiddle(ServerLevel level) {
+        BlockPos under = feet().below(), held = owner.getOnPos();
+        if (held.equals(under) || held.getY() != under.getY() || level.getBlockState(under).isFaceSturdy(level, under, Direction.UP)
+                || !level.getBlockState(held).isFaceSturdy(level, held, Direction.UP)) return false;
+        owner.getNavigation().stop(); owner.getMoveControl().setWantedPosition(held.getX() + .5, held.getY() + 1, held.getZ() + .5, .6);
+        return true;
     }
 
     /** A block destination can end the path beside it, below its own height. */
@@ -338,8 +354,12 @@ final class CompanionRecovery {
         owner.getMoveControl().setWantedPosition(jumpCell.getX() + .5, owner.getY(), jumpCell.getZ() + .5, .35);
         if (owner.getBoundingBox().minY > jumpCell.getY() + 1.001 && !owner.getBoundingBox().intersects(new AABB(jumpCell))) {
             if (ownMineCell(jumpCell) || !buildingBlock(owner.getMainHandItem()) || !level.getBlockState(jumpCell).canBeReplaced()
-                    || !level.getFluidState(jumpCell).isEmpty() || !level.getWorldBorder().isWithinBounds(jumpCell)
-                    || !level.getEntities(owner, new AABB(jumpCell), e -> e instanceof LivingEntity && e.isAlive()).isEmpty()) { stop(false); return; }
+                    || !level.getFluidState(jumpCell).isEmpty() || !level.getWorldBorder().isWithinBounds(jumpCell)) { stop(false); return; }
+            if (!level.getEntities(owner, new AABB(jumpCell), e -> e instanceof LivingEntity && e.isAlive()).isEmpty()) {
+                // The player he leads stands by him, now and then in his very cell: he comes down and tries again, the climb is not over for that.
+                if (toPortal) jumpCell = null; else stop(false);
+                return;
+            }
             BlockState state = ((BlockItem)owner.getMainHandItem().getItem()).getBlock().defaultBlockState();
             if (!state.canSurvive(level, jumpCell) || !level.setBlockAndUpdate(jumpCell, state)) { stop(false); return; }
             owner.rememberPlaced(jumpCell);
@@ -356,7 +376,8 @@ final class CompanionRecovery {
     private boolean stairStep(ServerLevel level) {
         BlockPos feet = feet();
         java.util.List<Direction> directions = new java.util.ArrayList<>(Direction.Plane.HORIZONTAL.stream().toList());
-        directions.sort(java.util.Comparator.comparingDouble((Direction direction) -> direction == stairDirection ? -1 : feet.relative(direction).distSqr(destination)));
+        // To the portal the steps wind up under it: thirty-five of them straight on ended twenty-four blocks aside.
+        directions.sort(java.util.Comparator.comparingDouble((Direction direction) -> direction == stairDirection && !toPortal ? -1 : feet.relative(direction).distSqr(destination)));
         for (Direction direction : directions) {
             if (blockedStairs.contains(feet.asLong() * 4 + direction.get2DDataValue())) continue;
             BlockPos step = feet.relative(direction), next = step.above();
@@ -582,7 +603,8 @@ final class CompanionRecovery {
         boolean fits = owner.canStoreDrops(drops);
         if (!theirs(level, digTarget) && safeTarget(level, digTarget) && level.destroyBlock(digTarget, false, owner, 512)) {
             CompanionTools.wearOnBreak(tool, level, state, digTarget, owner); dug++;
-            if (fits) owner.dropHarvest(digTarget, drops);
+            // On the way to the portal the rock is no harvest: he went back down for it, thirty blocks.
+            if (fits && !toPortal) owner.dropHarvest(digTarget, drops);
             else for (ItemStack stack : drops) net.minecraft.world.level.block.Block.popResource(level, digTarget, stack);
             owner.loot.broke(digTarget);
         }
