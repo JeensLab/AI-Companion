@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -17,6 +18,12 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public final class CompanionTools {
     private CompanionTools() { }
+    /** A copy of every slot of his bag, so a plan can be worked out without changing what he carries. */
+    static List<ItemStack> snapshot(CompanionEntity owner) {
+        List<ItemStack> result = new ArrayList<>();
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) result.add(owner.getItem(slot).copy());
+        return result;
+    }
     static int count(CompanionEntity owner, TagKey<Item> tag) {
         int total = 0;
         for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).is(tag)) total += owner.getItem(slot).getCount();

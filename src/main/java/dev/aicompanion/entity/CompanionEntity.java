@@ -987,7 +987,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 CompanionMarkers.Marker marker = found.getFirst();
                 if (!marker.dimension().equals(level.dimension()))
                     return CompanionPortalLeg.across(this, marker.dimension(), marker.pos(), marker.name(), false, "Метка «" + marker.name() + "» в другом измерении ("
-                            + CompanionMarkers.worldName(marker.dimension()) + "), пешком отсюда туда не дойти.");
+                            + CompanionWorldNames.worldName(marker.dimension()) + "), пешком отсюда туда не дойти.");
                 return new PlaceTarget(marker.pos(), marker.name(), false, "", null);
             }
         } else if (!homeWord) return PlaceTarget.refused("Метки на карте выключены.");
