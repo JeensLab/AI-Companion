@@ -16,7 +16,9 @@ final class CompanionHunting {
 
     private CompanionFarRange range;
     CompanionFarRange range() {
-        if (range == null) range = new CompanionFarRange(w, CompanionFarRange.BOTH_WAYS, () -> w.gameForFood, () -> true, () -> "", "Рядом никого — поищу подальше.",
+        // For food, and for feathers (chickens hunted not for food: the goal's arrows); what one gave up says nothing of the other.
+        if (range == null) range = new CompanionFarRange(w, CompanionFarRange.BOTH_WAYS, () -> w.gameForFood || w.game == CompanionGame.Kind.CHICKEN, () -> true,
+                () -> w.gameForFood ? "" : "feathers", "Рядом никого — поищу подальше.",
                 () -> "Ищу дичь подальше, добыл " + w.gameKills + " из " + w.gameWanted + ".", () -> "Возвращаюсь с охоты.");
         return range;
     }
