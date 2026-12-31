@@ -41,20 +41,9 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * «Построй портал» (decided 08.11): a Nether portal's frame without its corners, ten obsidian, on the nearest level free place within
- * {@link #SITE} blocks of the player, its two bottom blocks set into the ground in place of what was there (he picks that up), so the
- * way in has no step; lit at once with his flint and steel, which wears as a player's does. A lit portal within {@link #NEAR} blocks of
- * the player is his way to the Nether already: none is built; one he knows farther off he leads the player to (decided 09.11), unless
- * the player asked for a new one. A portal is known by its own block: one he built or saw, wherever the player has gone since. Short of
- * obsidian the order is refused at once as a shortage, and the plan gets it first (CompanionPlanRunner) — but obsidian in a chest near
- * the frame is a source of its own: he walks to it, opens it, takes exactly what the frame still lacks and shuts the lid, and only the
- * rest is got by the plan. So is a frame with neither a
- * flint and steel nor a fire charge, the charge taken from his bag or from a chest near him (a ruined portal's chest often has one) and
- * used on the bottom of the way in as a player uses it.
- * What stands of the frame is read from the world, so an order stopped half way goes on with the same frame; the obsidian he set is
- * not mined again for it (CompanionObsidian). He digs only natural ground and sets the frame in air: the player's blocks stay. The top
- * of a frame without corners hangs in the air: as a player does, he props it with a block of his under it and takes it away after.
- * He never steps into the portal himself (CompanionNodeEvaluator); its way in faces the player.
+ * Builds a Nether portal for the «Построй портал» order — an obsidian frame without corners on a
+ * free level site near the player — and lights it with flint and steel or a fire charge.
+ * The frame is read from the world, so an interrupted build resumes where it stopped.
  */
 final class CompanionPortalBuild {
     static final String THERE = "Рядом уже есть портал.";
