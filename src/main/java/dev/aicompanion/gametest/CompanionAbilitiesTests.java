@@ -276,6 +276,25 @@ public final class CompanionAbilitiesTests {
         h.succeed();
     }
 
+    private static final List<String> CRYSTALS_FROM_A_COLUMN = List.of("выламываю решётку вокруг кристалла Края", "без лука разбиваю кристаллы Края мечом со столба");
+
+    /** Of the End's crystals he offers what the three switches leave him: the bow always, the cage and the blow only with their own and the column's on. */
+    @GameTest(template = "empty")
+    public static void theCrystalsAreOfferedOnlyTheWaysSwitchedOn(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        try {
+            for (int bits = 0; bits < 8; bits++) {
+                boolean way = (bits & 1) != 0, cages = (bits & 2) != 0, byHand = (bits & 4) != 0;
+                CompanionAbilities.crystals(cages, byHand);
+                String answer = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, way);
+                h.assertTrue(answer.contains("сбиваю кристаллы Края стрелами") && answer.contains(CRYSTALS_FROM_A_COLUMN.get(0)) == (way && cages)
+                        && answer.contains(CRYSTALS_FROM_A_COLUMN.get(1)) == (way && byHand), "way=" + way + " cages=" + cages + " byHand=" + byHand + ": " + answer);
+            }
+        } finally { CompanionAbilities.crystals(true, true); }
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void onlyTheBuildWayPhraseDisappearsWhenTheWayIsOff(GameTestHelper h) {
         String phrase = "расскажи все умения";
@@ -285,8 +304,8 @@ public final class CompanionAbilitiesTests {
                 true, true, true, true, true, true, true, true, true, true, true, true, true)));
         var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
                 true, true, true, true, true, true, true, true, true, true, true, true, false)));
-        h.assertTrue(enabled.remove(buildWay) && enabled.equals(disabled),
-                "The switch must remove only the build-way phrase: " + disabled);
+        h.assertTrue(enabled.remove(buildWay) && enabled.removeAll(CRYSTALS_FROM_A_COLUMN) && enabled.equals(disabled),
+                "The switch must remove only what he does from a column: " + disabled);
         h.succeed();
     }
 
@@ -494,7 +513,7 @@ public final class CompanionAbilitiesTests {
                     true, true, true, true, true, true, true, true, true, true, true, chop, way);
             Set<String> expected = new HashSet<>(CompanionAbilities.phrases());
             if (!chop) expected.remove(help);
-            if (!way) expected.remove(buildWay);
+            if (!way) { expected.remove(buildWay); expected.removeAll(CRYSTALS_FROM_A_COLUMN); }
             Set<String> actual = new HashSet<>(items(answer));
             h.assertTrue(actual.equals(expected), "chop=" + chop + " way=" + way + " listed wrong abilities: " + answer);
             h.assertTrue(actual.size() == expected.size() && answer.contains("из " + expected.size()),

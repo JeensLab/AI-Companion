@@ -245,6 +245,23 @@ public final class CompanionPickUpTests {
         h.succeed();
     }
 
+    /** Game 31.12: «подними меня наверх» was taken for «Навершие булавы». A direction names no item: the phrase is the model's. */
+    @GameTest(template = "empty")
+    public static void upwardsIsNoMaceHead(GameTestHelper h) {
+        java.util.function.Function<net.minecraft.world.item.Item, String> names = item -> item == Items.HEAVY_CORE ? "Навершие булавы" : RU.apply(item);
+        for (String phrase : List.of("подними меня наверх", "Олег, подними меня наверх!", "подними наверх", "подними меня вверх", "подними меня кверху")) {
+            String route = CompanionLocalCommands.route(phrase, "Олег", names);
+            h.assertTrue(route == null, phrase + " -> " + route);
+            h.assertTrue(CompanionPickUpCommands.ask(phrase, "Олег", names) == null, "Asked which drop: " + phrase);
+            h.assertTrue(CompanionPickUpCommands.fallback(phrase, "Олег") == null, "A fallback pickup: " + phrase);
+        }
+        for (String phrase : List.of("подними навершие булавы", "подбери навершие")) {
+            String route = CompanionLocalCommands.route(phrase, "Олег", names);
+            h.assertTrue("companion work pick_up 64 minecraft:heavy_core".equals(route), phrase + " -> " + route);
+        }
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void zeroPickupIsNotAStack(GameTestHelper h) {
         for (String phrase : List.of("Олег, подбери 0 камня", "Подбери 0", "Подбери ноль алмазов", "Подбери нуль брёвен",

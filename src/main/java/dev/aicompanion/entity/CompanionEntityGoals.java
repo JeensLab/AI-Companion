@@ -204,7 +204,7 @@ final class CompanionEntityGoals {
 
         @Override
         public boolean canUse() {
-            if (companion.horse.isRiding() || companion.autonomy.staysAtWork() || (!companion.following && !companion.protecting) || companion.inventoryViewers > 0 || companion.ownerId == null || !(companion.level() instanceof ServerLevel serverLevel)
+            if (companion.horse.isRiding() || companion.autonomy.staysAtWork() || CompanionLavaByEar.of(companion).stays() || (!companion.following && !companion.protecting) || companion.inventoryViewers > 0 || companion.ownerId == null || !(companion.level() instanceof ServerLevel serverLevel)
                     || companion.temporaryBridge.isRecovering() || companion.temporaryDescent.isRecovering()) {
                 return false;
             }

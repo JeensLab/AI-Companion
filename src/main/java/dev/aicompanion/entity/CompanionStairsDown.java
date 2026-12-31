@@ -38,6 +38,7 @@ final class CompanionStairsDown {
     private final List<BlockPos> stands = new ArrayList<>();
     private final Set<Move> refused = new HashSet<>();
     private final BlockPos goal;
+    private Set<BlockPos> kept = Set.of();
     private Direction way;
     private CompanionExpeditionStep step;
     /** Sand over the next step, broken first, and the move it is over. */
@@ -68,6 +69,14 @@ final class CompanionStairsDown {
     }
 
     BlockPos foot() { return stands.getLast(); }
+
+    /** Air of his own these stairs lay no floor over. */
+    void keepOff(Set<BlockPos> air) { kept = air; }
+
+    /** Blocks broken so far, and whether nothing of the step under way is still shut. */
+    int broken() { return dig.broken; }
+
+    boolean open(ServerLevel level) { return step == null || step.cells().stream().allMatch(cell -> CompanionShaftPlan.open(level, cell)); }
 
     /** He is by the last step still, so the stairs can be gone on with after a break. */
     boolean stillBy() { return w.owner.blockPosition().distSqr(foot()) <= CompanionMineSite.NEAR_STAND; }
@@ -152,7 +161,7 @@ final class CompanionStairsDown {
             sides.sort(Comparator.comparingInt(d -> cost(at, d, down)));
             for (Direction d : sides) {
                 BlockPos to = down ? CompanionShaftPlan.nextStand(at, d) : CompanionShaftPlan.landing(at, d);
-                if (refused.contains(new Move(at, d, down)) || stands.contains(to)) continue;
+                if (refused.contains(new Move(at, d, down)) || stands.contains(to) || kept.contains(to.below())) continue;
                 List<BlockPos> cells = down ? CompanionShaftPlan.advanceCells(at, d) : CompanionShaftPlan.column(to);
                 if (cells.stream().anyMatch(cell -> CompanionDescentGround.wet(level, cell)) || CompanionDescentGround.lavaBehind(level, cells)) continue;
                 throughTheWall(level, cells);

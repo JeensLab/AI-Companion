@@ -214,7 +214,7 @@ public final class CompanionMarathonValleyTests {
     public static void aFullBagIsSaidAtOnce(GameTestHelper h) {
         valley(h);
         var a = new MarathonArena(h, X, Y, Z, 73, 59, 75, 58, 40);
-        var junk = new net.minecraft.world.item.Item[]{Items.COBBLESTONE, Items.FLINT, Items.STRING, Items.FEATHER, Items.SUGAR, Items.CLAY_BALL,
+        var junk = new net.minecraft.world.item.Item[]{Items.COBBLESTONE, Items.FLINT, Items.STRING, Items.FEATHER, Items.SUGAR, Items.SLIME_BALL,
                 Items.COAL, Items.GLOWSTONE_DUST, Items.LEATHER, Items.PAPER, Items.BRICK, Items.WHEAT, Items.INK_SAC};
         for (int slot = 0; slot < a.oleg.getContainerSize(); slot++) a.oleg.setItem(slot, new net.minecraft.world.item.ItemStack(junk[slot % junk.length], 64));
         int before = 0; for (int slot = 0; slot < a.oleg.getContainerSize(); slot++) before += a.oleg.getItem(slot).getCount();
