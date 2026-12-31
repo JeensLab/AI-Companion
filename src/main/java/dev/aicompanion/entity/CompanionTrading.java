@@ -19,9 +19,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * trade_items: picks the nearest live trader with the required deal and makes the trade for real —
- * the price leaves the bag, and the goods are dropped and picked up. The deal is repeated as the
- * order counts; branch details are in the methods below.
+ * trade_items: picks a live trader with the required deal — one already traded with first, then by price, then by distance —
+ * and makes the trade for real: the price leaves the bag, goods are dropped and picked up. The deal is repeated as the order counts.
  */
 final class CompanionTrading {
     /** Three minutes to get to a trader. */
