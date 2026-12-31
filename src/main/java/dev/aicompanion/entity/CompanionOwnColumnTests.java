@@ -6,10 +6,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.WallSignBlock;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.level.BlockEvent;
@@ -111,20 +114,46 @@ public final class CompanionOwnColumnTests {
 
     /** The player's own block set into the column: he comes down to it at most, and it is not broken. */
     @GameTest(template = "tall_tree", timeoutTicks = 1500, skyAccess = true)
-    public static void thePlayersBlockInHisColumnStays(GameTestHelper h) {
+    public static void thePlayersBlockInHisColumnStays(GameTestHelper h) { downToAtMost(h, (c, pos) -> placed(h, pos, player(h, c))); }
+
+    /** Another player's block there, of the same kind as his, is no more his to break. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1500, skyAccess = true)
+    public static void anotherPlayersBlockInHisColumnStays(GameTestHelper h) { downToAtMost(h, (c, pos) -> placed(h, pos, h.makeMockServerPlayerInLevel())); }
+
+    /** A sign the player hung on the column would come off with the block it hangs on. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1500, skyAccess = true)
+    public static void aSignOnHisColumnStays(GameTestHelper h) {
+        BlockPos sign = FOOT.above(8).east();
+        downToAtMost(h, (c, pos) -> h.setBlock(sign, Blocks.OAK_WALL_SIGN.defaultBlockState().setValue(WallSignBlock.FACING, Direction.EAST)),
+                () -> h.assertBlockPresent(Blocks.OAK_WALL_SIGN, sign));
+    }
+
+    /** So would a frame. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1500, skyAccess = true)
+    public static void aFrameOnHisColumnStays(GameTestHelper h) {
+        BlockPos frame = FOOT.above(8).east();
+        downToAtMost(h, (c, pos) -> h.getLevel().addFreshEntity(new ItemFrame(h.getLevel(), h.absolutePos(frame), Direction.EAST)),
+                () -> h.assertEntityPresent(EntityType.ITEM_FRAME, frame));
+    }
+
+    private static void placed(GameTestHelper h, BlockPos pos, ServerPlayer by) {
+        h.setBlock(pos, Blocks.COBBLESTONE);
+        NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(pos)),
+                Blocks.AIR.defaultBlockState(), by));
+    }
+
+    private static void downToAtMost(GameTestHelper h, java.util.function.BiConsumer<CompanionEntity, BlockPos> then) { downToAtMost(h, then, () -> { }); }
+
+    private static void downToAtMost(GameTestHelper h, java.util.function.BiConsumer<CompanionEntity, BlockPos> then, Runnable stays) {
         CompanionEntity c = climber(h);
-        BlockPos theirs = FOOT.above(8);
+        BlockPos kept = FOOT.above(8);
         h.startSequence()
                 .thenWaitUntil(() -> up(h, c))
-                .thenExecute(() -> {
-                    h.setBlock(theirs, Blocks.COBBLESTONE);
-                    NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(theirs)),
-                            Blocks.AIR.defaultBlockState(), player(h, c)));
-                    move(h, c, BELOW);
-                })
+                .thenExecute(() -> { then.accept(c, kept); move(h, c, BELOW); })
                 .thenExecuteFor(500, () -> {
-                    h.assertBlockPresent(Blocks.COBBLESTONE, theirs);
-                    h.assertTrue(y(h, c) > theirs.getY() && c.getHealth() == c.getMaxHealth(), "Past the player's block or hurt: " + at(h, c));
+                    stays.run();
+                    h.assertBlockPresent(Blocks.COBBLESTONE, kept);
+                    h.assertTrue(y(h, c) > kept.getY() && c.getHealth() == c.getMaxHealth(), "Past the kept block or hurt: " + at(h, c));
                 })
                 .thenSucceed();
     }
