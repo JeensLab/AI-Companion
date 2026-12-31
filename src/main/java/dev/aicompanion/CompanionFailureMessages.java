@@ -34,7 +34,7 @@ public final class CompanionFailureMessages {
         return text.contains("рядом лава") || text.contains("над лавой") || text.contains("лавопад");
     }
     public static Kind kind(String report) {
-        String text = TALLY.matcher(primary(report)).replaceAll("").toLowerCase(Locale.ROOT).replace('ё','е');
+        String text = TALLY.matcher(dev.aicompanion.entity.CompanionLookAround.without(primary(report))).replaceAll("").toLowerCase(Locale.ROOT).replace('ё','е');
         if (text.contains("нет места") || text.contains("сумка заполнена") || text.contains("сумка забита")) return Kind.BAG;
         // Not there to do it at all: no walk of his own is at fault, so no excuse for one.
         if (text.contains("не загружен рядом") || text.contains("выгружен из мира")) return Kind.NOT_LOADED;

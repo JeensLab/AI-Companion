@@ -10,9 +10,11 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.Tags;
 
@@ -140,11 +142,22 @@ final class CompanionExpeditionDig {
         if (!holdTool(tool)) return Status.NO_HAND;
         Vec3 eye = owner.getEyePosition();
         owner.getLookControl().setLookAt(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
-        if (eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH || !CompanionMiningNavigation.visible(owner, eye, pos)) {
+        if (eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH || !sees(eye, pos)) {
             w.breaking.reset();
             return ++unseen > UNSEEN_PATIENCE ? stuck(eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH ? "reach" : "unseen") : Status.WORKING;
         }
         return w.breaking.tick(level, pos) ? harvest(level, pos, state) : Status.WORKING;
+    }
+
+    /**
+     * The cell is in his sight, a cell over his eyes by the middle of its lower face too: from a tunnel two high the third cell of a landing shows
+     * nothing else, and the ray to its middle or its near edge ends in the ceiling over his head.
+     */
+    private boolean sees(Vec3 eye, BlockPos pos) {
+        if (CompanionMiningNavigation.visible(owner, eye, pos)) return true;
+        if (eye.y >= pos.getY()) return false;
+        var hit = owner.level().clip(new ClipContext(eye, Vec3.atBottomCenterOf(pos).add(0, .01, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+        return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(pos);
     }
 
     private Status stuck(String why) {
@@ -192,10 +205,12 @@ final class CompanionExpeditionDig {
     /** In the order of {@link CompanionSeal}'s preference, the best first. */
     static final List<Item> SEALING_ROCK = List.of(Items.TUFF, Items.ANDESITE, Items.DIORITE, Items.GRANITE);
 
-    /** What he can do without when the bag is full, the most useless first: rubble, what mobs leave, raw copper, wooden tools worn out by the stone ones. */
+    /** What he can do without when the bag is full, the most useless first: rubble, what mobs leave, raw copper, wooden tools worn out by the stone ones, gunpowder and what grass and caves leave. */
     static final List<Set<Item>> SPARE = List.of(
             Set.of(Items.DIRT, Items.COARSE_DIRT, Items.ROOTED_DIRT, Items.GRAVEL, Items.SAND, Items.NETHERRACK),
-            Set.of(Items.ROTTEN_FLESH, Items.BONE, Items.SPIDER_EYE), Set.of(Items.RAW_COPPER), Set.of(Items.WOODEN_PICKAXE, Items.WOODEN_SHOVEL));
+            Set.of(Items.ROTTEN_FLESH, Items.BONE, Items.SPIDER_EYE), Set.of(Items.RAW_COPPER), Set.of(Items.WOODEN_PICKAXE, Items.WOODEN_SHOVEL),
+            Set.of(Items.GUNPOWDER, Items.WHEAT_SEEDS, Items.BEETROOT_SEEDS, Items.POISONOUS_POTATO, Items.BIG_DRIPLEAF, Items.SMALL_DRIPLEAF,
+                    Items.HANGING_ROOTS, Items.MOSS_CARPET));
 
     static boolean spare(ItemStack stack) { return SPARE.stream().anyMatch(items -> items.contains(stack.getItem())); }
 

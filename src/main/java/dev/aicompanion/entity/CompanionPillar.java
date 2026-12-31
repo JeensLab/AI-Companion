@@ -338,7 +338,7 @@ public final class CompanionPillar {
         if (jumpCell != null) return tickJump(level);
         if (supports.size() >= height && owner.onGround()) return Outcome.READY;
         // Also with every support laid: knocked into water or onto a ladder he is not on the ground again, and the stand is given up.
-        if (++attemptTicks > MAX_ATTEMPT_TICKS) return fail("Не получилось подняться на опору");
+        if (++attemptTicks > MAX_ATTEMPT_TICKS + Math.max(0, height - MAX_SUPPORTS) * 20) return fail("Не получилось подняться на опору");
         if (supports.size() >= height) return Outcome.WORKING;
         if (cooldown > 0) cooldown--;
         int surfaceY = base.getY() + supports.size();
@@ -749,7 +749,7 @@ public final class CompanionPillar {
         if (!owner.level().dimension().location().toString().equals(tag.getString("PillarDimension"))) return;
         base = BlockPos.of(tag.getLong("PillarBase"));
         ListTag saved = tag.getList("PillarSupports", Tag.TAG_COMPOUND);
-        for (int index = 0; index < saved.size() && supports.size() < WAY_CEILING; index++) {
+        for (int index = 0; index < saved.size() && base.getY() + supports.size() < owner.level().getMaxBuildHeight(); index++) {
             CompoundTag entry = saved.getCompound(index);
             BlockPos pos = BlockPos.of(entry.getLong("Pos"));
             ResourceLocation id = ResourceLocation.tryParse(entry.getString("Block"));

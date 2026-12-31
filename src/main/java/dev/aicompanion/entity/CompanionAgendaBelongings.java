@@ -60,23 +60,39 @@ public final class CompanionAgendaBelongings {
     /**
      * A boundary of the goal's steps after a death. One try per death place, so neither a reload nor a second death can make the goal
      * wait for them: his things within reach on a safe spot go on his pickup list (he walks to them and takes them up like his own
-     * harvest; nothing is made anew), anything else is said once, without the place (issue 61); the place stays in the journal. True: the pickup
-     * begins and the goal waits for it.
+     * harvest; nothing is made anew), anything else is said once, without the place (issue 61); the place stays in the journal. A place too far
+     * for that pickup, or not loaded, is walked to as after a death without a goal (CompanionDeathTrip). True: the goal waits for the pickup or
+     * the walk.
      */
     static boolean recover(CompanionAgendaData data, Goal goal, CompanionEntity c, ServerLevel level) {
+        // A walk for his things and a step of the goal cannot go on together.
+        if (c.deathTrip.active()) return true;
         BlockPos place = goal.deathPlace;
         if (place == null) return false;
+        // The walk there is over, whatever it brought: one try.
+        if (c.deathTrip.sentTo(place)) {
+            goal.deathPlace = null; goal.deathDimension = null;
+            data.setDirty();
+            return false;
+        }
         UUID owner = c.getOwnerId();
         // Hurt, he goes for his things only after he has mended; with nothing to mend him the try is spent, with the reason said.
         boolean hurt = c.getHealth() < RECOVER_HEALTH;
         if (hurt && (c.satiety > 0 || c.eatTicks > 0 || CompanionEating.hasFood(c))) { CompanionAgenda.waiting(data, owner, goal, c, "жду, пока поправлюсь, прежде чем идти за вещами"); return true; }
         String why = !level.dimension().equals(goal.deathDimension) ? "это другое измерение"
-                : !level.isLoaded(place) ? "туда не дойти, место не загружено"
-                : c.blockPosition().distSqr(place) > RECOVER_RANGE * RECOVER_RANGE ? "до них слишком далеко"
                 : place.getY() < level.getMinBuildHeight() + VOID_MARGIN ? "там пустота"
                 : c.mineSite().shunned(place) ? "там пещера, из которой я бежал"
-                : !c.equipment.hasMeleeWeapon() && foeNear(level, place) ? FOES_AT_THE_THINGS
+                // Nothing to look at in a chunk nobody has loaded, and looking would load it.
+                : !c.equipment.hasMeleeWeapon() && level.isLoaded(place) && foeNear(level, place) ? FOES_AT_THE_THINGS
                 : hurt ? "я ранен, а лечиться нечем" : null;
+        String beyond = why != null ? null : !level.isLoaded(place) ? "туда не дойти, место не загружено"
+                : c.blockPosition().distSqr(place) > RECOVER_RANGE * RECOVER_RANGE ? "до них слишком далеко" : null;
+        // The place is kept while he walks: a reload in the middle sends him there again.
+        if (beyond != null && c.deathTrip.beginAt(place)) {
+            CompanionDiagnostics.event(c.diagnosticTrace(), "goal_belongings", "goal", goal.playbook, "place", place.toShortString(), "why", "walk");
+            return true;
+        }
+        if (beyond != null) why = beyond;
         if (FOES_AT_THE_THINGS.equals(why)) c.mineSite().shunTheEnd(place);
         goal.deathPlace = null; goal.deathDimension = null;
         data.setDirty();

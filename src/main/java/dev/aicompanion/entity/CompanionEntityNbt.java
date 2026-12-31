@@ -17,7 +17,7 @@ final class CompanionEntityNbt {
         if (c.ownerId != null) tag.putUUID("Owner", c.ownerId);
         tag.putBoolean("Following", c.following);
         tag.putBoolean("Protecting", c.protecting);
-        c.bodyguard.save(tag);
+        c.bodyguard.save(tag); c.combat.post.save(tag);
         tag.putBoolean("ChunkLoading", c.chunkLoading); tag.putBoolean("AutonomousSpeech", c.autonomousSpeech);
         tag.putString("PreferredWeapon", c.preferredWeapon);
         tag.putBoolean("OwnShieldOff", c.ownShieldOff);
@@ -153,7 +153,7 @@ final class CompanionEntityNbt {
             if (savedProtecting) c.setProtecting(true);
             c.goals.restorePlayerBehavior();
         }
-        c.bodyguard.load(tag);
+        c.bodyguard.load(tag); c.combat.post.load(tag);
         if (!c.level().isClientSide) c.social.updateExpression();
         // Last: setFollowing above cancels the work, and a cancel lets the held blocks fall, which must wait for the first tick.
         c.work.mine.load(tag);

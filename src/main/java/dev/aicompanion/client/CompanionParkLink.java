@@ -129,6 +129,8 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     boolean busy() { return queue.busy(); }
     public List<CompanionTaskQueue.View> tasks() { return queue.snapshot(); }
     public long newest() { return queue.newest(); }
+    /** See {@link CompanionTaskQueue#moreThanAWalk}. */
+    public boolean moreThanAWalk() { return queue.moreThanAWalk(); }
     public CompletableFuture<String> stopped() { return queue.stopped(); }
     public boolean cancel(long id) { return queue.cancel(id); }
     public void pauseBuild(long id) { queue.pauseBuild(id); }
