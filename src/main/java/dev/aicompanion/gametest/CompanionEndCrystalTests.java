@@ -230,7 +230,7 @@ public final class CompanionEndCrystalTests {
         CompanionEntity companion = archer(h, 16, 4);
         h.runAtTickTime(240, () -> h.succeedIf(() -> {
             h.assertTrue(crystal.isAlive() && count(companion, Items.ARROW) == 16, "Arrows at a caged crystal: " + (16 - count(companion, Items.ARROW)));
-            h.assertTrue(said(companion, "Кристалл в клетке — его только ты: залезть и разбить.") == 1, "Said " + CompanionEndCrystals.said(companion));
+            h.assertTrue(said(companion, "Кристалл в клетке — его только ты: залезть и разбить. Или дай кирку и блоки на столб: 14 — залезу сам.") == 1, "Said " + CompanionEndCrystals.said(companion));
         }));
     }
 
