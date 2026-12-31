@@ -159,7 +159,7 @@ public final class CompanionVoiceAudio {
             volume = 1; relative = false; attenuation = SoundInstance.Attenuation.LINEAR; updatePosition();
         }
         @Override public WeighedSoundEvents resolve(SoundManager manager) {
-            sound = new Sound(ResourceLocation.fromNamespaceAndPath("aicompanion", "voice"), ConstantFloat.of(1), ConstantFloat.of(1), 1,
+            sound = new Sound(ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "voice"), ConstantFloat.of(1), ConstantFloat.of(1), 1,
                     Sound.Type.FILE, true, false, OpenRouterConfig.VOICE_DISTANCE.get());
             WeighedSoundEvents event = new WeighedSoundEvents(getLocation(), null); event.addSound(sound); return event;
         }
