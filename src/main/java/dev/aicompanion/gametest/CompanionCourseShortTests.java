@@ -27,17 +27,29 @@ public final class CompanionCourseShortTests {
      * and a half, till the order was given up. One he does not fight does not hold the walk.
      */
     @GameTest(template = "large_search", timeoutTicks = 900, skyAccess = true)
-    public static void aFoeHeCannotReachDoesNotHoldTheWalk(GameTestHelper h) {
+    public static void aFoeHeCannotReachDoesNotHoldTheWalk(GameTestHelper h) { pastTheBlaze(h, 12, false); }
+
+    /** The same after a shot of its that hit: he strikes back at it, and it stays his target. */
+    @GameTest(template = "large_search", timeoutTicks = 1400, skyAccess = true)
+    public static void norOneThatHasShotHim(GameTestHelper h) { pastTheBlaze(h, 12, true); }
+
+    /** Low enough to be taken on, a little too high for the blade: he stood under it for good. */
+    @GameTest(template = "large_search", timeoutTicks = 1400, skyAccess = true)
+    public static void norOneJustOverHisBlade(GameTestHelper h) { pastTheBlaze(h, 7, false); }
+
+    private static void pastTheBlaze(GameTestHelper h, int height, boolean shoots) {
         CompanionEntity[] led = {null};
-        var blaze = h.spawn(net.minecraft.world.entity.EntityType.BLAZE, 26, 12, 64);
+        var blaze = h.spawn(net.minecraft.world.entity.EntityType.BLAZE, 26, height, 64);
         blaze.setNoAi(true); blaze.setNoGravity(true);
         boolean[] stood = {false};
         h.onEachTick(() -> {
             if (led[0] == null) led[0] = h.getEntities(AICompanionMod.COMPANION.get()).stream().findFirst().orElse(null);
             if (led[0] == null) return;
             blaze.setTarget(led[0]);
-            stood[0] |= led[0].fighting() && led[0].getTarget() == null;
+            stood[0] |= led[0].fighting();
         });
+        if (shoots) h.runAfterDelay(20, () -> h.assertTrue(led[0].hurt(h.getLevel().damageSources().fireball(
+                new net.minecraft.world.entity.projectile.SmallFireball(net.minecraft.world.entity.EntityType.SMALL_FIREBALL, h.getLevel()), blaze), 2), "SETUP: not hit"));
         walks(h, 24);
         h.runAfterDelay(100, () -> h.assertTrue(stood[0], "SETUP: the blaze did not hold him"));
     }
@@ -66,6 +78,7 @@ public final class CompanionCourseShortTests {
             CompanionActionResult result = companion.workResult(id);
             h.assertTrue(result != null && !companion.isWorking(), "Still walking");
             double along = endedAt[0] - startX, aside = Math.abs(endedAt[1] - startZ);
+            // On a long walk he goes round a block of his own line; on a short one that would be the walk itself.
             h.assertTrue(result.success() && along >= blocks - .5 && along <= blocks + 2 && aside <= (blocks > 3 ? 2 : 1),
                     "Said «" + result.message() + "» after " + along + " blocks along, " + aside + " aside");
         });

@@ -22,7 +22,7 @@ final class CompanionSocial {
     private boolean attacked;
     /** A foe after him or the player that he does not take on himself (out of his reach) holds a walk he leads this long, no longer. */
     private static final int IDLE_FOE = 20 * 4;
-    /** Ticks a foe has been about with him fighting none. */
+    /** Ticks a foe has been about with him fighting none; out of sight for a moment, it goes down as slowly. */
     private int idleFoe;
     private boolean environmentInitialized;
     private final CompanionUrgent urgent = new CompanionUrgent();
@@ -294,9 +294,11 @@ final class CompanionSocial {
         if (owner.campfirePose() == CompanionCampfire.PLAYING) expression = owner.campfire.mood();
         owner.getEntityData().set(CompanionEntity.DATA_EXPRESSION, expression.ordinal());
         // A hunt for meat is no fight; a monster he fights or one near him after either of them is.
-        boolean fights = combat && CompanionCombat.hostile(owner.getTarget());
-        owner.getEntityData().set(CompanionEntity.DATA_FIGHTING, fights || attacked);
-        idleFoe = attacked && !fights ? idleFoe + 1 : 0;
+        boolean foe = combat && CompanionCombat.hostile(owner.getTarget());
+        owner.getEntityData().set(CompanionEntity.DATA_FIGHTING, foe || attacked);
+        // A shooter there is no way to, with no arrow for it, stays his target and is no fight of his (CompanionShooters).
+        boolean fights = foe && (owner.archery.armed() || !owner.waterBucket.shooters.beyondReach(owner.getTarget()));
+        idleFoe = fights ? 0 : attacked ? Math.min(idleFoe + 1, 2 * IDLE_FOE) : Math.max(0, idleFoe - 1);
         owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_SAFE, !danger && !combat && !owner.nearbySocialThreat && owner.tickCount - owner.lastHurtTick > 200
                 && (owner.getOwnerPlayer() == null || owner.getOwnerPlayer().getHealth() > 8 && owner.getOwnerPlayer().hurtTime == 0));
     }
