@@ -430,6 +430,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.brewing")
             .define("brewing", true);
 
+    /** Whether he makes diamond gear netherite at a smithing table on order (issue 365). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue NETHERITE_UPGRADE = BUILDER
+            .comment("He makes diamond gear netherite at a smithing table on order, for an ingot and a template from his bag. Off: he refuses such an order.")
+            .translation("config.aicompanion.netherite_upgrade")
+            .define("netheriteUpgrade", true);
+
     /** Whether a shut wooden fence gate on his route is opened, walked through and shut behind him, as a door. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FENCE_GATES = BUILDER
             .comment("A shut wooden fence gate on his route is opened, walked through and shut behind him, as a door; a gate a redstone signal decides is left alone. Off: a shut gate is a fence to him, as it was, and he goes round it.")
@@ -441,7 +447,7 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.iron_doors")
             .define("ironDoors", true);
     public static final ModConfigSpec.BooleanValue HUNT_FARTHER = BUILDER
-            .comment("A long goal that finds no game or no tree near walks by day up to 128 blocks to look for it and comes back. Off: it looks only as far as the search distance reaches.")
+            .comment("A long goal that finds no game, tree, gravel, water or lava near walks by day up to 128 blocks to look for it and comes back. Off: it looks only as far as the search distance reaches.")
             .define("huntFarther", true);
     public static final ModConfigSpec.BooleanValue ROOM_ENTRY = BUILDER
             .comment("Enter the player's room through a wooden door on request and close it after crossing.")

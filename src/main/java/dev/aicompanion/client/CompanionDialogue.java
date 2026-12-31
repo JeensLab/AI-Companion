@@ -40,6 +40,13 @@ public final class CompanionDialogue {
     /** One place or a list of them: «12, 64, -30», «1, 2, 3; -4, 5, 6». */
     private static final String PLACES = "-?\\d+, -?\\d+, -?\\d+(?:; -?\\d+, -?\\d+, -?\\d+)*";
 
+    private static final Pattern GOAL_LIST = Pattern.compile("^(Дело долгое: [^.]+\\.) Сделаю: [^.]+\\.(?: Дальше — вместе с тобой: [^.]+\\.)?");
+
+    /** A long goal taken: the list of its steps is for the chat, read aloud it is a minute of paid voice (CompanionPlaybooks.summary). A short one is said. */
+    public static String spokenGoal(String text) {
+        return text.length() <= MODEL_VOICE_CHARACTERS ? text : GOAL_LIST.matcher(text).replaceFirst("$1 Весь список в чате.");
+    }
+
     private static final int MODEL_VOICE_SENTENCES = 3;
     private static final int MODEL_VOICE_CHARACTERS = 240;
     // A model can start the next sentence in lowercase or put each step on a separate line.
@@ -160,6 +167,7 @@ public final class CompanionDialogue {
             case "pick_up" -> dev.aicompanion.entity.CompanionPickUp.OWN_THINGS.equals(actions.getFirst().item()) ? "Сейчас заберу." : "Ага, подберу, что лежит рядом.";
             case "repair_item" -> "Сейчас сложу две в одну.";
             case "disenchant_item" -> "Ага, сниму чары на точиле.";
+            case "upgrade_gear" -> "Ага, улучшу на кузнечном столе.";
             case "compost_items" -> "Ага, займусь компостером.";
             case "brew_potions" -> "Ага, займусь зельем.";
             case "fish" -> "Ага, пойду порыбачу.";
@@ -246,6 +254,7 @@ public final class CompanionDialogue {
             case "pick_up" -> "подобрать «" + itemName(action.item()) + "» (до " + action.count() + " шт.)";
             case "repair_item" -> "починить «" + dev.aicompanion.entity.CompanionGrinding.label(action.item()) + "»";
             case "disenchant_item" -> "снять чары: «" + dev.aicompanion.entity.CompanionGrinding.label(action.item()) + "», на точиле";
+            case "upgrade_gear" -> "улучшить на кузнечном столе: " + dev.aicompanion.entity.CompanionSmithing.label(action.item());
             case "compost_items" -> "scrap".equals(action.item()) ? "сделать костную муку в компостере" + (action.count() > 0 ? " (" + action.count() + " шт.)" : "")
                     : "положить в компостер: " + switch (action.item()) { case "saplings" -> "саженцы"; case "seeds" -> "семена"; case "leaves" -> "листву"; default -> "«" + itemName(action.item()) + "»"; }
                     + (action.count() > 0 ? " (" + action.count() + " шт.)" : ", всё");
@@ -678,6 +687,8 @@ public final class CompanionDialogue {
             // The hunt's and the grindstone's lines are written for the player and said whole: a longer one was heard as «не справился» (game 03.12).
             if (actions.stream().anyMatch(action -> "hunt_mobs".equals(action.type())) || actions.stream().anyMatch(action -> action.type().equals("repair_item") || action.type().equals("disenchant_item"))
                     && (failure.contains("чар") || actions.stream().allMatch(action -> action.type().equals("repair_item") || action.type().equals("disenchant_item")))) return speakable(failure);
+            // What the smithing table lacks is the answer, not «не хватает материалов».
+            if (failure.contains("кузнечн") || actions.stream().anyMatch(action -> "upgrade_gear".equals(action.type()))) return speakable(failure);
             if (actions.size() == 1 && dev.aicompanion.entity.CompanionPet.forTamingAction(actions.getFirst().type()) != null)
                 return speakable(failure);
             // A pen or a breeding order says its own facts (what stands, who is inside, what is missing), not a general excuse.

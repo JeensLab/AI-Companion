@@ -361,10 +361,14 @@ public final class CompanionHaulHomeTests {
         h.assertTrue(!next.contains("сложить лишнее"), next);
         CompanionEvents.executeAction(owner(h, c), "autonomy", "off", 1);
         for (int slot = 1; slot < c.getContainerSize(); slot++) c.setItem(slot, ItemStack.EMPTY);
+        // What the 96 arrows are made of: 24 of each stay.
+        Item[] parts = {Items.FLINT, Items.FEATHER, Items.STICK};
+        for (int i = 0; i < parts.length; i++) c.setItem(1 + i, new ItemStack(parts[i], 64));
         store(h, c, "resources");
         h.startSequence().thenWaitUntil(() -> h.assertTrue(!c.isWorking() && c.getLastTaskResult().contains("Нужное для цели"), c.getLastTaskResult()))
                 .thenExecute(() -> {
-                    h.assertTrue(carried(c, Items.ENDER_EYE) == 12 && own.isEmpty(), "Spare: " + c.getStoredItemsSummary());
+                    h.assertTrue(carried(c, Items.ENDER_EYE) == 12 && count(own, Items.ENDER_EYE) == 0, "Spare: " + c.getStoredItemsSummary());
+                    for (Item part : parts) h.assertTrue(carried(c, part) == 24, "Kept " + part + ": " + carried(c, part));
                     store(h, c, "minecraft:ender_eye");
                 }).thenWaitUntil(() -> h.assertTrue(!c.isWorking() && count(own, Items.ENDER_EYE) == 12, "Named: " + c.getLastTaskResult()))
                 .thenExecute(() -> {

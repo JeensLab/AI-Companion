@@ -20,7 +20,7 @@ import java.util.Set;
  * The obsidian step of a big goal goes by itself to lava he has seen with his own eyes (LandmarkObserver), when none is about him
  * (ticket 277). He walks on foot to where he stood when he saw it; a place with no way to it, or with no lava he can use, is left
  * alone for a while and the next one taken (it is forgotten only when he sees the lava is gone). A plain order of the player never
- * goes: it names the place and waits for «веди туда».
+ * goes: it names the place and waits for «веди туда». With none seen he goes and looks for some (CompanionFarRange).
  */
 final class CompanionLavaSeen {
     /**
@@ -45,10 +45,20 @@ final class CompanionLavaSeen {
 
     CompanionLavaSeen(CompanionWork w) { this.w = w; }
 
-    /** A step of a goal, with a sighting near enough: the plan may count on lava (CompanionChores.about). */
+    /** A step of a goal, with a sighting near enough or country about not looked over yet: the plan may count on lava (CompanionChores.about). */
     static boolean goes(CompanionEntity c) {
-        return c.getOwnerId() != null && CompanionAgenda.running(c.getOwnerId()) && c.level() instanceof ServerLevel level && nearest(c, level) != null;
+        return c.getOwnerId() != null && CompanionAgenda.running(c.getOwnerId()) && c.level() instanceof ServerLevel level
+                && (nearest(c, level) != null || c.work.obsidian.seen.range().wouldGo(level));
     }
+
+    private CompanionFarRange range;
+    CompanionFarRange range() {
+        if (range == null) range = CompanionFarRange.rare(w, "Лавы", "Ищу лаву подальше.", () -> true);
+        return range;
+    }
+
+    /** He has the obsidian: true while he walks back to where he set out from to look for lava. */
+    boolean home() { return range().home(); }
 
     /**
      * The nearest sighting of lava here worth the walk, or null. One he sees is gone is forgotten. None while he is in no state to
@@ -58,7 +68,8 @@ final class CompanionLavaSeen {
         if (!c.places.landscapeUnderstanding() || level.dimensionType().ultraWarm() || c.getHealth() <= c.getMaxHealth() / 2
                 || !c.work.items.canStore(List.of(new ItemStack(Items.OBSIDIAN)))) return null;
         var player = c.getOwnerPlayer();
-        BlockPos from = player != null && player.level() == level ? player.blockPosition() : c.blockPosition();
+        // On his search farther off the search itself keeps him within its bounds.
+        BlockPos from = player != null && player.level() == level && !c.work.obsidian.seen.range().under() ? player.blockPosition() : c.blockPosition();
         String dimension = level.dimension().location().toString();
         List<Skipped> skipped = c.work.obsidian.seen.skipped;
         skipped.removeIf(place -> level.getGameTime() >= place.until);
@@ -93,9 +104,11 @@ final class CompanionLavaSeen {
         return cells;
     }
 
-    /** One tick of the walk; false once there is nothing left to walk and the lava may be looked for. */
-    boolean walking() {
-        if (going == null || there) return false;
+    /** One tick of the walk; false once there is nothing left to walk and the lava may be looked for. {@code about}: there is some near that he can use. */
+    boolean walking(ServerLevel level, java.util.function.BooleanSupplier about) {
+        if (going == null) return range().asking() ? range().farther(level)
+                : range().walking(level, () -> level.getGameTime() % 60 == 0 && (about.getAsBoolean() || nearest(w.owner, level) != null));
+        if (there) return false;
         if (!w.owner.places.landscapeUnderstanding()) { stop(); return false; }
         // Standing still for something else is no «no way»: the walk's half a minute counts only while he walks (CompanionTravel).
         long now = w.owner.level().getGameTime();
@@ -121,7 +134,7 @@ final class CompanionLavaSeen {
         if (there) giveUp(level);
         if (c.getOwnerId() == null || !CompanionAgenda.running(c.getOwnerId()) || w.items.countCarried(Items.WATER_BUCKET) == 0) return false;
         going = nearest(c, level);
-        if (going == null) return false;
+        if (going == null) return range().farther(level);
         w.resetApproach();
         var goal = CompanionAgenda.goal(level.getServer(), c.getOwnerId());
         if (goal != null && !goal.id().equals(told)) {

@@ -439,6 +439,13 @@ public final class CompanionEndCrystals {
         if (owner != null) owner.sendSystemMessage(Component.literal(c.getName().getString() + ": " + line));
     }
 
+    /** A line of the fight the player is to hear: aloud, as {@link #WON}. */
+    void shout(String line) {
+        said.add(line);
+        if (said.size() > LINES_KEPT) said.removeFirst();
+        c.autonomySay(line, false);
+    }
+
     void stop() {
         shooting = false;
         dragon.stop();

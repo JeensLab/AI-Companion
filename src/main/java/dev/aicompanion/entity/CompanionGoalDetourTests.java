@@ -65,7 +65,7 @@ public final class CompanionGoalDetourTests {
     @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 4000)
     public static void whenNothingElseIsLeftTheGoalNamesWhatItLacks(GameTestHelper h) {
         var f = scene(h);
-        f.c.setItem(8, new ItemStack(Items.BOW)); f.c.setItem(9, new ItemStack(Items.ARROW, 64));
+        f.c.setItem(8, new ItemStack(Items.BOW)); f.c.setItem(9, new ItemStack(Items.ARROW, 64)); f.c.setItem(20, new ItemStack(Items.ARROW, 32));
         f.start("defeat_ender_dragon", 0);
         h.succeedWhen(() -> {
             var goal = f.goal();
@@ -83,7 +83,7 @@ public final class CompanionGoalDetourTests {
     @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 2000)
     public static void thePortalIsNotBegunWithoutTheFlintAndSteel(GameTestHelper h) {
         var f = scene(h);
-        f.c.setItem(8, new ItemStack(Items.BOW)); f.c.setItem(9, new ItemStack(Items.ARROW, 64));
+        f.c.setItem(8, new ItemStack(Items.BOW)); f.c.setItem(9, new ItemStack(Items.ARROW, 64)); f.c.setItem(20, new ItemStack(Items.ARROW, 32));
         f.c.setItem(10, new ItemStack(Items.WATER_BUCKET)); f.c.setItem(11, new ItemStack(Items.OBSIDIAN, 10));
         f.start("defeat_ender_dragon", 0);
         h.succeedWhen(() -> {
@@ -114,7 +114,7 @@ public final class CompanionGoalDetourTests {
         for (int x = 4; x <= 7; x++) for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(x, y, 4), x == 4 || x == 7 || y == 1 || y == 5 ? Blocks.OBSIDIAN : Blocks.AIR);
         h.setBlock(new BlockPos(5, 2, 4), Blocks.FIRE);
         f.c.setItem(2, ItemStack.EMPTY);
-        f.c.setItem(8, new ItemStack(Items.BOW)); f.c.setItem(9, new ItemStack(Items.ARROW, 64));
+        f.c.setItem(8, new ItemStack(Items.BOW)); f.c.setItem(9, new ItemStack(Items.ARROW, 64)); f.c.setItem(20, new ItemStack(Items.ARROW, 32));
         f.c.setItem(10, new ItemStack(Items.WATER_BUCKET)); f.c.setItem(11, new ItemStack(Items.OBSIDIAN, 10)); f.c.setItem(13, new ItemStack(Items.FLINT_AND_STEEL));
         f.start("defeat_ender_dragon", 0);
         f.goal().counter("food")[1] = CompanionAgenda.MAX_FAILURES - 1;

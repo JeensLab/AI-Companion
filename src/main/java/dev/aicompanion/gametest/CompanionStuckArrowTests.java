@@ -296,16 +296,21 @@ public final class CompanionStuckArrowTests {
         List<AbstractArrow> mine = new ArrayList<>();
         for (int z = 2; z <= 4; z++) mine.add(arrow(h, 1, z, c, new ItemStack(Items.ARROW)));
         ServerLevel level = h.getLevel();
-        BlockPos origin = h.absolutePos(new BlockPos(20, 1, 20));
+        BlockPos origin = h.absolutePos(new BlockPos(16, 1, 16));
         EnderDragon dragon = EntityType.ENDER_DRAGON.create(level);
         h.startSequence().thenWaitUntil(() -> h.assertTrue(c.getX() < h.absoluteVec(new Vec3(8, 1, 3)).x, "Not on the way to the arrows"))
                 .thenExecute(() -> {
+            // The player beyond the 20 blocks in which a sitting dragon turns its head to one, and its scan started anew each tick so that it
+            // neither turns nor tries to take off: every run is the same walk.
+            Vec3 off = h.absoluteVec(new Vec3(30.5, 1, 1.5));
+            player(h, c).teleportTo(off.x, off.y, off.z);
             new EndPodiumFeature(false).place(new FeaturePlaceContext<>(Optional.empty(), level, level.getChunkSource().getGenerator(), level.random, origin, NoneFeatureConfiguration.INSTANCE));
             dragon.setFightOrigin(origin);
-            dragon.moveTo(origin.getX() + .5, origin.getY() + 4, origin.getZ() + .5, 180, 0);
+            dragon.moveTo(origin.getX() + .5, origin.getY() + 4, origin.getZ() + .5, 140, 0);
             dragon.getPhaseManager().setPhase(EnderDragonPhase.SITTING_SCANNING);
             level.addFreshEntity(dragon);
             h.onEachTick(() -> {
+                dragon.getPhaseManager().getPhase(EnderDragonPhase.SITTING_SCANNING).begin();
                 if (dragon.getPhaseManager().getCurrentPhase().getPhase() != EnderDragonPhase.SITTING_SCANNING) dragon.getPhaseManager().setPhase(EnderDragonPhase.SITTING_SCANNING);
             });
         }).thenWaitUntil(() -> h.assertTrue(dragon.getHealth() < dragon.getMaxHealth(), "No blow yet, arrows lie " + mine.stream().filter(one -> !one.isRemoved()).count()

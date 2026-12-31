@@ -26,10 +26,17 @@ final class CompanionGathering {
      * down in the mine, whose stairs lead up first.
      */
     CompanionFarRange range() {
-        if (range == null) range = new CompanionFarRange(c.work, () -> c.work.afterWood != CompanionWork.Phase.SHOVEL, () -> !CompanionFacts.of(c).belowMine(),
+        if (range == null) range = new CompanionFarRange(c.work, CompanionFarRange.BOTH_WAYS, () -> c.work.afterWood != CompanionWork.Phase.SHOVEL, () -> !CompanionFacts.of(c).belowMine(),
                 () -> String.valueOf(c.work.woodKind()), "Дерева рядом нет — поищу подальше.", () -> "Ищу дерево подальше.",
                 () -> c.requestedLogs > c.logsRemaining ? "Возвращаюсь с дровами." : "Возвращаюсь.");
         return range;
+    }
+
+    private CompanionFarRange gravel;
+    /** A goal's search for gravel for its flint that goes farther. */
+    CompanionFarRange gravel() {
+        if (gravel == null) gravel = CompanionFarRange.rare(c.work, "Гравия", "Ищу гравий подальше.", () -> ground == CompanionGround.FLINT);
+        return gravel;
     }
 
     /** What the report of a wood search that found nothing says of how far he looked. */

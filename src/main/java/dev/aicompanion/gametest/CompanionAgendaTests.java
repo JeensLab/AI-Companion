@@ -302,7 +302,7 @@ public final class CompanionAgendaTests {
         var f = fixture(h); diamondsDone(f);
         f.c.setItem(2, new ItemStack(Items.COBBLESTONE, 64)); f.c.setItem(3, new ItemStack(Items.COOKED_BEEF, 16)); f.c.setItem(4, new ItemStack(Items.STICK, 4));
         f.c.setItem(5, new ItemStack(Items.FLINT_AND_STEEL)); f.c.setItem(6, new ItemStack(Items.WATER_BUCKET));
-        f.c.setItem(7, new ItemStack(Items.BOW)); f.c.setItem(8, new ItemStack(Items.ARROW, 64));
+        f.c.setItem(7, new ItemStack(Items.BOW)); f.c.setItem(8, new ItemStack(Items.ARROW, 64)); f.c.setItem(20, new ItemStack(Items.ARROW, 32));
         // A lit portal near the player meets the portal stage, and the ten obsidian that went into it.
         CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
         f.start("defeat_ender_dragon", 0);
@@ -654,7 +654,7 @@ public final class CompanionAgendaTests {
         var f = fixture(h); diamondsDone(f);
         f.c.setItem(2, new ItemStack(Items.COBBLESTONE, 64)); f.c.setItem(3, new ItemStack(Items.COOKED_BEEF, 16)); f.c.setItem(4, new ItemStack(Items.STICK, 4));
         f.c.setItem(7, new ItemStack(Items.FLINT_AND_STEEL)); f.c.setItem(8, new ItemStack(Items.WATER_BUCKET));
-        f.c.setItem(9, new ItemStack(Items.BOW)); f.c.setItem(10, new ItemStack(Items.ARROW, 64));
+        f.c.setItem(9, new ItemStack(Items.BOW)); f.c.setItem(10, new ItemStack(Items.ARROW, 64)); f.c.setItem(20, new ItemStack(Items.ARROW, 32));
         CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
         f.start("defeat_ender_dragon", 0);
         boolean[] seen = {false, false};

@@ -74,7 +74,8 @@ final class CompanionCraftOrder {
     private static boolean hasRecipe(Item item) {
         var server = ServerLifecycleHooks.getCurrentServer();
         return server != null && server.getRecipeManager().getRecipes().stream().map(holder -> holder.value())
-                .anyMatch(recipe -> (recipe.getType() == RecipeType.CRAFTING || recipe.getType() == RecipeType.SMELTING)
+                .anyMatch(recipe -> (recipe.getType() == RecipeType.CRAFTING || recipe.getType() == RecipeType.SMELTING
+                        || recipe instanceof net.minecraft.world.item.crafting.SmithingTransformRecipe)
                         && result(recipe, server.registryAccess()).is(item));
     }
 

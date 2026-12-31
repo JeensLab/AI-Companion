@@ -5,6 +5,7 @@ import dev.aicompanion.client.CompanionGoOnMark;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionMemoryFlow;
 import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.CompanionTaskQueue;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgenda;
@@ -280,6 +281,7 @@ public final class CompanionGoOnTests {
         companion.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
         companion.setItem(7, new ItemStack(Items.BOW));
         companion.setItem(8, new ItemStack(Items.ARROW, 64));
+        companion.setItem(20, new ItemStack(Items.ARROW, 32));
         CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
         h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "pursue_goal", "defeat_ender_dragon", 0).success(), "No dragon goal");
     }
@@ -463,5 +465,71 @@ public final class CompanionGoOnTests {
             h.assertTrue(at[0] == 5 && count(companion, Items.TORCH) >= 4, "The plan is not done: stage " + at[0] + ", " + companion.getLastTaskResult());
             link.close();
         });
+    }
+
+    /** «Дальше к дракону» said over the rest of a plan put aside by «стой»: the goal goes on, the plan stays for «продолжай работу». */
+    @GameTest(template = "tall_tree", batch = "go_on_onward", timeoutTicks = 1200)
+    public static void onwardToTheDragonLeavesThePlanPutAside(GameTestHelper h) {
+        CompanionEntity companion = miner(h);
+        var player = owner(h, companion);
+        pursueDragonToThePortal(h, companion);
+        companion.setItem(5, new ItemStack(Items.STICK, 4));
+        CompanionParkLink link = link(h, companion);
+        List<java.util.concurrent.CompletableFuture<?>> said = new ArrayList<>();
+        long[] at = {0, 0};
+        h.onEachTick(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            if (at[0] == 0 && goal.state() == CompanionAgenda.State.TOGETHER) {
+                link.submit(List.of(new PlannedAction("mine_ore", 0, ORES, "coal"), new PlannedAction("craft_item", 0, 4, "minecraft:torch")), "gametest-onward-plan", () -> false);
+                at[0] = 1;
+            } else if (at[0] == 1 && count(companion, Items.COAL) >= 1) {
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-onward-stay", () -> false);
+                at[0] = 2; at[1] = h.getTick();
+            } else if (at[0] == 2 && h.getTick() - at[1] >= 40) {
+                h.assertTrue(CompanionGoOn.onward(player, false) == null, "After «стой» he says he never stopped");
+                said.add(link.submit(List.of(onward(player, "Олег, давай дальше к дракону")), "gametest-onward-goal", () -> false));
+                at[0] = 3;
+            } else if (at[0] == 3 && said.getLast().isDone()) {
+                h.assertTrue(goal.state() != CompanionAgenda.State.HELD && !companion.hasActiveWorkOrder() && count(companion, Items.TORCH) == 0,
+                        "The plan was taken up for the goal: goal " + goal.state() + ", " + companion.getLastTaskResult());
+                link.submit(List.of(word("Олег, продолжай работу")), "gametest-onward-work", () -> false);
+                at[0] = 4;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(at[0] == 4 && count(companion, Items.TORCH) >= 4, "The plan put aside is not done: stage " + at[0] + ", " + companion.getLastTaskResult());
+            link.close();
+        });
+    }
+
+    /** Said to him at a step of the dragon goal: the answer of the bare word, and neither it nor the command starts the step anew. */
+    @GameTest(template = "tall_tree", batch = "go_on_onward_work", timeoutTicks = 600)
+    public static void onwardToOneAtTheDragonGoalLeavesItsStep(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        var player = owner(h, companion);
+        h.assertTrue(CompanionEvents.executeAction(player, "pursue_goal", "defeat_ender_dragon", 0).success(), "No dragon goal");
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal.state() == CompanionAgenda.State.ACTIVE && companion.busyForOrders(), "No step yet: " + goal.state() + " " + companion.getLastTaskResult());
+            long work = companion.activeWorkId();
+            String answer = CompanionGoOn.onward(player, false);
+            h.assertTrue(answer != null && answer.startsWith("Я и не бросал."), "Not the answer of one at work: " + answer);
+            var command = onward(player, "дальше к дракону");
+            var result = CompanionEvents.executeAction(player, command.type(), command.item(), 1);
+            h.assertTrue(result.success() && companion.activeWorkId() == work && goal.state() == CompanionAgenda.State.ACTIVE && companion.busyForOrders(),
+                    "The step was started anew: " + result.message());
+            CompanionEvents.executeAction(player, "goal_cancel", "", 1);
+            h.assertTrue(CompanionGoOn.onward(player, true) == null, "Said with the goal cancelled");
+        });
+    }
+
+    /** The command of the words with the server's sign read for this player, as the client reads it. */
+    private static PlannedAction onward(ServerPlayer player, String said) {
+        var before = CompanionWorkCommands.dragonGoal;
+        try {
+            CompanionWorkCommands.dragonGoal = () -> CompanionAgenda.dragonGoal(player.getUUID());
+            return word(said);
+        } finally { CompanionWorkCommands.dragonGoal = before; }
     }
 }
