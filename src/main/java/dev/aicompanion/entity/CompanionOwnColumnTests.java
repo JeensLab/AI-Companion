@@ -64,13 +64,25 @@ public final class CompanionOwnColumnTests {
 
     /** The player over on another height far off, higher than he is: down all the same, over to him, and no second column by the tower. */
     @GameTest(template = "tall_tree", timeoutTicks = 2400, skyAccess = true)
-    public static void toAPlayerOnAFarTowerHeComesDownOnce(GameTestHelper h) {
-        BlockPos by = new BlockPos(-8, 0, -11), far = new BlockPos(29, TOP, 29);
+    public static void toAPlayerOnAFarTowerHeComesDownOnce(GameTestHelper h) { farTower(h, TOP); }
+
+    /** On a height like his own, with blocks to spare and open air over him: no column of his goes up to there, so none is waited for (live, 31.12). */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, skyAccess = true)
+    public static void toAPlayerAsHighOnAFarTowerHeComesDownWithBlocksLeft(GameTestHelper h) { farTower(h, STOPPED); }
+
+    private static void farTower(GameTestHelper h, int top) {
+        BlockPos by = new BlockPos(-8, 0, -11), far = new BlockPos(29, top, 29);
         CompanionEntity c = climber(h, by);
-        for (BlockPos pos : BlockPos.betweenClosed(far.offset(-1, GROUND - TOP, -1), far.offset(1, -1, 1))) h.setBlock(pos, Blocks.OBSIDIAN);
+        for (BlockPos pos : BlockPos.betweenClosed(far.offset(-1, GROUND - top, -1), far.offset(1, -1, 1))) h.setBlock(pos, Blocks.OBSIDIAN);
         h.startSequence()
                 .thenWaitUntil(() -> up(h, c, by))
-                .thenExecute(() -> move(h, c, far))
+                .thenExecute(() -> {
+                    if (top == STOPPED) {
+                        for (int y = 0; y <= 5; y++) h.setBlock(FOOT.offset(by).atY(STOPPED + y), Blocks.AIR);
+                        c.setItem(3, new ItemStack(Items.COBBLESTONE, 64));
+                    }
+                    move(h, c, far);
+                })
                 .thenWaitUntil(() -> h.assertTrue(y(h, c) == GROUND, "Still on top: " + at(h, c) + " | " + c.watchDetail()))
                 .thenWaitUntil(() -> h.assertTrue(player(h, c).position().subtract(c.position()).horizontalDistance() < 8, "Not over to him: " + at(h, c) + " | " + c.watchDetail()))
                 .thenExecuteFor(400, () -> {

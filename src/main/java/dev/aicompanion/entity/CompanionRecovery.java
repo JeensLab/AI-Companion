@@ -99,9 +99,9 @@ final class CompanionRecovery {
     private BlockPos left;
     void leftColumn(BlockPos pos) { left = pos.immutable(); }
     boolean farOff(Vec3 to) { return to.subtract(owner.position()).horizontalDistance() > FAR; }
-    /** On top of his column with the player far aside, and it goes no higher: something over it, or nothing to build of, and nothing to dig on through. */
+    /** On top of his column with the player far aside, and it goes no higher: the player no higher himself, something over it, or nothing to build of, and nothing to dig on through. */
     boolean endsShortOf(net.minecraft.server.level.ServerPlayer player) {
-        if (!farOff(player.position()) || !raised(feet().below()) || !(owner.level() instanceof ServerLevel level) || canJump(level) && blocksCarried() > 0) return false;
+        if (!farOff(player.position()) || !raised(feet().below()) || !(owner.level() instanceof ServerLevel level) || player.getY() > owner.getY() + .5 && canJump(level) && blocksCarried() > 0) return false;
         if (destination == null) destination = player.blockPosition();
         return findDigTarget(level) == null;
     }
