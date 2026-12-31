@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.AICompanionMod;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -10,7 +11,7 @@ import java.util.Locale;
 
 /** Local Minecraft 1.21.1 reference articles; the ones matching the player's words travel with the current request only. */
 public final class CompanionKnowledge {
-    private static final String ROOT = "/data/aicompanion/knowledge/";
+    private static final String ROOT = "/data/" + AICompanionMod.MOD_ID + "/knowledge/";
     private static final String[] FILES = {
             "crafting-smelting.md", "enchanting-anvil.md", "brewing.md", "nether.md", "end-dragon.md",
             "mobs-spawning.md", "farming-breeding.md", "villagers-trading.md", "redstone-basics.md",

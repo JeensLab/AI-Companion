@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionContainers;
 
@@ -29,7 +30,7 @@ public final class CompanionDialogue {
             String id = matcher.group(), namespace = matcher.group(1);
             var location = net.minecraft.resources.ResourceLocation.tryParse(id);
             // Another namespace is left alone unless it really is an item: a URL or a dimension id is no thing of ours.
-            if (!"minecraft".equals(namespace) && !"aicompanion".equals(namespace)
+            if (!"minecraft".equals(namespace) && !AICompanionMod.MOD_ID.equals(namespace)
                     && (location == null || !net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(location))) continue;
             String name = itemName(id);
             matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(name.equals(id) ? matcher.group(2).replace('_', ' ') : name));
