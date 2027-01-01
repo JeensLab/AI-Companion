@@ -29,7 +29,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.client.settings.KeyModifier;
 import org.lwjgl.glfw.GLFW;
 
@@ -45,7 +44,7 @@ import java.util.function.Function;
 /** The same placement session survives switching between the catalogue screen and the in-world HUD. */
 final class CompanionGhostPlacement {
     private static KeyMapping key(String name, int code) {
-        return new KeyMapping("key.aicompanion.placement_" + name, KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, code, "key.categories.aicompanion");
+        return new CompanionKey("key.aicompanion.placement_" + name, code);
     }
 
     static final KeyMapping OPEN = key("open", GLFW.GLFW_KEY_B), CONFIRM = key("confirm", GLFW.GLFW_KEY_ENTER),
@@ -531,12 +530,9 @@ final class CompanionGhostPlacement {
 
     static String keyName(KeyMapping key) {
         var bound = key.getKey();
-        // Keep letter shortcuts recognizable when the OS input language changes.
         if (bound.getType() == InputConstants.Type.KEYSYM && key.getKeyModifier() == KeyModifier.NONE) {
             if (bound.getValue() == GLFW.GLFW_KEY_UP) return "↑";
             if (bound.getValue() == GLFW.GLFW_KEY_DOWN) return "↓";
-            if (bound.getValue() >= GLFW.GLFW_KEY_A && bound.getValue() <= GLFW.GLFW_KEY_Z)
-                return Character.toString(bound.getValue());
         }
         return key.getTranslatedKeyMessage().getString();
     }
