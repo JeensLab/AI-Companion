@@ -786,10 +786,13 @@ public final class CompanionWorkCommands {
             return count >= 1 && count <= dev.aicompanion.entity.CompanionWork.MAX_LEAVES
                     ? new PlannedAction("obtain_item", 0, count, dev.aicompanion.entity.CompanionLeaves.FAMILY) : null;
         }
-        // «Сруби дерево», «наруби дров»: the trunk, any species — the wood order the model used to plan, now without it.
-        var wood = Pattern.compile("^(?:сруби|наруби|поруби|наколи)(?: мне| нам| себе)?\\s+(дерево|дерева|деревце|дров|дрова|дровец|бревна|бревен)"
+        // «Сруби дерево», «наруби дров», «добудь древесины»: the trunk, any species — the wood order the model used to plan, now without it.
+        var wood = Pattern.compile("^(?:(?:сруби|наруби|поруби|наколи)(?: мне| нам| себе)?\\s+(?:дерево|дерева|деревце|дров|дрова|дровец|бревна|бревен|древесину|древесины)"
+                + "|((?:до|да)будь(?:ка)?)(?: мне| нам| себе)?\\s+(?:дерево|дерева|древесину|древесины))"
                 + "(?:\\s+(?:рядом|поблизости))?$").matcher(bare);
         if (wood.matches()) {
+            // «Добудь всё дерево», «добудь много дерева»: how much that is, the model says.
+            if (wood.group(1) != null && (said.count() == CompanionNumbers.AS_MANY || said.count() == CompanionNumbers.MORE)) return null;
             int count = said.trees(value) ? Math.min(CompanionPlanCodec.WOOD_STEP, said.count() * CompanionNumbers.LOGS_A_TREE) : amount(said.count(), 8, 16, 16);
             return count >= 1 && count <= 16 ? new PlannedAction("gather_wood", 0, count, "") : null;
         }
