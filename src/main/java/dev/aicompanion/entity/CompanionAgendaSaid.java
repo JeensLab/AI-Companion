@@ -31,7 +31,7 @@ final class CompanionAgendaSaid {
     static void emptyTrip(Goal goal, CompanionEntity c, Milestone trip, List<Integer> before, CompanionFacts facts) {
         int have = facts.carried(Items.DIAMOND);
         // The second and third numbers of a mine step's progress: the diamonds and the opened cells it began with (Milestone.progress).
-        if (CompanionAgendaMine.ironTrip(trip) || before == null || have > before.get(1) || facts.mineOpened() <= before.get(2)) return;
+        if (CompanionAgendaMine.ironTrip(trip) || !c.diamondMine() || before == null || have > before.get(1) || facts.mineOpened() <= before.get(2)) return;
         once(goal, c, "Пусто. Алмазов " + have + ", нужно " + trip.count() + ", копаю дальше.");
     }
 
