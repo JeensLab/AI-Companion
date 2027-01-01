@@ -183,6 +183,8 @@ final class CompanionAgendaTogether {
             // Some of it spent on other steps: what comes after counts from what is left.
             goal.bowStock = Math.min(goal.bowStock, stock);
         }
+        // Announced already, the step would not be looked at again: home from the Nether with the arrows spent.
+        if (at != null && !at.key().equals(END)) bowOnceMore(goal, at, facts);
         if (at != null && at.key().equals(goal.announced) && (!facts.home() || goal.reached.contains(SET_OUT) && !goal.reached.contains(BOW_AGAIN)) && handy(goal, c, at, facts).isEmpty()) {
             tellOfTheBlazes(data, goal, c, at, facts);
             return false;
@@ -207,7 +209,10 @@ final class CompanionAgendaTogether {
         goal.bowStock = bowStock(facts); goal.bowPrey = facts.prey(Items.STRING);
         // With a bow and some arrows he is not without a bow: only the rest of the arrows waits.
         int arrows = facts.carried(Items.BOW) > 0 ? facts.carried(Items.ARROW) : 0;
-        if (!why.equals(goal.said)) c.autonomySay((arrows > 0 ? "Стрел у меня " + arrows + (CompanionAgendaWaits.fullBag(why) ? ", а сумка полна." : ", больше пока не набрать.") : "Лук пока отложу: " + why) + " Займусь остальным.");
+        String line = (arrows > 0 ? "Стрел у меня " + arrows + (CompanionAgendaWaits.fullBag(why) ? ", а сумка полна." : ", больше пока не набрать.") : "Лук пока отложу: " + why) + " Займусь остальным.";
+        // A try that ends as the one before it is not told again.
+        if (!line.equals(goal.bowLine)) c.autonomySay(line);
+        goal.bowLine = line;
         goal.said = why;
         // Named as the next step already: a «Дальше: …» in the same second would talk over the line above.
         Milestone next = CompanionAgenda.next(goal, facts);
@@ -215,9 +220,12 @@ final class CompanionAgendaTogether {
         return true;
     }
 
-    /** With a bow and some arrows the rest of them never stops the goal, whatever keeps him from them: true when they are put off. */
+    /**
+     * With a bow and some arrows the rest of them never stops the goal, whatever keeps him from them, and neither does a bow or arrows gone for
+     * once more: true when they are put off.
+     */
     static boolean arrowsWait(Goal goal, Milestone milestone, CompanionEntity c, String why) {
-        return milestone.kind() == Kind.BOW && lack(CompanionFacts.of(c)) == null && rests(goal, milestone, c, false, why);
+        return milestone.kind() == Kind.BOW && (goal.reached.contains(BOW_AGAIN) || lack(CompanionFacts.of(c)) == null) && rests(goal, milestone, c, false, why);
     }
 
     /** What a bow is made of and he carries: string and wood. */
@@ -228,13 +236,24 @@ final class CompanionAgendaTogether {
 
     /**
      * Before they set out through the portal the bow put off, and at the End's door with nothing to shoot with, is tried once more: a full bag
-     * or bare ground is often behind him by then. True when the bow is the goal's next step.
+     * or bare ground is often behind him by then. Short of arrows it is tried once more before the portal and once before the way to the
+     * stronghold, and only by day, above ground and with the player beside him; otherwise the try is kept. True when the bow is the next step.
      */
     static boolean bowOnceMore(Goal goal, Milestone next, CompanionFacts facts) {
-        boolean end = next.key().equals(END);
-        if (!facts.home() || !end && !next.key().equals(NETHER) || !(end ? lack(facts) != null : goal.bowPutOff) || !goal.bowTried.add(next.key())) return false;
+        String at = next.key();
+        if (!facts.home() || !at.equals(END) && !at.equals(NETHER) && !at.equals(STRONGHOLD)) return false;
+        boolean due = at.equals(END) ? lack(facts) != null : at.equals(NETHER) && goal.bowPutOff || shortOfArrows(goal, facts);
+        if (!due || !goal.bowTried.add(at)) return false;
         goal.bowPutOff = false; goal.reached.add(BOW_AGAIN);
         return true;
+    }
+
+    /** No bow or few arrows, and here and now is a time to go for them: no climb out of the mine, no wait for the morning, nobody left behind. */
+    private static boolean shortOfArrows(Goal goal, CompanionFacts facts) {
+        CompanionEntity c = facts.companion();
+        return goal.book().milestones().stream().anyMatch(step -> step.kind() == Kind.BOW)
+                && (facts.carried(Items.BOW) == 0 || facts.carried(Items.ARROW) < CompanionMilestones.ARROWS_ENOUGH)
+                && !facts.belowMine() && !c.level().isNight() && CompanionFacts.beside(c.getOwnerPlayer(), c);
     }
 
     /** What he has nothing to shoot the End's crystals with: no bow, or not one arrow; null when he can shoot. */
@@ -244,7 +263,7 @@ final class CompanionAgendaTogether {
 
     /** «Продолжай»: the put off is tried again, and at home what he makes alone is looked over, unless they stand at the End's portal already. */
     static void again(Goal goal, CompanionEntity c) {
-        goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.blazesSaid = 0; goal.bowTried.clear();
+        goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.bowLine = ""; goal.blazesSaid = 0; goal.bowTried.clear();
         if (c.level().dimension() != Level.OVERWORLD) return;
         // They set out by the player's own word too, with no step of the goal that said so (game 30.12: from the open portal up for cobblestone).
         if (goal.reached.contains(STRONGHOLD)) goal.reached.add(SET_OUT); else goal.reached.remove(SET_OUT);
