@@ -11,7 +11,7 @@ import static dev.aicompanion.client.CompanionChat.companionName;
 
 /**
  * What Oleg says in the chat and aloud: the voice replies, shouts, warnings and the visible lines of the window. The
- * diagnostics rows keep metadata only ({@link CompanionChatLog}); the lines live in the session.
+ * chat journal rows go through {@link CompanionChatLog}; the visible lines live in the session.
  */
 final class CompanionChatOutput {
     private final CompanionChatSession session;

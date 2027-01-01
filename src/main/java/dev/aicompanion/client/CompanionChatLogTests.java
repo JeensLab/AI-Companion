@@ -12,31 +12,42 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionChatLogTests {
-    private static final String PRIVATE_PHRASE = "секретное личное сообщение 47";
+    private static final String TYPED_PHRASE = "секретное личное сообщение 47";
+    private static final String SPOKEN_PHRASE = "секретное личное донесение 47";
+    private static final String REPLY = "Хорошо, иду.";
 
     @GameTest(template = "empty")
-    public static void theChatJournalKeepsOnlyMetadataOfTheWords(GameTestHelper h) throws IOException {
+    public static void theChatJournalKeepsTheWordsAndSourceOfTheConversation(GameTestHelper h) throws IOException {
+        h.assertTrue(TYPED_PHRASE.length() == SPOKEN_PHRASE.length() && !TYPED_PHRASE.equals(SPOKEN_PHRASE),
+                "The test phrases must differ at the same length");
         CompanionDiagnostics.configure(true);
         String trace = CompanionDiagnostics.newTrace();
-        CompanionChatLog.playerMessage(trace, "text", PRIVATE_PHRASE);
-        CompanionChatLog.playerMessage(trace, "voice_transcript", PRIVATE_PHRASE);
-        CompanionChatLog.companionReply(trace, "model", PRIVATE_PHRASE);
+        CompanionChatLog.playerMessage(trace, "text", TYPED_PHRASE);
+        CompanionChatLog.playerMessage(trace, "voice_transcript", SPOKEN_PHRASE);
+        CompanionChatLog.companionReply(trace, "model", REPLY);
         CompanionDiagnostics.flush();
         List<String> rows = journalRows(trace);
         h.assertTrue(rows.size() == 3, "The chat rows are not in the journal: " + rows.size());
+        Map<String, String> texts = new HashMap<>();
         for (String row : rows) {
             var event = JsonParser.parseString(row).getAsJsonObject();
-            h.assertTrue(!row.contains(PRIVATE_PHRASE), "The journal holds the words themselves: " + row);
-            h.assertTrue(event.has("textLength") && event.get("textLength").getAsInt() == PRIVATE_PHRASE.length(),
-                    "The row does not carry the metadata length: " + row);
-            h.assertTrue(event.has("source"), "The row lost its source: " + row);
-            h.assertTrue(!event.has("text"), "The row still has a raw text field: " + row);
+            h.assertTrue(event.has("source") && event.has("text"), "The row lost its source or text: " + row);
+            h.assertTrue(event.get("text").isJsonPrimitive() && !event.get("text").getAsString().isEmpty(),
+                    "The row has no words to read in a complaint: " + row);
+            texts.put(event.get("event").getAsString() + "|" + event.get("source").getAsString(), event.get("text").getAsString());
         }
+        h.assertTrue(TYPED_PHRASE.equals(texts.get("player_message|text")), "The typed phrase was lost: " + texts);
+        h.assertTrue(SPOKEN_PHRASE.equals(texts.get("player_message|voice_transcript")), "The recognised speech was lost: " + texts);
+        h.assertTrue(REPLY.equals(texts.get("companion_reply|model")), "The reply was lost: " + texts);
+        h.assertTrue(!texts.get("player_message|text").equals(texts.get("player_message|voice_transcript")),
+                "Two different phrases of one length became the same journal text: " + texts);
         h.succeed();
     }
 

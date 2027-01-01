@@ -168,12 +168,15 @@ final class CompanionChatActions {
         if (reply.actions().size() != 1) return false;
         PlannedAction action = reply.actions().getFirst();
         if (!CompanionDeathCommands.ACTIONS.contains(action.type())) return false;
-        if (deathTurn == session.deathConversationTurn()) {
-            PlannedAction read = "guide_death".equals(action.type())
-                    ? new PlannedAction("offer_death_guide", 0, action.count(), action.item()) : action;
-            readRememberedPlace(CompanionPlanCodec.validateStep(read), trace);
-        }
+        if (deathTurn == session.deathConversationTurn()) readRememberedPlace(localDeathAction(action), trace);
         return true;
+    }
+
+    /** The local action behind a model death step: the offer is built only after the written step passes the codec. */
+    static PlannedAction localDeathAction(PlannedAction action) {
+        PlannedAction checked = CompanionPlanCodec.validateStep(action);
+        return "guide_death".equals(checked.type())
+                ? new PlannedAction("offer_death_guide", 0, checked.count(), checked.item()) : checked;
     }
 
     private void answerPet(java.util.UUID companionId, CompanionPet kind, long workId, String answer) {

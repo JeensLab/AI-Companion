@@ -31,16 +31,19 @@ public final class CompanionPlanCodecStepTests {
     }
 
     @GameTest(template = "empty")
-    public static void theOfferOfAGuideIsInTheAllowlistAndCheckedAsADeathStep(GameTestHelper h) {
-        var offer = CompanionPlanCodec.validateStep(new PlannedAction("offer_death_guide", 0, 2, ""));
+    public static void theModelGuideIsCheckedBeforeItBecomesALocalOffer(GameTestHelper h) {
+        h.assertTrue(refused(() -> CompanionPlanCodec.parsePlan(JsonParser.parseString(
+                        "{\"steps\":[{\"action\":\"offer_death_guide\",\"count\":2}]}"))),
+                "The codec accepted an internal offer step from the model");
+        h.assertTrue(refused(() -> CompanionPlanCodec.validateStep(new PlannedAction("offer_death_guide", 0, 2, ""))),
+                "The codec validated an internal offer step from the model");
+        var offer = CompanionChatActions.localDeathAction(new PlannedAction("guide_death", 0, 2, ""));
         h.assertTrue("offer_death_guide".equals(offer.type()) && offer.count() == 2 && offer.item().isEmpty(),
-                "The offer step did not survive the codec: " + offer);
-        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(
-                "{\"steps\":[{\"action\":\"offer_death_guide\",\"count\":2}]}"));
-        h.assertTrue(plan.size() == 1 && "offer_death_guide".equals(plan.getFirst().type()),
-                "The codec refused the offer step from the model: " + plan);
-        h.assertTrue(refused(() -> CompanionPlanCodec.validateStep(new PlannedAction("offer_death_guide", 0, 11, ""))),
+                "A valid model guide step did not become a local offer: " + offer);
+        h.assertTrue(refused(() -> CompanionPlanCodec.validateStep(new PlannedAction("guide_death", 0, 11, ""))),
                 "An offer over the death list was accepted");
+        h.assertTrue(refused(() -> CompanionChatActions.localDeathAction(new PlannedAction("guide_death", 0, 11, ""))),
+                "A local offer over the death list was accepted");
         h.assertTrue(refused(() -> CompanionPlanCodec.validateStep(new PlannedAction("guide_death", 0, 1, "дача"))),
                 "A death order with an item was accepted");
         h.assertTrue(refused(() -> CompanionPlanCodec.parsePlan(JsonParser.parseString(
