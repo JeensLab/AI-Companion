@@ -31,11 +31,6 @@ final class MaterialsMilestone extends Milestone {
     }
 
     @Override
-    Milestone mined(CompanionFacts facts, boolean fallback, List<Milestone> all) {
-        return Milestone.of(key, Kind.EXPEDITION, null, Tier.DIAMOND, Items.DIAMOND, need(facts, fallback, all, true), label(fallback), true);
-    }
-
-    @Override
     boolean satisfiedNow(CompanionFacts facts, boolean fallback, List<Milestone> all) {
         return facts.carried(CompanionMilestones.effective(tier, fallback).material) >= need(facts, fallback, all, true);
     }

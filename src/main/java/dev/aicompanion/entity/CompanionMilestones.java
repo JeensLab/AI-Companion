@@ -11,6 +11,7 @@ import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.ToIntFunction;
 
@@ -125,6 +126,21 @@ public final class CompanionMilestones {
         Milestone withDone() { return copy(count, label, true); }
 
         Milestone met() { return withDone(); }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (other == null || getClass() != other.getClass()) return false;
+            Milestone that = (Milestone) other;
+            return count == that.count && supported == that.supported && done == that.done
+                    && Objects.equals(key, that.key) && kind == that.kind && piece == that.piece
+                    && tier == that.tier && item == that.item && Objects.equals(label, that.label);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(key, kind, piece, tier, item, count, label, supported, done);
+        }
 
         public String key() { return key; }
         public Kind kind() { return kind; }
