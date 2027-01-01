@@ -3,9 +3,12 @@ package dev.aicompanion.client;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.client.CompanionPlanRun.Pending;
 import dev.aicompanion.entity.CompanionActionResult;
-import dev.aicompanion.entity.CompanionCrafting;
-import dev.aicompanion.entity.CompanionWoodKind;
 import dev.aicompanion.entity.CompanionActionResult.Status;
+import dev.aicompanion.entity.CompanionCrafting;
+import dev.aicompanion.entity.CompanionGame;
+import dev.aicompanion.entity.CompanionLeaves;
+import dev.aicompanion.entity.CompanionWoodKind;
+import dev.aicompanion.entity.CompanionWork;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
@@ -43,7 +46,6 @@ public final class CompanionPlanRunner {
     public static final Set<String> WORK = Set.of(CompanionSampleOrder.ACTION, CompanionBlockOrder.ACTION, CompanionFoundationOrder.ACTION, "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests",
             "build_house", "craft_item", "place_block", "give_items", "give_wood", "smelt_items", "mine_ore", "brew_potions", "upgrade_gear", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "dig_for_diamonds", "use_bone_meal", "compost_meal", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
             "tame_cat", "find_cat", "sit_cat", "tame_dog", "find_dog", "sit_dog", "tame_parrot", "find_parrot", "sit_parrot", "tame_horse", "ride_horse");
-    /** Whether a plan of this one step is put aside whole for a call of the model's plan: work, but not a dig that puts itself aside (CompanionParkedOrder). */
     static boolean keptAlone(String type) { return CompanionPlanVerdict.keptAlone(type); }
 
     public interface Port {
@@ -151,6 +153,7 @@ public final class CompanionPlanRunner {
         // The step as it runs now (a retry asks only for what is left): the rest of a cancel starts with it.
         if (action != null) { run.running = action; run.runningAt = index; }
         if (action != null && run.obtain == null && !"obtain_item".equals(action.type())) run.lastObtain = null;
+
         // The first step that needs the product of the parked batch, or the end of the plan, waits for it and collects it.
         if (settleFirst(run, index, action))
             return settle(run, false).thenCompose(goesOn -> {
@@ -159,17 +162,21 @@ public final class CompanionPlanRunner {
                 return CompletableFuture.completedFuture(index);
             });
         if (index >= run.plan.size() && !run.replan) return CompletableFuture.completedFuture(index);
+
         Port port = run.port;
         var justMade = resolveJustMade(run, index, action, retried, port);
         if (justMade != null) return justMade;
+
         port.progress(List.copyOf(run.plan), index);
         if (port.cancelled()) return cancelStep(run, index, port);
         if (run.replan) return replan(run, index);
+
         var resume = resumeGoal(run, index, action, retried, port);
         if (resume != null) return resume;
         var apart = apartFirst(run, index, action, retried, port);
         if (apart != null) return apart;
         if ("obtain_item".equals(action.type())) return startObtain(run, index, action, port);
+
         var craft = craftSupply(run, index, action, retried, port);
         if (craft != null) return craft;
         return checkpointOrDispatch(run, index, action, retried, port);
@@ -180,7 +187,9 @@ public final class CompanionPlanRunner {
         CompanionDiagnostics.event(port.trace(), "step_cancelled", "step", index + 1, "reason", "generation_changed");
         run.reports.add("План отменён командой остановки.");
         run.cancelled = true;
-        CompanionPlanRest.keepRest(run, index, run.pending == null ? 0 : CompanionPlanRun.batchOf(run.pending.parked()), run.pending == null ? null : run.pending.action());
+        long batch = run.pending == null ? 0 : CompanionPlanRun.batchOf(run.pending.parked());
+        PlannedAction smelt = run.pending == null ? null : run.pending.action();
+        CompanionPlanRest.keepRest(run, index, batch, smelt);
         return CompletableFuture.completedFuture(index);
     }
 
@@ -278,7 +287,7 @@ public final class CompanionPlanRunner {
         if (first) run.obtainDirect = directOrder;
         boolean requested = givesLater ? false
                 : continuing ? !run.obtainTotal
-                : first ? run.craftRequested == null && !run.obtainTotalPending && !port.wholeBagObtains()
+                : first ? directOrder
                 : !run.obtainTotal;
         boolean resumed = first && (action.interrupted() || continuing);
         return port.beginObtain(action, requested, resumed).thenCompose(newOnly -> {
@@ -302,9 +311,16 @@ public final class CompanionPlanRunner {
         run.plan.addAll(index, expansion.steps());
         // The chain's own promise is what the world really gives (a portal frame's ten from one block above him is one):
         // the replan after each of its steps asks for that part only, so a shortage the world cannot fill is not asked
-        // again and the order ends with the honest count (PATH7).
-        run.obtain = promisedObtain(action, expansion.steps()); run.obtainEnd = index + expansion.steps().size(); run.obtainSteps = 0; run.noGain = 0; run.noGainFailure = null; run.lastFailed = false;
-        run.gathered.clear(); run.barren.clear();
+        // again and the order ends with the honest count.
+        run.obtain = promisedObtain(action, expansion.steps());
+        run.obtainEnd = index + expansion.steps().size();
+        run.obtainSteps = 0;
+        run.noGain = 0;
+        run.noGainFailure = null;
+        run.lastFailed = false;
+        run.gathered.clear();
+        run.barren.clear();
+
         return port.carried(action.item()).thenCompose(have -> {
             run.obtainBag = have;
             return step(run, index, run.plan.get(index), false);
@@ -313,7 +329,7 @@ public final class CompanionPlanRunner {
 
     /** The obtain_item's own count as the chain's verify step promises it, or the order itself when the chain has no verify (all visible blocks). */
     private static PlannedAction promisedObtain(PlannedAction action, List<PlannedAction> steps) {
-        boolean allVisible = "obtain_item".equals(action.type()) && action.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE;
+        boolean allVisible = "obtain_item".equals(action.type()) && action.count() == CompanionWork.ALL_VISIBLE;
         for (int at = steps.size() - 1; at >= 0 && !allVisible; at--) {
             PlannedAction step = steps.get(at);
             if ("verify_item".equals(step.type()))
@@ -329,12 +345,17 @@ public final class CompanionPlanRunner {
     private static CompletableFuture<Integer> craftSupply(CompanionPlanRun run, int index, PlannedAction action, boolean retried, Port port) {
         if (!"craft_item".equals(action.type()) || action.count() <= 0 || retried || run.obtain != null && index < run.obtainEnd
                 || run.asked.merge(action, 1, Integer::sum) > MAX_SUPPLY_ASKS) return null;
-        return port.craftTakes(action, run.plan.stream().anyMatch(step -> PlannedAction.FOR_PLAYER.equals(step.slot()) && step.item().equals(action.item()))).thenCompose(takes -> {
+        return port.craftTakes(action, handsForPlayer(run.plan, action.item())).thenCompose(takes -> {
             run.supply.addAll(takes);
             if (takes.isEmpty()) run.asked.put(action, MAX_SUPPLY_ASKS);
             run.plan.addAll(index, takes);
             return step(run, index, run.plan.get(index), false);
         });
+    }
+
+    /** Whether a later step of the plan hands this item over to the player. */
+    private static boolean handsForPlayer(List<PlannedAction> plan, String item) {
+        return plan.stream().anyMatch(step -> PlannedAction.FOR_PLAYER.equals(step.slot()) && item.equals(step.item()));
     }
 
     /** A step boundary of the plan itself: a cooked batch of another request that is near is collected now (CompanionServerPlanPort.checkpoint). */
@@ -377,12 +398,14 @@ public final class CompanionPlanRunner {
         boolean settle = CompanionPlanVerdict.isWork(action.type()) && (index > 0 || retried);
         // A hand-over turned away was put off till later («Закончу дело — посмотрю»): it waits for the end of that work, however long; a cancel ends it.
         int wait = retried && "give_items".equals(action.type()) ? Integer.MAX_VALUE : IDLE_WAIT_SECONDS;
+
         return (settle ? idle(port, action, wait) : port.state(action)).thenCompose(before -> {
             CompanionDiagnostics.event(port.trace(), "step_started", "step", number, "action", action, "attempt", retried ? 2 : 1);
             // A craft the plan hands to the player, the one inside its obtain_item chain too.
-            PlannedAction sent = "craft_item".equals(action.type()) && run.plan.stream().anyMatch(step -> PlannedAction.FOR_PLAYER.equals(step.slot()) && step.item().equals(action.item()))
+            PlannedAction sent = "craft_item".equals(action.type()) && handsForPlayer(run.plan, action.item())
                     ? new PlannedAction(action.type(), 0, action.count(), action.item(),
-                            run.obtain != null && index < run.obtainEnd ? PlannedAction.FOR_PLAYER_MORE : PlannedAction.FOR_PLAYER) : action;
+                            run.obtain != null && index < run.obtainEnd ? PlannedAction.FOR_PLAYER_MORE : PlannedAction.FOR_PLAYER)
+                    : action;
             return port.run(sent).thenCompose(attempt -> after(run, index, action, retried, before, attempt));
         });
     }
@@ -392,6 +415,7 @@ public final class CompanionPlanRunner {
         Port port = run.port;
         CompanionActionResult parked = attempt.result();
         if (parked.status() == Status.PARKED && parked.evidence() != null) port.own(parked.evidence().workId());
+
         return port.state(action).thenCompose(now -> {
             List<PlannedAction> later = run.plan.subList(index + 1, run.plan.size());
             Judged judged = decideAfterVerdict(run, action, retried, before, now, attempt, later);
@@ -407,6 +431,7 @@ public final class CompanionPlanRunner {
         Port port = run.port;
         CompanionActionResult parked = attempt.result();
         Verdict judged = decide(action, attempt, before, now, later, retried, run.recoveries, port.cancelled());
+
         // «Сплавь всё железо и золото» with no iron carried: the gold is smelted all the same; refused only when none of them is.
         boolean noneOfThis = judged.decision() == Decision.STOP && parked.status() == Status.SHORTAGE && CompanionPlanVerdict.wholeSmelt(action)
                 && ++run.absent < run.plan.stream().filter(CompanionPlanVerdict::wholeSmelt).count();
@@ -417,6 +442,7 @@ public final class CompanionPlanRunner {
         // One turned away while he finishes something is tried again, as any step is.
         boolean supplied = "take_items".equals(action.type()) && run.supply.contains(action) && !"cancelled".equals(judged.reason())
                 && !"companion_busy".equals(judged.reason());
+
         Verdict verdict = supplied ? new Verdict(Decision.CONTINUE, null, "chest_supply")
                 : noneOfThis || noneOfOre ? new Verdict(Decision.CONTINUE, null, noneOfThis ? "none_carried" : "no_ore_of_this_kind") : judged;
         return new Judged(verdict, supplied);
@@ -429,6 +455,7 @@ public final class CompanionPlanRunner {
         CompanionActionResult parked = attempt.result();
         PlannedAction next = index + 1 < run.plan.size() ? run.plan.get(index + 1) : null;
         boolean inChain = run.obtain != null && index < run.obtainEnd;
+
         // An obtain_item chain collects at once: the replan must see the bag with the product, or it orders the ore again.
         if (!inChain && port.parkable() && run.pending == null && parked.evidence() != null && CompanionPlanVerdict.runsAhead(next, parked.evidence().item())) {
             int slot = run.reports.size();
@@ -437,6 +464,7 @@ public final class CompanionPlanRunner {
             CompanionDiagnostics.event(port.trace(), "run_ahead", "step", number, "parked", action, "next", next);
             return step(run, index + 1, next, false);
         }
+
         return collectLoop(run, attempt, 0).thenCompose(collected -> {
             // Cancelled while it waited at the furnace: the smelt is loaded, the rest collects it instead of smelting again.
             if (collected.result().status() == Status.CANCELLED) CompanionPlanRest.keepRest(run, index + 1, run.settling, action);
@@ -456,16 +484,19 @@ public final class CompanionPlanRunner {
         boolean inObtain = run.obtain != null && index < run.obtainEnd;
         if (inObtain) run.obtainSteps++;
         List<PlannedAction> layout = inObtain ? List.copyOf(run.plan.subList(index, Math.min(run.obtainEnd, run.plan.size()))) : List.of();
+
         CompanionDiagnostics.event(port.trace(), "step_result", "step", number, "action", action, "success", result.success(),
                 "continuePlan", verdict.decision() == Decision.CONTINUE, "decision", verdict.decision(), "reason", verdict.reason(),
                 "status", result.status(), "message", result.message(), "progressBefore", before.progress(), "progressAfter", now.progress(),
                 "completionCheck", CompanionPlanVerdict.MODES.contains(action.type()) ? "mode_acknowledgement_only" : "engine_result");
+
         var craft = craftShortageFollowUp(run, index, action, number, attempt, inObtain);
         if (craft != null) return craft;
         var shortage = shortageFollowUp(run, index, action, number, attempt, inObtain);
         if (shortage != null) return shortage;
         var trouble = obtainFailureFollowUp(run, index, action, attempt, verdict, inObtain, layout);
         if (trouble != null) return trouble;
+
         return switch (verdict.decision()) {
             case CONTINUE -> handleContinue(run, index, action, attempt, result, verdict, judged.supplied(), inObtain, layout);
             case RETRY -> handleRetry(run, index, action, verdict);
@@ -478,6 +509,7 @@ public final class CompanionPlanRunner {
     private static CompletableFuture<Integer> craftShortageFollowUp(CompanionPlanRun run, int index, PlannedAction action, int number, Attempt attempt, boolean inObtain) {
         CompanionActionResult result = attempt.result();
         if (inObtain || attempt.started() || result.status() != Status.SHORTAGE || !"craft_item".equals(action.type())) return null;
+
         return run.port.carried(action.item()).thenCompose(have -> {
             PlannedAction obtain = new PlannedAction("obtain_item", 0, have + action.count(), action.item());
             CompanionDiagnostics.event(run.port.trace(), "craft_to_obtain", "step", number, "action", action, "obtain", obtain);
@@ -500,15 +532,21 @@ public final class CompanionPlanRunner {
         // fishing its rod (CompanionFishing).
         if (!("build_portal".equals(action.type()) || "build_cobble_gen".equals(action.type())
                 || "build_golem".equals(action.type()) || "fish".equals(action.type()))) return null;
+
         var short_ = result.evidence();
         if (short_ == null || !run.gotForPortal.add(short_.item() + " " + short_.count())) return null;
         PlannedAction obtain = new PlannedAction("obtain_item", 0, short_.count(), short_.item());
         CompanionDiagnostics.event(run.port.trace(), "portal_to_obtain", "step", number, "action", action, "obtain", obtain);
+
         // «Новый» or «здесь» said stays, a golem's kind and the fish asked for; else the step names what it lacked, so an obtain_item given up drops it.
-        String kept = "new".equals(action.item()) || "here".equals(action.item()) || "light".equals(action.item()) || "build_golem".equals(action.type()) || "fish".equals(action.type()) ? action.item() : short_.item();
+        boolean namesStep = "new".equals(action.item()) || "here".equals(action.item()) || "light".equals(action.item())
+                || "build_golem".equals(action.type()) || "fish".equals(action.type());
+        String kept = namesStep ? action.item() : short_.item();
         PlannedAction built = new PlannedAction(action.type(), 0, action.count(), kept);
         run.plan.set(index, built);
-        run.builtAfter = built; run.builtFor = short_.item();
+        run.builtAfter = built;
+        run.builtFor = short_.item();
+
         // Fishing without a rod: the shortage's own line is the answer if the rod cannot be got either.
         run.builtBecause = "fish".equals(action.type()) ? result.message() : null;
         run.plan.add(index, obtain);
@@ -521,6 +559,7 @@ public final class CompanionPlanRunner {
         CompanionActionResult result = attempt.result();
         // A blocked step of an obtain chain gives up only this part; the rest of the plan goes on.
         if (inObtain && "blocked".equals(verdict.reason())) return giveUpObtain(run, index, result.message());
+
         if (inObtain && "gather_wood".equals(action.type()) && result.status() == Status.NO_TREE) {
             run.noTree = result.message();
             var kind = CompanionWoodKind.of(action.item());
@@ -528,18 +567,23 @@ public final class CompanionPlanRunner {
             // The wood stood in for what had just failed (charcoal for coal none was found of): both are said, not the tree alone.
             return giveUpObtain(run, index, run.lastFailed ? run.lastMessage + " " + result.message() : result.message());
         }
+
         // No tree to be had is the end of the chain: its replan would ask the same search again (a mine's own pickaxe for the
         // ore, its sticks for the craft), and the goal blocks on that reason at once.
         if (inObtain && !result.success() && result.message() != null && result.message().contains(NO_TREE))
             return giveUpObtain(run, index, result.message());
+
         // A step of an obtain chain that did not succeed is planned around, even a partial gather the plan would go on after:
         // the stop comes only if the new plan is the same as before the step (nothing was gained).
         if (inObtain && !result.success() && verdict.decision() != Decision.RETRY && !"cancelled".equals(verdict.reason())) {
             // A leaf order that brought part of its count keeps that line: when the replan gives it up, the player hears what
             // the errand did gather with the count he asked for, not only why it stopped («Собрал 6 из 16 — больше рядом нет»).
-            if (run.obtain != null && dev.aicompanion.entity.CompanionLeaves.isFamily(run.obtain.item()) && result.message().contains(" из "))
+            if (run.obtain != null && CompanionLeaves.isFamily(run.obtain.item()) && result.message().contains(" из "))
                 run.gathered.add(result.message());
-            run.replan = true; run.before = layout; run.lastFailed = true; run.lastMessage = result.message();
+            run.replan = true;
+            run.before = layout;
+            run.lastFailed = true;
+            run.lastMessage = result.message();
             return step(run, index + 1, null, false);
         }
         return null;
@@ -551,24 +595,34 @@ public final class CompanionPlanRunner {
         run.failed |= (attempt.goesOn() || CompanionStepReport.NEXT_TAKE.equals(verdict.reason())) && !result.success();
         run.cameShort = CompanionPlanVerdict.PARTIAL_GIVEN.equals(verdict.reason()) ? result.message() : null;
         run.reports.add(supplied ? result.success() ? CompanionCraftStock.took(action) : null
-                : run.cameShort == null ? CompanionStepReport.goneOn(action, verdict.reason(), result.message()) : CompanionShortOrder.CAME_SHORT + result.message());
+                : run.cameShort == null ? CompanionStepReport.goneOn(action, verdict.reason(), result.message())
+                : CompanionShortOrder.CAME_SHORT + result.message());
+
         if (inObtain) {
             if (index + 1 < run.obtainEnd) {
                 // «Все такие блоки» gathers every member of the kind it counted, with no mid-chain replan that would lose the rest.
-                boolean allVisible = "obtain_item".equals(run.obtain.type()) && run.obtain.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE;
-                if (!allVisible) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
-            }
-            else {
+                boolean allVisible = "obtain_item".equals(run.obtain.type()) && run.obtain.count() == CompanionWork.ALL_VISIBLE;
+                if (!allVisible) {
+                    run.replan = true;
+                    run.before = layout;
+                    run.lastFailed = false;
+                    run.lastMessage = result.message();
+                }
+            } else {
                 PlannedAction finished = run.obtain;
                 PlannedAction next = index + 1 < run.plan.size() ? run.plan.get(index + 1) : null;
                 boolean split = finished != null && next != null && "obtain_item".equals(next.type())
                         && next.continuation() && finished.item() != null && finished.item().equals(next.item());
-                run.obtain = null; run.gathered.clear(); run.craftRequested = null;
+                run.obtain = null;
+                run.gathered.clear();
+                run.craftRequested = null;
                 run.lastObtain = split ? finished : null;
                 if (!split && finished != null) port.endObtain(finished.item());
             }
         }
-        run.partial |= run.cameShort != null || "partial_gather_feeds_craft".equals(verdict.reason()) && "hunt_animals".equals(action.type()) && !dev.aicompanion.entity.CompanionGame.foodRun(action.item());
+
+        run.partial |= run.cameShort != null
+                || "partial_gather_feeds_craft".equals(verdict.reason()) && "hunt_animals".equals(action.type()) && !CompanionGame.foodRun(action.item());
         return step(run, index + 1, index + 1 < run.plan.size() ? run.plan.get(index + 1) : null, false);
     }
 
@@ -587,7 +641,11 @@ public final class CompanionPlanRunner {
         boolean loaded = result.status() == Status.PARKED && result.evidence() != null;
         // A step the server confirmed is not repeated by «продолжай»; a mode is not done by its acknowledgement, «стой» ended it.
         boolean done = result.status() == Status.SUCCESS && !CompanionPlanVerdict.MODES.contains(action.type());
-        if (cancelledStop) CompanionPlanRest.keepRest(run, loaded || done ? index + 1 : index, loaded ? result.evidence().workId() : run.pending == null ? 0 : CompanionPlanRun.batchOf(run.pending.parked()));
+        if (cancelledStop) {
+            long batch = loaded ? result.evidence().workId() : run.pending == null ? 0 : CompanionPlanRun.batchOf(run.pending.parked());
+            CompanionPlanRest.keepRest(run, loaded || done ? index + 1 : index, batch);
+        }
+
         // A failed step that ran ahead must not drop the batch: it is collected first and the stop line stays the last one.
         CompletableFuture<Boolean> settled = run.pending != null && !cancelledStop && !port.cancelled()
                 ? settle(run, true) : CompletableFuture.completedFuture(true);
@@ -660,6 +718,7 @@ public final class CompanionPlanRunner {
         run.settling = batch;
         if (reparks >= MAX_REPARKS || batch <= 0)
             return CompletableFuture.completedFuture(new Attempt(CompanionActionResult.failed("Не удалось забрать плавку из печи."), true));
+
         PlannedAction collect = new PlannedAction("collect_smelt", 0, 1, String.valueOf(batch));
         return port.park(batch).thenCompose(unused -> idle(port, collect, IDLE_WAIT_SECONDS))
                 .thenCompose(unused -> port.run(collect))
@@ -695,8 +754,10 @@ public final class CompanionPlanRunner {
         String item = obtain.item();
         boolean directOrder = run.obtainDirect;
         return port.expand(obtain, !run.obtainTotal, directOrder, run.barren).thenCompose(expansion -> port.carried(item).thenCompose(have -> {
-            CompanionDiagnostics.event(port.trace(), "obtain_replanned", "step", index + 1, "action", obtain, "steps", expansion.steps(), "refusal", expansion.refusal());
+            CompanionDiagnostics.event(port.trace(), "obtain_replanned", "step", index + 1, "action", obtain, "steps", expansion.steps(),
+                    "refusal", expansion.refusal());
             if (expansion.refusal() != null) return giveUpObtain(run, index, expansion.refusal());
+
             // The same steps as before the one that just ran and nothing more in the bag: it gained nothing, success or not. One such step
             // may be chance (a cow that dropped no leather); the same twice in a row is given up, with the failure's own message or, if
             // both succeeded, a reason of ours. A bag that grew is progress even when the next step asks the same 24 again.
@@ -706,12 +767,19 @@ public final class CompanionPlanRunner {
                 if (failed) run.noGainFailure = message;
                 if (++run.noGain >= NO_GAIN_LIMIT) {
                     // An ore this chain looked for in vain: before it is given up, what he makes another way (charcoal for coal) is made that way.
-                    if ("mine_ore".equals(before.getFirst().type()) && run.barren.add(before.getFirst().item())) { run.before = before; return replan(run, index); }
+                    if ("mine_ore".equals(before.getFirst().type()) && run.barren.add(before.getFirst().item())) {
+                        run.before = before;
+                        return replan(run, index);
+                    }
                     return giveUpObtain(run, index, run.noGainFailure != null ? run.noGainFailure : "Два раза подряд ничего не прибавилось.");
                 }
-            } else { run.noGain = 0; run.noGainFailure = null; }
+            } else {
+                run.noGain = 0;
+                run.noGainFailure = null;
+            }
             if (run.obtainSteps >= MAX_OBTAIN_STEPS)
                 return giveUpObtain(run, index, failed ? message : "слишком много шагов ради одного предмета.");
+
             run.plan.subList(Math.min(index, run.plan.size()), Math.min(run.obtainEnd, run.plan.size())).clear();
             run.plan.addAll(index, expansion.steps());
             run.obtainEnd = index + expansion.steps().size();
@@ -733,55 +801,66 @@ public final class CompanionPlanRunner {
             // The words only add to the reason: a failed lookup (the player gone, a timeout) gives the plain reason, not a failed plan.
             return run.port.expand(run.obtain).thenCompose(fresh -> CompanionCraftStock.several(run.port, requested, count, fresh.steps(),
                             () -> run.port.craftLack(requested, count, fresh.steps()).thenCompose(lack -> lack == null
-                            ? CompletableFuture.completedFuture((String) null)
-                            : run.port.carried(BuiltInRegistries.ITEM.getKey(lack.item()).toString()).thenApply(have -> CompanionPlanHaul.lackLine(lack, fresh.steps(), have)))))
+                                    ? CompletableFuture.completedFuture((String) null)
+                                    : run.port.carried(BuiltInRegistries.ITEM.getKey(lack.item()).toString())
+                                            .thenApply(have -> CompanionPlanHaul.lackLine(lack, fresh.steps(), have)))))
                     .handle((line, failure) -> failure == null ? line : null)
                     .thenCompose(line -> giveUpObtain(run, index, line == null ? reason : line + " " + reason));
         }
+
         PlannedAction obtain = run.obtain;
         run.lastObtain = null;
         if (obtain != null) run.port.endObtain(obtain.item());
+
         // A fish order short of its rod speaks the shortage itself, whatever kept the rod from being made. Read before builtAfter is cleared below.
         boolean rodShortage = obtain != null && run.builtBecause != null && run.builtAfter != null && "fish".equals(run.builtAfter.type())
                 && obtain.item() != null && obtain.item().equals(run.builtFor);
         run.obtain = null;
         int from = Math.min(index, run.plan.size());
         run.plan.subList(from, Math.min(run.obtainEnd, run.plan.size())).clear();
+
         // A cobble generator whose water could not be fetched goes on with the ice of his bag, if any ("ice": CompanionCobbleGen).
         if (run.builtAfter != null && "build_cobble_gen".equals(run.builtAfter.type()) && obtain.item() != null && obtain.item().equals(run.builtFor)) {
             int at = run.plan.subList(from, run.plan.size()).indexOf(run.builtAfter);
             if (at >= 0) run.plan.set(from + at, new PlannedAction("build_cobble_gen", 0, 1, "ice"));
             run.builtAfter = null;
         }
+
         List<PlannedAction> same = new ArrayList<>();
         for (int i = run.plan.size() - 1; i >= from; i--)
             // A mine step after a part of the kit that could not be got is not begun: the goal decides with the bag as it is.
-            if (obtain.item() != null && obtain.item().equals(run.plan.get(i).item()) || "dig_for_diamonds".equals(run.plan.get(i).type())) same.addFirst(run.plan.remove(i));
+            if (obtain.item() != null && obtain.item().equals(run.plan.get(i).item()) || "dig_for_diamonds".equals(run.plan.get(i).type()))
+                same.addFirst(run.plan.remove(i));
         // The portal waiting for what this obtain was to get goes too, whatever its own item says (CompanionPortalBuild).
         if (run.builtAfter != null && !run.builtAfter.item().equals(run.builtFor) && obtain.item() != null && obtain.item().equals(run.builtFor)) {
             int at = run.plan.subList(from, run.plan.size()).indexOf(run.builtAfter);
             if (at >= 0) same.add(run.plan.remove(from + at));
             run.builtAfter = null;
         }
+
         boolean earlier = !run.dropped.isEmpty();
         run.dropped.add(obtain);
         run.dropped.addAll(same);
+
         // What the errand did bring before it was given up, said before the reason: the count of the order is never lost.
         run.reports.addAll(run.gathered);
         run.gathered.clear();
         // A leaf order's shears step is its obtain's bookkeeping: with the obtain given up there is nothing to wear them for,
         // and their own line would speak over the chain's reason (the equip of another order's product stays).
-        if (dev.aicompanion.entity.CompanionLeaves.isFamily(obtain.item()) && from < run.plan.size()
+        if (CompanionLeaves.isFamily(obtain.item()) && from < run.plan.size()
                 && "equip_item".equals(run.plan.get(from).type()) && "minecraft:shears".equals(run.plan.get(from).item()))
             run.plan.remove(from);
+
         boolean goesOn = from < run.plan.size();
         String name = obtain.item() == null ? "" : "«" + CompanionDialogue.itemName(obtain.item()) + "»: ";
         // A fish order short of its rod speaks the shortage itself, whatever kept the rod from being made.
         String why = rodShortage ? run.builtBecause : reason;
-        if (!run.helpWarning.isEmpty() && (why == null || !why.contains(run.helpWarning))) why = (why == null || why.isBlank() ? "" : why + " ") + run.helpWarning;
+        if (!run.helpWarning.isEmpty() && (why == null || !why.contains(run.helpWarning)))
+            why = (why == null || why.isBlank() ? "" : why + " ") + run.helpWarning;
         // The last part of a plan that gave parts up before is named too (the stop line follows with the same reason, said once by CompanionDialogue).
         if (!goesOn && earlier) run.reports.add(CompanionDialogue.PARTIAL_PREFIX + name + why);
-        run.failed = true; run.port.gaveUpPart();
+        run.failed = true;
+        run.port.gaveUpPart();
         run.reports.add((goesOn ? CompanionDialogue.PARTIAL_PREFIX + name : "План остановлен: ") + why);
         return step(run, from, goesOn ? run.plan.get(from) : null, false);
     }
@@ -791,7 +870,6 @@ public final class CompanionPlanRunner {
                 ? CompletableFuture.completedFuture(state)
                 : port.pause(1).thenCompose(unused -> idle(port, action, seconds - 1)));
     }
-
 
     /** What the chain's steps bring to the bag, as the port's craft lack reads it (CompanionPlanHaul). */
     static List<ItemStack> haul(List<PlannedAction> steps, Item lacked) { return CompanionPlanHaul.haul(steps, lacked); }

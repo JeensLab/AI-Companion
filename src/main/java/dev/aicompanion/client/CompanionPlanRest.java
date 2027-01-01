@@ -32,7 +32,8 @@ final class CompanionPlanRest {
         // The takes for a craft are asked anew by «продолжай», from the bag as it is then: kept, they would take twice.
         tail.removeIf(step -> "take_items".equals(step.type()) && run.supply.contains(step));
         // The interrupted step as it ran: a retry asks only for what is left of it.
-        if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type())) tail.set(0, CompanionMoveCommands.kept(run.running));
+        if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type()))
+            tail.set(0, CompanionMoveCommands.kept(run.running));
         // A split order between two of its cumulative steps: the next step keeps the one baseline it started with.
         if (run.obtain == null && run.lastObtain != null && !tail.isEmpty()) {
             PlannedAction next = tail.getFirst();
@@ -48,14 +49,17 @@ final class CompanionPlanRest {
      * «продолжай», with a further round not parked yet, and what is left in the bag is then smelt anew (CompanionParkedOrder).
      */
     private static PlannedAction collectLater(long batch, PlannedAction smelt) {
-        boolean all = smelt.count() == PlannedAction.WHOLE_STOCK && ("smelt_items".equals(smelt.type()) || "collect_smelt".equals(smelt.type()));
+        boolean all = smelt.count() == PlannedAction.WHOLE_STOCK
+                && ("smelt_items".equals(smelt.type()) || "collect_smelt".equals(smelt.type()));
         String raw = !all ? "auto" : "smelt_items".equals(smelt.type()) ? smelt.item() : smelt.slot();
         return new PlannedAction("collect_smelt", 0, all ? PlannedAction.WHOLE_STOCK : 1, String.valueOf(batch), raw);
     }
 
     /** At the end of a step: the batch is of the smelt that ran ahead, or of this very step. */
     static void keepRest(CompanionPlanRun run, int from, long batch) {
-        keepRest(run, from, batch, run.pending != null && CompanionPlanRun.batchOf(run.pending.parked()) == batch ? run.pending.action() : run.running);
+        PlannedAction smelt = run.pending != null && CompanionPlanRun.batchOf(run.pending.parked()) == batch
+                ? run.pending.action() : run.running;
+        keepRest(run, from, batch, smelt);
     }
 
     /** The batch was left cooking: names it in the reserved report slot instead of dropping it. */

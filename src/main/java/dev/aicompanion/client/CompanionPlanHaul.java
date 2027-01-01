@@ -33,7 +33,8 @@ final class CompanionPlanHaul {
         String name = "«" + CompanionDialogue.itemName(BuiltInRegistries.ITEM.getKey(lack.item()).toString()) + "»";
         if (more == 0) return "Не хватает " + name + ".";
         String word = lack.anyKind() ? "брёвен" : lack.item() == Items.COBBLESTONE ? "булыжника" : null;
-        return "Не хватает " + (word == null ? name : word) + ": нужно ещё " + more + (word == null && have > 0 ? ", у меня " + have : "") + ".";
+        return "Не хватает " + (word == null ? name : word) + ": нужно ещё " + more
+                + (word == null && have > 0 ? ", у меня " + have : "") + ".";
     }
 
     /**
@@ -49,7 +50,8 @@ final class CompanionPlanHaul {
                 case "gather_wood" -> step.item() != null && !step.item().isEmpty() ? item(step.item())
                         : Block.byItem(lacked).defaultBlockState().is(BlockTags.OVERWORLD_NATURAL_LOGS) ? lacked : Items.OAK_LOG;
                 case "gather_stone" -> Items.COBBLESTONE;
-                case "smelt_items" -> "minecraft:cobblestone".equals(step.item()) ? Items.STONE : lacked == Items.COAL && "minecraft:charcoal".equals(step.item()) ? lacked : item(step.item());
+                case "smelt_items" -> "minecraft:cobblestone".equals(step.item()) ? Items.STONE
+                        : lacked == Items.COAL && "minecraft:charcoal".equals(step.item()) ? lacked : item(step.item());
                 case "mine_ore" -> {
                     var kind = CompanionOre.Kind.of(step.item());
                     yield kind != null && oneDrop(kind) ? kind.drop : Items.AIR;

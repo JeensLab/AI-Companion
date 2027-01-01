@@ -1,10 +1,16 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.CompanionDiagnostics;
+import dev.aicompanion.entity.CompanionPillar;
 import dev.aicompanion.entity.CompanionWoodKind;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -38,7 +44,7 @@ final class CompanionPlanRun {
     String lastMessage;
     int obtainEnd, obtainSteps, noGain;
     /** The ores (mine_ore items) the running obtain_item looked for in vain. Its own: the next order looks again, he may see some by then. */
-    final Set<String> barren = new java.util.HashSet<>();
+    final Set<String> barren = new HashSet<>();
     /** The last failure message among the no-gain steps in a row, if any of them failed. */
     String noGainFailure;
     String helpWarning = "";
@@ -48,7 +54,7 @@ final class CompanionPlanRun {
     String noTree;
     /** Whether the search for wood of no species in particular found none (then no wood step runs), else the species it found none of (only their steps give up). */
     boolean noTreeAny;
-    final java.util.Set<CompanionWoodKind> noTreeKinds = java.util.EnumSet.noneOf(CompanionWoodKind.class);
+    final Set<CompanionWoodKind> noTreeKinds = EnumSet.noneOf(CompanionWoodKind.class);
     boolean replan;
     /** The goal_resume step was looked up once: a second look would take nothing and must not loop. fromRest: it found a rest put aside. */
     boolean resumed, fromRest;
@@ -64,15 +70,15 @@ final class CompanionPlanRun {
     /** The parked batch that is still cooking while the next independent steps run. */
     Pending pending;
     /** What a build_portal step was short of and is got for it: once each. */
-    final java.util.Set<String> gotForPortal = new java.util.HashSet<>();
+    final Set<String> gotForPortal = new HashSet<>();
     /** The build_portal step put back after the obtain_item inserted for it, and the item it lacked. */
     PlannedAction builtAfter;
     String builtFor;
     /** The shortage line of a fish step whose rod is being got: said if the rod cannot be got either. */
     String builtBecause;
     /** The crafts already asked about the chests and the takes put before them, each by itself. */
-    final Set<PlannedAction> supply = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-    final java.util.Map<PlannedAction, Integer> asked = new java.util.IdentityHashMap<>();
+    final Set<PlannedAction> supply = Collections.newSetFromMap(new IdentityHashMap<>());
+    final Map<PlannedAction, Integer> asked = new IdentityHashMap<>();
     /**
      * The craft that became the running obtain_item (its item and count): what it lacks is named, from the order planned afresh, if the obtain is given up.
      * ponytail: not kept in the rest of a cancelled plan, so after «продолжай» the shortage is forgotten and the plain reasons are said;
@@ -83,11 +89,10 @@ final class CompanionPlanRun {
 
     CompanionPlanRun(List<PlannedAction> plan, CompanionPlanRunner.Port port) { this.plan = new ArrayList<>(plan); this.port = port; }
 
-
     /** Remembers the pillar-descent help line of the last message, said with the reasons of a failed part. */
     void rememberHelp(String message) {
         if (message == null) return;
-        int at = message.indexOf(dev.aicompanion.entity.CompanionPillar.DESCENT_HELP);
+        int at = message.indexOf(CompanionPillar.DESCENT_HELP);
         if (at >= 0) helpWarning = message.substring(at).trim();
     }
 
@@ -108,7 +113,8 @@ final class CompanionPlanRun {
         List<String> lines = new ArrayList<>(reports.stream().filter(Objects::nonNull).toList());
         if (!skipped.isEmpty()) CompanionDiagnostics.event(port.trace(), "step_skipped", "actions", skipped, "reason", "previous_step_failed");
         if (!skipped.isEmpty()) lines.add(CompanionDialogue.SKIPPED_PREFIX + CompanionDialogue.describeAll(skipped));
-        return new CompanionPlanRunner.Outcome(String.join("\n", lines), List.copyOf(skipped), recoveries, cancelled, cancelled && rest != null ? rest : List.of(), failed, partial);
+        return new CompanionPlanRunner.Outcome(String.join("\n", lines), List.copyOf(skipped), recoveries, cancelled,
+                cancelled && rest != null ? rest : List.of(), failed, partial);
     }
 
     /** A smelt step that parked: its attempt, and the report slot kept so the report stays in the order of the plan. */
