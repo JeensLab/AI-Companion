@@ -47,10 +47,14 @@ final class CompanionExpeditionVein {
         this.dig = dig;
     }
 
-    boolean pending() { return !faces.isEmpty(); }
+    boolean pending() { return !faces.isEmpty() && !waiting(); }
+
+    private boolean waiting() { return owner.blockPosition().equals(waitedAt) && dig.broken == waitedBroken; }
 
     /** A diamond was taken out of {@code pos}. */
     void mined(BlockPos pos) {
+        // «Шахта за алмазами» is off: no rock is opened for a vein.
+        if (!owner.diamondMine()) return;
         if (mined.stream().noneMatch(other -> Math.abs(other.getX() - pos.getX()) <= SAME_VEIN && Math.abs(other.getY() - pos.getY()) <= SAME_VEIN
                 && Math.abs(other.getZ() - pos.getZ()) <= SAME_VEIN)) {
             mined.clear();
@@ -63,13 +67,15 @@ final class CompanionExpeditionVein {
         for (Direction side : Direction.values()) faces.add(pos.relative(side));
     }
 
-    /** A diamond in the wall of a hole opened for the vein, nearest first: the hands' look from where he stands does not reach them all. */
+    /** A diamond in the wall of a hole of the vein, of the rock opened or of the ore taken, nearest first: the hands' look from where he stands does not reach them all. */
     List<BlockPos> shown(ServerLevel level) {
         Vec3 eye = owner.getEyePosition();
         List<BlockPos> found = new ArrayList<>();
-        for (BlockPos hole : opened) for (Direction side : Direction.values()) {
+        List<BlockPos> holes = new ArrayList<>(opened);
+        holes.addAll(mined);
+        for (BlockPos hole : holes) for (Direction side : Direction.values()) {
             BlockPos next = hole.relative(side);
-            if (level.hasChunkAt(next) && level.getBlockState(next).is(BlockTags.DIAMOND_ORES) && eye.distanceTo(next.getCenter()) <= NEAR) found.add(next);
+            if (level.hasChunkAt(next) && level.getBlockState(next).is(BlockTags.DIAMOND_ORES) && eye.distanceTo(next.getCenter()) <= NEAR && !found.contains(next)) found.add(next);
         }
         found.sort(Comparator.comparingDouble(pos -> eye.distanceToSqr(pos.getCenter())));
         return found;
@@ -88,13 +94,14 @@ final class CompanionExpeditionVein {
     /**
      * Where to take {@code pos} from: where he stands, or the nearest cell of his own mine to stand in with it in sight; null when there is none.
      * The walk of the work gives such a cell up as no stand for a block seen through a hole one cell wide, so it is looked for here.
+     * {@code air} is the air of his mine, or null to have it worked out here.
      */
-    BlockPos spot(ServerLevel level, BlockPos pos, boolean forDrop) {
+    BlockPos spot(ServerLevel level, BlockPos pos, boolean forDrop, Set<BlockPos> air) {
         BlockPos feet = owner.blockPosition();
         if (inSight(level, pos, forDrop)) return feet;
         Vec3 up = owner.getEyePosition().subtract(owner.position());
         BlockPos best = null;
-        for (BlockPos cell : dig.mineAir(List.of())) {
+        for (BlockPos cell : air != null ? air : dig.mineAir(List.of())) {
             if (cell.distManhattan(pos) > SPOT_RANGE || best != null && cell.distSqr(feet) >= best.distSqr(feet)) continue;
             if (!CompanionShaftPlan.open(level, cell) || !CompanionShaftPlan.open(level, cell.above()) || !dig.floored(cell)) continue;
             if (seenFrom(level, Vec3.atBottomCenterOf(cell).add(0, up.y, 0), cell, pos, forDrop)) best = cell;
@@ -102,9 +109,9 @@ final class CompanionExpeditionVein {
         return best;
     }
 
-    /** The next rock to open, or null; what may never be opened is dropped, what is out of sight now waits. The last pickaxe is not worn by it. */
+    /** The next rock to open, or null; it stays a face until it is open or given up. What may never be opened is dropped, what is out of sight now waits. The last pickaxe is not worn by it. */
     BlockPos face(ServerLevel level) {
-        if (!faces.isEmpty() && owner.blockPosition().equals(waitedAt) && dig.broken == waitedBroken) return null;
+        if (!faces.isEmpty() && waiting()) return null;
         if (rock >= MAX_ROCK || dig.pickaxesLeft() <= 1) faces.clear();
         if (faces.isEmpty()) return null;
         // A new order forgets the holes of the step before: they are no cave to shut.
@@ -117,15 +124,28 @@ final class CompanionExpeditionVein {
             BlockPos pos = each.next();
             if (!level.hasChunkAt(pos) || owner.getEyePosition().distanceTo(pos.getCenter()) > NEAR || CompanionShaftPlan.open(level, pos)) { each.remove(); continue; }
             BlockState state = level.getBlockState(pos);
-            // Ore in a face is in plain sight and the search for ore's to take. The floor of his stairs or a tunnel, and his plugs, stay.
-            if (state.is(Tags.Blocks.ORES) || ways.contains(pos.above()) || w.mine.carriesStand(pos) || underFeet(feet, pos)
+            // Ore in a face is in plain sight and the search for ore's to take. The floor of his stairs or a tunnel, dug or to come, and his plugs, stay.
+            if (state.is(Tags.Blocks.ORES) || ways.contains(pos.above()) || floorAhead(pos) || w.mine.carriesStand(pos) || underFeet(feet, pos)
                     || w.mine.seals().contains(pos) || w.mine.temporary().contains(pos)
                     || CompanionShaftPlan.classify(level, feet, pos, air, avoid, null).kind() != CompanionShaftPlan.Kind.OK) { each.remove(); continue; }
-            if (spot(level, pos, false) != null) { each.remove(); return pos; }
+            if (spot(level, pos, false, air) != null) return pos;
         }
         waitedAt = feet.immutable();
         waitedBroken = dig.broken;
         return null;
+    }
+
+    /** The floor of the next steps of the stairs or of a tunnel, as the record has them: with it opened that way would be given up. */
+    private boolean floorAhead(BlockPos pos) {
+        if (!w.mine.exists()) return false;
+        BlockPos foot = w.mine.foot();
+        for (int k = 1; k <= NEAR; k++) {
+            if (pos.equals(foot.relative(w.mine.stairDirection(), k).below(k + 1))) return true;
+            for (CompanionMineSite.Tunnel t : w.mine.tunnels()) {
+                if (CompanionShaftPlan.tunnelFloor(foot.relative(t.direction(), t.length() + k - 1), t.direction()).contains(pos)) return true;
+            }
+        }
+        return false;
     }
 
     static boolean underFeet(BlockPos feet, BlockPos pos) {
@@ -134,12 +154,16 @@ final class CompanionExpeditionVein {
 
     /** The rock is out: its cell is his own air, no cave. */
     void opened(BlockPos pos) {
+        faces.remove(pos);
         rock++;
         opened.add(pos.immutable());
         dig.ownAir.add(pos.immutable());
         w.mine.ownAir(pos);
         dig.flush();
     }
+
+    /** The rock of a face is given up. */
+    void drop(BlockPos pos) { faces.remove(pos); }
 
     void clear() { faces.clear(); }
 }

@@ -113,11 +113,13 @@ final class CompanionExpeditionOre {
             beside = ofVein = rock = false;
             spot = null;
             there = 0;
-            if (target == null && looking == Mode.NEAR && dig.diamondTrip()) {
+            // Faces left by an earlier trip are nothing to a trip after something else, or with the diamond mine switched off.
+            if (!dig.diamondTrip() || !owner.diamondMine()) vein.clear();
+            else if (target == null && looking == Mode.NEAR) {
                 // The rock first: a diamond deep in a hole is reached once the cells before it are open.
                 target = vein.face(level);
                 rock = target != null;
-                if (!rock) target = vein.shown(level).stream().filter(pos -> takable(level, pos) && vein.spot(level, pos, true) != null).findFirst().orElse(null);
+                if (!rock) target = vein.shown(level).stream().filter(pos -> takable(level, pos) && vein.spot(level, pos, true, null) != null).findFirst().orElse(null);
                 ofVein = target != null;
             }
             if (target == null && mode == Mode.TUNNEL) {
@@ -142,7 +144,7 @@ final class CompanionExpeditionOre {
             if (reach != 1) return Result.WORKING;
         }
         if (ofVein && !vein.inSight(level, target, !rock)) {
-            if (spot == null) spot = vein.spot(level, target, !rock);
+            if (spot == null) spot = vein.spot(level, target, !rock, null);
             if (spot == null) skip();
             else if (dig.reach(spot)) {
                 // The view through a hole is narrow: on to the middle of the cell, and no longer than a walk's settling.
@@ -234,6 +236,7 @@ final class CompanionExpeditionOre {
     }
 
     private void skip() {
+        if (rock) vein.drop(target);
         skipped.add(target);
         target = null;
         walking = ofVein = rock = false;

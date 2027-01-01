@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionShaftPlan;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -25,7 +26,11 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionVeinTests {
-    private static final int TUNNEL = 2, ORDER = 8, WATCH = 100, ON = 4, TIMEOUT = 1200;
+    private static final int TUNNEL = 2, ORDER = 8, WATCH = 100, ON = 4, TIMEOUT = 1200, LONG_TIMEOUT = 3600;
+    /** Where the half-dug stairs end, and how far into the digging of a face the stop comes. */
+    private static final int HALF_DOWN = 6, MID_DIG = 5;
+    /** Rock opened for one vein at the most, and what a blob's faces show of it at the least once he has got there. */
+    private static final int CAP = 24, NEAR_CAP = 16, LINE = 10, MOST = 16;
 
     private CompanionVeinTests() { }
 
@@ -153,6 +158,116 @@ public final class CompanionVeinTests {
             h.assertTrue(stopped[0] > WATCH / 2, "Not stopped and taken up yet | " + report(c));
             h.assertTrue(taken(h, vein) && count(c, Items.DIAMOND) >= vein.size(), "Vein not finished after the stop | " + report(c));
             h.assertTrue(c.mineSite().tunnels().get(0).length() >= ON, "The tunnel has not gone on | " + report(c));
+        });
+    }
+
+    /** A diamond in the end of the tunnel at the feet: the floor under it is that of the next step, so it stays and the tunnel goes on the same way. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void theTunnelGoesOnAfterADiamondAtItsEnd(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        BlockPos diamond = atTunnelEnd(h, c).west();
+        ore(h, diamond);
+        boolean[] started = {false};
+        h.onEachTick(() -> h.assertTrue(is(h, diamond.below(), Blocks.DEEPSLATE), "He opened the floor of the next step | " + report(c)));
+        h.succeedWhen(() -> {
+            ordered(h, c, started);
+            var tunnel = c.mineSite().tunnels().get(0);
+            h.assertTrue(count(c, Items.DIAMOND) >= 1 && tunnel.direction() == Direction.WEST && tunnel.length() >= ON, "The tunnel has not gone on | " + report(c));
+        });
+    }
+
+    /** On the stairs, a diamond in the wall with another straight behind it: the second shows only through the hole of the first. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aDiamondRightBehindTheTakenOneOnTheStairsIsTaken(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        var entrance = h.absolutePos(new BlockPos(CompanionMineArena.CENTER, CompanionMineArena.GROUND + 1, CompanionMineArena.CENTER));
+        var stairs = CompanionShaftPlan.stands(entrance, Direction.NORTH, CompanionMineArena.GROUND + 1 - HALF_DOWN);
+        for (BlockPos stand : stairs) for (BlockPos cell : CompanionShaftPlan.column(stand)) set(h, cell, Blocks.AIR);
+        c.mineSite().start(entrance, Direction.NORTH);
+        for (BlockPos stand : stairs.subList(1, stairs.size())) c.mineSite().reached(stand);
+        BlockPos foot = c.mineSite().foot(), first = foot.east(), second = first.east();
+        c.teleportTo(foot.getX() + .5, foot.getY(), foot.getZ() + .5);
+        ore(h, first, second);
+        boolean[] started = {false};
+        h.succeedWhen(() -> {
+            ordered(h, c, started);
+            h.assertTrue(taken(h, List.of(first, second)) && count(c, Items.DIAMOND) >= 2, "A diamond is left behind the first | " + report(c));
+        });
+    }
+
+    /** «Стой» while a face is being dug, then the order again: that face is still his to open, and the diamond behind it is taken. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aStopWhileAFaceIsDugLosesNoneOfTheVein(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        c.setFollowing(false);
+        BlockPos first = atTunnelEnd(h, c).south(), face = first.above(), second = face.south();
+        ore(h, first, second);
+        // The other rock the second shows from: with bedrock there, the face above the first is the only way to it.
+        set(h, first.south(), Blocks.BEDROCK);
+        boolean[] started = {false};
+        int[] digging = {0}, stopped = {0};
+        h.onEachTick(() -> {
+            if (stopped[0] > 0) {
+                if (stopped[0]++ == WATCH / 2) start(h, c, ORDER);
+            } else if (started[0] && is(h, first.below(), Blocks.AIR) && ++digging[0] == MID_DIG) {
+                h.assertTrue(is(h, face, Blocks.DEEPSLATE), "The face is open before the stop | " + report(c));
+                c.stopGatheringForPlayer();
+                stopped[0] = 1;
+            }
+        });
+        h.succeedWhen(() -> {
+            ordered(h, c, started);
+            h.assertTrue(stopped[0] > WATCH / 2, "Not stopped and taken up yet | " + report(c));
+            h.assertTrue(taken(h, List.of(first, second)) && count(c, Items.DIAMOND) >= 2, "The face left at the stop is lost | " + report(c));
+        });
+    }
+
+    /** A line of diamonds has more rock round it than one vein is given: no more than that is opened. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = LONG_TIMEOUT)
+    public static void noMoreRockThanTheCapIsOpenedForOneVein(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        BlockPos end = atTunnelEnd(h, c);
+        List<BlockPos> line = java.util.stream.IntStream.rangeClosed(1, LINE).mapToObj(end::south).toList();
+        line.forEach(cell -> ore(h, cell));
+        // The rock against the line, less the row the tunnel itself digs.
+        List<BlockPos> round = line.stream().flatMap(cell -> java.util.Arrays.stream(Direction.values()).map(cell::relative)).distinct()
+                .filter(cell -> !line.contains(cell) && cell.getZ() != end.getZ()).toList();
+        boolean[] started = {false};
+        int[] after = {0};
+        h.onEachTick(() -> {
+            long open = round.stream().filter(cell -> is(h, cell, Blocks.AIR)).count();
+            h.assertTrue(open <= CAP, "Rock opened for one vein: " + open + " | " + report(c));
+            if (open >= NEAR_CAP) after[0]++;
+        });
+        h.succeedWhen(() -> {
+            if (!started[0]) h.assertTrue(c.onGround(), "He has not landed yet");
+            if (!started[0]) { start(h, c, MOST); started[0] = true; }
+            h.assertTrue(after[0] >= WATCH * 3, "Still watching, rock open: " + round.stream().filter(cell -> is(h, cell, Blocks.AIR)).count() + ", diamonds: " + count(c, Items.DIAMOND) + " | " + report(c));
+        });
+    }
+
+    /** No room in the bag for the rock of a face: he makes some and goes on with the vein. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aFullBagInTheVeinDoesNotDropItsFaces(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        BlockPos end = atTunnelEnd(h, c);
+        List<BlockPos> vein = vein(h, end);
+        // The diamonds have a stack to go to; only the rock has no room.
+        boolean diamonds = false;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) {
+            if (!c.getItem(slot).isEmpty()) continue;
+            c.setItem(slot, new ItemStack(diamonds ? Items.WOODEN_SWORD : Items.DIAMOND));
+            diamonds = true;
+        }
+        boolean[] started = {false};
+        h.succeedWhen(() -> {
+            ordered(h, c, started);
+            h.assertTrue(taken(h, vein) && count(c, Items.DIAMOND) >= vein.size(), "Vein left with a full bag | " + report(c));
         });
     }
 }
