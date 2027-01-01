@@ -317,7 +317,7 @@ final class CompanionWorkCrafting {
         BlockPos bank = w.shore == null ? w.owner.placement.findPlacementPosition(level, block, w.owner.blockPosition(), pos -> true) : null;
         if (bank != null && w.owner.distanceToSqr(bank.getCenter()) <= 3.2 * 3.2) return false;
         // A cell from an earlier round of this order (he went for wood meanwhile) is no bank near him now.
-        if (w.shore == null || w.shore.distSqr(w.owner.blockPosition()) > 4 * SHORE * SHORE) {
+        if (w.shore == null || w.shore.distSqr(w.owner.blockPosition()) > 18 * 18) {
             BlockPos here = w.owner.blockPosition();
             java.util.Set<BlockPos> dry = new java.util.HashSet<>();
             for (BlockPos pos : BlockPos.betweenClosed(here.offset(-SHORE, -1, -SHORE), here.offset(SHORE, 2, SHORE)))
