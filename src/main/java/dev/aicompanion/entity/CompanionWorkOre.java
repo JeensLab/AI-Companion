@@ -22,7 +22,7 @@ final class CompanionWorkOre {
         CompanionOre.Kind kind = CompanionOre.Kind.of(item);
         if (kind == null || w == null || !(w.owner.level() instanceof ServerLevel level)) return Math.max(1, count);
         int held = held(w, level, kind.drop);
-        CompanionOre.Search search = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), kind);
+        CompanionOre.Search search = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), CompanionOre.MAX_DROP + 1, kind);
         for (int share = 0; share < 64 && !search.scan(level); share++) { }
         int found = search.boxCount(level, pos -> w.owner.errand.within(pos));
         String drop = BuiltInRegistries.ITEM.getKey(kind.drop).toString();
@@ -31,6 +31,8 @@ final class CompanionWorkOre {
     }
 
     static int orePromise(CompanionWork w, int count, int held, int onGround, int available) {
+        // Nothing in the bag, on the ground or in the box: keep the count asked, so the refusal names it honestly.
+        if (held + onGround + available == 0) return Math.max(1, count);
         return Math.max(1, Math.min(count, held + onGround + available));
     }
     private static int held(CompanionWork w, ServerLevel level, Item drop) {
@@ -95,7 +97,7 @@ final class CompanionWorkOre {
      */
     private static boolean nothingToMine(CompanionWork w, ServerLevel level) {
         if (w.oreWanted != CompanionOreMining.ALL || w.goalOre != null || w.ironPrep || w.oreMined > 0 || w.oreCandidates != null) return false;
-        if (w.oreSearch == null) w.oreSearch = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), w.ore);
+        if (w.oreSearch == null) w.oreSearch = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), CompanionOre.MAX_DROP + 1, w.ore);
         if (!w.oreSearch.scan(level)) return true;
         if (!w.oreSearch.results(level).isEmpty()) { w.oreSearch = null; return false; } // the mining takes its own look
         w.oreCandidates = new ArrayList<>();

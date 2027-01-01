@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 
 final class CompanionOreMining {
     /** Where ore is worked from: within reach, in sight, not on the ore's own block, where its drop can be picked up. */
-    private static final CompanionRoute.Need APPROACH = new CompanionRoute.Need(CompanionReach.WORK_REACH, false, true, true);
+    private static final CompanionRoute.Need APPROACH = new CompanionRoute.Need(CompanionReach.WORK_REACH, false, true, true, true);
     final CompanionWork w;
     /** Ores left alone this order, for the report: lava runs in and he has nothing to plug it with / a spring runs in and nothing is left to plug it with / the ore lies on lava / a lava fall stands beside it. */
     private final Set<BlockPos> lackedPlugs = new HashSet<>(), lackedSpringPlugs = new HashSet<>(), overLava = new HashSet<>(), lavaFalls = new HashSet<>();
@@ -224,7 +224,7 @@ final class CompanionOreMining {
                 && !w.owner.temporaryPillar.isWayActive() && !w.owner.temporaryBridge.isActive()) return;
         if (w.oreCandidates == null) {
             if (w.oreSearch == null) {
-                w.oreSearch = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), w.ore);
+                w.oreSearch = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), CompanionOre.MAX_DROP + 1, w.ore);
                 lackedPlugs.clear(); lackedSpringPlugs.clear(); wayWater.clear(); overLava.clear(); lavaFalls.clear(); noRoom.clear();
             }
             if (!w.oreSearch.scan(level)) { w.owner.workStatus("Ищу «" + w.ore.oreName + "» в пределах " + w.oreSearch.radius() + " блоков."); return; }
@@ -236,7 +236,7 @@ final class CompanionOreMining {
                 // The autonomy's own deed is a batch: what he holds is no part of its promise.
                 int held = w.oreBatch ? 0 : w.oreHeld();
                 int available = w.oreSearch.boxCount(level, pos -> w.owner.errand.within(pos));
-                w.oreWanted = CompanionWork.orePromise(w.requestedCount, held, onGround, available);
+                w.oreWanted = CompanionWork.orePromise(w.oreRequested, held, onGround, available);
                 w.orePromised = true;
                 // The search has now said what the world gives: an order the bag already meets in that promise is done without a
                 // dig, as every obtain is (the owner, 26.11: a redstone block in the bag, an ore about, and nothing to swing at).
@@ -252,7 +252,7 @@ final class CompanionOreMining {
                 // The zone and the depth stay those of the round's own first look (the order's start, or where the iron stage began); only the eyes are where he stands now.
                 if (opened && w.oreMined < w.oreWanted) {
                     opened = false;
-                    w.oreSearch = new CompanionOre.Search(level, w.oreSearch.origin(), w.owner, w.owner.getSearchRadius(), w.ore);
+                    w.oreSearch = new CompanionOre.Search(level, w.oreSearch.origin(), w.owner, w.owner.getSearchRadius(), CompanionOre.MAX_DROP + 1, w.ore);
                     w.oreCandidates = null;
                     return;
                 }
@@ -486,6 +486,11 @@ final class CompanionOreMining {
             if (w.oreMined == 0) oreDrops.clear();
             for (ItemStack drop : drops) oreDrops.putIfAbsent(drop.getItem(), w.items.countCarried(drop.getItem()));
             // What this very break dropped: the pickup takes it before the next block goes.
+            brokenDrop.clear();
+            for (ItemStack drop : drops) if (!drop.isEmpty()) brokenDrop.add(drop.getItem());
+        } else {
+            // Any block of the way drops its item too: taken before the ore's next swing, so a plug of
+            // cobblestone is in the bag when the spring behind the ore is judged.
             brokenDrop.clear();
             for (ItemStack drop : drops) if (!drop.isEmpty()) brokenDrop.add(drop.getItem());
         }
@@ -728,7 +733,8 @@ final class CompanionOreMining {
         for (var drop : oreDrops.entrySet()) dropGain += Math.max(0, w.items.countCarried(drop.getKey()) - drop.getValue());
         int actualGained = Math.max(gained, dropGain);
         // For a resumed order for all, only the drops of this part tell whether its blocks came; the bag answers otherwise.
-        boolean anyDrop = minedBefore == 0 && gained > 0 || actualGained > 0;
+        // A resumed order for all counts only the drops of this part: what sat in the bag before the park is no new drop.
+        boolean anyDrop = minedBefore == 0 && gained > 0 || dropGain > 0;
         boolean all = w.oreWanted == ALL;
         boolean filled = all ? w.oreMined > 0 : w.oreMined >= w.oreWanted;
         boolean lost = all ? w.oreMined > minedBefore && !anyDrop : filled && !anyDrop;

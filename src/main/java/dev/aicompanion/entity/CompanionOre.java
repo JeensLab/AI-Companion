@@ -309,7 +309,7 @@ public final class CompanionOre {
             return new Search(level, centre, who, CompanionAutonomy.LEASH, depth, kind);
         }
 
-        private Search(ServerLevel level, BlockPos origin, Entity who, int radius, int cap, Kind kind) {
+        public Search(ServerLevel level, BlockPos origin, Entity who, int radius, int cap, Kind kind) {
             this.kind = kind; this.origin = origin.immutable(); this.who = who;
             this.radius = Math.clamp(radius, 8, CompanionEntity.MAX_SEARCH_RADIUS);
             int depth = Math.clamp(cap, 8, CompanionEntity.MAX_SEARCH_RADIUS);

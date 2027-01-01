@@ -128,7 +128,8 @@ final class CompanionParkedOrder {
                 // Not requestedItem: it holds the pickaxe once one was made for the order.
                 String item = "minecraft:" + (iron ? work.goalOre : work.ore).key() + "_ore";
                 int wanted = iron ? work.goalOreWanted : work.oreWanted, mined = iron ? work.goalOreMined : work.oreMined;
-                if (wanted != CompanionOreMining.ALL) yield rest("mine_ore", item, wanted - mined, location, forPlan);
+                // An ordinary ore order names the stock it wants in the bag, not blocks left to break: the same count resumes it.
+                if (wanted != CompanionOreMining.ALL) yield rest("mine_ore", item, wanted, location, forPlan);
                 // All of it mined, the bag full or the end decided: only the way up and the bench are left. Alone the order ends as it
                 // would; in a plan its step goes.
                 boolean over = work.phase == CompanionWork.Phase.PACK || !iron && work.oreDone;
