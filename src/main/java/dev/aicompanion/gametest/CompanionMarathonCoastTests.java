@@ -51,7 +51,7 @@ public final class CompanionMarathonCoastTests {
         var a = new MarathonArena(h, X, Y, Z, 43, 76, 40, 76, 48);
         var watch = a.watch;
         a.script
-                .ask("Олег, добудь дерева", "[{\"action\":\"gather_wood\",\"count\":8}]", 20 * 300)
+                .ask("Олег, добудь 8 дерева", null, 20 * 300)
                 .check("wood from the island", () -> {
                     a.expect(a.countTag(ItemTags.LOGS) >= 8, "Wood not in the bag: " + a.oleg.getStoredItemsSummary() + " || " + a.chat.history());
                     watch.assertNothingLeft();
