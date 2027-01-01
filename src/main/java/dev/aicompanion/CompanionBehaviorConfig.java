@@ -1,13 +1,13 @@
 package dev.aicompanion;
 
+import static dev.aicompanion.SettingsSpec.BUILDER;
+
 import dev.aicompanion.entity.CompanionPet;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Companion identity, speech, habits, leisure and pet settings. Defined on the single specification builder. */
 public final class CompanionBehaviorConfig {
-    private static final ModConfigSpec.Builder BUILDER = SettingsSpec.BUILDER;
-
     public static final ModConfigSpec.ConfigValue<String> COMPANION_NAME = BUILDER
             .comment("Companion name, used in speech and above the character.")
             .define("companionName", CompanionIdentity.DEFAULT_NAME);

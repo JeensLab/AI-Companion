@@ -1,11 +1,11 @@
 package dev.aicompanion;
 
+import static dev.aicompanion.SettingsSpec.BUILDER;
+
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** On-screen display and local diagnostics settings. Defined on the single specification builder. */
 public final class DisplayConfig {
-    private static final ModConfigSpec.Builder BUILDER = SettingsSpec.BUILDER;
-
     public static final ModConfigSpec.BooleanValue COMPANION_MARKER = BUILDER
             .comment("Outline the companion through walls when he is out of sight, and mark him on the screen when he is too far to be seen (toggled with the key G).")
             .define("companionMarker", true);

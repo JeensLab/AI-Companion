@@ -1,11 +1,11 @@
 package dev.aicompanion;
 
+import static dev.aicompanion.SettingsSpec.BUILDER;
+
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Work, inventory, movement, combat and rescue settings. Defined on the single specification builder. */
 public final class GameplayConfig {
-    private static final ModConfigSpec.Builder BUILDER = SettingsSpec.BUILDER;
-
     public static final ModConfigSpec.IntValue SEARCH_RADIUS = BUILDER
             .comment("Maximum independent resource-search and roaming distance, in loaded chunks.")
             .defineInRange("searchRadius", 64, 16, 128);

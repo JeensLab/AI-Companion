@@ -1,11 +1,11 @@
 package dev.aicompanion;
 
+import static dev.aicompanion.SettingsSpec.BUILDER;
+
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Voice playback and thinking-sound settings. Defined on the single specification builder. */
 public final class VoiceConfig {
-    private static final ModConfigSpec.Builder BUILDER = SettingsSpec.BUILDER;
-
     public static final ModConfigSpec.IntValue VOICE_DISTANCE = BUILDER.defineInRange("voiceDistance", 32, 8, 64);
 
     public static final ModConfigSpec.BooleanValue WINDOWS_VOICE = BUILDER

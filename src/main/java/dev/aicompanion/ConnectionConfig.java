@@ -1,13 +1,13 @@
 package dev.aicompanion;
 
+import static dev.aicompanion.SettingsSpec.BUILDER;
+
 import dev.aicompanion.client.SpeechProvider;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Connection, model, sampling and speech-provider settings. Defined on the single specification builder. */
 public final class ConnectionConfig {
-    private static final ModConfigSpec.Builder BUILDER = SettingsSpec.BUILDER;
-
     public static final ModConfigSpec.ConfigValue<String> API_KEY = BUILDER
             .comment("Your provider's API key: OpenRouter or direct OpenAI; usually not needed for a local server. Stored in the local Minecraft config folder.")
             .translation("config.aicompanion.api_key")

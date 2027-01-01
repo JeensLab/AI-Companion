@@ -1,13 +1,13 @@
 package dev.aicompanion;
 
+import static dev.aicompanion.SettingsSpec.BUILDER;
+
 import dev.aicompanion.entity.CompanionBuildPlans;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Building preview, construction site and pen settings. Defined on the single specification builder. */
 public final class BuildConfig {
-    private static final ModConfigSpec.Builder BUILDER = SettingsSpec.BUILDER;
-
     public static final ModConfigSpec.BooleanValue BUILD_LIVE_PREVIEW = BUILDER
             .comment("Show the building preview as soon as the catalogue opens.")
             .translation("config.aicompanion.build_live_preview")
