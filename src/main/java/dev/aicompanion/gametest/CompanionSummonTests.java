@@ -2,16 +2,12 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
-import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.server.level.ChunkHolder;
-import net.minecraft.server.level.ChunkMap;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
@@ -19,58 +15,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
-import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
-import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
 
-/** Review 22.10, М1 and М3; «/companion summon» from another dimension. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
-public final class CompanionSmallFixesTests {
-    /** Cobblestone the player drops by Oleg's dig is the player's, not Oleg's harvest. */
-    @GameTest(template = "tall_tree", timeoutTicks = 800)
-    public static void cobblestoneThePlayerDroppedIsTaken(GameTestHelper h) {
-        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= 1; y++)
-            h.setBlock(new BlockPos(x, y, z), y == 0 ? Blocks.BEDROCK : Blocks.STONE);
-        CompanionEntity companion = spawn(h, 2);
-        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
-        var dropped = new ItemEntity(h.getLevel(), companion.getX() + .6, companion.getY() + .2, companion.getZ() + .6, new ItemStack(Items.COBBLESTONE, 5));
-        dropped.setThrower(owner);
-        dropped.setPickUpDelay(0);
-        h.getLevel().addFreshEntity(dropped);
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        companion.startWork("gather_stone", "", 1);
-        h.succeedWhen(() -> {
-            h.assertTrue(!companion.isWorking() && !companion.isGatheringTask(), "Still working: " + companion.getLastTaskResult());
-            h.assertTrue(companion.didLastTaskSucceed(), companion.getLastTaskResult());
-            h.assertTrue(dropped.isRemoved() && carried(companion, Items.COBBLESTONE) >= 5, "He did not take the player's cobblestone");
-        });
-    }
-
-    /** Reloaded in the middle of «наруби 4 бревна» with two already in the bag: two more, not four more. */
-    @GameTest(template = "tall_tree", timeoutTicks = 1200)
-    public static void afterReloadOnlyTheRestIsChopped(GameTestHelper h) {
-        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
-        for (int x = 18; x <= 28; x += 2) h.setBlock(new BlockPos(x, 1, 16), Blocks.OAK_LOG);
-        CompanionEntity first = spawn(h, 1);
-        first.setItem(0, new ItemStack(Items.OAK_LOG, 2));
-        first.startGatheringLogs(4);
-        CompoundTag saved = new CompoundTag();
-        first.saveWithoutId(saved);
-        saved.putInt("LogsRemaining", 2);
-        var owner = h.getLevel().getServer().getPlayerList().getPlayer(first.getOwnerId());
-        first.discard();
-        CompanionEntity loaded = AICompanionMod.COMPANION.get().create(h.getLevel());
-        loaded.load(saved);
-        h.getLevel().addFreshEntity(loaded);
-        CompanionEvents.getOwnedCompanion(owner);
-        h.succeedWhen(() -> {
-            h.assertTrue(!loaded.isGatheringTask(), "Still gathering: " + loaded.getLastTaskResult());
-            h.assertTrue(carried(loaded, Items.OAK_LOG) == 4, "Wanted 4 logs in all, has " + carried(loaded, Items.OAK_LOG));
-        });
-    }
+public final class CompanionSummonTests {
 
     /**
      * Game 29.10: «/companion summon» typed in the Nether moved him to the same numbers in the Overworld, and he fell into a forest.
@@ -81,7 +31,7 @@ public final class CompanionSmallFixesTests {
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void summonFromAnotherDimensionBringsHimOver(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
-        CompanionEntity first = spawn(h, 1);
+        CompanionEntity first = CompanionTestKit.spawn(h, 1);
         first.setItem(0, new ItemStack(Items.DIAMOND, 5));
         first.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
         BlockPos house = h.absolutePos(new BlockPos(24, 1, 24)), chest = h.absolutePos(new BlockPos(20, 1, 20));
@@ -134,7 +84,7 @@ public final class CompanionSmallFixesTests {
             h.assertTrue(back.isAlive() && back.distanceToSqr(owner) <= 8.5 * 8.5, "Not by the player: " + back.blockPosition().toShortString());
             h.assertTrue(arrived[0] != null && !BlockPos.containing(arrived[0]).equals(pit) && Math.abs(arrived[0].y - owner.getY()) < .01
                     && arrived[0].distanceToSqr(owner.position()) < 2.5, "Put over the pit beside the player: " + arrived[0]);
-            h.assertTrue(carried(back, Items.DIAMOND) == 5, "The bag was not kept: carried=" + carried(back, Items.DIAMOND)
+            h.assertTrue(CompanionTestKit.carried(back, Items.DIAMOND) == 5, "The bag was not kept: carried=" + CompanionTestKit.carried(back, Items.DIAMOND)
                     + ", " + back.getStoredItemsSummary());
             h.assertTrue(back.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET), "The helmet was not kept");
             // The abandoned work may drop a dirt it had just taken; only a spilled diamond means the bag was not kept.
@@ -156,7 +106,7 @@ public final class CompanionSmallFixesTests {
     @GameTest(template = "tall_tree", timeoutTicks = 100)
     public static void summonWithNowhereToStandLeavesHimWhereHeIs(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
-        CompanionEntity companion = spawn(h, 1);
+        CompanionEntity companion = CompanionTestKit.spawn(h, 1);
         var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
         for (BlockPos cell : BlockPos.betweenClosed(BlockPos.containing(owner.position()).offset(-1, 0, -1), BlockPos.containing(owner.position()).offset(1, 1, 1)))
             h.getLevel().setBlockAndUpdate(cell, Blocks.WATER.defaultBlockState());
@@ -167,63 +117,5 @@ public final class CompanionSmallFixesTests {
         h.assertTrue(answer == 0 && companion.isAlive() && companion.position().distanceToSqr(before) < .01,
                 "Summoned into the water: answer " + answer + ", at " + companion.position());
         h.succeed();
-    }
-
-    /**
-     * Task 204, a vanilla 1.21.1 hang on exit: the unload task of a chunk taken back into use queued itself again for as long as a
-     * generation held the chunk. On stop that loop has no time limit, and the generation waits for this very thread. The task is put
-     * in as the game does it (the chunk released, then taken back) and run once by itself: the queue is the whole level's.
-     */
-    @SuppressWarnings("unchecked")
-    @GameTest(template = "tall_tree", timeoutTicks = 100)
-    public static void unloadTaskOfAChunkBackInUseIsDropped(GameTestHelper h) throws ReflectiveOperationException {
-        ChunkMap map = h.getLevel().getChunkSource().chunkMap;
-        long pos = new ChunkPos(h.absolutePos(new BlockPos(16, 1, 16))).toLong();
-        var holder = (ChunkHolder) ((Long2ObjectLinkedOpenHashMap<ChunkHolder>) chunkMapField(map, "updatingChunkMap")).get(pos);
-        var pending = (Long2ObjectLinkedOpenHashMap<ChunkHolder>) chunkMapField(map, "pendingUnloads");
-        var queue = (Queue<Runnable>) chunkMapField(map, "unloadQueue");
-        h.assertTrue(holder != null && holder.getSaveSyncFuture().isDone(), "The chunk of the arena is not loaded and saved");
-        var schedule = ChunkMap.class.getDeclaredMethod("scheduleUnload", long.class, ChunkHolder.class);
-        schedule.setAccessible(true);
-
-        int queued = queue.size();
-        pending.put(pos, holder);
-        schedule.invoke(map, pos, holder);
-        pending.remove(pos);
-        h.assertTrue(queue.size() == queued + 1, "The unload task of a released chunk was not queued");
-        Runnable task = queue.toArray(Runnable[]::new)[queued];
-        queue.remove(task);
-        holder.increaseGenerationRefCount();
-        try {
-            task.run();
-            h.assertTrue(queue.size() == queued, "The unload task of a chunk back in use queued itself again");
-        } finally {
-            holder.decreaseGenerationRefCount();
-        }
-        h.succeed();
-    }
-
-    private static Object chunkMapField(ChunkMap map, String name) throws ReflectiveOperationException {
-        var field = ChunkMap.class.getDeclaredField(name);
-        field.setAccessible(true);
-        return field.get(map);
-    }
-
-    private static CompanionEntity spawn(GameTestHelper h, int y) {
-        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, y, 16);
-        var owner = h.makeMockServerPlayerInLevel();
-        owner.teleportTo(companion.getX() - 4, companion.getY(), companion.getZ() - 4);
-        companion.setOwnerId(owner.getUUID());
-        owner.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
-        CompanionEvents.getOwnedCompanion(owner);
-        companion.setSearchRadius(16);
-        return companion;
-    }
-
-    private static int carried(CompanionEntity companion, Item item) {
-        int count = 0;
-        for (int slot = 0; slot < companion.getContainerSize(); slot++) if (companion.getItem(slot).is(item)) count += companion.getItem(slot).getCount();
-        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) if (companion.getItemBySlot(slot).is(item)) count += companion.getItemBySlot(slot).getCount();
-        return count;
     }
 }

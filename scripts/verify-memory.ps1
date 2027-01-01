@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'GameTestRun.ps1')
 $projectRoot=Split-Path -Parent $PSScriptRoot
-$testClasses=@('CompanionMemoryTests','CompanionBondTests','CompanionHappeningsTests','CompanionSoulTests')
+$testClasses=@('CompanionMemoryTests','CompanionMemoryCodecTests','CompanionMemoryDigestTests','CompanionMemoryFlowTests','CompanionMemoryViewTests','PromptMemoryTests','OpenRouterClientTests','CompanionLocalCommandsTests','CompanionBondTests','CompanionHappeningsTests','CompanionSoulTests')
 $knownFlaky=@('woodtoolschestandawalk','hundredminutesfullbagorderscancellationandreloads','ninetyminutescavefoodorelightandchangingpassage','escapessoilpitwithoutfreestartingblocks')
 $reports=Join-Path $projectRoot 'build\diagnostics'
 New-Item -ItemType Directory -Path $reports -Force | Out-Null
