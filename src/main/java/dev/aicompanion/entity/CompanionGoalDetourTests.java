@@ -150,7 +150,7 @@ public final class CompanionGoalDetourTests {
         f.c.setItem(4, ItemStack.EMPTY);
         f.start("defeat_ender_dragon", 0);
         CompanionEvents.executeAction(f.p, "stop", "", 1);
-        var trip = new CompanionMilestones.Milestone("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 4, "железо", true);
+        var trip = CompanionMilestones.Milestone.of("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 4, "железо", true);
         f.goal().ironDug = true;
         h.assertTrue(CompanionAgendaDetour.setAside(f.goal(), f.c, trip, "железа не нашёл."), "Not put aside");
         h.assertTrue(f.goal().aside.containsKey(FLINT) && f.goal().aside.containsKey(BUCKET), "Not all: " + f.goal().aside.keySet());
@@ -176,7 +176,7 @@ public final class CompanionGoalDetourTests {
         f.c.setItem(4, ItemStack.EMPTY);
         f.start("defeat_ender_dragon", 0);
         CompanionEvents.executeAction(f.p, "stop", "", 1);
-        var trip = new CompanionMilestones.Milestone("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 4, "железо", true);
+        var trip = CompanionMilestones.Milestone.of("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 4, "железо", true);
         for (boolean dug : new boolean[]{false, true}) {
             f.goal().ironDug = false;
             var before = trip.progress(CompanionFacts.of(f.c), false, f.goal().book().milestones());
@@ -247,7 +247,7 @@ public final class CompanionGoalDetourTests {
         for (int slot = 0; slot < f.c.getContainerSize(); slot++) f.c.setItem(slot, ItemStack.EMPTY);
         f.start("gear_up", 1);
         CompanionEvents.executeAction(f.p, "stop", "", 1);
-        var trip = new CompanionMilestones.Milestone("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 29, "железо", true);
+        var trip = CompanionMilestones.Milestone.of("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 29, "железо", true);
         h.assertTrue(!CompanionAgendaDetour.setAside(f.goal(), f.c, trip, "железа не нашёл."), "Went round to the same iron: " + f.goal().aside.keySet());
         h.succeed();
     }
@@ -415,7 +415,7 @@ public final class CompanionGoalDetourTests {
     private static boolean aside(Scene f, String key, String why) { return CompanionAgendaDetour.setAside(f.goal(), f.c, f.goal().book().milestone(key), why); }
 
     private static CompanionMilestones.Milestone ironTrip() {
-        return new CompanionMilestones.Milestone("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 4, "железо", true);
+        return CompanionMilestones.Milestone.of("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 4, "железо", true);
     }
 
     @AfterBatch(batch = "goal_detour_portal")

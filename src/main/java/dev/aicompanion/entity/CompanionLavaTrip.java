@@ -56,7 +56,7 @@ final class CompanionLavaTrip {
 
     private static boolean wants(Milestone stage) { return stage.kind() == Kind.PORTAL || stage.kind() == Kind.STOCK && stage.item() == Items.OBSIDIAN; }
 
-    private static Milestone mine() { return new Milestone(STEP, Kind.EXPEDITION, null, null, Items.OBSIDIAN, 1, "лава под землёй", true); }
+    private static Milestone mine() { return Milestone.of(STEP, Kind.EXPEDITION, null, null, Items.OBSIDIAN, 1, "лава под землёй", true); }
 
     /** The step of the goal that goes down, when one is due. */
     static boolean begin(MinecraftServer server, UUID owner, Goal goal, CompanionEntity c, Milestone pick, CompanionFacts facts) {
