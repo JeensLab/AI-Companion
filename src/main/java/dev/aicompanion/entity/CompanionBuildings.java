@@ -2,14 +2,18 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.StructureTags;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 
 import java.util.ArrayDeque;
 import java.util.Collection;
@@ -146,7 +150,7 @@ final class CompanionBuildings {
     /**
      * Protect the connected beam or wall, even if the evidence is only at one end of it. Beside a living crown only a recorded
      * placement or a wall block (planks, stairs, a door…) is evidence: a bee nest, a torch on the trunk or a bench at its foot
-     * leave a tree of the wild a tree.
+     * leave a tree of the wild a tree. Logs with no crown inside a piece of a village are the village's.
      */
     static boolean builtLogs(ServerLevel level, CompanionEntity owner, Set<BlockPos> logs) {
         if (!gardenFrame(level, logs).isEmpty()) return true;
@@ -158,7 +162,32 @@ final class CompanionBuildings {
             crafted |= nearCrafted(level, log);
             wall |= nearWall(level, log);
         }
-        return wall || crafted && !crown;
+        return wall || !crown && (crafted || inVillage(level, logs));
+    }
+
+    /**
+     * Whether a village built these: its meeting point's ring, its benches, a temple's roof carry no planks and touch nothing made at
+     * a bench. Asked of the first and the last log of the group, and only of chunks already there: none is loaded for it.
+     */
+    private static boolean inVillage(ServerLevel level, Set<BlockPos> logs) {
+        BlockPos first = null, last = null;
+        for (BlockPos log : logs) { if (first == null) first = log; last = log; }
+        return first != null && (villagePiece(level, first) || !last.equals(first) && villagePiece(level, last));
+    }
+
+    private static boolean villagePiece(ServerLevel level, BlockPos pos) {
+        var here = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        if (here == null) return false;
+        var structures = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
+        for (var entry : here.getAllReferences().entrySet()) {
+            if (!structures.wrapAsHolder(entry.getKey()).is(StructureTags.VILLAGE)) continue;
+            for (long at : entry.getValue()) {
+                var home = level.getChunk(ChunkPos.getX(at), ChunkPos.getZ(at), ChunkStatus.STRUCTURE_STARTS, false);
+                var start = home == null ? null : home.getStartForStructure(entry.getKey());
+                if (start != null && start.isValid() && level.structureManager().structureHasPieceAt(pos, start)) return true;
+            }
+        }
+        return false;
     }
 
     /** Blocks a wall or a roof is made of: never found against a living tree in the wild. */

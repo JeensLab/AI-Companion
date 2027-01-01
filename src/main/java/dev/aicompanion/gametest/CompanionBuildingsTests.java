@@ -3,6 +3,21 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import java.util.List;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.StructureManager;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -306,6 +321,45 @@ public final class CompanionBuildingsTests {
             if (corner) h.setBlock(new BlockPos(west + x, y, north + z), Blocks.OAK_LOG);
             else if (wall && !(x == 2 && z == 4 && y <= 2)) h.setBlock(new BlockPos(west + x, y, north + z), y == 1 ? Blocks.COBBLESTONE : Blocks.OAK_PLANKS);
         }
+    }
+
+    /**
+     * Logs that carry no sign of a building but stand in a village's piece (a meeting point's ring) are the village's: felled by no
+     * order. A tree there with its living crown is a tree, and the same ring outside a village is timber as before.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aVillagesBareLogsStayAndItsTreeIsFelled(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        for (int x = 9; x <= 12; x++) for (int z = 9; z <= 12; z++)
+            if (x == 9 || x == 12 || z == 9 || z == 12) h.setBlock(new BlockPos(x, 1, z), Blocks.STRIPPED_SPRUCE_WOOD);
+        for (int y = 1; y <= 4; y++) h.setBlock(new BlockPos(22, y, 22), Blocks.BIRCH_LOG);
+        for (int x = 20; x <= 24; x++) for (int z = 20; z <= 24; z++) for (int y = 4; y <= 5; y++)
+            if (h.getBlockState(new BlockPos(x, y, z)).isAir()) h.setBlock(new BlockPos(x, y, z), Blocks.BIRCH_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        int ring = count(h, Blocks.STRIPPED_SPRUCE_WOOD);
+        village(h, new BlockPos(8, 1, 8), new BlockPos(25, 6, 25));
+        CompanionEntity c = spawn(h);
+        c.startGatheringLogs(12);
+        h.succeedWhen(() -> {
+            h.assertTrue(count(h, Blocks.STRIPPED_SPRUCE_WOOD) == ring, "The village's ring was chopped: " + (ring - count(h, Blocks.STRIPPED_SPRUCE_WOOD)));
+            h.assertTrue(!c.isGatheringTask(), "Still gathering: " + c.getLastTaskResult());
+            h.assertTrue(count(h, Blocks.BIRCH_LOG) == 0, "The tree in the village stands: " + c.getLastTaskResult());
+        });
+    }
+
+    /** A village's start with one piece over this box, written into the chunks as world generation would. */
+    private static void village(GameTestHelper h, BlockPos from, BlockPos to) {
+        var level = h.getLevel();
+        BoundingBox box = BoundingBox.fromCorners(h.absolutePos(from), h.absolutePos(to));
+        var structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getOrThrow(BuiltinStructures.VILLAGE_PLAINS);
+        StructurePiece piece = new StructurePiece(StructurePieceType.BURIED_TREASURE_PIECE, 0, box) {
+            @Override protected void addAdditionalSaveData(StructurePieceSerializationContext context, CompoundTag tag) { }
+            @Override public void postProcess(WorldGenLevel world, StructureManager structures, ChunkGenerator generator, RandomSource random,
+                                              BoundingBox area, ChunkPos chunk, BlockPos pos) { }
+        };
+        ChunkPos home = new ChunkPos(h.absolutePos(from));
+        level.getChunk(home.x, home.z).setStartForStructure(structure, new StructureStart(structure, home, 0, new PiecesContainer(List.of(piece))));
+        for (int x = box.minX() >> 4; x <= box.maxX() >> 4; x++) for (int z = box.minZ() >> 4; z <= box.maxZ() >> 4; z++)
+            level.getChunk(x, z).addReferenceForStructure(structure, home.toLong());
     }
 
     /** A bed as the villages lay it: a 7 by 7 frame of logs, farmland inside, water down the middle, wheat on it. */
