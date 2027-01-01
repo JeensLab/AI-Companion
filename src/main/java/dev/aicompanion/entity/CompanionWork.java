@@ -200,6 +200,8 @@ public final class CompanionWork {
     net.minecraft.world.phys.Vec3 dryAnchor;
     /** mine_ore: one kind, counted in ore blocks broken; the drop gained is reported from the bag. */
     public static final int MAX_ORE = 16;
+    /** An order for every block of the kind that stands in the search box (the server resolves the count). */
+    public static final int ALL_VISIBLE = -1;
     CompanionOre.Kind ore;
     int oreWanted, oreMined, oreDropsBefore, oreFound, oreUnreachable, orePickaxeAttempts;
     boolean oreDone, oreChoosing, oreLootRetried, stoneLootRetried;
@@ -586,7 +588,9 @@ public final class CompanionWork {
             case "compost_meal" -> { CompanionActionResult refusal = composting.begin(item, count, true); if (refusal != null) return refusal; job = Job.COMPOST; phase = Phase.COMPOST; }
             case "disenchant_item" -> { CompanionActionResult refusal = grinding.begin(item, count, cell); if (refusal != null) return refusal; job = Job.GRIND; phase = Phase.GRIND; } case CompanionSmithing.ACTION, CompanionSmithing.CRAFT -> { CompanionActionResult refusal = smithing.begin(action, item, count); if (refusal != null) return refusal; job = Job.SMITH; phase = Phase.SMITH; } case CompanionBrewing.ACTION -> { var refusal = brewing.begin(item, count); if (refusal != null) return refusal; job = Job.BREW; phase = Phase.BREW; startNote = brewing.note(); }
             case "give_items" -> {
-                if (!CompanionGiftKind.accepts(item))
+                // «Принеси калитку»: the member of the kind he carries is the one handed over.
+                if (item.startsWith("#")) item = CompanionItemLookup.carriedMember(owner, item);
+                if (item == null || !CompanionGiftKind.accepts(item))
                     return CompanionActionResult.failed("Не понял, какой предмет отдать.");
                 job = Job.GIVE; phase = Phase.HAND;
             }
