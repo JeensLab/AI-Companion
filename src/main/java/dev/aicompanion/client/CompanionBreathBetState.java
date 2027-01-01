@@ -5,6 +5,7 @@ import dev.aicompanion.entity.CompanionBreathBet;
 import dev.aicompanion.entity.CompanionCampfire;
 
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** The underwater bet's client offer, answer and run decisions without a world. */
@@ -16,8 +17,11 @@ public final class CompanionBreathBetState {
     /** The bet is offered only while the player is this close, in blocks. */
     public static final int OFFER_RANGE = 12;
 
-    /** The client's state when the offer is considered. */
-    public record Conditions(long now, boolean quiet, boolean playerInWater, boolean speakerInWater, double distanceSq,
+    /**
+     * The client's state when the offer is considered. {@code quiet} is read only after the cheap timing checks, so
+     * the surrounding-world scan does not run every tick.
+     */
+    public record Conditions(long now, BooleanSupplier quiet, boolean playerInWater, boolean speakerInWater, double distanceSq,
                              boolean visiblyBusy, boolean gathering, boolean fighting, int campfirePose, boolean pendingRequests) {}
 
     private final CompanionActivityOfferSession session = new CompanionActivityOfferSession();
@@ -41,7 +45,7 @@ public final class CompanionBreathBetState {
      */
     public boolean canInvite(int minutes, Conditions conditions) {
         if (conditions.now() % CompanionActivityOfferSession.CHECK_TICKS != 0 || !session.due(conditions.now(), minutes)
-                || !conditions.quiet() || conditions.playerInWater() || conditions.speakerInWater()
+                || !conditions.quiet().getAsBoolean() || conditions.playerInWater() || conditions.speakerInWater()
                 || conditions.distanceSq() > OFFER_RANGE * OFFER_RANGE || conditions.visiblyBusy()
                 || conditions.gathering() || conditions.fighting()
                 || conditions.campfirePose() != CompanionCampfire.STANDING || conditions.pendingRequests()) return false;

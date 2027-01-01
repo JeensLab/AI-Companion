@@ -32,7 +32,7 @@ public final class CompanionBreathBetClient {
         if (player == null || client.level == null || !OpenRouterConfig.UNDERWATER_BET.get()) return false;
         long now = client.level.getGameTime();
         if (!STATE.canInvite(OpenRouterConfig.UNDERWATER_BET_MINUTES.get(), new CompanionBreathBetState.Conditions(now,
-                quiet.getAsBoolean(), player.isInWater(), speaker.isInWater(), speaker.distanceToSqr(player), speaker.isVisiblyBusy(),
+                quiet, player.isInWater(), speaker.isInWater(), speaker.distanceToSqr(player), speaker.isVisiblyBusy(),
                 speaker.isGatheringTask(), speaker.fighting(), speaker.campfirePose(), CompanionActionExecutor.hasPendingRequests())))
             return false;
         if (!CompanionFishing.waterNearby(client.level, player.blockPosition())) return false;

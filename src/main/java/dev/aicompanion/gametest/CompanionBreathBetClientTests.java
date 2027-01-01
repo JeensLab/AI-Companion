@@ -11,6 +11,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /** The underwater-bet client decisions: every invite refusal, open-question expiry, answer mapping and the order. */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -30,7 +31,7 @@ public final class CompanionBreathBetClientTests {
     private static boolean invite(CompanionBreathBetState state, long now, boolean quiet, boolean playerWater,
                                   boolean speakerWater, double distanceSq, boolean busy, boolean gathering,
                                   boolean fighting, int pose, boolean pending) {
-        return state.canInvite(1, new CompanionBreathBetState.Conditions(now, quiet, playerWater, speakerWater, distanceSq,
+        return state.canInvite(1, new CompanionBreathBetState.Conditions(now, () -> quiet, playerWater, speakerWater, distanceSq,
                 busy, gathering, fighting, pose, pending));
     }
 
@@ -65,6 +66,31 @@ public final class CompanionBreathBetClientTests {
                 "The first valid offer is refused");
         h.assertTrue(!invite(once, NOW + 40, true, false, false, 144, false, false, false, CompanionCampfire.STANDING, false),
                 "A second offer right after the check is allowed");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void quietIsNotReadBeforeTheOfferComesDue(GameTestHelper h) {
+        boolean[] asked = {false};
+        BooleanSupplier quiet = () -> {
+            asked[0] = true;
+            return true;
+        };
+        var early = new CompanionBreathBetState();
+        h.assertTrue(!early.canInvite(1, new CompanionBreathBetState.Conditions(NOW, quiet, false, false, 144, false, false, false,
+                        CompanionCampfire.STANDING, false)),
+                "An offer before the interval is allowed");
+        h.assertTrue(!asked[0], "Quiet was read before the interval came due");
+        var offGrid = primed();
+        h.assertTrue(!offGrid.canInvite(1, new CompanionBreathBetState.Conditions(NOW + 1, quiet, false, false, 144, false, false, false,
+                        CompanionCampfire.STANDING, false)),
+                "An offer off the 20-tick grid is allowed");
+        h.assertTrue(!asked[0], "Quiet was read off the 20-tick grid");
+        var due = primed();
+        h.assertTrue(due.canInvite(1, new CompanionBreathBetState.Conditions(NOW, quiet, false, false, 144, false, false, false,
+                        CompanionCampfire.STANDING, false)),
+                "A due offer is refused");
+        h.assertTrue(asked[0], "Quiet was not read for a due offer");
         h.succeed();
     }
 
