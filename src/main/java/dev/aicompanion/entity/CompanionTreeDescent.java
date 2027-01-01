@@ -158,8 +158,7 @@ final class CompanionTreeDescent extends Goal {
         if (!columnOn || !c.protecting || !c.onGround() || !(c.level() instanceof ServerLevel level) || level.getGameTime() < Math.max(retryAt, footRetryAt)
                 || player.level() != level || player.fallDistance > 1 || player.isFallFlying() || player.getAbilities().flying || c.getY() - player.getY() > MAX_DROP || c.distanceToSqr(player) <= 16
                 || c.temporaryPillar.supportCount() > 0 || c.recovery.active()) return;
-        int blocks = c.recovery.blocksCarried();
-        if (blocks > 0 && player.getY() - c.getY() <= blocks) return;
+        if (!c.recovery.shortOfBlocks(player.blockPosition())) return;
         BlockPos support = c.blockPosition().below();
         if (!post(level, support) || betterOnTop()) return;
         BlockPos underfoot = columnFloor(level, support);

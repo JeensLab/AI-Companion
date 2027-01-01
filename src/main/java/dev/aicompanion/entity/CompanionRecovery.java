@@ -117,8 +117,12 @@ final class CompanionRecovery {
     }
     private boolean leftHere() {
         return left != null && feet().atY(0).closerThan(left.atY(0), LEFT) && (farOff(destination.getCenter())
-                || outOfReach != null && owner.protecting && owner.work.job != CompanionWork.Job.COME && destination.closerThan(outOfReach, LEFT)
-                && blocksCarried() < destination.getY() - feet().getY() + Math.max(Math.abs(destination.getX() - feet().getX()), Math.abs(destination.getZ() - feet().getZ())));
+                || outOfReach != null && owner.protecting && owner.work.job != CompanionWork.Job.COME && destination.closerThan(outOfReach, LEFT) && shortOfBlocks(destination));
+    }
+    /** His blocks do not take him there: a column up to that height and a bridge across from its top. */
+    boolean shortOfBlocks(BlockPos to) {
+        BlockPos feet = feet();
+        return blocksCarried() < Math.max(0, to.getY() - feet.getY()) + Math.max(Math.abs(to.getX() - feet.getX()), Math.abs(to.getZ() - feet.getZ()));
     }
     /** A block of a column he raised, still the one he set. */
     boolean raised(BlockPos pos) { return raised.contains(pos.asLong()) && owner.placedByMe(pos); }
