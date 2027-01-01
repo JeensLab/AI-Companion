@@ -85,6 +85,9 @@ public final class CompanionScouting {
     /** The player's switch for scouting traders, sent by the client like the others. */
     public static void setOn(CompanionEntity c, boolean on) { c.work.scouting.on = on; }
 
+    /** Whether traders are looked for at all (the activity offers ask it before offering a trader round). */
+    static boolean allowed(CompanionEntity c) { return c.work.scouting.on; }
+
     /** Null if the order is taken; no trader round him is a refusal that says so. */
     CompanionActionResult begin() {
         if (!on) return CompanionActionResult.failed("Разведка торговцев у меня выключена в настройках.");
@@ -109,8 +112,9 @@ public final class CompanionScouting {
 
     private List<UUID> scan(ServerLevel level) { return nearby(level, w.owner).stream().map(AbstractVillager::getUUID).toList(); }
 
-    /** Traders within {@link #RADIUS} of him, nearest first. */
+    /** Traders within {@link #RADIUS} of him, nearest first; none when trading is switched off. */
     static List<AbstractVillager> nearby(ServerLevel level, CompanionEntity owner) {
+        if (!allowed(owner)) return List.of();
         List<AbstractVillager> traders = level.getEntitiesOfClass(AbstractVillager.class, new AABB(owner.blockPosition()).inflate(RADIUS, RADIUS, RADIUS),
                 trader -> isTrader(trader) && trader.distanceToSqr(owner) <= RADIUS * RADIUS);
         traders.sort(Comparator.comparingDouble(owner::distanceToSqr));
