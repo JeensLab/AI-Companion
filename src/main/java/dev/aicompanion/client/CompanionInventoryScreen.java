@@ -27,8 +27,8 @@ public final class CompanionInventoryScreen extends AbstractContainerScreen<Comp
 
     @Override protected void init() {
         super.init();
-        CompanionNavigation.tabs(this, "Инвентарь", leftPos + 12, topPos + 56, 172, this::addRenderableWidget, session);
-        var sort = new SortButton(leftPos + 110, topPos + 77, 12, button -> { if (sortBag(descending)) descending = !descending; });
+        CompanionNavigation.tabs(this, "Инвентарь", leftPos + 11, topPos + 57, 162, 16, this::addRenderableWidget, session);
+        var sort = new SortButton(leftPos + 161, topPos + 76, 12, button -> { if (sortBag(descending)) descending = !descending; });
         sort.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
                 "Отсортировать инвентарь Олега")));
         addRenderableWidget(sort);
@@ -81,8 +81,8 @@ public final class CompanionInventoryScreen extends AbstractContainerScreen<Comp
         }
         if (menu.getCompanion() != null) {
             var companion = menu.getCompanion();
-            InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, x + 199, y + 48, x + 283, y + 129,
-                    40, 0.0F, mouseX, mouseY, companion);
+            InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, x + 199, y + 47, x + 283, y + 131,
+                    33, 0.1F, mouseX, mouseY, companion);
             // Health bar with the armor strip laid over it: wider, thicker and semi-transparent, so the health stays visible
             // behind it and the armor reads as lying on top.
             int barX = x + 199, barY = y + 22, barWidth = 84, barHeight = 8;
@@ -115,9 +115,9 @@ public final class CompanionInventoryScreen extends AbstractContainerScreen<Comp
     @Override protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
         graphics.drawString(font, menu.getCompanion() == null ? "Компаньон" : menu.getCompanion().getName().getString(), 12, 8, 0xF1F5FA, false);
         graphics.drawString(font, "Броня", 12, 23, 0xB4C0D2, false);
-        graphics.drawString(font, "Правая", 100, 23, 0xB4C0D2, false);
-        graphics.drawString(font, "Левая", 144, 23, 0xB4C0D2, false);
-        graphics.drawString(font, "Сумка компаньона", 12, 77, 0xF1F5FA, false);
+        graphics.drawString(font, "Правая", 117 - font.width("Правая") / 2, 23, 0xB4C0D2, false);
+        graphics.drawString(font, "Левая", 159 - font.width("Левая") / 2, 23, 0xB4C0D2, false);
+        graphics.drawString(font, "Сумка компаньона", 12, 79, 0xF1F5FA, false);
         graphics.drawString(font, "Твой инвентарь", 12, 152, 0xF1F5FA, false);
         if (menu.getCompanion() != null) {
             var companion = menu.getCompanion();
@@ -128,8 +128,8 @@ public final class CompanionInventoryScreen extends AbstractContainerScreen<Comp
             graphics.drawString(font, dog ? "Своя собака" : "Собака: —", 199, 144, dog ? 0xF1F5FA : 0x8595AC, false);
             graphics.drawString(font, parrot ? "Свой попугай" : "Попугай: —", 199, 155, parrot ? 0xF1F5FA : 0x8595AC, false);
         }
-        graphics.drawWordWrap(font, Component.literal("Перетащи предмет в руку или ячейку брони."), 196, 166, 90, 0xA7B4C7);
-        graphics.drawWordWrap(font, Component.literal("Shift + клик — быстро перенести."), 196, 213, 90, 0x8595AC);
+        graphics.drawWordWrap(font, Component.literal("Перетащи предмет в руку или ячейку брони."), 199, 169, 90, 0xA7B4C7);
+        graphics.drawWordWrap(font, Component.literal("Shift + клик — быстро перенести."), 199, 213, 90, 0x8595AC);
     }
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {

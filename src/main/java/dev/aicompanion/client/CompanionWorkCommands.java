@@ -40,6 +40,9 @@ public final class CompanionWorkCommands {
     public static String itemOrder(String text, String name, java.util.function.Function<net.minecraft.world.item.Item, String> names) {
         return WorkItemCommands.itemOrder(text, name, names);
     }
+    /** Whether the item is planks: a breaking order for planks takes the standing ones. */
+    static boolean planks(String id) { return WorkItemCommands.planks(id); }
+
     /** «Все такие блоки добудь что видишь», «все заборы сломай», «добудь все заборы». */
     public static String allItems(String text, String name, java.util.function.Function<net.minecraft.world.item.Item, String> names) {
         return WorkItemCommands.allItems(text, name, names);

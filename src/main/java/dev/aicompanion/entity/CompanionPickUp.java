@@ -49,6 +49,8 @@ public final class CompanionPickUp {
     private static final int UNREACHED_TICKS = 20 * 120;
     /** The planner's «пустое ведро»: exactly an empty bucket, never the full one of the player's that «ведро» also means. */
     public static final String EMPTY_BUCKET = "aicompanion:empty_bucket";
+    /** The planner's «именно это»: this mark and an item's id, the drops of that very item and no work in their place. */
+    public static final String ONLY = "aicompanion:only/";
     private static final Meaning EMPTY = new Meaning("пустое ведро", "пустое ведро", "пустого ведра", stack -> stack.is(Items.BUCKET), null, null, 0, "");
 
     /**
@@ -115,6 +117,10 @@ public final class CompanionPickUp {
             return new Meaning("мясо", "мясо", "мяса", CompanionPickUp::anyMeat, "hunt_animals", "food", 1, "Иду охотиться.");
         }
         if (EMPTY_BUCKET.equals(id)) return EMPTY;
+        if (id.startsWith(ONLY)) {
+            Item only = itemObject(id.substring(ONLY.length()));
+            return only == null ? null : only(only);
+        }
         Item named = itemObject(id);
         if (named == null) return null;
         if (named == Items.ARROW) return ARROWS;
@@ -311,10 +317,19 @@ public final class CompanionPickUp {
      * The empty buckets the planner may count: within the radius a pick_up searches, not given up as out of reach (the plan then
      * makes one). Reach carries the count; no walk is planned apart from the pick_up itself.
      */
-    static CompanionObsidian.Loose emptyBuckets(CompanionEntity c, ServerLevel level) {
+    static CompanionObsidian.Loose emptyBuckets(CompanionEntity c, ServerLevel level) { return loose(c, level, EMPTY); }
+
+    /** The same for the drops of one item. */
+    static CompanionObsidian.Loose only(CompanionEntity c, ServerLevel level, Item item) { return loose(c, level, only(item)); }
+
+    private static Meaning only(Item item) {
+        return new Meaning(name(item), accusative(item), genitive(item), stack -> stack.is(item), null, ONLY, 0, "");
+    }
+
+    private static CompanionObsidian.Loose loose(CompanionEntity c, ServerLevel level, Meaning meaning) {
         long now = level.getGameTime();
         int count = 0;
-        for (ItemEntity drop : find(level, c.blockPosition(), c.pickUpRadius(), EMPTY, ALL_AT_ONCE, c.getOwnerId())) {
+        for (ItemEntity drop : find(level, c.blockPosition(), c.pickUpRadius(), meaning, ALL_AT_ONCE, c.getOwnerId())) {
             long given = drop.getPersistentData().getLong(UNREACHED);
             if (given == 0 || now - given > UNREACHED_TICKS) count += drop.getItem().getCount();
         }
@@ -559,10 +574,10 @@ public final class CompanionPickUp {
         w.owner.workStatus("Подбираю " + w.pickUp.accusative() + ".");
     }
 
-    /** An empty bucket no way led to is marked, so the next plan of the order makes one instead of asking for it again. */
+    /** What the planner sent him for and no way led to is marked, so the next plan of the order makes one instead of asking for it again. */
     private static void giveUp(CompanionWork w, ServerLevel level) {
-        if (w.pickUp != EMPTY) return;
-        for (ItemEntity drop : find(level, w.owner.blockPosition(), w.owner.pickUpRadius(), EMPTY, ALL_AT_ONCE, w.owner.getOwnerId()))
+        if (w.pickUp != EMPTY && !ONLY.equals(w.pickUp.fallbackItem())) return;
+        for (ItemEntity drop : find(level, w.owner.blockPosition(), w.owner.pickUpRadius(), w.pickUp, ALL_AT_ONCE, w.owner.getOwnerId()))
             drop.getPersistentData().putLong(UNREACHED, level.getGameTime());
     }
 
