@@ -8,6 +8,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.CompanionTaskQueue;
 import dev.aicompanion.client.PlannedAction;
@@ -82,7 +83,7 @@ public final class CompanionAgendaModelTests {
         List<CompanionActionResult> results = new ArrayList<>();
         var queue = new CompanionTaskQueue();
         queue.submit(plan, task -> {
-            var port = recording(new CompanionServerPlanPort(server, owner, "agenda-model-dragon", task::cancelled), results);
+            var port = recording(new CompanionServerPlanPort(new CompanionPlanScheduler(server), owner, "agenda-model-dragon", task::cancelled), results);
             return CompanionPlanRunner.run(plan, port).thenApply(outcome -> new CompanionTaskQueue.Result(outcome.report(), true));
         });
         h.onEachTick(queue::tick);

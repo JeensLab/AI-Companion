@@ -4,6 +4,7 @@ import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.entity.CompanionAgenda;
@@ -414,7 +415,7 @@ public final class CompanionBrewingTests {
         dev.aicompanion.entity.CompanionBrewing.setOn(c, false);
         var said = CompanionLocalCommands.actions(CompanionLocalCommands.route("свари 3 зелья лечения", "Олег"));
         var planned = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"brew_potions\",\"item\":\"healing\",\"count\":3}]"));
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-brew-off", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-brew-off", () -> false);
         var chat = CompanionPlanRunner.run(said, port);
         var model = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome>>();
         h.succeedWhen(() -> {
@@ -672,7 +673,7 @@ public final class CompanionBrewingTests {
         ServerPlayer player = owner(h, c);
         String trace = "gametest-brew-for-me";
         var run = CompanionPlanRunner.run(CompanionLocalCommands.actions(command),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), trace, () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), trace, () -> false));
         h.onEachTick(() -> hurry(h, standBlock(h)));
         h.succeedWhen(() -> {
             h.assertTrue(run.isDone(), "Plan still running: " + c.getLastTaskResult());

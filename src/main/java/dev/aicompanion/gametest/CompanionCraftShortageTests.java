@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionPlanRunner.Attempt;
 import dev.aicompanion.client.CompanionPlanRunner.Expansion;
 import dev.aicompanion.client.CompanionPlanRunner.State;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -148,7 +149,7 @@ public final class CompanionCraftShortageTests {
         companion.setSearchRadius(16);
         companion.setItem(0, new ItemStack(Items.OAK_LOG, 2));
         var plan = List.of(new PlannedAction("craft_item", 0, 16, "minecraft:oak_planks"));
-        var run = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-craft-shortage", () -> false));
+        var run = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-craft-shortage", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
             String report = run.join().report();
@@ -167,7 +168,7 @@ public final class CompanionCraftShortageTests {
         companion.setSearchRadius(16);
         h.setBlock(new BlockPos(9, 1, 8), Blocks.CRAFTING_TABLE);
         var plan = List.of(new PlannedAction("craft_item", 0, 1, "minecraft:oak_fence_gate"));
-        var run = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-gate-shortage", () -> false));
+        var run = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-gate-shortage", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
             String report = run.join().report();
@@ -183,7 +184,7 @@ public final class CompanionCraftShortageTests {
         h.setBlock(new BlockPos(9, 1, 8), Blocks.CRAFTING_TABLE);
         companion.setItem(0, new ItemStack(Items.OAK_LOG, 1));
         var plan = List.of(new PlannedAction("craft_item", 0, 1, "minecraft:oak_fence_gate"));
-        var run = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-gate-one-log", () -> false));
+        var run = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-gate-one-log", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
             h.assertTrue(count(companion, Items.OAK_FENCE_GATE) == 1, "No gate: " + companion.getStoredItemsSummary() + " | " + run.join().report());
@@ -349,7 +350,7 @@ public final class CompanionCraftShortageTests {
         companion.setSearchRadius(16);
         h.setBlock(new BlockPos(9, 1, 8), Blocks.CRAFTING_TABLE);
         var server = h.getLevel().getServer();
-        var real = new CompanionServerPlanPort(server, companion.getOwnerId(), "gametest-door-birch-chain", () -> false);
+        var real = new CompanionServerPlanPort(new CompanionPlanScheduler(server), companion.getOwnerId(), "gametest-door-birch-chain", () -> false);
         var plan = List.of(new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"));
         var run = CompanionPlanRunner.run(plan, new CompanionPlanRunner.Port() {
             @Override public String trace() { return real.trace(); }
@@ -418,7 +419,7 @@ public final class CompanionCraftShortageTests {
         h.setBlock(new BlockPos(9, 1, 8), Blocks.CRAFTING_TABLE);
         companion.setItem(0, new ItemStack(Items.OAK_PLANKS, 4));
         var server = h.getLevel().getServer();
-        var real = new CompanionServerPlanPort(server, companion.getOwnerId(), "gametest-door-not-a-lack", () -> false);
+        var real = new CompanionServerPlanPort(new CompanionPlanScheduler(server), companion.getOwnerId(), "gametest-door-not-a-lack", () -> false);
         var plan = List.of(new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"));
         var run = CompanionPlanRunner.run(plan, new CompanionPlanRunner.Port() {
             @Override public String trace() { return real.trace(); }
@@ -492,7 +493,7 @@ public final class CompanionCraftShortageTests {
         if (bench) h.setBlock(new BlockPos(9, 1, 8), Blocks.CRAFTING_TABLE);
         for (int slot = 0; slot < bag.length; slot++) companion.setItem(slot, bag[slot].copy());
         var plan = List.of(craft);
-        var run = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), trace, () -> false));
+        var run = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), trace, () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
             String report = run.join().report();

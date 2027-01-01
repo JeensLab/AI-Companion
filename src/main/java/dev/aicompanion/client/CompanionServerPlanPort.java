@@ -37,7 +37,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             "build_house", "craft_item", "place_block", "come", "enter_room", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "brew_potions", "upgrade_gear", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "dig_for_diamonds", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
             "tame_cat", "find_cat", "sit_cat", "tame_dog", "find_dog", "sit_dog", "tame_parrot", "find_parrot", "sit_parrot", "tame_horse", "ride_horse");
     private static final Set<String> PARKABLE_WORK = Set.of("smelt_items", "collect_smelt");
-    /** The pauses of this port belong to its server's scheduler; no static queue is shared with other worlds. */
+    /** The pauses of this port belong to the scheduler given by its composition root; no queue is shared with other worlds. */
     private final CompanionPlanScheduler scheduler;
     private final MinecraftServer server;
     private final UUID playerId;
@@ -72,33 +72,32 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** Where the player stood when he asked (taken on the client thread by the caller), or null. Fixed before the first step. */
     private volatile CompanionAskedPoint asked;
 
-    public CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled) {
-        this(server, playerId, trace, cancelled, (plan, index) -> { });
+    public CompanionServerPlanPort(CompanionPlanScheduler scheduler, UUID playerId, String trace, BooleanSupplier cancelled) {
+        this(scheduler, playerId, trace, cancelled, (plan, index) -> { });
     }
 
-    public CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
+    public CompanionServerPlanPort(CompanionPlanScheduler scheduler, UUID playerId, String trace, BooleanSupplier cancelled,
             java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress) {
-        this(server, playerId, trace, cancelled, progress, null, null);
+        this(scheduler, playerId, trace, cancelled, progress, null, null);
     }
 
     /** With a queue task the plan's long smelt parks: it gives the slot to other requests and takes it back when the batch is ready. */
-    public CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
+    public CompanionServerPlanPort(CompanionPlanScheduler scheduler, UUID playerId, String trace, BooleanSupplier cancelled,
             java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task, CompanionParkLink link) {
-        this(server, playerId, trace, cancelled, progress, task, link, null);
+        this(scheduler, playerId, trace, cancelled, progress, task, link, null);
     }
 
-    CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
+    CompanionServerPlanPort(CompanionPlanScheduler scheduler, UUID playerId, String trace, BooleanSupplier cancelled,
             java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task,
             CompanionParkLink link, Offer offer) {
-        this(server, playerId, trace, cancelled, progress, task, link, false, offer);
+        this(scheduler, playerId, trace, cancelled, progress, task, link, false, offer);
     }
 
-    private CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
+    private CompanionServerPlanPort(CompanionPlanScheduler scheduler, UUID playerId, String trace, BooleanSupplier cancelled,
             java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task, CompanionParkLink link,
             boolean goal, Offer offer) {
-        this.server = server; this.playerId = playerId; this.trace = trace; this.cancelled = cancelled;
+        this.scheduler = scheduler; this.server = scheduler.server(); this.playerId = playerId; this.trace = trace; this.cancelled = cancelled;
         this.progress = progress; this.task = task; this.link = link; this.goal = goal; this.offer = offer;
-        this.scheduler = CompanionPlanScheduler.forServer(server);
     }
 
     /** Whether he is fed enough for the dig that ends a goal's plan with a hunt or a cooking; null for any other plan. */
@@ -109,9 +108,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     public void holdDigUntil(java.util.function.Predicate<CompanionEntity> fed) { fedForDig = fed; }
 
-    /** The port of a long goal's run: called on the server thread by CompanionAgenda, which owns the cancel. */
-    public static CompanionServerPlanPort forGoal(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled) {
-        return new CompanionServerPlanPort(server, playerId, trace, cancelled, (plan, index) -> { }, null, null, true, null);
+    /** The port of a long goal's run: called on the server thread by CompanionAgenda, which owns the scheduler and the cancel. */
+    public static CompanionServerPlanPort forGoal(CompanionPlanScheduler scheduler, UUID playerId, String trace, BooleanSupplier cancelled) {
+        return new CompanionServerPlanPort(scheduler, playerId, trace, cancelled, (plan, index) -> { }, null, null, true, null);
     }
 
     /** The work this port started last; the goal stops it on an interrupt only while it is still the active one. */

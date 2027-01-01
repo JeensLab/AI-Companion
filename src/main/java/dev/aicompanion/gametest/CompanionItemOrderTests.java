@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionClientNames;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
@@ -658,7 +659,7 @@ public final class CompanionItemOrderTests {
         String command = CompanionLocalCommands.route(phrase, "Олег", RU);
         h.assertTrue(command != null, "«" + phrase + "» went to the model");
         return CompanionPlanRunner.run(CompanionLocalCommands.actions(command),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-item-order", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-item-order", () -> false));
     }
 
     private static CompanionEntity spawn(GameTestHelper h) {

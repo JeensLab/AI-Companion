@@ -4,6 +4,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.entity.CompanionEntity;
@@ -61,7 +62,7 @@ public final class CompanionDrinkBrewTests {
                 zombie[0].discard();
                 him.setHealth(6);
                 plan[0] = CompanionPlanRunner.run(CompanionLocalCommands.actions("companion drink potion:healing"),
-                        new CompanionServerPlanPort(h.getLevel().getServer(), him.getOwnerId(), "gametest-drink-brewed", () -> false));
+                        new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), him.getOwnerId(), "gametest-drink-brewed", () -> false));
                 stage[0] = 3;
             } else if (stage[0] == 3 && plan[0].isDone()) {
                 String said = ((dev.aicompanion.client.CompanionPlanRunner.Outcome) plan[0].join()).report();

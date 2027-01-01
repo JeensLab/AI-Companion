@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.client.PlannedAction;
@@ -324,7 +325,7 @@ public final class CompanionEatOrderTests {
         String command = CompanionLocalCommands.route(phrase, "Олег");
         h.assertTrue(command != null, "«" + phrase + "» is left to the model");
         return CompanionPlanRunner.run(CompanionLocalCommands.actions(command),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-" + trace, () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-" + trace, () -> false));
     }
 
     private static CompanionEntity spawn(GameTestHelper h) {

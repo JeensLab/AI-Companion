@@ -5,6 +5,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -549,7 +550,7 @@ public final class CompanionMineAllTests {
         String route = CompanionLocalCommands.route("Олег, набери всю воду", "Олег");
         h.assertTrue("companion work fill_bucket 0 minecraft:water_bucket".equals(route), "Not a direct order: " + route);
         var plan = CompanionPlanRunner.run(CompanionLocalCommands.actions(route),
-                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-water-all", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-water-all", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             h.assertTrue(count(companion, Items.WATER_BUCKET) == 5 && count(companion, Items.BUCKET) == 0,
@@ -565,7 +566,7 @@ public final class CompanionMineAllTests {
         companion.setItem(0, new ItemStack(Items.WATER_BUCKET));
         companion.setItem(1, new ItemStack(Items.IRON_INGOT, 3));
         var steps = CompanionLocalCommands.actions(CompanionLocalCommands.route("набери всю воду", "Олег"));
-        var plan = CompanionPlanRunner.run(steps, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-water-none", () -> false));
+        var plan = CompanionPlanRunner.run(steps, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-water-none", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             h.assertTrue(plan.join().report().contains("Нет пустого ведра."), plan.join().report());
@@ -644,7 +645,7 @@ public final class CompanionMineAllTests {
     }
 
     static CompletableFuture<CompanionPlanRunner.Outcome> plan(GameTestHelper h, CompanionEntity companion, PlannedAction... steps) {
-        return CompanionPlanRunner.run(List.of(steps), new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-mine-all", () -> false));
+        return CompanionPlanRunner.run(List.of(steps), new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-mine-all", () -> false));
     }
 
     /** What the player hears at the end of a plan of one order for all the iron. */

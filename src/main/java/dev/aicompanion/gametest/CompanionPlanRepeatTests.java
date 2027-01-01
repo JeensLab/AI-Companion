@@ -8,6 +8,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.entity.CompanionEntity;
@@ -223,7 +224,7 @@ public final class CompanionPlanRepeatTests {
         var queued = CompanionPlanCodec.repeated(written, 2);
         h.assertTrue(queued.size() == 6, "The patrol was not expanded: " + queued.size());
         var plan = CompanionPlanRunner.run(queued,
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-marker-patrol", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-marker-patrol", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The patrol is still running: " + c.getLastTaskResult());
             var outcome = plan.join();
@@ -256,7 +257,7 @@ public final class CompanionPlanRepeatTests {
             if (legs[0] >= 2) stop.set(true);
         });
         var plan = CompanionPlanRunner.run(queued,
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-marker-patrol-stop", stop::get));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-marker-patrol-stop", stop::get));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The patrol is still running: " + c.getLastTaskResult());
             var outcome = plan.join();
@@ -277,7 +278,7 @@ public final class CompanionPlanRepeatTests {
                 "{\"steps\":[{\"action\":\"go_to_place\",\"item\":\"озеро\"},{\"action\":\"go_to_place\",\"item\":\"дача\"}],\"repeat\":2}")), 2);
         h.assertTrue(queued.size() == 4, "The patrol was not expanded: " + queued.size());
         var plan = CompanionPlanRunner.run(queued,
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-marker-patrol-unknown", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-marker-patrol-unknown", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The patrol is still running: " + c.getLastTaskResult());
             var outcome = plan.join();

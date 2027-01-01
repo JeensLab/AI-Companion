@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
@@ -228,7 +229,7 @@ public final class CompanionFinalPhraseTests {
     private static CompanionReply reply(String... steps) { return new CompanionReply("", plan(steps)); }
 
     private static CompletableFuture<CompanionPlanRunner.Outcome> play(GameTestHelper h, CompanionEntity c, List<PlannedAction> steps) {
-        return CompanionPlanRunner.run(steps, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-final-phrase", () -> false));
+        return CompanionPlanRunner.run(steps, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-final-phrase", () -> false));
     }
 
     private record Scene(CompanionEntity c, ServerPlayer owner) { }

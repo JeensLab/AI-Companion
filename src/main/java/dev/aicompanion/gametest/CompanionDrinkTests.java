@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.entity.CompanionEntity;
@@ -107,7 +108,7 @@ public final class CompanionDrinkTests {
         h.runAfterDelay(60, () -> {
             h.assertTrue(count(c, Items.POTION) == 2 && !c.hasEffect(MobEffects.DAMAGE_BOOST), "«стоп» did not keep the potion: " + count(c, Items.POTION));
             var plan = CompanionPlanRunner.run(CompanionLocalCommands.actions(CompanionLocalCommands.route("Олег, выпей зелье силы", "Олег")),
-                    new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-drink", () -> false));
+                    new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-drink", () -> false));
             h.succeedWhen(() -> {
                 h.assertTrue(plan.isDone(), "The plan is still running");
                 h.assertTrue(plan.join().report().startsWith("Выпил зелье силы"), "The answer: " + plan.join().report());

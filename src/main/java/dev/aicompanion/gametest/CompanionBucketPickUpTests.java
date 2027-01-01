@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -94,7 +95,7 @@ public final class CompanionBucketPickUpTests {
         var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         var plan = CompanionLocalCommands.actions(CompanionLocalCommands.route("Олег, принеси воды", "Олег"));
         CompletableFuture<CompanionPlanRunner.Outcome> future = CompanionPlanRunner.run(plan,
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-bucket-pickup", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-bucket-pickup", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             h.assertTrue(bucket.isRemoved(), "The bucket still lies there: " + future.join().report());
@@ -141,7 +142,7 @@ public final class CompanionBucketPickUpTests {
         ItemEntity full = drop(h, 10, 19, false, Items.WATER_BUCKET, GROUND + 1);
         ItemEntity empty = drop(h, 10, 11, false);
         var future = CompanionPlanRunner.run(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"obtain_item\",\"item\":\"minecraft:milk_bucket\",\"count\":1}]")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-bucket-pickup", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-bucket-pickup", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             h.assertTrue(empty.isRemoved() && !full.isRemoved(), "Empty taken " + empty.isRemoved() + ", full left " + !full.isRemoved() + ": " + future.join().report());
@@ -164,7 +165,7 @@ public final class CompanionBucketPickUpTests {
         h.setBlock(new BlockPos(9, GROUND + 1, 16), Blocks.CRAFTING_TABLE);
         ItemEntity sealed = drop(h, 16, 16, false, Items.BUCKET, GROUND + 1);
         var future = CompanionPlanRunner.run(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":1}]")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-bucket-pickup", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-bucket-pickup", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.WATER_BUCKET) == 1 && !sealed.isRemoved(), "Water " + count(c, Items.WATER_BUCKET) + ": " + future.join().report());

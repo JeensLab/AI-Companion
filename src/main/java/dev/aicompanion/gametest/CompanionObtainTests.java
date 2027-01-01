@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
@@ -423,7 +424,7 @@ public final class CompanionObtainTests {
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         companion.setItem(0, new ItemStack(Items.COAL, 2));
         var server = h.getLevel().getServer();
-        var real = new CompanionServerPlanPort(server, companion.getOwnerId(), "gametest-obtain", () -> false);
+        var real = new CompanionServerPlanPort(new CompanionPlanScheduler(server), companion.getOwnerId(), "gametest-obtain", () -> false);
         boolean[] eaten = {false};
         var port = new CompanionPlanRunner.Port() {
             @Override public String trace() { return real.trace(); }
@@ -1104,12 +1105,12 @@ public final class CompanionObtainTests {
 
     private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity companion, String json) {
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
-        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-obtain", () -> false));
+        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-obtain", () -> false));
     }
 
     private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> runGoal(GameTestHelper h, CompanionEntity companion, String json) {
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
-        return CompanionPlanRunner.run(plan, CompanionServerPlanPort.forGoal(h.getLevel().getServer(), companion.getOwnerId(), "gametest-obtain-goal", () -> false));
+        return CompanionPlanRunner.run(plan, CompanionServerPlanPort.forGoal(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-obtain-goal", () -> false));
     }
 
     private static void stoneRows(GameTestHelper h, Block block) {

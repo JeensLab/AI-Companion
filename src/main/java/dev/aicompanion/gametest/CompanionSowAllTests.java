@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -68,7 +69,7 @@ public final class CompanionSowAllTests {
                 String command = CompanionLocalCommands.route("Олег, посади, пожалуйста, всю пшеницу", "Олег");
                 h.assertTrue("companion work farm_crops 0 minecraft:wheat_seeds".equals(command), "Phrase: " + command);
                 CompanionPlanRunner.run(CompanionLocalCommands.actions(command),
-                                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-sow-all", () -> false))
+                                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-sow-all", () -> false))
                         .whenComplete((outcome, error) -> plan.complete(outcome));
                 asked[0] = true;
             }

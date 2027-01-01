@@ -4,6 +4,7 @@ import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -97,7 +98,7 @@ public final class CompanionOutOfFireTests {
         CompanionEntity c = blazesBeyondLava(h);
         var server = h.getLevel().getServer();
         var run = CompanionPlanRunner.run(CompanionPlanCodec.parsePlan(JsonParser.parseString(plan)),
-                new CompanionServerPlanPort(server, c.getOwnerId(), "gametest-out-of-fire", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(server), c.getOwnerId(), "gametest-out-of-fire", () -> false));
         h.onEachTick(() -> {
             if (run.isDone()) {
                 String report = run.join().report();

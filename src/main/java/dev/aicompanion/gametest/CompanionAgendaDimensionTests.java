@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -162,7 +163,7 @@ public final class CompanionAgendaDimensionTests {
             if (!plans.isEmpty() && !plans.getLast().isDone()) return;
             h.assertTrue(plans.isEmpty() || !plans.getLast().isCompletedExceptionally(), "Not answered: " + (plans.isEmpty() ? "" : words.get(plans.size() - 1)));
             plans.add(CompanionPlanRunner.run(plans.size() < words.size() ? words.get(plans.size()) : order,
-                    new CompanionServerPlanPort(h.getLevel().getServer(), s.p().getUUID(), "agenda-words", () -> false)));
+                    new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), s.p().getUUID(), "agenda-words", () -> false)));
         });
     }
 
@@ -172,7 +173,7 @@ public final class CompanionAgendaDimensionTests {
         var s = scene(h); s.iron(); s.start(1);
         h.assertTrue(!s.working() && !s.c().hasActiveWorkOrder(), "The goal's first step runs already");
         var look = CompanionPlanRunner.run(CompanionLocalCommands.actions(CompanionLocalCommands.route("Олег, что ты видишь?", "Олег")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), s.p().getUUID(), "agenda-look", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), s.p().getUUID(), "agenda-look", () -> false));
         boolean[] looking = {false};
         h.onEachTick(() -> {
             h.assertTrue(s.goal().state() == CompanionAgenda.State.ACTIVE, "The look round stopped the goal: " + s.goal().state());

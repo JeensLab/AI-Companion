@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
@@ -156,7 +157,7 @@ public final class CompanionGateTests {
         CompanionEntity c = spawn(h, 11, 17);
         BlockPos gate = westGate(16, 12);
         var givenUp = new AtomicBoolean();
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-gate-give-up", givenUp::get);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-gate-give-up", givenUp::get);
         var order = say(h, c, "собери урожай", port);
         boolean[] seenOpen = {false};
         h.onEachTick(() -> {
@@ -494,7 +495,7 @@ public final class CompanionGateTests {
 
     /** The player's phrase through the router and the runner: a local order, no model. */
     private static CompletableFuture<CompanionPlanRunner.Outcome> say(GameTestHelper h, CompanionEntity c, String phrase, String trace) {
-        return say(h, c, phrase, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), trace, () -> false));
+        return say(h, c, phrase, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), trace, () -> false));
     }
 
     private static CompletableFuture<CompanionPlanRunner.Outcome> say(GameTestHelper h, CompanionEntity c, String phrase, CompanionServerPlanPort port) {
@@ -506,7 +507,7 @@ public final class CompanionGateTests {
     /** A phrase the router leaves to the model, with the plan the chat would hand the runner for it. */
     private static CompletableFuture<CompanionPlanRunner.Outcome> sayModel(GameTestHelper h, CompanionEntity c, String phrase, String json, String trace) {
         var reply = CompanionPlanRequirements.apply(phrase, new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString(json))));
-        return CompanionPlanRunner.run(reply.actions(), new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), trace, () -> false));
+        return CompanionPlanRunner.run(reply.actions(), new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), trace, () -> false));
     }
 
     private static int count(CompanionEntity c, Item item) {

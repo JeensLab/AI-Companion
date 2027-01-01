@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgenda;
@@ -246,7 +247,7 @@ public final class CompanionDiamondGoalFlowTests {
         Rig r = rig(h, true, supplies(32, 4));
         CompanionEntity c = r.c();
         start(h, r, DIAMONDS);
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), r.p().getUUID(), "diamond-bread", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), r.p().getUUID(), "diamond-bread", () -> false);
         CompletableFuture<?>[] order = {null};
         int[] tunnelBefore = {0}, highest = {0};
         BlockPos[] entrance = {null};
@@ -430,7 +431,7 @@ public final class CompanionDiamondGoalFlowTests {
         Rig r = rig(h, false, bagWithDiamonds());
         CompanionEntity c = r.c();
         start(h, r, DIAMONDS + 1);
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), r.p().getUUID(), "diamonds-by-word", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), r.p().getUUID(), "diamonds-by-word", () -> false);
         var order = CompanionPlanRunner.run(List.of(new PlannedAction("give_items", 0, 64, "minecraft:diamond")), port);
         boolean[] third = {false};
         h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time, order done " + order.isDone() + " | " + report(h, r)));

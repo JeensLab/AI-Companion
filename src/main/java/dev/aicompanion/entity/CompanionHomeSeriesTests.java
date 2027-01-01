@@ -2,6 +2,7 @@ package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.gametest.CompanionFixtureCleanup;
@@ -143,7 +144,7 @@ public final class CompanionHomeSeriesTests {
                         h.getLevel().setBlock(site.corner().offset(block.rel()), block.state(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
                 restoreRoofCheckpoint(h, c, site, home, gaps);
             }
-            var port = new CompanionServerPlanPort(h.getLevel().getServer(), player.getUUID(), "home-series", () -> false);
+            var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), player.getUUID(), "home-series", () -> false);
             result.set(CompanionPlanRunner.run(List.of(new PlannedAction("build_house", 0, 1, site.item())), port));
         });
         h.onEachTick(() -> {

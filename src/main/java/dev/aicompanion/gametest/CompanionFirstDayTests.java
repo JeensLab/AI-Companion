@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
@@ -253,7 +254,7 @@ public final class CompanionFirstDayTests {
         companion.setFollowing(false);
         var player = stand(h, companion, 12, 12);
         var plan = plan(text);
-        var result = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-first-day", () -> false));
+        var result = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-first-day", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(result.isDone(), "Still at it: " + companion.getLastTaskResult());
             int given = player.getInventory().countItem(item) + h.getEntities(EntityType.ITEM).stream()

@@ -7,6 +7,7 @@ import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
@@ -594,7 +595,7 @@ public final class CompanionFarmTests {
         CompanionEntity companion = spawn(h, 12, 12, 10, 10, 16);
         give(companion, new ItemStack(Items.WOODEN_HOE), new ItemStack(Items.WHEAT_SEEDS, 4));
         var farm = CompanionPlanRunner.run(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"farm_crops\",\"item\":\"minecraft:wheat\",\"count\":4}]")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-farm-plan", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-farm-plan", () -> false));
         var reap = new java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome>();
         boolean[] grown = {false};
         h.succeedWhen(() -> {
@@ -605,7 +606,7 @@ public final class CompanionFarmTests {
                 for (BlockPos cell : blocks(h, GROUND + 1, Blocks.WHEAT)) h.setBlock(cell, Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
                 CompanionPlanRunner.run(CompanionPlanRequirements.apply("собери урожай", new CompanionReply("", CompanionPlanCodec.parsePlan(
                         JsonParser.parseString("[{\"action\":\"harvest_crops\",\"count\":1}]")))).actions(),
-                        new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-harvest-plan", () -> false)).whenComplete((outcome, error) -> reap.complete(outcome));
+                        new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-harvest-plan", () -> false)).whenComplete((outcome, error) -> reap.complete(outcome));
                 grown[0] = true;
             }
             h.assertTrue(reap.isDone(), "The harvest plan is still running: " + companion.getLastTaskResult());

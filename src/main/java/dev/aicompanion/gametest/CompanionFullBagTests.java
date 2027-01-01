@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionCrafting;
@@ -64,7 +65,7 @@ public final class CompanionFullBagTests {
                         new PlannedAction("come", 0, 1, ""),
                         new PlannedAction("place_block", 0, 1, "minecraft:chest"),
                         new PlannedAction("store_items", 0, 1, "resources")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-full-bag-five-steps", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-full-bag-five-steps", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running: " + c.getLastTaskResult());
             var outcome = plan.join();
@@ -121,7 +122,7 @@ public final class CompanionFullBagTests {
         h.assertTrue(countIn(direct.inventory(), Items.DIAMOND) == 24 && countIn(direct.inventory(), Items.GOLD_INGOT) == 12,
                 "The half stacks were not merged: " + direct.message());
         var plan = CompanionPlanRunner.run(List.of(new PlannedAction("place_block", 0, 1, "minecraft:chest")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-owners-full-bag", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-owners-full-bag", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running: " + c.getLastTaskResult());
             var outcome = plan.join();
@@ -178,7 +179,7 @@ public final class CompanionFullBagTests {
         h.assertTrue(freeCells(before) == 0, "The bag is not full: " + freeCells(before));
         h.assertTrue(!c.holdOneStackInHand(), "A hand was free after all: " + c.heldStackHands());
         var plan = CompanionPlanRunner.run(List.of(new PlannedAction("place_block", 0, 1, "minecraft:chest")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-owners-real-full-bag", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-owners-real-full-bag", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running: " + c.getLastTaskResult());
             var outcome = plan.join();
@@ -284,7 +285,7 @@ public final class CompanionFullBagTests {
         var plan = CompanionPlanRunner.run(List.of(
                         new PlannedAction("place_block", 0, 1, "minecraft:chest"),
                         new PlannedAction("store_items", 0, 1, "resources")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-marker-full-bag", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-marker-full-bag", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running: " + c.getLastTaskResult());
             var outcome = plan.join();

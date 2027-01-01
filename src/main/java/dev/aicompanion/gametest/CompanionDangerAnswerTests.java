@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDangerAnswer;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -207,7 +208,7 @@ public final class CompanionDangerAnswerTests {
         CompanionDangerTests.crowd(h, rig.companion(), 5, 2, CompanionDangerTests.Mode.STILL);
         AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>> plan = new AtomicReference<>();
         h.runAfterDelay(5, () -> plan.set(CompanionPlanRunner.run(List.of(new PlannedAction("obtain_item", 0, 1, FLESH), new PlannedAction("wait", 8, 1)),
-                new CompanionServerPlanPort(h.getLevel().getServer(), rig.player().getUUID(), "gametest-answer-goes-on", () -> false))));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), rig.player().getUUID(), "gametest-answer-goes-on", () -> false))));
         // Forty ticks on: refused, the wait is running.
         h.runAfterDelay(45, () -> {
             h.assertTrue(plan.get() != null && !plan.get().isDone(), "The plan did not go on after the refused step");
@@ -272,7 +273,7 @@ public final class CompanionDangerAnswerTests {
         CompanionDangerTests.crowd(h, rig.companion(), 5, 2, CompanionDangerTests.Mode.STILL);
         AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>> plan = new AtomicReference<>();
         h.runAfterDelay(5, () -> plan.set(CompanionPlanRunner.run(List.of(new PlannedAction("obtain_item", 0, 1, FLESH)),
-                new CompanionServerPlanPort(h.getLevel().getServer(), rig.player().getUUID(), "gametest-answer-obtain", () -> false))));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), rig.player().getUUID(), "gametest-answer-obtain", () -> false))));
         h.succeedWhen(() -> {
             h.assertTrue(plan.get() != null && plan.get().isDone(), "The plan did not end");
             String report = plan.get().join().report();

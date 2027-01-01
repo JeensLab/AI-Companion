@@ -4,6 +4,7 @@ import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionCrafting;
 import dev.aicompanion.entity.CompanionEntity;
@@ -245,7 +246,7 @@ public final class CompanionObtainWoodKindTests {
         return bag;
     }
     private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> obtain(GameTestHelper h, CompanionEntity companion, String item) {
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-wood-kind", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-wood-kind", () -> false);
         return CompanionPlanRunner.run(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"obtain_item\",\"item\":\"" + item + "\",\"count\":1}]")), port);
     }
     private static CompanionEntity setup(GameTestHelper h) {

@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -245,7 +246,7 @@ public final class CompanionSortingInterruptionTests {
             if (!run.isEmpty() || !companion.hasActiveWorkOrder() || totals(companion).equals(bagBefore)) return;
             if (far) outOfReach(helper, companion);
             companion.stopGathering();
-            run.add(CompanionPlanRunner.run(plan, new CompanionServerPlanPort(helper.getLevel().getServer(), companion.getOwnerId(), "gametest-sort-then-" + order, () -> false)));
+            run.add(CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(helper.getLevel().getServer()), companion.getOwnerId(), "gametest-sort-then-" + order, () -> false)));
         });
         companion.startWork("sort_chests", "", 1);
         helper.succeedWhen(() -> {

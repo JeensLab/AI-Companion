@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionBeds;
 import dev.aicompanion.entity.CompanionEntity;
@@ -87,7 +88,7 @@ public final class CompanionBedTests {
         c.setItem(0, new ItemStack(Items.BIRCH_PLANKS, 7));
         c.setItem(1, new ItemStack(Items.RED_WOOL, 3));
         var plan = CompanionLocalCommands.actions(CompanionLocalCommands.route("Олег, сделай кровать", "Олег"));
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-bed", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-bed", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             var outcome = future.join();

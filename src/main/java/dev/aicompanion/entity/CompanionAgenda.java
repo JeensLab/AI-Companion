@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgendaData.Goal;
@@ -77,6 +78,7 @@ public final class CompanionAgenda {
     private static final Map<UUID, Integer> LEASES = new ConcurrentHashMap<>();
     private static final Map<UUID, Boolean> REQUESTS = new ConcurrentHashMap<>();
     private static final Map<UUID, Run> RUNS = new HashMap<>();
+    private static final Map<MinecraftServer, CompanionPlanScheduler> SCHEDULERS = new ConcurrentHashMap<>();
 
     /** A run of one milestone's plan, bound to the companion entity that started it: another entity means a death or a reload. */
     private static final class Run {
@@ -367,7 +369,7 @@ public final class CompanionAgenda {
     /** The world closes: runs end without an outcome (a neutral end), and nothing of this world leaks into the next. */
     public static void stop() {
         RUNS.values().forEach(run -> run.cancelled = true);
-        RUNS.clear(); LEASES.clear(); REQUESTS.clear();
+        RUNS.clear(); LEASES.clear(); REQUESTS.clear(); SCHEDULERS.clear();
         CompanionAgendaData.forgetPublished();
     }
 
@@ -586,7 +588,7 @@ public final class CompanionAgenda {
         goal.idleTicks = 0; goal.idleSaid = false;
         CompanionFarRange.newStep(c);
         String trace = CompanionDiagnostics.newTrace();
-        run.port = CompanionAgendaWaits.holdDig(CompanionServerPlanPort.forGoal(server, owner, trace, () -> run.cancelled || !server.isRunning()), mined != null ? mined : goal.book().milestone(milestone), plan);
+        run.port = CompanionAgendaWaits.holdDig(CompanionServerPlanPort.forGoal(SCHEDULERS.computeIfAbsent(server, CompanionPlanScheduler::new), owner, trace, () -> run.cancelled || !server.isRunning()), mined != null ? mined : goal.book().milestone(milestone), plan);
         RUNS.put(owner, run);
         CompanionDiagnostics.event(trace, "goal_step_started", "goal", goal.playbook, "milestone", milestone, "plan", plan);
         CompanionPlanRunner.run(plan, run.port).whenComplete((outcome, error) -> {

@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.CompanionWorkCommands;
@@ -64,7 +65,7 @@ public final class CompanionFurnaceTests {
         BlockPos furnace = new BlockPos(20, 1, 16); h.setBlock(furnace, Blocks.FURNACE);
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 12)); companion.setItem(1, new ItemStack(Items.COAL, 2));
         var plan = List.of(new PlannedAction("smelt_items", 0, 12, "minecraft:raw_iron"));
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(),
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(),
                 "gametest-smelt-product-taken", () -> false));
         boolean[] took = {false};
         h.onEachTick(() -> {
@@ -221,7 +222,7 @@ public final class CompanionFurnaceTests {
         BlockPos furnace = new BlockPos(19, 1, 16); h.setBlock(furnace, Blocks.FURNACE);
         companion.setItem(0, new ItemStack(Items.OAK_LOG, 3));
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"smelt_items\",\"item\":\"minecraft:charcoal\",\"count\":1}]"));
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-smelt-plan", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-smelt-plan", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             var outcome = future.join();

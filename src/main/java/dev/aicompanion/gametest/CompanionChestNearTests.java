@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -72,7 +73,7 @@ public final class CompanionChestNearTests {
                  "steps":[{"action":"take_items","item":"minecraft:bread","count":5,"location":"near_player"}]}}}]}
                 """).getAsJsonObject());
         var plan = reply.actions();
-        var result = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-take-answer", () -> false));
+        var result = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-take-answer", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(result.isDone(), "Waiting for the withdrawal");
             String summary = CompanionDialogue.summarize(plan, result.join().report());

@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.*;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.entity.*;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -158,7 +159,7 @@ public final class CompanionTaskTests {
         c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,new ItemStack(Items.WOODEN_AXE));
         h.setBlock(new net.minecraft.core.BlockPos(20,1,16),net.minecraft.world.level.block.Blocks.OAK_LOG);
         var cancelled=new AtomicBoolean();
-        var port=new CompanionServerPlanPort(h.getLevel().getServer(),p.getUUID(),"task-cancel-test",cancelled::get);
+        var port=new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()),p.getUUID(),"task-cancel-test",cancelled::get);
         var run=port.run(new PlannedAction("gather_wood",0,64));
         h.runAfterDelay(3,()->{
             h.assertTrue(c.activeWorkId()>0,"Physical task did not start");

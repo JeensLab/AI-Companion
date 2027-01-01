@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -143,7 +144,7 @@ public final class CompanionIceSearchTests {
         CompanionEntity c = spawn(h);
         var order = CompanionPlanCodec.parsePlan(JsonParser.parseString(
                 "[{\"action\":\"obtain_item\",\"item\":\"minecraft:clay_ball\",\"count\":1},{\"action\":\"obtain_item\",\"item\":\"minecraft:poppy\",\"count\":1}]"));
-        var future = CompanionPlanRunner.run(order, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-ice", () -> false));
+        var future = CompanionPlanRunner.run(order, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-ice", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -208,7 +209,7 @@ public final class CompanionIceSearchTests {
     }
 
     private static CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity c, String item, int count) {
-        return CompanionPlanRunner.run(plan(item, count), new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-ice", () -> false));
+        return CompanionPlanRunner.run(plan(item, count), new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-ice", () -> false));
     }
 
     private static ItemStack silk(GameTestHelper h, Item item) {

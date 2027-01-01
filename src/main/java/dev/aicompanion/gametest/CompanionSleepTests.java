@@ -238,7 +238,7 @@ public final class CompanionSleepTests {
                     companion.setItem(0, new ItemStack(Items.BREAD, 3));
                     companion.setHealth(17);
                     plan.set(dev.aicompanion.client.CompanionPlanRunner.run(java.util.List.of(new dev.aicompanion.client.PlannedAction("eat_food", 0, 1)),
-                            new dev.aicompanion.client.CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-sleep-meal", () -> false)));
+                            new dev.aicompanion.client.CompanionServerPlanPort(new dev.aicompanion.client.CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-sleep-meal", () -> false)));
                 })
                 .thenWaitUntil(() -> {
                     h.assertTrue(plan.get().isDone() && !plan.get().isCompletedExceptionally(), "The meal is still going on");
