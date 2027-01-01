@@ -365,7 +365,7 @@ final class CompanionActionDispatcher {
         return dispatchResult;
     }
 
-    /** True while a deed of his own is being given (not an order of the player: it does not end itself). Server thread only. */
+    /** True while a step of a long goal is being given (not an order of the player: it does not end itself). Server thread only. */
     static boolean goalDispatching() { return CompanionDispatch.current().goal(); }
 
     static CompanionActionResult executeGoal(ServerPlayer player, String action, String item, int count) {

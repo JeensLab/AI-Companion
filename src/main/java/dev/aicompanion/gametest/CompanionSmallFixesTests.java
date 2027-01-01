@@ -173,7 +173,7 @@ public final class CompanionSmallFixesTests {
      * Issue #257: called from beyond the player's view in the same world, the companion is taken out of the tracker and added
      * anew from where he arrives, so the add packet carries the new place and not the one he left.
      */
-    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    @GameTest(template = "tall_tree", batch = "small_fixes_beyond_view", timeoutTicks = 200)
     public static void summonFromBeyondTheViewTracksHimAnew(GameTestHelper h) throws ReflectiveOperationException {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         CompanionEntity companion = spawn(h, 1);
