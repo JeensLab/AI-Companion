@@ -24,9 +24,9 @@ import net.minecraft.world.entity.EquipmentSlot;
  * His New Year hat, drawn only: nothing is put in his bag or armor. In season and with no helmet on. The geometry and the
  * texture (red above, white below) are the mod's own; the model is built once, the clock is read once in ten seconds.
  */
-final class CompanionSantaHatLayer extends RenderLayer<CompanionEntity, PlayerModel<CompanionEntity>> {
+public final class CompanionSantaHatLayer extends RenderLayer<CompanionEntity, PlayerModel<CompanionEntity>> {
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "textures/entity/santa_hat.png");
-    private final ModelPart hat = model();
+    private static final ModelPart HAT = model();
     /** How much higher what is written over his head goes with the hat on, in blocks: the name stood in the hat (game 29.12). */
     private static final double RISE = .25;
     private static long checkedAt;
@@ -46,10 +46,15 @@ final class CompanionSantaHatLayer extends RenderLayer<CompanionEntity, PlayerMo
         return LayerDefinition.create(mesh, 64, 32).bakeRoot();
     }
 
-    private static boolean worn(CompanionEntity entity) {
+    /** In season and switched on: the portrait in the settings wears it too. */
+    public static boolean inSeason() {
         long now = System.currentTimeMillis();
         if (now - checkedAt > 10_000) { checkedAt = now; inSeason = CompanionNewYear.hatSeason(java.time.LocalDate.now()); }
-        return inSeason && !entity.isInvisible() && entity.getItemBySlot(EquipmentSlot.HEAD).isEmpty() && OpenRouterConfig.NEW_YEAR.get();
+        return inSeason && OpenRouterConfig.NEW_YEAR.get();
+    }
+
+    private static boolean worn(CompanionEntity entity) {
+        return inSeason() && !entity.isInvisible() && entity.getItemBySlot(EquipmentSlot.HEAD).isEmpty();
     }
 
     static double rise(CompanionEntity entity) { return worn(entity) ? RISE : 0; }
@@ -57,9 +62,13 @@ final class CompanionSantaHatLayer extends RenderLayer<CompanionEntity, PlayerMo
     @Override public void render(PoseStack pose, MultiBufferSource buffers, int light, CompanionEntity entity, float limbSwing, float limbAmount,
             float partialTicks, float age, float yaw, float pitch) {
         if (!worn(entity)) return;
+        draw(pose, buffers, light, getParentModel().head);
+    }
+
+    public static void draw(PoseStack pose, MultiBufferSource buffers, int light, ModelPart head) {
         pose.pushPose();
-        getParentModel().head.translateAndRotate(pose);
-        hat.render(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), light, OverlayTexture.NO_OVERLAY);
+        head.translateAndRotate(pose);
+        HAT.render(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), light, OverlayTexture.NO_OVERLAY);
         pose.popPose();
     }
 }
