@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionGroupLookup;
 import java.util.List;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -239,7 +240,8 @@ public final class CompanionBuildingsTests {
         h.succeedWhen(() -> {
             h.assertTrue(count(h, Blocks.ACACIA_LOG) == acacia && count(h, Blocks.STRIPPED_SPRUCE_WOOD) == spruce, "A garden frame was chopped");
             h.assertTrue(!companion.isGatheringTask(), "Still gathering: " + companion.getLastTaskResult());
-            h.assertTrue(!companion.didLastTaskSucceed() && companion.getLastTaskResult().contains("не нашёл доступных деревьев"), companion.getLastTaskResult());
+            h.assertTrue(!companion.didLastTaskSucceed() && companion.getLastTaskResult().contains("не нашёл доступных деревьев")
+                    && companion.getLastTaskResult().contains("брёвна построек"), companion.getLastTaskResult());
         });
     }
 
@@ -310,7 +312,8 @@ public final class CompanionBuildingsTests {
         h.succeedWhen(() -> {
             h.assertTrue(count(h, Blocks.OAK_LOG) == house && carried(c, Items.OAK_LOG) == 0, "The house was taken apart");
             h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still gathering: " + c.getLastTaskResult());
-            h.assertTrue(!c.didLastTaskSucceed() && c.getLastTaskResult().contains("не нашёл"), c.getLastTaskResult());
+            h.assertTrue(!c.didLastTaskSucceed() && c.getLastTaskResult().startsWith("Рядом не нашёл")
+                    && c.getLastTaskResult().contains("брёвна построек"), c.getLastTaskResult());
         });
     }
 
@@ -343,6 +346,59 @@ public final class CompanionBuildingsTests {
             h.assertTrue(count(h, Blocks.STRIPPED_SPRUCE_WOOD) == ring, "The village's ring was chopped: " + (ring - count(h, Blocks.STRIPPED_SPRUCE_WOOD)));
             h.assertTrue(!c.isGatheringTask(), "Still gathering: " + c.getLastTaskResult());
             h.assertTrue(count(h, Blocks.BIRCH_LOG) == 0, "The tree in the village stands: " + c.getLastTaskResult());
+        });
+    }
+
+    /** «Добудь все брёвна» counts what the gathering will take: the house's posts are none of it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void allTheLogsAboutDoNotCountAHouses(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        house(h, 9, 9);
+        CompanionEntity c = spawn(h);
+        h.runAfterDelay(2, () -> {
+            var none = CompanionGroupLookup.visibleCounts(c, "#minecraft:logs");
+            h.assertTrue(none.values().stream().allMatch(count -> count <= 0), "The house's logs are counted: " + none);
+            h.assertTrue(CompanionGroupLookup.noneVisible(c).contains("брёвна построек"), CompanionGroupLookup.noneVisible(c));
+            for (int y = 1; y <= 4; y++) h.setBlock(new BlockPos(22, y, 22), Blocks.BIRCH_LOG);
+            var counts = CompanionGroupLookup.visibleCounts(c, "#minecraft:logs");
+            h.assertTrue(counts.getOrDefault("minecraft:birch_log", 0) == 4 && counts.getOrDefault("minecraft:oak_log", 0) == 0, counts.toString());
+            h.succeed();
+        });
+    }
+
+    /** An order for the block by name takes what the player set down, and one such log does not keep the tree it leans on. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aLogThePlayerSetDownIsStillGatheredByName(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h);
+        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(21, y, 16), Blocks.OAK_LOG);
+        laid(h, c, new BlockPos(20, 1, 16), Blocks.OAK_LOG);
+        laid(h, c, new BlockPos(12, 1, 16), Blocks.OAK_LOG);
+        c.startWork("gather_block", "minecraft:oak_log", 5);
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still gathering: " + c.getLastTaskResult());
+            h.assertTrue(count(h, Blocks.OAK_LOG) == 0 && carried(c, Items.OAK_LOG) == 5, c.getLastTaskResult());
+        });
+    }
+
+    /** A leaf against a meeting point's ring makes no tree of it; a living tree in a village piece is gathered all the same. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aLeafDoesNotFreeAVillagesRing(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        for (int x = 11; x <= 14; x++) for (int z = 11; z <= 14; z++)
+            if (x == 11 || x == 14 || z == 11 || z == 14) h.setBlock(new BlockPos(x, 1, z), Blocks.OAK_LOG);
+        h.setBlock(new BlockPos(12, 2, 11), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        int ring = count(h, Blocks.OAK_LOG);
+        for (int y = 1; y <= 4; y++) h.setBlock(new BlockPos(22, y, 22), Blocks.OAK_LOG);
+        for (int x = 21; x <= 23; x++) for (int z = 21; z <= 23; z++) for (int y = 4; y <= 5; y++)
+            if (h.getBlockState(new BlockPos(x, y, z)).isAir()) h.setBlock(new BlockPos(x, y, z), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        village(h, new BlockPos(8, 1, 8), new BlockPos(25, 6, 25));
+        CompanionEntity c = spawn(h);
+        c.startWork("gather_block", "minecraft:oak_log", 12);
+        h.succeedWhen(() -> {
+            h.assertTrue(count(h, Blocks.OAK_LOG) >= ring, "The village's ring was taken: " + count(h, Blocks.OAK_LOG) + " logs left");
+            h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still gathering: " + c.getLastTaskResult());
+            h.assertTrue(count(h, Blocks.OAK_LOG) == ring && carried(c, Items.OAK_LOG) == 4, "Want the tree of 4: " + c.getLastTaskResult());
         });
     }
 

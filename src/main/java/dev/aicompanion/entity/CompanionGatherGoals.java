@@ -217,7 +217,8 @@ final class CompanionGatherGoals {
                         : "Сбор завершён раньше цели: срубил " + gathered + " из " + c.requestedLogs + " брёвен; "
                         + (unreachableLogs.isEmpty() ? "рядом больше нет доступных брёвен. "
                         : "оставшиеся брёвна не удалось достать по пути. ")
-                        + "У меня в сумке: " + c.getStoredItemsSummary() + ".") + c.gathering.farNote()); }
+                        + "У меня в сумке: " + c.getStoredItemsSummary() + ".")
+                        + (unreachableLogs.isEmpty() && !builtLogs.isEmpty() ? " Остались только брёвна построек, их не разбираю." : "") + c.gathering.farNote()); }
                 return;
             }
             noLogsTicks = 0;

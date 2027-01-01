@@ -42,6 +42,7 @@ public final class CompanionGroupLookup {
         int minY = Math.max(level.getMinBuildHeight(), center.getY() - depth);
         int maxY = Math.min(level.getMaxBuildHeight() - 1, center.getY() + depth);
         double far = (double) radius * radius;
+        var timber = CompanionBuildings.timber(level, c); // the gathering leaves a building's logs, so they are no part of «all»
         for (int cx = (center.getX() - radius) >> 4; cx <= (center.getX() + radius) >> 4; cx++)
             for (int cz = (center.getZ() - radius) >> 4; cz <= (center.getZ() + radius) >> 4; cz++)
                 for (int index = level.getSectionIndex(minY); index <= level.getSectionIndex(maxY); index++) {
@@ -55,12 +56,18 @@ public final class CompanionGroupLookup {
                             BlockPos pos = new BlockPos((cx << 4) + x, y, (cz << 4) + z);
                             if (pos.distSqr(center) > far || !c.errand.within(pos)) continue;
                             String id = blocks.get(section.getBlockState(x, y & 15, z).getBlock());
-                            if (id != null) counts.merge(id, 1, Integer::sum);
+                            if (id != null && !timber.test(pos)) counts.merge(id, 1, Integer::sum);
                         }
                 }
         return counts;
     }
 
+
+    /** What «все такие блоки» says when {@link #visibleCounts}, asked this tick, counted none. */
+    public static String noneVisible(CompanionEntity c) {
+        return "Не нашёл рядом подходящих блоков" + (c.level() instanceof ServerLevel level && CompanionBuildings.refusedTimber(level, c)
+                ? ": " + CompanionBuildings.ONLY_BUILT + "." : ".");
+    }
 
     public static String memberOf(CompanionEntity c, String group, int count) {
         List<Item> members = CompanionItemLookup.members(group);

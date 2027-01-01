@@ -463,7 +463,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             if ("obtain_item".equals(action.type()) && action.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE) {
                 var counts = dev.aicompanion.entity.CompanionGroupLookup.visibleCounts(companion, action.item());
                 counts.entrySet().removeIf(entry -> entry.getValue() <= 0);
-                if (counts.isEmpty()) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Не нашёл рядом подходящих блоков.");
+                if (counts.isEmpty()) return new CompanionPlanRunner.Expansion(java.util.List.of(), dev.aicompanion.entity.CompanionGroupLookup.noneVisible(companion));
                 // «Все такие блоки»: only the blocks that stand, of every member of the kind, with no craft ahead of them.
                 java.util.List<PlannedAction> all = new java.util.ArrayList<>();
                 for (var entry : counts.entrySet()) {

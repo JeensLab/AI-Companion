@@ -13,7 +13,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
 
 import java.util.ArrayDeque;
 import java.util.Collection;
@@ -32,6 +31,9 @@ import java.util.function.Predicate;
 final class CompanionBuildings {
     private CompanionBuildings() { }
 
+    /** Why a search or a felling order found nothing, when what it passed over were buildings. Said to the player and the model. */
+    static final String ONLY_BUILT = "вижу только брёвна построек, их не разбираю";
+
     /** How long a verdict of {@link #timber} stands: a search is asked again every tick, a village's houses are not read each time. */
     private static final int VERDICT_TICKS = 100;
 
@@ -39,7 +41,7 @@ final class CompanionBuildings {
     private static final class Verdicts {
         final Map<BlockPos, Boolean> built = new HashMap<>();
         ResourceKey<Level> dimension;
-        long since;
+        long since, refusedAt = -1;
     }
 
     private static final Map<UUID, Verdicts> VERDICTS = new LinkedHashMap<>(16, .75F, true) {
@@ -48,8 +50,9 @@ final class CompanionBuildings {
 
     /**
      * Whether a cell is a log of a building, for the searches for blocks (gather_block: game log 01.01, a village house taken apart
-     * for its posts): the same verdict as woodcutting's, reached once for each connected group, only for the cells asked about, and
-     * kept for a few seconds. Server thread only.
+     * for its posts): woodcutting's verdict, but a log set down is no evidence by itself, since an order for a block by name takes
+     * what the player put down ({@link CompanionPickingSearch#keptUnlessOwn}). Reached once for each connected group, only for the
+     * cells asked about, and kept for a few seconds. Server thread only.
      */
     static Predicate<BlockPos> timber(ServerLevel level, CompanionEntity owner) {
         return pos -> {
@@ -60,13 +63,21 @@ final class CompanionBuildings {
                 verdicts.built.clear(); verdicts.dimension = level.dimension(); verdicts.since = now;
             }
             Boolean known = verdicts.built.get(pos);
-            if (known != null) return known;
-            var group = CompanionLogSearch.connected(level, pos, BlockTags.LOGS);
-            boolean built = builtLogs(level, owner, group) || owner.ownPlacesOnly() && decorated(level, group);
-            for (BlockPos log : group) verdicts.built.put(log, built);
-            verdicts.built.put(pos.immutable(), built);
-            return built;
+            if (known == null) {
+                var group = CompanionLogSearch.connected(level, pos, BlockTags.LOGS);
+                known = builtLogs(level, owner, group, false) || owner.ownPlacesOnly() && decorated(level, group);
+                for (BlockPos log : group) verdicts.built.put(log, known);
+                verdicts.built.put(pos.immutable(), known);
+            }
+            if (known) verdicts.refusedAt = now;
+            return known;
         };
+    }
+
+    /** Whether a search of this tick passed over a log of a building: what its refusal then says. */
+    static boolean refusedTimber(ServerLevel level, CompanionEntity owner) {
+        Verdicts verdicts = VERDICTS.get(owner.getUUID());
+        return verdicts != null && verdicts.dimension == level.dimension() && verdicts.refusedAt == level.getGameTime();
     }
 
     /** Blocks nobody finds in the wild next to logs or stone: made at a bench or placed by hand. */
@@ -150,24 +161,41 @@ final class CompanionBuildings {
     /**
      * Protect the connected beam or wall, even if the evidence is only at one end of it. Beside a living crown only a recorded
      * placement or a wall block (planks, stairs, a door…) is evidence: a bee nest, a torch on the trunk or a bench at its foot
-     * leave a tree of the wild a tree. Logs with no crown inside a piece of a village are the village's.
+     * leave a tree of the wild a tree. Inside a piece of a village only a tree keeps that name ({@link #crownOnTop}).
      */
     static boolean builtLogs(ServerLevel level, CompanionEntity owner, Set<BlockPos> logs) {
+        return builtLogs(level, owner, logs, true);
+    }
+
+    /** {@code placed} false: a log somebody set down is not taken for a building on that fact alone. */
+    private static boolean builtLogs(ServerLevel level, CompanionEntity owner, Set<BlockPos> logs, boolean placed) {
         if (!gardenFrame(level, logs).isEmpty()) return true;
         var playerPlaced = CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level);
         boolean crown = false, crafted = false, wall = false;
         for (BlockPos log : logs) {
-            if (playerPlaced.test(log) || owner.placedByMe(log)) return true;
+            if (placed && (playerPlaced.test(log) || owner.placedByMe(log))) return true;
             crown |= crownBeside(level, log);
             crafted |= nearCrafted(level, log);
             wall |= nearWall(level, log);
         }
-        return wall || !crown && (crafted || inVillage(level, logs));
+        return wall || !crown && crafted || !(crown && crownOnTop(level, logs)) && inVillage(level, logs);
+    }
+
+    /**
+     * Logs more than one block high with a living crown at their top: a tree. A leaf fallen against a meeting point's ring or a
+     * bench does not make one of it; a natural log lying in a village is left too, no loss.
+     */
+    private static boolean crownOnTop(ServerLevel level, Set<BlockPos> logs) {
+        int low = Integer.MAX_VALUE, high = Integer.MIN_VALUE;
+        for (BlockPos log : logs) { low = Math.min(low, log.getY()); high = Math.max(high, log.getY()); }
+        for (BlockPos log : logs) if (high > low && log.getY() == high && crownBeside(level, log)) return true;
+        return false;
     }
 
     /**
      * Whether a village built these: its meeting point's ring, its benches, a temple's roof carry no planks and touch nothing made at
-     * a bench. Asked of the first and the last log of the group, and only of chunks already there: none is loaded for it.
+     * a bench. Asked of the first and the last log of the group, and only of chunks that are complete now: none is loaded or
+     * waited for; a village whose start chunk is not is no village here.
      */
     private static boolean inVillage(ServerLevel level, Set<BlockPos> logs) {
         BlockPos first = null, last = null;
@@ -182,7 +210,7 @@ final class CompanionBuildings {
         for (var entry : here.getAllReferences().entrySet()) {
             if (!structures.wrapAsHolder(entry.getKey()).is(StructureTags.VILLAGE)) continue;
             for (long at : entry.getValue()) {
-                var home = level.getChunk(ChunkPos.getX(at), ChunkPos.getZ(at), ChunkStatus.STRUCTURE_STARTS, false);
+                var home = level.getChunkSource().getChunkNow(ChunkPos.getX(at), ChunkPos.getZ(at));
                 var start = home == null ? null : home.getStartForStructure(entry.getKey());
                 if (start != null && start.isValid() && level.structureManager().structureHasPieceAt(pos, start)) return true;
             }
