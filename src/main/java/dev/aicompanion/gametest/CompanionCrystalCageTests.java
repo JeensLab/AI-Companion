@@ -50,6 +50,8 @@ public final class CompanionCrystalCageTests {
     @AfterBatch(batch = "cage_part") public static void afterPart(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_part_hungry") public static void afterPartHungry(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_gone") public static void afterGone(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "cage_healed") public static void afterHealed(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "cage_enough") public static void afterEnough(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_hungry") public static void afterHungry(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_stop") public static void afterStop(ServerLevel level) { clean(level); }
 
@@ -142,6 +144,32 @@ public final class CompanionCrystalCageTests {
         c.setItem(4, new ItemStack(Items.COOKED_CHICKEN, 4));
         h.runAtTickTime(15, crystal::discard);
         h.runAtTickTime(300, () -> h.succeedIf(() -> h.assertTrue(c.getHealth() == 12 && count(c, Items.COOKED_CHICKEN) == 4, "Ate for no cage: health " + c.getHealth() + ", left " + count(c, Items.COOKED_CHICKEN))));
+    }
+
+    /** The wound heals by itself on the very tick he would sit down to eat (review #858): no meal is spent on it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "cage_healed")
+    public static void healedByHimselfHeEatsNothingForTheCage(GameTestHelper h) {
+        EndCrystal crystal = caged(h);
+        CompanionEntity c = scratched(h);
+        h.onEachTick(() -> {
+            if (c.tickCount != 225) return;
+            h.assertTrue(c.getHealth() == 12, "SETUP: health " + c.getHealth());
+            fed(c, 5);
+            c.setItem(4, new ItemStack(Items.COOKED_CHICKEN, 4));
+        });
+        h.runAtTickTime(320, () -> h.succeedIf(() -> h.assertTrue(crystal.isAlive() && c.getHealth() == 13 && count(c, Items.COOKED_CHICKEN) == 4,
+                "Health " + c.getHealth() + ", left " + count(c, Items.COOKED_CHICKEN))));
+    }
+
+    /** One health short of what the column asks for, two short of whole (review #858): one beetroot is enough. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "cage_enough")
+    public static void heEatsForTheCageNoMoreThanTheColumnAsks(GameTestHelper h) {
+        EndCrystal crystal = caged(h);
+        CompanionEntity c = scratched(h);
+        c.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(14);
+        c.setItem(4, new ItemStack(Items.BEETROOT, 4));
+        h.runAtTickTime(160, () -> h.succeedIf(() -> h.assertTrue(crystal.isAlive() && c.getHealth() >= 13 && count(c, Items.BEETROOT) == 3,
+                "Health " + c.getHealth() + ", left " + count(c, Items.BEETROOT) + "; " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c))));
     }
 
     /** The same with nothing to eat: he does not wait in silence, the cage is the player's. */

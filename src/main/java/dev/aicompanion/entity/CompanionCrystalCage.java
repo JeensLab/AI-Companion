@@ -46,8 +46,12 @@ public final class CompanionCrystalCage {
     /** Tries in a row that laid nothing, no new one before this tick, and the side of the next: another after any that failed. */
     private int barren, restUntil, turn;
     private boolean raising;
-    /** The crystal whose cage waits for his wounds alone, and the tick it was seen to: he eats for it, however small they are (CompanionEating), till it is gone or for a few scans. */
+    /**
+     * The crystal whose cage waits for his wounds alone, the health its column asks for and the tick it was seen to wait: he eats for it, however
+     * small they are (CompanionEating), till he has that health or it is gone, or for a few scans.
+     */
     private EndCrystal hurtFor;
+    private float enough;
     private int hurtAt;
     private final Set<UUID> opened = new HashSet<>();
     private final Map<UUID, Integer> tries = new HashMap<>();
@@ -84,7 +88,14 @@ public final class CompanionCrystalCage {
         if (working() && caged.contains(crystal) && able(level, crystal)) return true;
         if (c.tickCount < restUntil) { release(); return false; }
         EndCrystal next = caged.stream().filter(one -> able(level, one) && sound(level, one)).min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
-        if (next == null) { release(); hurtFor = caged.stream().filter(one -> could(level, one)).findFirst().orElse(null); hurtAt = c.tickCount; return false; }
+        if (next == null) {
+            release();
+            // The lowest column of those: it asks for the least.
+            hurtFor = caged.stream().filter(one -> could(level, one)).min(Comparator.comparingDouble(one -> needs(level, one))).orElse(null);
+            if (hurtFor != null) { enough = needs(level, hurtFor); hurtAt = c.tickCount; }
+            return false;
+        }
+        hurtFor = null;
         crystal = next;
         worked = 0;
         chooseSide(level);
@@ -97,7 +108,7 @@ public final class CompanionCrystalCage {
     private boolean could(ServerLevel level, EndCrystal one) { return able(level, one) && (sound(level, one) || c.satiety > 0 && c.getMaxHealth() - c.getHealth() >= 1 || CompanionEating.hasFood(c)); }
 
     /** Only a meal is between him and the cage. */
-    boolean waitsForMeal() { return hurtFor != null && hurtFor.isAlive() && c.tickCount - hurtAt < HURT_FOR; }
+    boolean waitsForMeal() { return hurtFor != null && hurtFor.isAlive() && c.getHealth() < enough && c.tickCount - hurtAt < HURT_FOR; }
 
     private boolean able(ServerLevel level, EndCrystal one) { return "".equals(lacks(level, one)); }
 
@@ -119,7 +130,10 @@ public final class CompanionCrystalCage {
         return blocks <= 0 ? pickaxe ? "" : "кирку" : (pickaxe ? "" : "кирку и ") + "блоки на столб: " + blocks;
     }
 
-    private boolean sound(ServerLevel level, EndCrystal one) { return c.getHealth() >= Math.min(c.getMaxHealth(), height(level, one) - 3 + SPARE_HEALTH); }
+    private boolean sound(ServerLevel level, EndCrystal one) { return c.getHealth() >= needs(level, one); }
+
+    /** The health a fall from its column asks for. */
+    private float needs(ServerLevel level, EndCrystal one) { return Math.min(c.getMaxHealth(), height(level, one) - 3 + SPARE_HEALTH); }
 
     /** The height of the shortest column up to its base. */
     private static int height(ServerLevel level, EndCrystal one) {
