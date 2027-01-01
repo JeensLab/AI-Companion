@@ -546,6 +546,8 @@ public final class CompanionWaterMiningTests {
         h.setBlock(wet, Blocks.IRON_ORE); h.setBlock(dry, Blocks.IRON_ORE); h.setBlock(new BlockPos(18, 2, 16), Blocks.BEDROCK);
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 12, SURFACE, 16);
         bind(h, c, 12, SURFACE, 12);
+        // He stands where he was put until the order: an idle stroll in the settling ticks walks his eyes off the peephole.
+        c.setFollowing(false);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         // The bedrock beside the wet ore stays; the wet ore is seen from above, down a line cut through the rock over it. The cell over the lake's
         // edge there is bedrock, so that the lake does not run into the peephole by itself.
@@ -673,6 +675,8 @@ public final class CompanionWaterMiningTests {
         h.setBlock(ore, Blocks.IRON_ORE);
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 3, SURFACE, 16);
         bind(h, c, 2, SURFACE, 14);
+        // He stands where he was put until the order: an idle stroll in the settling ticks walks his eyes off the peephole.
+        c.setFollowing(false);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         var cut = CompanionOreSight.peep(h, c, ore);
         boolean[] wetWay = {false};
