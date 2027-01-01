@@ -35,6 +35,7 @@ public final class CompanionCrystalCage {
     private static final int PAUSE = 20 * 5, FREE = 12;
     /** A fall from the column costs its height less three; this much is to be left of him. */
     private static final float SPARE_HEALTH = 2;
+    private static final int HURT_FOR = 60;
 
     private final CompanionEntity c;
     private final CompanionBlockBreaking breaking;
@@ -45,8 +46,8 @@ public final class CompanionCrystalCage {
     /** Tries in a row that laid nothing, no new one before this tick, and the side of the next: another after any that failed. */
     private int barren, restUntil, turn;
     private boolean raising;
-    /** A cage waits for his wounds alone: he eats for it, however small they are (CompanionEating). */
-    private boolean hurt;
+    /** A cage waited for his wounds alone at this tick: he eats for it, however small they are (CompanionEating). Good for a few scans, so nothing has to end it. */
+    private int hurtAt = -HURT_FOR;
     private final Set<UUID> opened = new HashSet<>();
     private final Map<UUID, Integer> tries = new HashMap<>();
 
@@ -82,18 +83,18 @@ public final class CompanionCrystalCage {
         if (working() && caged.contains(crystal) && able(level, crystal)) return true;
         if (c.tickCount < restUntil) { release(); return false; }
         EndCrystal next = caged.stream().filter(one -> able(level, one) && sound(level, one)).min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
-        if (next == null) { release(); hurt = can(level, caged); return false; }
+        if (next == null) { release(); if (can(level, caged)) hurtAt = c.tickCount; return false; }
         crystal = next;
         worked = 0;
         chooseSide(level);
         return true;
     }
 
-    /** He could open one of them, now or once his wounds are better: nothing to leave to the player yet. They do not heal on an empty stomach. */
-    boolean can(ServerLevel level, List<EndCrystal> caged) { return caged.stream().anyMatch(one -> able(level, one) && (sound(level, one) || c.satiety > 0 || CompanionEating.hasFood(c))); }
+    /** He could open one of them, now or once his wounds are better: nothing to leave to the player yet. They do not heal on an empty stomach, and less than one never does. */
+    boolean can(ServerLevel level, List<EndCrystal> caged) { return caged.stream().anyMatch(one -> able(level, one) && (sound(level, one) || c.satiety > 0 && c.getMaxHealth() - c.getHealth() >= 1 || CompanionEating.hasFood(c))); }
 
     /** Only a meal is between him and the cage. */
-    boolean waitsForMeal() { return hurt; }
+    boolean waitsForMeal() { return c.tickCount - hurtAt < HURT_FOR; }
 
     private boolean able(ServerLevel level, EndCrystal one) { return "".equals(lacks(level, one)); }
 
@@ -193,7 +194,7 @@ public final class CompanionCrystalCage {
 
     /** Leaves the cage: his column comes down with him, the crystal waits for the next look. */
     void release() {
-        hurt = false;
+        hurtAt = -HURT_FOR;
         if (crystal == null) return;
         crystal = null;
         breaking.reset();

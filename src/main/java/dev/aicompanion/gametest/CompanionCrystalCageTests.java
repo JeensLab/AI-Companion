@@ -47,6 +47,9 @@ public final class CompanionCrystalCageTests {
     @AfterBatch(batch = "cage_stranded") public static void afterStranded(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_one_side") public static void afterOneSide(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_scratch") public static void afterScratch(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "cage_part") public static void afterPart(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "cage_part_hungry") public static void afterPartHungry(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "cage_gone") public static void afterGone(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_hungry") public static void afterHungry(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_stop") public static void afterStop(ServerLevel level) { clean(level); }
 
@@ -119,12 +122,53 @@ public final class CompanionCrystalCageTests {
         h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && c.isAlive(), "health " + c.getHealth() + "; " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c)));
     }
 
+    /** Armour leaves parts of a health, and a full stomach heals none of them: he eats all the same. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "cage_part")
+    public static void aPartOfAHealthIsEatenAwayOnAFullStomach(GameTestHelper h) {
+        EndCrystal crystal = caged(h);
+        CompanionEntity c = partHurt(h);
+        c.setItem(4, new ItemStack(Items.COOKED_CHICKEN, 4));
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && c.isAlive(), "health " + c.getHealth() + "; " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c)));
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "cage_part_hungry")
+    public static void aPartOfAHealthWithNothingToEatIsToldToo(GameTestHelper h) { toldToFeedHim(h, caged(h), partHurt(h)); }
+
+    /** The player broke the last cage while he was too hurt for it: a scratch is no reason to eat any more. */
+    @GameTest(template = "tall_tree", timeoutTicks = 700, batch = "cage_gone")
+    public static void withTheCageGoneAScratchIsNotEatenAway(GameTestHelper h) {
+        EndCrystal crystal = caged(h);
+        CompanionEntity c = scratched(h);
+        c.setItem(4, new ItemStack(Items.COOKED_CHICKEN, 4));
+        h.runAtTickTime(15, crystal::discard);
+        int[] left = {0};
+        h.runAtTickTime(260, () -> { c.setHealth(12); fed(c, 0); left[0] = count(c, Items.COOKED_CHICKEN); });
+        h.runAtTickTime(600, () -> h.succeedIf(() -> h.assertTrue(left[0] > 0 && count(c, Items.COOKED_CHICKEN) == left[0], "Ate for no cage: " + left[0] + " -> " + count(c, Items.COOKED_CHICKEN))));
+    }
+
     /** The same with nothing to eat: he does not wait in silence, the cage is the player's. */
     @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "cage_hungry")
     public static void scratchedWithNothingToEatHeSaysTheCageIsThePlayers(GameTestHelper h) {
-        EndCrystal crystal = caged(h);
+        toldToFeedHim(h, caged(h), scratched(h));
+    }
+
+    private static void toldToFeedHim(GameTestHelper h, EndCrystal crystal, CompanionEntity c) {
+        h.succeedWhen(() -> h.assertTrue(crystal.isAlive() && CompanionEndCrystals.said(c).contains("Кристалл в клетке — его только ты: залезть и разбить. Или дай поесть — залезу сам."), "Said " + CompanionEndCrystals.said(c)));
+    }
+
+    private static void fed(CompanionEntity c, int satiety) {
+        try {
+            var field = CompanionEntity.class.getDeclaredField("satiety");
+            field.setAccessible(true);
+            field.setInt(c, satiety);
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
+
+    private static CompanionEntity partHurt(GameTestHelper h) {
         CompanionEntity c = scratched(h);
-        h.succeedWhen(() -> h.assertTrue(crystal.isAlive() && CompanionEndCrystals.said(c).contains("Кристалл в клетке — его только ты: залезть и разбить."), "Said " + CompanionEndCrystals.said(c)));
+        c.setHealth(12.5F);
+        fed(c, 5);
+        return c;
     }
 
     /** One health short of whole, and whole is what the column asks for. */
