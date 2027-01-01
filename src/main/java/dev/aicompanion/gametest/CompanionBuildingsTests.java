@@ -241,7 +241,7 @@ public final class CompanionBuildingsTests {
             h.assertTrue(count(h, Blocks.ACACIA_LOG) == acacia && count(h, Blocks.STRIPPED_SPRUCE_WOOD) == spruce, "A garden frame was chopped");
             h.assertTrue(!companion.isGatheringTask(), "Still gathering: " + companion.getLastTaskResult());
             h.assertTrue(!companion.didLastTaskSucceed() && companion.getLastTaskResult().contains("не нашёл доступных деревьев")
-                    && companion.getLastTaskResult().contains("брёвна построек"), companion.getLastTaskResult());
+                    && companion.getLastTaskResult().contains("Брёвна построек не разбираю"), companion.getLastTaskResult());
         });
     }
 
@@ -314,6 +314,37 @@ public final class CompanionBuildingsTests {
             h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still gathering: " + c.getLastTaskResult());
             h.assertTrue(!c.didLastTaskSucceed() && c.getLastTaskResult().startsWith("Рядом не нашёл")
                     && c.getLastTaskResult().contains("брёвна построек"), c.getLastTaskResult());
+        });
+    }
+
+    /** «Наруби дерева» of no species answers with its own words: the reason goes with them. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void anOrderForWoodByAHouseSaysWhy(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        house(h, 9, 9);
+        CompanionEntity c = spawn(h);
+        h.assertTrue(c.startWork("gather_wood", "", 3).success(), "Order not accepted: " + c.getLastTaskResult());
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still looking: " + c.getLastTaskResult());
+            h.assertTrue(c.getLastTaskResult().startsWith("Не нашёл доступного дерева")
+                    && c.getLastTaskResult().contains("Брёвна построек не разбираю"), c.getLastTaskResult());
+        });
+    }
+
+    /** The last log of a felled tree in a village hangs in its crown: still the tree, not the village's. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void theHangingTopOfAVillageTreeIsTaken(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        h.setBlock(new BlockPos(20, 3, 16), Blocks.OAK_LOG);
+        var leaf = Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1);
+        h.setBlock(new BlockPos(20, 4, 16), leaf);
+        h.setBlock(new BlockPos(21, 3, 16), leaf);
+        village(h, new BlockPos(8, 1, 8), new BlockPos(25, 6, 25));
+        CompanionEntity c = spawn(h);
+        c.startWork("gather_block", "minecraft:oak_log", 1);
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still gathering: " + c.getLastTaskResult());
+            h.assertTrue(carried(c, Items.OAK_LOG) == 1, "The top log stays in the air: " + c.getLastTaskResult());
         });
     }
 

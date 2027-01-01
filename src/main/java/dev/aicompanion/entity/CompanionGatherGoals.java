@@ -124,7 +124,7 @@ final class CompanionGatherGoals {
             unreachableLogs.clear(); builtLogs.clear(); walkTried.clear();
             currentTreeLogs.clear();
             treeRefusedNoRoute = treeSearching = false;
-            c.gathering.noTreeFound = c.gathering.treesHeld = false;
+            c.gathering.noTreeFound = c.gathering.treesHeld = c.gathering.builtLeft = false;
             heldByFoes.clear(); drivenOff = false; lookedForBackOff = c.tickCount;
             c.replant.reset();
             searchOrigin = c.autonomy.supplySearchOrigin();
@@ -208,7 +208,7 @@ final class CompanionGatherGoals {
                         noLogsTicks = range.asking() ? 99 : 0;
                         return;
                     }
-                    c.gathering.noTreeFound = gathered == 0; finish((kind != null ? (gathered == 0 ? unreachableLogs.isEmpty() ? kind.none() : kind.outOfReach()
+                    c.gathering.noTreeFound = gathered == 0; c.gathering.builtLeft = unreachableLogs.isEmpty() && !builtLogs.isEmpty(); finish((kind != null ? (gathered == 0 ? unreachableLogs.isEmpty() ? kind.none() : kind.outOfReach()
                         : "Сбор завершён раньше цели: срубил " + gathered + " из " + c.requestedLogs + " брёвен " + kind.genitive()
                         + (unreachableLogs.isEmpty() ? ", больше рядом не нашёл. " : ", до остальных не добрался. ") + "У меня в сумке: " + c.getStoredItemsSummary() + ".")
                         : gathered == 0
@@ -218,7 +218,7 @@ final class CompanionGatherGoals {
                         + (unreachableLogs.isEmpty() ? "рядом больше нет доступных брёвен. "
                         : "оставшиеся брёвна не удалось достать по пути. ")
                         + "У меня в сумке: " + c.getStoredItemsSummary() + ".")
-                        + (unreachableLogs.isEmpty() && !builtLogs.isEmpty() ? " Остались только брёвна построек, их не разбираю." : "") + c.gathering.farNote()); }
+                        + c.gathering.builtNote() + c.gathering.farNote()); }
                 return;
             }
             noLogsTicks = 0;

@@ -31,8 +31,8 @@ import java.util.function.Predicate;
 final class CompanionBuildings {
     private CompanionBuildings() { }
 
-    /** Why a search or a felling order found nothing, when what it passed over were buildings. Said to the player and the model. */
-    static final String ONLY_BUILT = "вижу только брёвна построек, их не разбираю";
+    /** What a search or a felling order adds when it passed over logs of buildings. Said to the player and the model. */
+    static final String BUILT_LEFT = "брёвна построек не разбираю";
 
     /** How long a verdict of {@link #timber} stands: a search is asked again every tick, a village's houses are not read each time. */
     private static final int VERDICT_TICKS = 100;
@@ -187,14 +187,21 @@ final class CompanionBuildings {
     }
 
     /**
-     * Logs more than one block high with a living crown at their top: a tree. A leaf fallen against a meeting point's ring or a
+     * A single log with a living crown and nothing to stand on is the last of a tree being felled. Else only logs more than one
+     * block high with a living crown at their top are a tree. A leaf fallen against a meeting point's ring or a
      * bench does not make one of it; a natural log lying in a village is left too, no loss.
      */
     private static boolean crownOnTop(ServerLevel level, Set<BlockPos> logs) {
         int low = Integer.MAX_VALUE, high = Integer.MIN_VALUE;
         for (BlockPos log : logs) { low = Math.min(low, log.getY()); high = Math.max(high, log.getY()); }
-        for (BlockPos log : logs) if (high > low && log.getY() == high && crownBeside(level, log)) return true;
+        boolean hanging = logs.size() == 1 && unsupported(level, logs.iterator().next().below());
+        for (BlockPos log : logs) if ((hanging || high > low && log.getY() == high) && crownBeside(level, log)) return true;
         return false;
+    }
+
+    private static boolean unsupported(ServerLevel level, BlockPos below) {
+        BlockState state = level.getBlockState(below);
+        return state.isAir() || state.getBlock() instanceof LeavesBlock;
     }
 
     /**

@@ -653,8 +653,8 @@ public final class CompanionPicking {
             if (down()) return;
             // What he broke and has not picked up yet is picked up before he says how far he got.
             if (due > got) { collect(level, got); return; }
-            String built = passed.isEmpty() && lavaKept.isEmpty() && CompanionBuildings.refusedTimber(level, c) ? CompanionBuildings.ONLY_BUILT : "";
-            String rest = !built.isEmpty() ? "дальше " + built : passed.isEmpty() ? "больше рядом нет" : "до остального не добрался";
+            String built = passed.isEmpty() && lavaKept.isEmpty() && CompanionBuildings.refusedTimber(level, c) ? CompanionBuildings.BUILT_LEFT : "";
+            String rest = !built.isEmpty() ? built : passed.isEmpty() ? "больше рядом нет" : "до остального не добрался";
             String lava = (lavaKept.isEmpty() ? "" : " Рядом с лавой " + CompanionWorkItems.blocks(lavaKept.size()) + " — не трогал.") + w.dive.refusal();
             // Some gathered: obtain_item plans the rest again (red dye goes on with the tulips once the poppies are out). None: it ends here.
             if (got > 0) { release(); w.finish(CompanionActionResult.failed("Собрал «" + name() + "»: " + got + " из " + wanted + ", " + rest + "." + lava)); return; }

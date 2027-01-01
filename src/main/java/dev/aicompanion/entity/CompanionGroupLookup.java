@@ -79,7 +79,7 @@ public final class CompanionGroupLookup {
     /** What «все такие блоки» says when {@link #visibleCounts}, asked this tick, counted none. */
     public static String noneVisible(CompanionEntity c) {
         return "Не нашёл рядом подходящих блоков" + (c.level() instanceof ServerLevel level && CompanionBuildings.refusedTimber(level, c)
-                ? ": " + CompanionBuildings.ONLY_BUILT + "." : ".");
+                ? ": " + CompanionBuildings.BUILT_LEFT + "." : ".");
     }
 
     public static String memberOf(CompanionEntity c, String group, int count) {
