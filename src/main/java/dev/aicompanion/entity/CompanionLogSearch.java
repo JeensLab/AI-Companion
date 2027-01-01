@@ -84,7 +84,7 @@ public final class CompanionLogSearch {
 
     public static List<BlockPos> find(ServerLevel level, BlockPos origin, int radius) { return find(level, origin, radius, BlockTags.LOGS); }
 
-    /** The logs of the tag joined to {@code seed} (diagonals too) within 12 blocks sideways and 24 up or down, at most 512, in the order they were reached: one tree, or one building's wall. */
+    /** The logs of the tag joined to {@code seed} (diagonals too) within 12 blocks sideways and 24 up or down, at most 512, in the order they were reached: one tree, or one building's wall. A garden's frame and the trees against it are told apart: of the two, the one {@code seed} is in. */
     static java.util.Set<BlockPos> connected(ServerLevel level, BlockPos seed, net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> tag) {
         java.util.Set<BlockPos> found = new java.util.LinkedHashSet<>(), visited = new java.util.HashSet<>();
         java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
@@ -100,7 +100,28 @@ public final class CompanionLogSearch {
                 if (level.hasChunkAt(next) && level.getBlockState(next).is(tag)) queue.addLast(next);
             }
         }
+        var frame = CompanionBuildings.gardenFrame(level, found);
+        if (frame.contains(seed)) found.retainAll(frame);
+        else if (!frame.isEmpty()) {
+            found.removeAll(frame);
+            found.retainAll(joined(found, seed));
+        }
         return found;
+    }
+
+    /** Those of {@code logs} still joined to {@code seed}: a garden taken out, it must not leave a tree and a wall across it as one. */
+    private static java.util.Set<BlockPos> joined(java.util.Set<BlockPos> logs, BlockPos seed) {
+        java.util.Set<BlockPos> part = new java.util.HashSet<>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
+        if (logs.contains(seed)) { part.add(seed); queue.add(seed); }
+        while (!queue.isEmpty()) {
+            BlockPos pos = queue.removeFirst();
+            for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+                BlockPos next = pos.offset(dx, dy, dz);
+                if (logs.contains(next) && part.add(next)) queue.add(next);
+            }
+        }
+        return part;
     }
 
     /** Only blocks of the tag: a named species, or all logs. */
