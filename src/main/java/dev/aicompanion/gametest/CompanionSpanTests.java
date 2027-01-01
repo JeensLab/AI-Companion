@@ -51,6 +51,21 @@ public final class CompanionSpanTests {
                 .thenSucceed();
     }
 
+    /** The same ghast, and he has a bow: shot from where the bridge began, then the bridge goes on. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void withABowHeShootsTheGhastFromTheStartOfHisBridge(GameTestHelper h) {
+        CompanionEntity c = column(h, true);
+        c.setItem(1, new ItemStack(Items.BOW));
+        c.setItem(2, new ItemStack(Items.ARROW, 32));
+        Ghast[] ghast = {null};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(count(c) <= 61, "No bridge yet: " + at(h, c)))
+                .thenExecute(() -> { ghast[0] = h.spawn(EntityType.GHAST, 12, FLOOR + 2, 24); ghast[0].setNoAi(true); ghast[0].setNoGravity(true); })
+                .thenWaitUntil(() -> h.assertTrue(!ghast[0].isAlive(), "The ghast has " + ghast[0].getHealth() + "; he is at " + at(h, c) + ", target " + c.getTarget() + " | " + c.getLastTaskResult()))
+                .thenExecute(() -> h.assertTrue(h.relativePos(c.blockPosition()).getX() <= 8, "Shot it from the bridge: " + at(h, c)))
+                .thenWaitUntil(() -> h.assertTrue(c.distanceToSqr(owner(h, c)) <= 16 && c.getY() > h.absolutePos(new BlockPos(0, FLOOR - 1, 0)).getY(), "Not with the player: " + at(h, c) + " | " + c.getLastTaskResult()))
+                .thenSucceed();
+    }
+
     /** From right under the ledge the player stands on: aside, up his own column, then over to him. */
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void fromTheFloorBelowHeClimbsAndCrosses(GameTestHelper h) {

@@ -34,7 +34,7 @@ final class CompanionSpan {
     private BlockPos at;
     /** The last cell of the walk over a bridge that is none of it; null: the walk is aside, under a ceiling. */
     private BlockPos shore;
-    /** Since when a ghast holds him off the bridge (0: none does), and when one was last about. */
+    /** Since when a ghast holds him off the bridge (0: none does, kept past the rescue it ended: {@link #heldOff}), and when one was last about. */
     private long driven, seen;
     /** A ghast that has shot him, not only been seen. */
     private Ghast foe;
@@ -43,7 +43,37 @@ final class CompanionSpan {
 
     CompanionSpan(CompanionEntity c) { this.c = c; }
 
-    void begin() { tried = triedAside = outside = walking = resume = false; driven = 0; foe = null; }
+    void begin(BlockPos to) {
+        // The rescue that a ghast ended goes on with the same bridge, from where it began.
+        long off = c.level().getGameTime() - driven;
+        resume = driven != 0 && off <= 2 * CompanionCrossing.BESIEGED && byShore();
+        if (resume && off > CompanionCrossing.BESIEGED) besieged(to);
+        tried = triedAside = outside = walking = false; driven = 0; foe = null;
+    }
+
+    private boolean byShore() { return shore != null && c.blockPosition().closerThan(shore, 4); }
+
+    /**
+     * Back from his bridge, a ghast about: no rescue takes his legs till none has been for a while, or it stays too long. Till then he shoots it,
+     * hides from it or follows as ever, as where he leads (there the walk is below the fight, a rescue is above it).
+     */
+    boolean heldOff(ServerLevel level) {
+        long now = level.getGameTime();
+        if (driven == 0 || now - driven > CompanionCrossing.BESIEGED || !byShore()) return false;
+        if (now - seen >= 10 && about(level)) seen = now;
+        return now - seen < CompanionCrossing.QUIET;
+    }
+
+    /** A ghast in sight, or the one that has shot him, heard from behind what he hides behind. */
+    private boolean about(ServerLevel level) {
+        if (c.waterBucket.shooters.latest() instanceof Ghast by) foe = by;
+        return foe != null && foe.isAlive() && foe.level() == level && foe.distanceToSqr(c) <= CompanionCrossing.GHAST * CompanionCrossing.GHAST || CompanionCrossing.ghast(level, c);
+    }
+
+    private void besieged(BlockPos to) {
+        boolean portal = c.work.course.sites.climb.leadsTo(to);
+        c.work.course.say("Гаст не улетает и не даёт достелить мост " + (portal ? "к порталу." : "к товарищу."), "Гаст не даёт положить мост.");
+    }
 
     boolean walking() { return walking; }
 
@@ -54,7 +84,7 @@ final class CompanionSpan {
     boolean tick(ServerLevel level, BlockPos to) {
         var nav = (CompanionNavigation) c.getNavigation();
         if (walking) {
-            if (shore != null && driven(level)) return true;
+            if (shore != null && driven(level, to)) return true;
             if (!walking) return false;
             int carried = CompanionLava.plugsCarried(c);
             if (!c.blockPosition().equals(at) || carried != left) { at = c.blockPosition(); left = carried; still = 0; }
@@ -80,8 +110,8 @@ final class CompanionSpan {
         return set();
     }
 
-    /** As CompanionCrossing.driven: a ghast in sight while he is on the bridge, back along it; none for a while, on with it. True while he is driven off. */
-    private boolean driven(ServerLevel level) {
+    /** As CompanionCrossing.driven: a ghast in sight while he is on the bridge, back along it, and there the rescue ends ({@link #heldOff}); gone before that, on with it. True while he is driven off. */
+    private boolean driven(ServerLevel level, BlockPos to) {
         var nav = (CompanionNavigation) c.getNavigation();
         long now = level.getGameTime();
         boolean bridge = CompanionCrossing.overSea(level, c.blockPosition());
@@ -90,20 +120,23 @@ final class CompanionSpan {
             if (!bridge || now % 10 != 0 || !CompanionCrossing.ghast(level, c)) return false;
             driven = seen = now;
             nav.stop();
-            c.work.course.say("Гаст, а я на мосту к товарищу, тут как в тире. Отхожу назад, пережду и потом дострою.", "Гаст! Отхожу с моста назад, пережду.");
+            c.work.course.say("Гаст, а я на мосту " + (c.work.course.sites.climb.leadsTo(to) ? "к порталу" : "к товарищу") + ", тут как в тире. Отхожу назад, пережду и потом дострою.", "Гаст! Отхожу с моста назад, пережду.");
         }
-        if (bridge && c.getTarget() instanceof Ghast) c.setTarget(null);
-        if (c.waterBucket.shooters.latest() instanceof Ghast by) foe = by;
-        boolean about = foe != null && foe.isAlive() && foe.level() == level && foe.distanceToSqr(c) <= CompanionCrossing.GHAST * CompanionCrossing.GHAST;
-        if (now % 10 == 0 && (about || CompanionCrossing.ghast(level, c))) seen = now;
+        if (now % 10 == 0 && about(level)) seen = now;
+        if (c.onGround() && c.getBlockX() == shore.getX() && c.getBlockZ() == shore.getZ()) {
+            walking = false;
+            c.recovery.cancel();
+            return true;
+        }
+        if (c.getTarget() instanceof Ghast) c.setTarget(null);
         if (now - seen >= CompanionCrossing.QUIET) {
             walking = tried = false; resume = true; driven = 0;
             nav.forget();
         } else if (now - driven > CompanionCrossing.BESIEGED) {
             walking = false; driven = 0;
-            c.work.course.say("Гаст не улетает и не даёт достелить мост к товарищу.", "Гаст не даёт положить мост.");
+            besieged(to);
             return false;
-        } else if (nav.isDone() && (c.getBlockX() != shore.getX() || c.getBlockZ() != shore.getZ())) {
+        } else if (nav.isDone()) {
             Path back = nav.search(Set.of(shore), 0);
             if (back != CompanionNavigation.BUSY && back != null) nav.moveTo(back, 1);
         }
