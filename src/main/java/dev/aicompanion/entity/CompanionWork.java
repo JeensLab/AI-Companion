@@ -1157,5 +1157,4 @@ public final class CompanionWork {
     String dropId() { return CompanionWorkOre.dropId(this); }
     boolean orePromiseMet() { return CompanionWorkOre.orePromiseMet(this); }
     public static int orePromise(int count, int held, int onGround, int available) { return CompanionWorkOre.orePromise(null, count, held, onGround, available); }
-    public static int orePromise(int count, int known, int available) { return CompanionWorkOre.orePromise(null, count, known, available); }
 }
