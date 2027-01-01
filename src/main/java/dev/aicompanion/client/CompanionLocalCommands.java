@@ -190,8 +190,8 @@ public final class CompanionLocalCommands {
         if (CompanionContainerCommands.mentionsMarkedChest(normalized)) return routeMarkedChest(text, companionName, markers);
         String quiet = routeQuiet(text, normalized, companionName, markers, markersEnabled);
         if (quiet != null) return quiet;
-        String autonomy = routeAutonomy(normalized);
-        if (autonomy != null) return autonomy;
+        Routed autonomy = routeAutonomy(normalized);
+        if (autonomy.matched()) return autonomy.command();
         // A cancel is terminal: only filler words may stand between the verb and the goal, and «не забудь про цель» is no cancel.
         // Keep «если» so «если я скажу стоп, иди ко мне» cannot become an immediate summons.
         String stopWords = MENTIONED_STOP.matcher(normalized).replaceAll("${condition} ");
@@ -200,8 +200,8 @@ public final class CompanionLocalCommands {
         normalized = stopWords;
         String stop = routeStop(normalized);
         if (stop != null) return stop;
-        String resume = routeResume(text, normalized, companionName, names, markers, markersEnabled);
-        if (resume != null) return resume;
+        Routed resume = routeResume(text, normalized, companionName, names, markers, markersEnabled);
+        if (resume.matched()) return resume.command();
         Routed questions = routeQuestions(normalized, companionName);
         if (questions.matched()) return questions.command();
         String moves = routeMoves(text, normalized, companionName, names, markers, markersEnabled);
@@ -222,9 +222,9 @@ public final class CompanionLocalCommands {
     }
 
     /** «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order. */
-    private static String routeAutonomy(String normalized) {
+    private static Routed routeAutonomy(String normalized) {
         if (normalized.contains("просто будь рядом") || normalized.contains("просто держись рядом") || normalized.matches("(?sU).*\\bне\\s+будь\\s+самостоятельн.*")
-                || normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(хватит|перестань|прекрати|выключи|отключи)\\b.{0,12}самостоятельн.*")) return "companion autonomy off";
+                || normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(хватит|перестань|прекрати|выключи|отключи)\\b.{0,12}самостоятельн.*")) return Routed.of("companion autonomy off");
         if (!normalized.matches("(?sU).*\\bне\\s+(делай|займись|занимайся|продолжай|включи|включай|стань|найди)\\b.*")
                 && (normalized.matches("(?sU).*\\b(будь|стань)\\s+самостоятельн.*") || normalized.matches("(?sU).*\\b(включи|включай)\\b.{0,12}самостоятельн.*")
                 // Game 23.10: «делай что хочешь» went to the model, which sent him for a walk instead; «займись пока чем нибудь» went
@@ -236,33 +236,33 @@ public final class CompanionLocalCommands {
                 || normalized.matches("(?sU).*\\bпродолжай\\s+заниматься\\s+(чем|своими\\s+делами)\\b.*")
                 || normalized.contains("займись делом") || normalized.contains("найди себе дело") || normalized.contains("занимайся сам"))) {
             // «Займись чем-нибудь, но сначала добудь камня» is a request with steps, «займись делом, накопай угля» an order: the model plans it.
-            if (ANOTHER_ORDER.matcher(normalized).find()) return null;
-            if (!normalized.matches("(?sU).*\\b(но|сначала|потом|затем)\\b.*")) return "companion autonomy on";
+            if (ANOTHER_ORDER.matcher(normalized).find()) return Routed.model();
+            if (!normalized.matches("(?sU).*\\b(но|сначала|потом|затем)\\b.*")) return Routed.of("companion autonomy on");
         }
-        return null;
+        return Routed.skip();
     }
 
     /** What goes on after a stop: a resume order, the named dragon goal, his parked smelt or a bare «продолжай». */
-    private static String routeResume(String text, String normalized, String companionName,
+    private static Routed routeResume(String text, String normalized, String companionName,
                                       Function<net.minecraft.world.item.Item, String> names, List<String> markers, boolean markersEnabled) {
         // What goes on is the word after the verb: «продолжай работу, а не цель» is about the work.
         var goOn = GO_ON.matcher(normalized);
-        if (goOn.find()) return resumeOrder(goOn, normalized, companionName, names, markers, markersEnabled);
+        if (goOn.find()) return Routed.of(resumeOrder(goOn, normalized, companionName, names, markers, markersEnabled));
         // The goal is named, so neither the rest of a plan put aside nor a broken off walk is meant.
-        if (onwardToDragon(text, companionName) && CompanionWorkCommands.dragonGoal.getAsBoolean()) return "companion goal resume long";
+        if (onwardToDragon(text, companionName) && CompanionWorkCommands.dragonGoal.getAsBoolean()) return Routed.of("companion goal resume long");
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
         // The whole line is the order: «забери своё железо из сундука» is a chest's, the model's.
         var collect = Pattern.compile("(?sU)\\s*(?:" + Pattern.quote(companionName == null ? "" : companionName.toLowerCase(Locale.ROOT).replace('ё', 'е'))
                 + "[\\s,!]+)?(?:ну\\s+|давай\\s+)?(?:забери|захвати)\\s+(?:сво[еюи]\\s+(железо|золото|медь|слитки|плавку)|сво[ею]|плавку)(?:\\s+из\\s+печ\\p{L}*)?(?:[\\s,]+пожалуйста)?[\\s.!]*").matcher(normalized);
-        if (collect.matches() && (collect.group(1) != null || normalized.contains("печ") || normalized.contains("плавку"))) return "companion collect" + switch (collect.group(1) == null ? "" : collect.group(1)) {
+        if (collect.matches() && (collect.group(1) != null || normalized.contains("печ") || normalized.contains("плавку"))) return Routed.of("companion collect" + switch (collect.group(1) == null ? "" : collect.group(1)) {
             case "железо" -> " minecraft:iron_ingot";
             case "золото" -> " minecraft:gold_ingot";
             case "медь" -> " minecraft:copper_ingot";
             default -> "";
-        };
+        });
         // His own hints say «скажи «продолжай»»: the bare word, alone or after his name, resumes what waits; «продолжай рассказ» is not it.
-        if (normalized.matches("(?sU)\\s*(?:" + Pattern.quote(companionName == null ? "" : companionName.toLowerCase(Locale.ROOT).replace('ё', 'е')) + "[\\s,!]+)?(?:давай\\s+|ну\\s+)?(?:продолжай|продолжи|продолжаем)[\\s.!]*")) return "companion goal resume";
-        return null;
+        if (normalized.matches("(?sU)\\s*(?:" + Pattern.quote(companionName == null ? "" : companionName.toLowerCase(Locale.ROOT).replace('ё', 'е')) + "[\\s,!]+)?(?:давай\\s+|ну\\s+)?(?:продолжай|продолжи|продолжаем)[\\s.!]*")) return Routed.of("companion goal resume");
+        return Routed.skip();
     }
 
     /** A work question answered here, or the model's when the phrase asks more than his work. */
