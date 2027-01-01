@@ -115,7 +115,11 @@ final class CompanionOreReport {
         // A kind that got nothing for want of room has no count of its own to say it with.
         if (full && blocks > 0) reasons.add("Сумка забита, остальную оставил.");
         else if (full) missing.addFirst("Сумка забита, нужно освободить место.");
-        if (blocks == 0) return (missing.isEmpty() ? "С рудой закончил." : String.join(" ", missing)) + still;
+        if (blocks == 0) {
+            var kept = Pattern.compile("«([^»]+)» у меня: (\\d+) шт\\.").matcher(report);
+            if (kept.find()) return "«" + kept.group(1) + "» у меня: " + kept.group(2) + " шт.";
+            return (missing.isEmpty() ? "С рудой закончил." : String.join(" ", missing)) + still;
+        }
         String what = String.join(" и ", mined);
         List<String> spoken = new ArrayList<>();
         spoken.add(blocks == 1 ? "Готово, накопал " + what + " — один блок руды." : "Готово, накопал " + what + ": " + CompanionDialogue.blocks(blocks) + " руды.");

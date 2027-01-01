@@ -207,6 +207,8 @@ public final class CompanionWork {
     int oreLootWait;
     /** The autonomy's own ore deed: a batch to add, not the player's total. */
     boolean oreBatch;
+    /** The promise was said once from the world at the order's start; a re-look keeps it. */
+    boolean orePromised;
     boolean oreDone, oreChoosing, oreLootRetried, stoneLootRetried;
     CompanionOre.Search oreSearch;
     List<BlockPos> oreCandidates;
@@ -708,7 +710,7 @@ public final class CompanionWork {
         oreMined = oreFound = oreUnreachable = orePickaxeAttempts = 0; oreDone = oreChoosing = oreLootRetried = false;
         oreSearch = null; oreCandidates = null; oreRejected.clear(); oreTunnel.clear(); oreExit = null;
         if (job == Job.ORE) {
-            oreDropsBefore = items.countCarried(ore.drop); oreMining.carryOn();
+            oreDropsBefore = items.countCarried(ore.drop); oreMining.carryOn(); CompanionWorkOre.beginOrder(this);
             // A second vein must not turn the first descent into the next job's surface.
             oreExit = owner.autonomy().running() ? owner.autonomy().center() : null;
         }
@@ -795,7 +797,7 @@ public final class CompanionWork {
         // Breaking does not wait for the last drop: the next block goes while the drop is still on its way to him, and the
         // pickup settles after the breaking. Waiting per block is what made a crown one block at a time.
         if (sample == null && job != Job.BLOCK && job != Job.COME && job != Job.COURSE && job != Job.GUIDE && job != Job.CAVE_EXIT && job != Job.ROW && job != Job.HUNT && job != Job.PICK_UP && job != Job.PLACE
-                && owner.hasPendingLoot() && !foundation.onScaffold() && !(job == Job.HOUSE && templateJob && templateHouse.scaffolding())) {
+                && job != Job.ORE && owner.hasPendingLoot() && !foundation.onScaffold() && !(job == Job.HOUSE && templateJob && templateHouse.scaffolding())) {
             // In the mine the wait for a pickup is still a fight when a foe is on him (CompanionLoot.foeOnHim holds the pickup, and nothing else would
             // turn him on it), and no wait at all once the fight has let the foe go for the climb or the climb has begun: a drop behind the mobs
             // would else leave him neither fighting nor leaving (series p 20261031 d1 descent: seven blows taken and none dealt). Nor at the cave's very low health: the trip's danger check must run (ticket 138).

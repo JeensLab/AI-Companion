@@ -40,7 +40,7 @@ final class CompanionAgendaStow {
         if (more) plan.add(new PlannedAction("store_items", 0, 1, CompanionWork.SURPLUS, "auto"));
         if (plan.isEmpty()) return false;
         goal.counter(STOW)[1] = c.freeCell.free();
-        c.autonomySay("Сумка полна — сложу " + (!more ? "старую броню" : armor ? "старую броню и лишнее" : "лишнее") + " в сундук.");
+        CompanionAgendaSaid.once(goal, c, "Сумка полна — сложу " + (!more ? "старую броню" : armor ? "старую броню и лишнее" : "лишнее") + " в сундук.");
         CompanionAgenda.start(server, owner, goal, c, STOW, null, plan);
         return true;
     }

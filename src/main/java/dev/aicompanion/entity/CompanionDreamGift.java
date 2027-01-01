@@ -9,6 +9,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -16,6 +17,8 @@ import net.minecraft.world.item.Items;
 
 /** One conversation per milestone. Leave the player's orders, combat and navigation alone. */
 final class CompanionDreamGift {
+    private static final int WISH_AFTER_TICKS = 20 * 60 * 5;
+
     private CompanionDreamGift() { }
 
     static void tick(CompanionEntity owner) {
@@ -33,6 +36,8 @@ final class CompanionDreamGift {
             if (!journal.fulfilled() && owner.autonomy().staysAtWork() && !Dreams.hasSite(player, project.dream)) return;
             if (!journal.fulfilled()) {
                 String stage = Dreams.hasSite(player, project.dream) ? "built" : "wish";
+                // Game 31.12: the advert of a setting was his first words in a new world. The wish waits till the player has settled in.
+                if (stage.equals("wish") && player.getStats().getValue(Stats.CUSTOM.get(Stats.PLAY_TIME)) < WISH_AFTER_TICKS) return;
                 say(owner, player, journal, stage, "Хочу " + project.dream.wish() + ". " + hint);
                 return;
             }

@@ -3,6 +3,7 @@ package dev.aicompanion.client;
 import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionBuildPlans;
+import dev.aicompanion.entity.CompanionChunks;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.client.Minecraft;
 
@@ -57,7 +58,7 @@ public final class CompanionPreferences {
                 if (client.level == clientWorld) CompanionMemoryView.deliver(session, forgetEpoch, digest, longTerm);
             }));
             var companion = CompanionEvents.getOwnedCompanion(player);
-            player.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", chunks);
+            player.getPersistentData().putBoolean(CompanionChunks.CHUNK_LOADING_ENABLED, chunks);
             dev.aicompanion.dream.Dreams.configure(player, dreams, dreamInterval);
             dev.aicompanion.entity.CompanionActivityOffers.setEnabled(player, activityOffers);
             dev.aicompanion.entity.CompanionPlayerDeaths.setEnabled(player, deathPlaces);
@@ -107,6 +108,7 @@ public final class CompanionPreferences {
                 dev.aicompanion.entity.CompanionSmithing.setOn(companion, OpenRouterConfig.NETHERITE_UPGRADE.get());
                 companion.setDiamondMine(OpenRouterConfig.DIAMOND_MINE.get());
                 dev.aicompanion.entity.CompanionFarRange.setOn(companion, OpenRouterConfig.HUNT_FARTHER.get());
+                dev.aicompanion.entity.CompanionLavaByEar.of(companion).setOn(OpenRouterConfig.LAVA_BY_EAR.get());
                 companion.setExtinguish(OpenRouterConfig.SELF_EXTINGUISH.get());
                 dev.aicompanion.entity.CompanionDrinking.setOn(companion, OpenRouterConfig.DRINK_POTIONS.get());
                 dev.aicompanion.entity.CompanionBodyguard.setOn(companion, OpenRouterConfig.SHIELD_COVER.get());
@@ -136,6 +138,7 @@ public final class CompanionPreferences {
                 dev.aicompanion.entity.CompanionDragonBlade.setOn(companion, OpenRouterConfig.DRAGON_BLADE.get());
                 dev.aicompanion.entity.CompanionDragonArrows.setOn(companion, OpenRouterConfig.DRAGON_ARROWS.get());
                 dev.aicompanion.entity.CompanionCrystalCage.setOn(companion, OpenRouterConfig.CRYSTAL_CAGES.get());
+                dev.aicompanion.entity.CompanionEndCrystals.setByHand(companion, OpenRouterConfig.CRYSTAL_BY_HAND.get());
                 dev.aicompanion.entity.CompanionInstantLines.setWorldComments(companion, OpenRouterConfig.WORLD_COMMENTS.get());
                 dev.aicompanion.entity.CompanionInstantLines.setFoeCalls(companion, OpenRouterConfig.FOE_CALL.get(), OpenRouterConfig.FOE_CALL_SECONDS.get());
                 dev.aicompanion.entity.CompanionGrumble.configure(companion, OpenRouterConfig.HIT_GRUMBLE.get());

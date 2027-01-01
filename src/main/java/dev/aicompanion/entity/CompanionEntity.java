@@ -849,11 +849,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     /** Whether a cell has a floor under the body's own footprint (the stand rule of mining, pickup and portals). */
     public boolean canStand(BlockPos pos) { return CompanionMiningNavigation.standable(this, pos); }
-    public void setBuildWay(boolean on) {
-        // The way is on again: the drops given up for want of it are looked at once more (a bridge or a column may reach them now).
-        if (on && !buildWayOn) loot.beginCollection();
-        buildWayOn = on;
-    }
+    /** On again: the drops given up for want of a way are looked at once more (a bridge or a column may reach them now). */
+    public void setBuildWay(boolean on) { if (on && !buildWayOn) loot.reconsider(); buildWayOn = on; }
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes (the player's setting). */
     public boolean pickUpNearby() { return pickUpNearby; }
     public int pickUpRadius() { return pickUpRadius; }
@@ -913,7 +910,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (portals.walking()) return portals.entryCell();
         var player = getOwnerPlayer();
         // The player in the dragon's breath: its edge, not the player, or the breath's walls would look like a trap.
-        if (!autonomy.staysAtWork() && (following || protecting) && player != null && (distanceToSqr(player) > 16 || player.getY() - getY() > 1.25)) return dragonBreath.meetingPoint(player, false);
+        if (!autonomy.staysAtWork() && !work.obsidian.seen.ear.stays() && (following || protecting) && player != null && (distanceToSqr(player) > 16 || player.getY() - getY() > 1.25)) return dragonBreath.meetingPoint(player, false);
         if (movementIntent != null && (gatheringLogs || gatheringDirt || work.isActive() || loot.hasPending())) return movementIntent;
         var path = getNavigation().getPath();
         return path == null || getNavigation().isDone() ? null : path.getTarget();
@@ -990,7 +987,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 CompanionMarkers.Marker marker = found.getFirst();
                 if (!marker.dimension().equals(level.dimension()))
                     return CompanionPortalLeg.across(this, marker.dimension(), marker.pos(), marker.name(), false, "Метка «" + marker.name() + "» в другом измерении ("
-                            + CompanionMarkers.worldName(marker.dimension()) + "), пешком отсюда туда не дойти.");
+                            + CompanionWorldNames.worldName(marker.dimension()) + "), пешком отсюда туда не дойти.");
                 return new PlaceTarget(marker.pos(), marker.name(), false, "", null);
             }
         } else if (!homeWord) return PlaceTarget.refused("Метки на карте выключены.");
@@ -1291,7 +1288,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         var guardedOwner = (protecting || !work.fightsByOrder() && CompanionCombat.hostile(getTarget())) && !work.expedition.underground() && !work.expedition.fight.engages(getTarget()) ? getOwnerPlayer() : null;
         if (guardedOwner != null && getTarget() != null && CompanionGuardWatch.strayed(this, guardedOwner, getTarget())) setTarget(null);
         if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed() || combat.danger.letsGo(getTarget()) || work.escort.passes(getTarget())) setTarget(null);
-        if (inventoryViewers == 0 && getTarget() != null && tickCount % 10 == 0) selectWeaponForCombat();
+        if (inventoryViewers == 0 && getTarget() != null && tickCount % 10 == 0 && !temporaryPillar.takingDown()) selectWeaponForCombat();
         if (inventoryViewers == 0 && tickCount % 20 == 0) equipment.wearOwnShield();
         bodyguard.watch(); combat.post.tick();
         shieldDefense.tick();
@@ -1456,6 +1453,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     void refreshInventorySummary() { bag.refreshInventorySummary(); }
     boolean fairTarget(LivingEntity entity, boolean provoked) { return combat.fairTarget(entity, provoked); }
     boolean provokes(LivingEntity entity) { return combat.provokes(entity); }
+
+    /** A player's second in a fire before it sets him alight, not a mob's one tick. */
+    @Override protected int getFireImmuneTicks() { return 20; }
 
     /** The game tells every mob to leave a ghast alone; who may be fought is decided in fairTarget, and a ghast is for the bow. */
     @Override public boolean canAttackType(net.minecraft.world.entity.EntityType<?> type) { return true; }

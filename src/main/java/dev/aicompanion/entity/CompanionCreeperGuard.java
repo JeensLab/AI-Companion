@@ -22,26 +22,10 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * The watch against a creeper that sees him: a goal of its own at the top priority, so that nothing (an order, a pickup, a fight)
- * keeps him from it, in any stage of the mine and with no order at all.
- * <p>
- * With health to spare and a way out of the blast from where he stands, he fights a creeper as a wary player does: the moment its
- * fuse is lit he strikes it first, while the fuse is young and the creeper within a lunge, and then runs, fast and away from it, until the
- * fuse is out ({@link Creeper#getSwellDir}); the melee goal, or the creeper itself, brings them together for the next blow. His reach is a
- * player's three blocks and the fuse lights at three, so the blow needs no step in most times. A sword or an axe is taken out for it when he
- * has one; with none he fights with his fists, and the fight only takes more of these rounds. Vanilla's fuse goes out beyond 7 blocks or
- * without a line of sight, and a blast reaches 6 blocks.
- * <p>
- * By the house a blast takes the walls with it: an unlit creeper there is first walked away from it, and a lit one there is run from with no
- * blow; one that would not be walked off is fought where it is for a while. On his own stairs or tunnel a blast takes the stands with it:
- * with blocks in the bag he first shuts the way between them ({@link CompanionCreeperWall}), and fights only where that cannot be done. There
- * an unlit creeper that cannot walk to him (in a pit or a cave below with no way up) is let be: neither shut out nor stepped away from.
- * <p>
- * The rest is the fallback, for when he cannot fight it (low health, too many retreats with no blow landed, nowhere to run): he
- * walks away from a creeper whose fuse is not lit (on his own stairs or tunnel he shuts the way between them with a block from the bag, a few
- * stands off, and waits behind it; else along his own passage when he is on it, or towards it if it is farther from the creeper than he is),
- * and dashes from one whose fuse is. With a fuse lit and no run that gains on the creeper
- * he swims off it in water, and under rock sets a wall of two blocks from the bag between them ({@link CompanionCreeperWall}).
+ * The watch against a creeper that sees him: a goal of its own at priority 0, so that nothing (an order, a pickup, a fight)
+ * keeps him from it, in any stage of the mine and with no order at all. It decides whether he fights, walks the creeper off,
+ * dashes, walls it off ({@link CompanionCreeperWall}) or swims; the constants and methods below carry each branch's thresholds
+ * and fallback.
  */
 final class CompanionCreeperGuard {
     /** How near a creeper in sight is a reason to act: its fuse starts at three blocks and a blast kills from full health inside about 2.5. */

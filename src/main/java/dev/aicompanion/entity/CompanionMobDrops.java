@@ -30,19 +30,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * hunt_drop: an item a monster drops (string of a spider, a bone of a skeleton, gunpowder of a creeper, an ender pearl, a slime
- * ball), from the game's own loot tables (the player 12.11: he should get everything a player gets). The monsters of that kind
- * within his search radius are fought one after another, their drops picked up, until the bag holds as many as ordered. By this
- * order he strikes first at a spider or an enderman he otherwise leaves alone. With none about he says so before anything starts:
- * he does not wait for the night nor go down a cave for them. By a spawner of theirs in his sight he waits for its next ones: a wave
- * of blazes is two or three, a rod falls from every second. Badly hurt, he steps out to eat and comes back (CompanionHunting.retreat).
- *
- * Only what falls often enough to count on (a witch's odds and ends are not), his kill being his player's (CompanionKillCredit:
- * a spider's eye, a blaze's rod); on land; never a named mob (somebody's), a piglin (the whole group rises), a ghast or
- * the warden; not in the End, over the void (what he carries would be lost with him). Under the Nether's roof no surface is
- * known, so there only one in his sight is about. Of what lives in the water only
- * a fish and a squid (cod, salmon, ink): fought in the water, as for a drowned (CompanionSwimming dives with a blade in hand); a
- * dolphin, an axolotl, a turtle and a guardian never.
+ * Mob drops (hunt_drop): an item a monster drops, from the game's own loot tables. He fights
+ * the monsters of that kind and picks up their drops until the bag holds as many as ordered;
+ * by a spawner in his sight he waits for its next ones.
  */
 final class CompanionMobDrops {
     /** Kills tried with fixed seeds, so the list is the same every time; an item is counted on when a third of them give it. */
@@ -87,7 +77,10 @@ final class CompanionMobDrops {
     /** Where he stood when he chose the last one, and that spot once he has stepped out of the fight to eat: from where he ate nobody may be in sight. */
     private BlockPos chosenAt, back;
 
-    CompanionMobDrops(CompanionWork w) { this.w = w; }
+    /** What flies is struck where its drop can be fetched. */
+    final CompanionPreyFloors floors;
+
+    CompanionMobDrops(CompanionWork w) { this.w = w; floors = new CompanionPreyFloors(w); }
 
     /** The monsters that drop the item; empty for an item none drops so. */
     static synchronized List<EntityType<?>> sources(ServerLevel level, Item item) {
@@ -238,7 +231,7 @@ final class CompanionMobDrops {
         if (kinds.isEmpty()) return CompanionActionResult.failed("Такое я с монстров не добываю: " + id + ".");
         if (spent()) return CompanionActionResult.blocked("Я ранен: в бой за «" + new ItemStack(asked).getHoverName().getString() + "» сейчас не пойду. Поем — тогда.");
         item = asked; wanted = count; before = w.items.countCarried(item);
-        passed.clear(); chased = null; spawner = null; looked = 0; waited = 0; chosenAt = c.blockPosition(); back = null;
+        passed.clear(); chased = null; spawner = null; looked = 0; waited = 0; chosenAt = c.blockPosition(); back = null; floors.begin();
         return null;
     }
 
@@ -259,15 +252,20 @@ final class CompanionMobDrops {
         if (c.hasPendingLoot()) { c.setTarget(null); return; }
         if (!c.freeCell.forDrops(List.of(new ItemStack(item)))) { end(CompanionActionResult.blocked(CompanionPicking.FULL_BAG + (got == 0 ? "" : " Добыл " + got + " из " + wanted + "."))); return; }
         if (spawner == null && level.getGameTime() - looked >= SPAWNER_LOOK) { looked = level.getGameTime(); spawner = spawner(c, level, kinds); }
+        if (kinds.contains(EntityType.BLAZE)) {
+            alive = floors.reached(level, alive, item);
+            if (alive == null) return;
+        }
         if (alive.isEmpty()) {
             if (back != null && w.route.follow(back, 2) == CompanionTravel.Step.WALKING) { c.workStatus("Поел, возвращаюсь за «" + name() + "»."); return; }
             if (back != null) { back = null; c.travel().reset(); }
-            if (waitsBySpawner(level, got)) return;
-            String rest = passed.isEmpty() ? "больше рядом не с кого" : "до остальных не добрался";
+            if (!floors.beyond() && waitsBySpawner(level, got)) return;
+            boolean left = !passed.isEmpty() || floors.beyond();
+            String rest = left ? "до остальных не добрался" : "больше рядом не с кого", lead = floors.beyond() ? CompanionPreyFloors.LEAD : "";
             // Some got: obtain_item plans the rest again and says what is missing. None: it ends here.
-            if (got > 0) end(CompanionActionResult.failed("Добыл «" + name() + "»: " + got + " из " + wanted + ", " + rest + "."));
-            else if (w.huntKills > 0) end(CompanionActionResult.blocked("Убил " + w.huntKills + ", но «" + name() + "» не выпало, а " + rest + "."));
-            else end(CompanionActionResult.blocked(CompanionLookAround.told(c, null, passed.isEmpty() ? "Рядом не нашёл, с кого добыть «" + name() + "»." : "Вижу, с кого добыть «" + name() + "», но добраться не смог.")));
+            if (got > 0) end(CompanionActionResult.failed("Добыл «" + name() + "»: " + got + " из " + wanted + ", " + rest + "." + lead));
+            else if (w.huntKills > 0) end(CompanionActionResult.blocked("Убил " + w.huntKills + ", но «" + name() + "» не выпало, а " + rest + "." + lead));
+            else end(CompanionActionResult.blocked(CompanionLookAround.told(c, null, floors.beyond() ? "Вижу, с кого добыть «" + name() + "», но упадёт оно там, куда мне не дойти и не достать." + lead : left ? "Вижу, с кого добыть «" + name() + "», но добраться не смог." : "Рядом не нашёл, с кого добыть «" + name() + "».")));
             return;
         }
         waited = 0; chosenAt = c.blockPosition(); back = null;
@@ -285,8 +283,21 @@ final class CompanionMobDrops {
         else if ((swims(target) ? wade(w, level, target) : w.route.follow(target.blockPosition(), 2)) != CompanionTravel.Step.WALKING) c.travel().reset();
     }
 
+    /**
+     * With blazes over a floor he walks to and a shield on his arm this hunt strikes with the blade. The bow keeps the shield down; with the
+     * blade he lost a fifth of the health in the same three minutes, and no arrows. One high over his head, or with no way to it, is the bow's.
+     */
+    boolean byBlade(net.minecraft.world.entity.LivingEntity target) {
+        return w.job == CompanionWork.Job.HUNT && w.phase == CompanionWork.Phase.DROPS && target instanceof net.minecraft.world.entity.monster.Blaze && floors.found()
+                && target.getY() - w.owner.getY() <= 3 && !w.owner.waterBucket.shooters.beyondReach(target)
+                && w.owner.getOffhandItem().canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK);
+    }
+
     /** The goal has what it hunts for, part of it in the player's bag: {@link #got} counts his own only and would fight on. */
     void enough() { end(CompanionActionResult.ok("Хватит: «" + name() + "» у нас с тобой уже достаточно.")); }
+
+    /** The goal has nothing left to send him with ({@link CompanionBlazeKit}). */
+    void without(String lack) { end(CompanionActionResult.blocked(lack + tally())); }
 
     /** By the spawner he waits for its next ones, near enough to meet them as they come out. False without one. */
     private boolean waitsBySpawner(ServerLevel level, int got) {

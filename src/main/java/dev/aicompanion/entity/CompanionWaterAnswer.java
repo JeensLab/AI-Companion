@@ -169,7 +169,7 @@ final class CompanionWaterAnswer {
     CompanionActionResult resume(boolean tell) {
         ServerPlayer player = w.owner.getOwnerPlayer();
         if (!paused || !here() || player == null) return null;
-        if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
+        if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked(CompanionActionResult.BUSY);
         if (stage == Stage.ROUND) {
             CompanionActionResult again = w.owner.startWork("walk_heading", ROUND_ITEM, 1);
             if (tell) mine(again);

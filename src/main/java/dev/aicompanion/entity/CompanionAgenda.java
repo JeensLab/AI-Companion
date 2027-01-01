@@ -55,6 +55,8 @@ public final class CompanionAgenda {
     public static final String MINE_STEPS = "mine:steps";
     /** The empty trips for iron are counted apart: the diamond trips already made are not held against the first of them. */
     public static final String MINE_IRON = "mine:iron";
+    /** The reason of a goal whose step ended with an error; the details are in the diagnostics log. */
+    static final String MECHANICS_FAILURE = "сбой механики, подробности в журнале диагностики.";
     private static final int LEASE_TICKS = 100;
     /** Working time without a single milestone met: the goal stops and says so rather than going round in circles. */
     private static final long STALL_TICKS = 20L * 60 * 60;
@@ -63,7 +65,7 @@ public final class CompanionAgenda {
      * by itself within minutes, so only a stuck one reaches the limit.
      */
     private static final long IDLE_SAY_TICKS = 20L * 60 * 5, IDLE_BLOCK_TICKS = 20L * 60 * 30;
-    private static final String COLLECT = "collect", SHIELD = "shield", ASCEND = "ascend";
+    static final String COLLECT = "collect", SHIELD = "shield", ASCEND = "ascend";
     /** The last step of find_diamonds, outside the playbook: the bag no longer holds the diamonds after it, so only the goal's own record says it was made. */
     static final String HAND_OVER = "handover:diamond";
     /** The walk to the home chest with the diamonds, when the hand-over ran out of time or tries (CompanionAgendaDiamonds): its tries are saved with the goal. */
@@ -94,6 +96,15 @@ public final class CompanionAgenda {
     }
 
     private CompanionAgenda() { }
+
+    /** A step under way: its key and, for the diamonds or iron of a mine, the milestone the book does not hold. */
+    record UnderWay(String key, Milestone mined) { }
+
+    /** The step this goal runs now; null between two steps. */
+    static UnderWay stepUnderWay(UUID owner, Goal goal) {
+        Run run = RUNS.get(owner);
+        return run == null || !run.goal.equals(goal.id) ? null : new UnderWay(run.milestone, run.mined);
+    }
 
     // ---- The player's side ----
 
@@ -228,7 +239,7 @@ public final class CompanionAgenda {
         String title = goal.book().title();
         // At work with something put aside, «продолжай» says the player has seen to it (a gate opened, a cell freed).
         boolean again = explicit && goal.state == State.ACTIVE && (goal.bowPutOff || !goal.aside.isEmpty());
-        if (!again && (goal.state == State.ACTIVE || goal.state == State.PAUSED_DANGER)) return CompanionActionResult.ok(CompanionAgendaView.statusText(data, owner, c));
+        if (!again && (goal.state == State.ACTIVE || goal.state == State.PAUSED_DANGER)) return CompanionActionResult.ok(CompanionAgendaSaid.brief(owner, goal, CompanionFacts.of(c)));
         String retried = explicit || goal.state == State.BLOCKED ? CompanionAgendaDetour.takeBack(goal) : "";
         // An explicit «продолжай» is a fresh start, whatever state the goal was in (a deferred one comes back HELD even if it was blocked):
         // the player has seen the reason and says to go on.
@@ -239,7 +250,7 @@ public final class CompanionAgenda {
             // A final stop of the mine blocks the goal on the first failure after the resume, whatever the counters say.
             c.mineSite().stopForgotten();
             goal.hungryWaits = 0; goal.foodClimbs = 0; goal.waitUntil = 0; goal.descendForOre = false;
-            CompanionAgendaMine.anew(goal);
+            CompanionAgendaMine.anew(goal); goal.counter(CompanionLavaTrip.STEP)[0] = 0;
         }
         if (explicit || goal.state == State.BLOCKED) {
             goal.counters.values().forEach(counter -> counter[1] = 0);
@@ -417,9 +428,10 @@ public final class CompanionAgenda {
         if (level != null && CompanionAgendaBelongings.recover(data, goal, c, level)) return;
         long orphan = level == null ? -1 : c.batches().readyOrphan(level);
         if (orphan > 0 && goal.workTicks < STALL_TICKS && !CompanionAgendaMine.batchWaits(goal, c, level)) { start(server, owner, goal, c, COLLECT, null, List.of(new PlannedAction("collect_smelt", 0, 1, String.valueOf(orphan)))); return; }
+        CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
+        CompanionAgendaSaid.keepStock(data, goal, facts);
         var book = goal.book();
         List<Milestone> all = book.milestones();
-        CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
         CompanionAgendaDiamonds.regain(data, goal, all, facts);
         int done = (int) all.stream().filter(milestone -> milestone.satisfied(facts, goal.fallback, all)).count();
         if (done != goal.done) {
@@ -435,11 +447,12 @@ public final class CompanionAgenda {
         if (goal.handedOver()) { data.setDirty(); if (!CompanionAgendaDiamonds.endedShort(data, owner, goal, c)) complete(data, owner, goal, c); return; }
         if ((next == null || mined || goal.handOverShort) && goal.playbook().equals("find_diamonds") && facts.carried(Items.DIAMOND) > 0) { CompanionAgendaDiamonds.handOver(server, data, owner, goal, c, facts.carried(Items.DIAMOND)); return; }
         if (next == null || last.kind() == Kind.DRAGON && last.satisfied(facts, goal.fallback, all)) { complete(data, owner, goal, c); return; }
+        if (CompanionAgendaTogether.shield(server, owner, goal, c, next, facts)) return;
         if (!next.supported()) { if (!CompanionAgendaTogether.bowOnceMore(goal, next, facts)) CompanionAgendaTogether.meet(server, data, owner, goal, c, next, facts); return; }
         Milestone pick = pick(goal, facts, c);
         if (pick == null) { waiting(data, owner, goal, c, "жду, пока в печи доготовится партия"); return; }
         if (CompanionAgendaWaits.hungryBelow(data, owner, goal, c, pick, facts)) return;
-        if (goal.ascendForWood || facts.belowMine() && pick.doneAbove(facts, goal.fallback)) {
+        if (goal.ascendForWood || facts.belowMine() && (pick.doneAbove(facts, goal.fallback) || CompanionLavaTrip.portalAbove(goal, pick, facts))) {
             goal.ascendForWood = false;
             if (facts.belowMine()) { start(server, owner, goal, c, ASCEND, null, List.of(new PlannedAction("dig_for_diamonds", 0, 1, CompanionExpedition.SURFACE))); return; }
         }
@@ -451,7 +464,7 @@ public final class CompanionAgenda {
             if (dig != null && !dig.key().equals(pick.key())) { pick = dig; goal.mineAsIs |= !CompanionAgendaMine.ironTrip(dig) || dig.foodShort(facts) && CompanionAgendaWaits.shutFromGame(c); } // an iron trip has its kit, until that failed, or hungry in a cave with no way up
         }
         pick = CompanionAgendaMine.form(goal, c, pick, facts);
-        if (CompanionAgendaFood.fromHome(server, data, owner, goal, pick, facts, c)) return;
+        if (CompanionAgendaFood.fromHome(server, data, owner, goal, pick, facts, c) || CompanionLavaTrip.begin(server, owner, goal, c, pick, facts)) return;
         int[] counter = goal.counter(pick.key());
         if (counter[0] >= MAX_ATTEMPTS) {
             if (!CompanionAgendaDetour.setAside(goal, c, pick, goal.reason.isEmpty() ? "попытки исчерпаны." : goal.reason))
@@ -491,8 +504,8 @@ public final class CompanionAgenda {
         }
         goal.mineAsIs = false;
         if (!pick.key().equals(goal.announced)) {
-            if (CompanionAgendaMine.own(pick)) c.autonomySay(CompanionAgendaMine.words(pick));
-            else if (!goal.announced.isEmpty()) c.autonomySay("Дальше: " + pick.label(goal.fallback) + ".");
+            if (CompanionAgendaMine.own(pick)) CompanionAgendaSaid.once(goal, c, CompanionAgendaMine.words(pick));
+            else if (!goal.announced.isEmpty()) CompanionAgendaSaid.once(goal, c, "Дальше: " + pick.label(goal.fallback) + ".");
             goal.announced = pick.key();
         }
         data.setDirty();
@@ -565,7 +578,7 @@ public final class CompanionAgenda {
         start(server, owner, goal, c, milestone, progress, plan, null);
     }
 
-    private static void start(MinecraftServer server, UUID owner, Goal goal, CompanionEntity c, String milestone, List<Integer> progress,
+    static void start(MinecraftServer server, UUID owner, Goal goal, CompanionEntity c, String milestone, List<Integer> progress,
                               List<PlannedAction> plan, Milestone mined) {
         Run run = new Run(goal.id, c.getUUID(), c.getId(), milestone, progress);
         run.mined = mined;
@@ -611,6 +624,7 @@ public final class CompanionAgenda {
         if (!neutral && CompanionAgendaStow.STOW.equals(run.milestone)) { CompanionAgendaStow.ended(goal, c); return; }
         if (neutral || COLLECT.equals(run.milestone) || SHIELD.equals(run.milestone)) return;
         if (ASCEND.equals(run.milestone)) { CompanionAgendaWaits.climbed(data, owner, goal, c, outcome, error); return; }
+        if (CompanionLavaTrip.ended(data, owner, goal, c, run.milestone, outcome, error)) return;
         var book = goal.book();
         Milestone milestone = run.mined != null ? run.mined : book.milestone(run.milestone);
         if (milestone == null) return; else CompanionAgendaMine.brought(goal, milestone, run.progress, c);
@@ -648,7 +662,7 @@ public final class CompanionAgenda {
             data.setDirty();
             return;
         }
-        String why = error != null ? "сбой механики, подробности в журнале диагностики." : reason(outcome.report());
+        String why = error != null ? MECHANICS_FAILURE : reason(outcome.report());
         goal.reason = why;
         data.setDirty();
         // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.
@@ -662,7 +676,7 @@ public final class CompanionAgenda {
             return;
         }
         // The tunnels of a mine have no room for a bench or a furnace: up his own stairs, and the step again (CompanionPlacement's refusals).
-        if (error == null && facts.belowMine() && outcome.report().contains("безопасное место для")) { goal.ascendForWood = true; counter[1] = 0; return; }
+        if (error == null && facts.belowMine() && (outcome.report().contains("безопасное место для") || CompanionLavaTrip.noPortalBelow(goal, milestone, outcome.report()))) { goal.ascendForWood = true; counter[1] = 0; return; }
         // A step that moved the bag (ingots smelted, ore mined, meat hunted) is progress, not a failure.
         boolean progressed = run.progress != null && !run.progress.equals(milestone.progress(facts, goal.fallback, book.milestones()));
         if (CompanionAgendaTogether.rests(goal, milestone, c, progressed, why)) return;

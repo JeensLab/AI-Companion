@@ -439,7 +439,7 @@ public final class CompanionAutonomy {
     }
     public boolean oreNear(ServerLevel level, CompanionOre.Kind kind) {
         return knownOre.getOrDefault(kind, List.of()).stream().anyMatch(pos -> inArea(pos) && pos.getY() >= center().getY() - CompanionOre.MAX_DROP
-                && level.hasChunkAt(pos) && kind.is(level.getBlockState(pos)));
+                && level.hasChunkAt(pos) && kind.isSource(level, level.getBlockState(pos)));
     }
     private static boolean isMeat(net.minecraft.world.item.Item item) { return new ItemStack(item).is(ItemTags.MEAT); }
     private boolean animalsNear(ServerLevel level) {
@@ -548,7 +548,15 @@ public final class CompanionAutonomy {
             return;
         }
         String danger = danger(level, player);
-        if (danger != null) { drop(danger); say(REASONS.get(danger)); return; }
+        if (danger != null) {
+            // Monsters or a fight cut his walk for a batch: no failure of the batch (game 31.12: given up after three in three seconds), and no new try at once.
+            boolean collecting = deed == Deed.COLLECT;
+            if (collecting) { breakUntil.put(Deed.COLLECT, level.getGameTime() + COLLECT_RETRY_TICKS); owner.batches().cutByDanger = true; }
+            drop(danger);
+            if (collecting) owner.batches().cutByDanger = false;
+            say(REASONS.get(danger));
+            return;
+        }
         CompanionActionResult result = owner.workResult(deedWorkId);
         if (result == null) return;
         Deed was = deed;

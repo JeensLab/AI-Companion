@@ -17,58 +17,49 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * «Fight or not» (ticket 44): his reserve (weapon, bow, shield, armour, times his share of health) against the summed weights of the
- * hostile mobs he can see, after Borya's «Уверенность» (borya/3-combat.md). Dangerous: the reserve is the smaller. Dangerous and not ordered,
- * he does not strike (CompanionCombat.leavesAlone) and backs off: behind the player when he is near, else away from the foe. Not on a mine trip: the whole of it is silent there and the trip's
- * own rules stand (a wound, a fire or a cave sends him up). An alarm that sent him up from a crowd twice his gear saved nobody: 23 deaths in 272 scenes of a crowd on
- * his stairs with it and 19 without, and with a creeper there 103 in 120 against 46 (review of #457). A standing guard order stays in force: guarding, he does not hold off but proposes
- * once per fight to leave, and the player's yes ends the guard (CompanionDangerAnswer). An order to attack (hunt_mobs, hunt_drop, protect) in danger is held once with a line of his
- * own; the same order again within five seconds of that line (the same kind: a held guard is not asked again by a hunt), or one already on foot (a hunt, for monsters or for a drop),
- * is obeyed until the fight is over: ten seconds with no foe in sight. A foe in sight that strikes the player brings him in to the end of the fight, dangerous or not, unless it is hopeless:
- * the foes in sight weigh twice his reserve ({@link #standsUp}). Cornered (nowhere to step back to) he fights. Only mobs in his line of sight count: what is behind a wall is no danger
- * to him yet (what he hears is ticket 85). A back-off that does not get him clear is no way out: a foe on him that has struck him with its hand corners him, but only a blow {@code BLOW_GRACE} ticks or more after the back-off began (the blow of a foe that stood on him as it began says nothing: a wounded man in good gear outruns it), and so do shots: while he backs off, a foe in sight that hits him with a ranged attack (an arrow,
- * a potion, a fireball: it need not be near) twice, the second {@code SHOT_GRACE} ticks or more after the first, with no pause of more than {@code SHOT_SERIES} ticks between two hits, shows that the back-off does not take him out of its fire
- * (the first hit alone never corners him, and a back-off that starts again after a pause does not start the count again; a hit the shield took is no hit). A corner lasts while a foe is on him or a shot keeps coming, for fifteen seconds and five at most.
- * A crowd twice his gear, whatever his wounds, or a boss is no fight to be cornered into by a blow, a shot or a stall, and its corner is not renewed; there the back-off goes on, with a new search every half second.
- * Only no way at all corners him whatever the crowd: with a foe on him, no path to the spot behind the player, no step back and no walk away found by a search. Looked at every half second to a second, and only when something asks: switched off, one boolean.
+ * «Fight or not» (ticket 44): reserve (gear times health share) against the summed weight of hostile mobs in
+ * line of sight. Dangerous when the reserve is smaller: not ordered, he does not strike
+ * (CompanionCombat.leavesAlone) and backs off, behind the player when near else away from the foe; on a mine
+ * trip the switch is silent. A standing guard proposes leaving once per fight (CompanionDangerAnswer); an
+ * attack order is held once with a line, then obeyed to the end of the fight. A foe striking the player brings
+ * him in unless hopeless ({@link #standsUp}). Cornered (no way back, a late blow, shots that keep coming) he
+ * fights; a crowd twice his gear or a boss corners him only with no way at all. Looked at every half second to
+ * a second, only on demand.
  */
 public final class CompanionDanger {
-    /** How far he looks for foes; how many ticks between two looks with a foe in sight and with none. */
+    /** Foe search radius; look interval with foes in sight and with none (ticks). */
     private static final double SIGHT = 16;
     private static final int LOOK_EVERY = 10, LOOK_IDLE = 20;
-    /** A danger found stands this many ticks past the look that found it: a foe stepping out of sight for a moment does not turn him round. */
+    /** Ticks a found danger stands past its look. */
     private static final int HOLD = 60;
-    /** The window for the same order again, from his line; no foe in sight for this long ends a fight he was ordered into; a corner makes him fight for this long. */
+    /** Same-order window, fight-over timeout, corner duration (ticks). */
     private static final int REPEAT_TICKS = 5 * 20, FIGHT_OVER = 10 * 20, CORNERED_TICKS = 5 * 20;
-    /** Reserve without any gear; the bonuses of Borya's table: a bow with arrows, a shield. */
+    /** Base reserve, bow-with-arrows bonus, shield bonus. */
     private static final double BASE = 10, BOW = 3, SHIELD = 6;
-    /** Health share above which the reserve is whole. */
+    /** Health share for a whole reserve. */
     private static final double HEALTHY = .75;
-    /** A foe this near sets him backing off, and this far he stops; how near the player he must be for «behind him»; how far behind the player he goes; how near the spot is «there». */
+    /** Back-off start/stop, player-near range, behind-player distance, arrival radius, walk speed. */
     private static final double START = 7, STOP = 9, NEAR_PLAYER = 16, BEHIND = 2, ARRIVED = 1.5, RUN = 1.3;
-    /** With a bow he shoots from afar and backs off only from a foe within the blade's reach (CompanionArchery); how far from the foes' middle the way away from them is looked for; a blow from a mob this lately makes him back off from any foe in sight; the pause between two path searches. */
+    /** Bow start/stop, away distance; ticks: recent blow, search pause, max air. */
     private static final double BOW_START = CompanionArchery.BLADE_RANGE, BOW_STOP = CompanionArchery.BOW_RANGE, AWAY = 6;
     private static final int SHOT_TICKS = 60, SEARCH_EVERY = 10, AIR_TICKS = 20;
-    /** A foe this near is on him: with no step back left from it, or one that has struck him since the back-off began (the game keeps a damage source forty ticks), he is cornered, and stays so while it is on him, up to {@code RENEW_TICKS} since the corner began. */
+    /** Foe-on-him distance; corner renewal cap (ticks). */
     private static final double ON_HIM = 3;
     private static final int RENEW_TICKS = 15 * 20;
-    /** No blow, stall or shot corners him against a crowd this many times his gear; this many times his reserve, he does not stand up for the player either. */
+    /** Overwhelming multiplier of gear (reserve for standing up). */
     private static final double OVERWHELMING = 2;
-    /** The player's own record of who struck him is asked about for this long, as the goal that answers for him does (CompanionCombat.OwnerDefenseGoal). */
+    /** Ticks the player's attacker record is read. */
     private static final int PLAYER_STRUCK = 100;
-    /** He stands up for a player no farther than this. */
+    /** Max distance to the player he stands up for. */
     private static final double PLAYER_BY = 24;
-    /** With a foe on him, this many ticks of backing off without getting this many blocks from where he was is no way out: a corner. */
+    /** Stall corner: ticks without HEADWAY blocks of headway under a foe on him. */
     private static final int STALLED_TICKS = 30;
-    /**
-     * Shots at him: a hit this many ticks (one second) after the first of a series, with the back-off on, shows it does not take him out of the foe's fire; the first hit, or one in the same volley, says nothing yet. A pause longer than this between two hits ends the series;
-     * a hit counts for this many ticks (as long as the game keeps a damage source). A blow corners him only this many ticks after the back-off began, or later.
-     */
+    /** Shot grace, series pause, shot age, blow grace (ticks). */
     private static final int SHOT_GRACE = 20, SHOT_SERIES = 100, SHOT_AGE = 40, BLOW_GRACE = 20;
     private static final double HEADWAY = 1;
-    /** The weight of a boss (always dangerous) and of a mob not in the table. */
+    /** Weight of a boss and of an untabled mob. */
     static final int BOSS = 1000, UNKNOWN = 30;
-    /** A system property for the runs that have no client to set the switch (a mine series on a GameTest server): {@code -Daicompanion.dangerSense=true}. */
+    /** System property for runs without a client ({@code -Daicompanion.dangerSense=true}). */
     private static final String PROPERTY = "aicompanion.dangerSense";
 
     private final CompanionEntity c;

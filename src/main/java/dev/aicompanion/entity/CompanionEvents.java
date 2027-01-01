@@ -444,7 +444,7 @@ public final class CompanionEvents {
                 companion.refreshPlaces();
                 // «Здесь» only while he stands there: else where it is, as a marker's answer says.
                 yield CompanionActionResult.ok(home.equals(feet) ? "Запомнил: наш дом здесь."
-                        : "Запомнил: наш дом — " + home.pos().toShortString() + " в " + CompanionMarkers.worldName(home.dimension()) + ".");
+                        : "Запомнил: наш дом — " + home.pos().toShortString() + " в " + CompanionWorldNames.worldName(home.dimension()) + ".");
             }
             // «Запомни это место, дача»: a named marker of this player, at the spot he stood on when he said it.
             case "remember_place" -> companion.rememberPlace(item, CompanionAskedPoint.parse(slot));
@@ -550,6 +550,8 @@ public final class CompanionEvents {
             return executeAction(player, action, item, count, "auto", dev.aicompanion.CompanionDiagnostics.newTrace(), "near_player");
         } finally { autonomousDispatch = false; }
     }
+    /** Whether the order being handed in now is a deed of his own (a batch, not the player's total). */
+    static boolean autonomousDispatch() { return autonomousDispatch; }
     /** What dies by Oleg's hand drops for him to pick up (the hunt's meat, leather, wool, feathers). */
     public static void onLivingDrops(net.neoforged.neoforge.event.entity.living.LivingDropsEvent event) {
         if (event.getEntity().level().isClientSide) return;

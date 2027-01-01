@@ -58,6 +58,7 @@ public final class CompanionDragonBladeTests {
     @AfterBatch(batch = "blade_arrows_only") public static void afterArrowsOnly(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_neither") public static void afterNeither(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_hits") public static void afterHits(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_step") public static void afterStep(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_takeoff") public static void afterTakeoff(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_flames") public static void afterFlames(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_gear") public static void afterGear(ServerLevel level) { clean(level); }
@@ -101,6 +102,21 @@ public final class CompanionDragonBladeTests {
             h.assertTrue(dragon.getHealth() <= dragon.getMaxHealth() - 12, "The dragon has " + dragon.getHealth() + "; he is " + c.distanceTo(dragon) + " from it, said " + CompanionEndCrystals.said(c));
             h.assertTrue(CompanionEndCrystals.said(c).equals(java.util.List.of(GOING_IN)), "Said " + CompanionEndCrystals.said(c));
         });
+    }
+
+    /** Live, 01.01: the End's ground is uneven, he stood against a step one block high till the dragon left, three landings on end. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blade_step")
+    public static void aStepInTheGroundDoesNotKeepHimFromIt(GameTestHelper h) {
+        arena(h);
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
+            double away = Math.hypot(x - PORTAL, z - PORTAL);
+            if (away >= 11 && away < 13) h.setBlock(new BlockPos(x, FLOOR, z), Blocks.END_STONE);
+        }
+        CompanionEntity c = oleg(h, true);
+        EnderDragon dragon = sitting(h);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        h.onEachTick(() -> bitten(h, dragon, c));
+        h.succeedWhen(() -> h.assertTrue(dragon.getHealth() <= dragon.getMaxHealth() - 12, "The dragon has " + dragon.getHealth() + "; he is " + away(h, c) + " from the portal at " + h.relativeVec(c.position())));
     }
 
     /** It takes off while he is at it, really (its wings, its head, its flight): he is out of it, unhurt, and hits it no more while it goes. */

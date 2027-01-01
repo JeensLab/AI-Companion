@@ -4,25 +4,27 @@ import java.util.ArrayList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.server.level.ServerLevel;
 
-/** What an ore order promises: what the bag, the drops on the ground and the ore in sight really give. */
+/** What an ore order promises: what the bag, the drops on the ground and the ore in the world really give. */
 final class CompanionWorkOre {
     private CompanionWorkOre() { }
+
+    static void beginOrder(CompanionWork w) {
+        w.oreBatch = CompanionEvents.autonomousDispatch();
+        w.orePromised = false;
+    }
 
     static int orePromise(CompanionWork w, String item, int count) {
         CompanionOre.Kind kind = CompanionOre.Kind.of(item);
         if (kind == null || w == null || !(w.owner.level() instanceof ServerLevel level)) return Math.max(1, count);
-        int held = w.items.countCarried(kind.drop);
+        int held = held(w, level, kind.drop);
         CompanionOre.Search search = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), kind);
         for (int share = 0; share < 64 && !search.scan(level); share++) { }
-        int found = search.visibleCount(level, pos -> w.owner.errand.within(pos));
+        int found = search.boxCount(level, pos -> w.owner.errand.within(pos));
         String drop = BuiltInRegistries.ITEM.getKey(kind.drop).toString();
         int onGround = CompanionPickUp.lying(level, w.owner.blockPosition(), w.owner.pickUpRadius(), drop, w.owner.getOwnerId());
         return orePromise(w, count, held, onGround, found);
@@ -31,14 +33,27 @@ final class CompanionWorkOre {
     static int orePromise(CompanionWork w, int count, int held, int onGround, int available) {
         return Math.max(1, Math.min(count, held + onGround + available));
     }
-    static int oreHeld(CompanionWork w) { return w.ore == null ? 0 : w.items.countCarried(w.ore.drop); }
-    static String dropId(CompanionWork w) { return w.ore == null ? "" : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(w.ore.drop).toString(); }
+    private static int held(CompanionWork w, ServerLevel level, Item drop) {
+        int held = w.items.countCarried(drop);
+        for (CompanionPickable.Source source : CompanionPickable.storage(level, drop))
+            held += w.items.countCarried(source.block().asItem()) * source.yield();
+        return held;
+    }
+    static int oreHeld(CompanionWork w) {
+        if (w.ore == null) return 0;
+        return w.owner.level() instanceof ServerLevel level ? held(w, level, w.ore.drop) : w.items.countCarried(w.ore.drop);
+    }
+    /** What this order itself brought of its drop: the bag now less what it held at the order's start. */
+    static int oreGained(CompanionWork w) {
+        return w.ore == null ? 0 : Math.max(0, w.items.countCarried(w.ore.drop) - w.oreDropsBefore);
+    }
+    static String dropId(CompanionWork w) { return w.ore == null ? "" : BuiltInRegistries.ITEM.getKey(w.ore.drop).toString(); }
     static boolean orePromiseMet(CompanionWork w) {
         return w.job == CompanionWork.Job.ORE && (w.oreDone || w.oreMined >= w.oreWanted || oreOrderMet(w));
     }
     static boolean oreOrderMet(CompanionWork w) {
         if (w.ore == null) return false;
-        if (w.oreBatch) return w.owner.obtainGathered(dropId(w)) >= w.oreWanted;
+        if (w.oreBatch) return oreGained(w) >= w.oreWanted;
         return oreHeld(w) >= w.oreWanted;
     }
     static void prepareOrePickaxe(CompanionWork w) {

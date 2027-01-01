@@ -426,9 +426,14 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return newOnly;
             // A resumed order keeps the starting bag and counting mode of the interrupted one: the baseline is still in the bag.
-            boolean keep = resumed && companion.hasObtainBaseline(action.item());
+            String item = action.item();
+            if (item != null && item.startsWith("#")) {
+                String member = dev.aicompanion.entity.CompanionGroupLookup.memberOf(companion, item, action.count());
+                if (member != null) item = member;
+            }
+            boolean keep = resumed && companion.hasObtainBaseline(item);
             boolean mode = resumed ? keep : newOnly;
-            companion.beginObtain(action.item(), mode, keep);
+            companion.beginObtain(item, mode, keep);
             return mode;
         });
     }
@@ -443,6 +448,10 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) { return expand(action, false, false, java.util.Set.of()); }
 
+    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly, boolean ownBuilds) {
+        return expand(action, newOnly, ownBuilds, java.util.Set.of());
+    }
+
     @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly, boolean ownBuilds, java.util.Set<String> barren) {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
@@ -451,32 +460,50 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // from the spruce (the owner, 17.11). «Листва» is no item of its own: else the leaf block of a tree he can really
             // gather from, whatever species grows here (CompanionLeaves).
             net.minecraft.server.level.ServerLevel level = (net.minecraft.server.level.ServerLevel) companion.level();
+            if ("obtain_item".equals(action.type()) && action.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE) {
+                var counts = dev.aicompanion.entity.CompanionGroupLookup.visibleCounts(companion, action.item());
+                counts.entrySet().removeIf(entry -> entry.getValue() <= 0);
+                if (counts.isEmpty()) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Не нашёл рядом подходящих блоков.");
+                // «Все такие блоки»: only the blocks that stand, of every member of the kind, with no craft ahead of them.
+                java.util.List<PlannedAction> all = new java.util.ArrayList<>();
+                for (var entry : counts.entrySet()) {
+                    all.add(new PlannedAction("gather_block", 0, entry.getValue(), entry.getKey()));
+                    all.add(new PlannedAction("verify_item", 0, entry.getValue(), entry.getKey()));
+                }
+                return new CompanionPlanRunner.Expansion(java.util.List.copyOf(all), null);
+            }
+            int asked = action.count();
             boolean family = dev.aicompanion.entity.CompanionLeaves.isFamily(action.item());
             // A leaf order is leaves of any kind, whatever species the order named: the bag that meets it answers, else the
             // species named when its leaves can be come at, else the leaves of any other tree or hedge about (any #minecraft:leaves).
             boolean leafOrder = family || dev.aicompanion.entity.CompanionLeaves.isLeaf(action.item());
             boolean newOnlyOrder = newOnly && !leafOrder && !"minecraft:obsidian".equals(action.item());
-            String item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.inBag(companion, action.count()) : action.item();
+            String item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.inBag(companion, asked) : action.item();
             boolean byTheBag = item != null;
-            if (item == null) item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.leafTarget(companion, level, action.item(), Math.max(1, action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion)))
+            if (item == null) item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.leafTarget(companion, level, action.item(), Math.max(1, asked - dev.aicompanion.entity.CompanionLeaves.carried(companion)))
                     : dev.aicompanion.entity.CompanionLeaves.resolve(companion, level, action.item());
             // A species the order named that no other tree or hedge about answers is left to the chain: it says what it sees
             // («Рядом не вижу …»), as it did before the leaves of any kind were tried.
             if (item == null) item = dev.aicompanion.entity.CompanionLeaves.resolve(companion, level, action.item());
             // Nothing to take and not enough carried: the reason and the count he holds — never a flat refusal that hides the part he did bring.
-            if (item == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), dev.aicompanion.entity.CompanionLeaves.refusal(companion, level, action.count()));
+            if (item == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), dev.aicompanion.entity.CompanionLeaves.refusal(companion, level, asked));
             // «Кровать» of no colour is the bed the bag makes or holds, rather than a sheep sought for white wool (BEDCR).
-            item = dev.aicompanion.entity.CompanionBeds.forBag(companion, item, action.count());
+            item = dev.aicompanion.entity.CompanionBeds.forBag(companion, item, asked);
+            if (item != null && item.startsWith("#")) {
+                String member = dev.aicompanion.entity.CompanionGroupLookup.memberOf(companion, item, Math.max(1, asked));
+                if (member == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Не понял, какой предмет нужен.");
+                item = member;
+            }
             // A bag of several kinds meets the leaf order as one count: the check counts them all, and no tree is cut for it.
             if (byTheBag && dev.aicompanion.entity.CompanionLeaves.isFamily(item))
                 return new CompanionPlanRunner.Expansion(java.util.List.of(
-                        new PlannedAction("verify_item", 0, action.count(), dev.aicompanion.entity.CompanionLeaves.FAMILY)), null);
+                        new PlannedAction("verify_item", 0, asked, dev.aicompanion.entity.CompanionLeaves.FAMILY)), null);
             // A leaf order short of its count takes only the part the bag lacks — the leaves of every kind he carries count
             // toward it — and is checked as one count of leaves, not as the species of the tree he came at.
             String check = item;
-            int need = action.count();
+            int need = asked;
             if (leafOrder && !byTheBag) {
-                need = action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion) + companion.carriedCount(item);
+                need = asked - dev.aicompanion.entity.CompanionLeaves.carried(companion) + companion.carriedCount(item);
                 check = dev.aicompanion.entity.CompanionLeaves.FAMILY;
             }
             var plan = companion.obtainPlan(item, need, newOnlyOrder, ownBuilds && !goal, barren);
@@ -487,11 +514,11 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // over dirt he could dig). Sized for the leaves the order will come at, not only the first: a stair that serves part
             // of a crown still needs the soil for the far leaves (19.11).
             int soil = dev.aicompanion.entity.CompanionLeaves.isLeaf(item)
-                    ? dev.aicompanion.entity.CompanionLeaves.soilToDig(companion, level, item, Math.max(1, action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion))) : 0;
+                    ? dev.aicompanion.entity.CompanionLeaves.soilToDig(companion, level, item, Math.max(1, asked - dev.aicompanion.entity.CompanionLeaves.carried(companion))) : 0;
             // No gather left in the chain (the bag meets the order): the soil for a column is not dug for nothing.
             if (soil > 0 && !plan.steps().isEmpty()) steps.add(new PlannedAction("gather_dirt", 0, soil, ""));
             for (var step : plan.steps()) steps.add(new PlannedAction(step.type(), 0, step.count(), step.item()));
-            steps.add(new PlannedAction("verify_item", 0, action.count(), check));
+            steps.add(new PlannedAction("verify_item", 0, asked, check));
             return new CompanionPlanRunner.Expansion(java.util.List.copyOf(steps), null);
         });
     }

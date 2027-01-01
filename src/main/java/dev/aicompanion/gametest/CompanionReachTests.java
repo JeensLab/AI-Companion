@@ -205,6 +205,24 @@ public final class CompanionReachTests {
         });
     }
 
+    /**
+     * A stone the hand reaches from the eye but farther than 3.8 from the feet: the walk says «arrived», so the swing has to
+     * begin there. With two different gates he stood and looked at it until the work gave up (the long runs, 110 s).
+     */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void aStoneReachedOnlyFromTheEyeIsMinedFromWhereHeStands(GameTestHelper h) {
+        arena(h);
+        CompanionEntity companion = walker(h, 8, 1, 8, false, 0);
+        companion.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        BlockPos stone = new BlockPos(9, 4, 9);
+        // Off the middle of his cell, as a walk leaves him: 3.83 from the feet here, 3.78 from the middle.
+        var off = h.absoluteVec(new net.minecraft.world.phys.Vec3(8.4, 1, 8.4));
+        companion.moveTo(off.x, off.y, off.z);
+        h.setBlock(stone, Blocks.STONE);
+        h.assertTrue(companion.startWork("gather_stone", "", 1).success(), "Order not accepted: " + companion.getLastTaskResult());
+        h.succeedWhen(() -> h.assertTrue(h.getBlockState(stone).isAir(), "He stands by the stone: " + companion.watchDetail()));
+    }
+
     /** The floor of bedrock and air over it, as every fixture here begins. */
     private static void arena(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int y = 0; y <= 8; y++) for (int z = 0; z < 32; z++)

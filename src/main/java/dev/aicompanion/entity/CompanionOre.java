@@ -53,6 +53,12 @@ public final class CompanionOre {
             this.word = word; this.oreName = oreName; this.genitive = genitive; this.blocks = blocks; this.sample = sample; this.drop = drop; this.pickaxe = pickaxe;
         }
         public boolean is(BlockState state) { return state.is(blocks); }
+        /** Ore of the kind, or a storage block of its drop (a redstone block is nine redstone): what the mine may take for it. */
+        boolean isSource(ServerLevel level, BlockState state) {
+            if (is(state)) return true;
+            for (CompanionPickable.Source source : CompanionPickable.storage(level, drop)) if (state.is(source.block())) return true;
+            return false;
+        }
         /** Nether gold ore breaks with any pickaxe; the iron one is for the overworld gold (review 22.10, М9). */
         private boolean netherGold(net.minecraft.world.level.Level level) { return this == GOLD && level.dimension() == net.minecraft.world.level.Level.NETHER; }
         Block sampleIn(net.minecraft.world.level.Level level) { return netherGold(level) ? Blocks.NETHER_GOLD_ORE : sample; }
@@ -197,19 +203,22 @@ public final class CompanionOre {
     /** A block turns at most three faces to the eye, one per axis: a ray for each. */
     private static final int RAYS_PER_BLOCK = 3;
 
+
     /** One look for ore from one place: {@link #visible} block by block, the caller's nearest first, until {@link #RAYS_PER_LOOK} rays are cast. */
     static final class Look {
         private final ServerLevel level;
         private final Vec3 eye;
+        private final int reach;
         private final int[] rays = new int[1];
 
-        Look(ServerLevel level, Vec3 eye) { this.level = level; this.eye = eye; }
+        Look(ServerLevel level, Vec3 eye) { this(level, eye, SIGHT); }
+        Look(ServerLevel level, Vec3 eye, int reach) { this.level = level; this.eye = eye; this.reach = Math.max(SIGHT, reach); }
 
         /** The rays of this look are cast: no block more is looked at. */
         boolean spent() { return rays[0] + RAYS_PER_BLOCK > RAYS_PER_LOOK; }
 
         /** He sees the block in this look; false too once the look is spent. */
-        boolean sees(BlockPos pos) { return !spent() && visible(level, eye, pos, rays); }
+        boolean sees(BlockPos pos) { return !spent() && visible(level, eye, pos, reach, Integer.MAX_VALUE, open -> true, rays, Integer.MAX_VALUE); }
 
         /** The first of the blocks he sees, the nearest to his eyes first; null when this look sees none of them. */
         BlockPos nearest(List<BlockPos> blocks) {
@@ -284,7 +293,7 @@ public final class CompanionOre {
         private int next = -1;
         private final List<BlockPos> found = new ArrayList<>();
 
-        public Search(ServerLevel level, BlockPos origin, int radius, Kind kind) { this(level, origin, marker(level, origin), radius, kind); }
+        public Search(ServerLevel level, BlockPos origin, int radius, Kind kind) { this(level, origin, marker(level, origin), radius, radius, kind); }
         public Search(ServerLevel level, BlockPos origin, int radius, int cap, Kind kind) { this(level, origin, marker(level, origin), radius, cap, kind); }
         private static Entity marker(ServerLevel level, BlockPos origin) {
             Entity mark = new net.minecraft.world.entity.Marker(net.minecraft.world.entity.EntityType.MARKER, level);
@@ -292,26 +301,29 @@ public final class CompanionOre {
             return mark;
         }
 
-        Search(ServerLevel level, BlockPos origin, Entity who, int radius, Kind kind) { this(level, origin, who, radius, SIGHT, kind); }
+        Search(ServerLevel level, BlockPos origin, Entity who, int radius, Kind kind) { this(level, origin, who, radius, radius, kind); }
 
-        /** A work zone of autonomy: the radius counts from the zone's centre, up to the leash. */
+        /** A work zone of autonomy: the radius counts from the zone's centre, up to the leash; the depth is the player's setting. */
         static Search zone(ServerLevel level, BlockPos centre, Entity who, Kind kind) {
-            return new Search(level, centre, who, CompanionAutonomy.LEASH, CompanionAutonomy.LEASH, kind);
+            int depth = who instanceof CompanionEntity c ? c.getSearchRadius() : CompanionAutonomy.LEASH;
+            return new Search(level, centre, who, CompanionAutonomy.LEASH, depth, kind);
         }
 
         private Search(ServerLevel level, BlockPos origin, Entity who, int radius, int cap, Kind kind) {
-            this.kind = kind; this.origin = origin.immutable(); this.who = who; this.radius = Math.clamp(radius, 8, cap);
-            minY = Math.max(level.getMinBuildHeight(), origin.getY() - MAX_DROP - 1);
+            this.kind = kind; this.origin = origin.immutable(); this.who = who;
+            this.radius = Math.clamp(radius, 8, CompanionEntity.MAX_SEARCH_RADIUS);
+            int depth = Math.clamp(cap, 8, CompanionEntity.MAX_SEARCH_RADIUS);
+            minY = Math.max(level.getMinBuildHeight(), origin.getY() - depth);
             // Up he looks as far as his eyes reach, from the higher of the zone's centre and where he stands: a hill is no ceiling of his sight.
-            maxY = Math.min(level.getMaxBuildHeight() - 1, Math.max(origin.getY(), who.getBlockY()) + SIGHT);
-            BlockPos eyes = who.blockPosition();
-            for (int cx = (eyes.getX() - SIGHT - 1) >> 4; cx <= (eyes.getX() + SIGHT + 1) >> 4; cx++)
-                for (int cz = (eyes.getZ() - SIGHT - 1) >> 4; cz <= (eyes.getZ() + SIGHT + 1) >> 4; cz++) {
+            maxY = Math.min(level.getMaxBuildHeight() - 1, Math.max(origin.getY(), who.getBlockY()) + depth);
+            int across = this.radius + 1;
+            for (int cx = (origin.getX() - across) >> 4; cx <= (origin.getX() + across) >> 4; cx++)
+                for (int cz = (origin.getZ() - across) >> 4; cz <= (origin.getZ() + across) >> 4; cz++) {
                     var chunk = level.getChunkSource().getChunkNow(cx, cz);
                     if (chunk == null) continue;
                     for (int index = level.getSectionIndex(minY); index <= level.getSectionIndex(maxY); index++) {
                         var section = chunk.getSection(index);
-                        if (!section.hasOnlyAir() && section.maybeHas(kind::is)) pending.add(new Section(cx, cz, index));
+                        if (!section.hasOnlyAir() && section.maybeHas(state -> kind.isSource(level, state))) pending.add(new Section(cx, cz, index));
                     }
                 }
         }
@@ -326,9 +338,9 @@ public final class CompanionOre {
                 var section = chunk.getSection(next.index);
                 int bottom = level.getSectionYFromSectionIndex(next.index) << 4;
                 for (int y = Math.max(minY, bottom); y <= Math.min(maxY, bottom + 15); y++) for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
-                    if (!kind.is(section.getBlockState(x, y & 15, z))) continue;
+                    if (!kind.isSource(level, section.getBlockState(x, y & 15, z))) continue;
                     BlockPos pos = new BlockPos((next.cx << 4) + x, y, (next.cz << 4) + z);
-                    if (covers(pos) && eye.distanceToSqr(pos.getCenter()) <= (SIGHT + 1) * (SIGHT + 1)) unchecked.add(pos);
+                    if (covers(pos) && eye.distanceToSqr(pos.getCenter()) <= (long) reach() * reach()) unchecked.add(pos);
                 }
             }
             return pending.isEmpty();
@@ -345,32 +357,38 @@ public final class CompanionOre {
             if (!read(level)) return false;
             Vec3 eye = who.getEyePosition();
             if (next < 0) { unchecked.sort(Comparator.comparingDouble(pos -> eye.distanceToSqr(pos.getCenter()))); next = 0; }
-            Look look = new Look(level, eye);
+            Look look = new Look(level, eye, reach());
             for (; next < unchecked.size() && !look.spent(); next++) {
                 BlockPos pos = unchecked.get(next);
-                if (kind.is(level.getBlockState(pos)) && look.sees(pos)) found.add(pos);
+                if (kind.isSource(level, level.getBlockState(pos)) && look.sees(pos)) found.add(pos);
             }
             return next >= unchecked.size();
         }
 
         /** The ore found in sight that is still there, nearest the start first. */
         public List<BlockPos> results(ServerLevel level) {
-            return found.stream().filter(pos -> kind.is(level.getBlockState(pos))).sorted(Comparator.comparingDouble(pos -> pos.distSqr(origin))).limit(512).toList();
+            return found.stream().filter(pos -> kind.isSource(level, level.getBlockState(pos))).sorted(Comparator.comparingDouble(pos -> pos.distSqr(origin))).limit(512).toList();
         }
         public int visibleCount(ServerLevel level, java.util.function.Predicate<BlockPos> within) {
-            return (int) found.stream().filter(within).filter(pos -> kind.is(level.getBlockState(pos))).count();
+            return (int) found.stream().filter(within).filter(pos -> kind.isSource(level, level.getBlockState(pos))).count();
         }
-        /** How far from the origin he looks: his sight is the limit of it. */
-        public int radius() { return Math.min(radius, SIGHT); }
+        /** The ore of the kind in the search box, seen or not, nearest first not asked: the promise of what the world gives. */
+        int boxCount(ServerLevel level, java.util.function.Predicate<BlockPos> within) {
+            return (int) unchecked.stream().filter(within).filter(pos -> kind.isSource(level, level.getBlockState(pos))).count();
+        }
+        /** How far from the origin he looks across: the general search radius, capped by the setting. */
+        public int radius() { return radius; }
         public int depth() { return origin.getY() - minY; }
+        private int depthUp() { return Math.max(SIGHT, maxY - origin.getY()); }
+        private int reach() { return Math.max(SIGHT, (int) Math.ceil(Math.hypot(radius, depthUp())) + 2); }
         /** Where the look began: a re-look in the same round keeps the zone and the depth of it. */
         BlockPos origin() { return origin; }
 
         /** Ore of the kind in sight within the radius (dry: with no liquid beside it): all sections read at once, then one look, the nearest first. */
         boolean anyInSight(ServerLevel level, boolean dry) {
             while (!read(level)) { /* the sections are few, a radius this small is read in one go */ }
-            List<BlockPos> candidates = unchecked.stream().filter(pos -> kind.is(level.getBlockState(pos)) && (!dry || !liquidNear(level, pos))).toList();
-            return new Look(level, who.getEyePosition()).nearest(candidates) != null;
+            List<BlockPos> candidates = unchecked.stream().filter(pos -> kind.isSource(level, level.getBlockState(pos)) && (!dry || !liquidNear(level, pos))).toList();
+            return new Look(level, who.getEyePosition(), reach()).nearest(candidates) != null;
         }
     }
 }

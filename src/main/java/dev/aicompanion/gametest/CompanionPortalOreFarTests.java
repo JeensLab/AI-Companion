@@ -104,17 +104,17 @@ public final class CompanionPortalOreFarTests {
             h.setBlock(new BlockPos(trenchX + dx, y, dz), Blocks.AIR);
         // The block on the far bank's edge, one cell of it over the gap: a floor of cells is the only walk to it.
         BlockPos target = new BlockPos(trenchX + 3, FEET, HOME_Z);
-        h.setBlock(target, Blocks.WHITE_WOOL);
+        h.setBlock(target, Blocks.GOLD_ORE);
         CompanionEntity c = spawn(h);
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         c.setItem(1, new ItemStack(Items.DIRT, 32));
         int[] bridges = {0};
         h.onEachTick(() -> bridges[0] = Math.max(bridges[0], c.getTemporaryBridgeCount()));
-        var future = sayModel(h, c, "добудь белую шерсть", obtainPlan("minecraft:white_wool"));
+        var future = sayModel(h, c, "добудь золотую руду", minePlan("minecraft:gold_ore"));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
             String report = future.join().report();
-            h.assertTrue(count(c, Items.WHITE_WOOL) >= 1, "The wool across the three-cell gap is not in the bag: " + report + way(c));
+            h.assertTrue(count(c, Items.RAW_GOLD) >= 1, "The gold ore across the three-cell gap is not in the bag: " + report + way(c));
             h.assertBlockPresent(Blocks.AIR, target);
             h.assertTrue(bridges[0] >= 2 && bridges[0] <= 4, "A floor across the gap is not two to four cells: " + bridges[0] + way(c));
             h.assertTrue(!report.contains("не дошёл до берега"), "The way never reached its bank: " + report + way(c));
@@ -133,9 +133,9 @@ public final class CompanionPortalOreFarTests {
     /** The frame: its top corners are the ore, every other cell obsidian but the portal itself — the bottom row is the frame's. */
     private static void portal(GameTestHelper h, int x, int y, int z) {
         for (int dx = 0; dx < 4; dx++) for (int dy = 0; dy < 4; dy++) {
-            boolean side = dx == 0 || dx == 3, top = dy == 3;
+            boolean side = dx == 0 || dx == 3, top = dy == 3, bottom = dy == 0;
             boolean corner = side && top;
-            h.setBlock(new BlockPos(x + dx, y + dy, z), corner ? Blocks.EMERALD_ORE : side || top ? Blocks.OBSIDIAN : Blocks.NETHER_PORTAL);
+            h.setBlock(new BlockPos(x + dx, y + dy, z), corner ? Blocks.EMERALD_ORE : side || top || bottom ? Blocks.OBSIDIAN : Blocks.NETHER_PORTAL);
         }
     }
 

@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -32,6 +33,9 @@ import java.util.regex.Pattern;
  */
 public final class CompanionItemLookup {
     private static final Pattern WORD_SEPARATOR = Pattern.compile("[^\\p{L}\\p{N}]+");
+
+    /** Game 31.12: «наверх» shared «навер» with «навершие». A direction is no word of any item's name. */
+    private static final Set<String> DIRECTIONS = Set.of("наверх", "наверху", "вверх", "вверху", "кверху", "вниз", "внизу");
 
     private CompanionItemLookup() { }
 
@@ -144,8 +148,9 @@ public final class CompanionItemLookup {
                 else rest.add(part);
             }
             if (!block) continue;
+            if (whole(said, rest) < 1 - 1e-9) continue;
             int score = score(said, rest);
-            if (score > best) { best = score; picked = item; }
+            if (score > best || picked == null) { best = score; picked = item; }
         }
         return picked == null ? null : BuiltInRegistries.ITEM.getKey(picked).toString();
     }
@@ -235,7 +240,7 @@ public final class CompanionItemLookup {
     public static String groupFor(String phrase, Function<Item, String> names) {
         List<String> said = words(phrase);
         if (said.size() != 1) return null;
-        List<Item> tied = resolve(phrase, names);
+        List<Item> tied = exactly(phrase, names);
         if (tied.size() < 2) return kindFor(phrase);
         java.util.Set<TagKey<Item>> common = null;
         for (Item item : tied) {
@@ -345,11 +350,17 @@ public final class CompanionItemLookup {
      * or null when the kind names nothing. The chain is asked only where no recipe of the member is known at all.
      */
     public static String craftableMember(CompanionEntity c, String group, int count) {
+        String fallback = null;
         for (Item member : members(group)) {
             String id = BuiltInRegistries.ITEM.getKey(member).toString();
-            if (CompanionCraftCosts.supportsCraft(id, count) || !c.obtainPlan(id, Math.max(1, count)).refused()) return id;
+            var plan = c.obtainPlan(id, Math.max(1, count), false, true, java.util.Set.of());
+            if (plan.refused()) continue;
+            if (fallback == null) fallback = id;
+            // The kind that can be made of what he carries first: birch planks make a birch fence, not an oak one.
+            if (plan.steps().stream().noneMatch(step -> java.util.Set.of("gather_wood", "gather_block", "gather_stone", "gather_dirt",
+                    "gather_loose", "mine_ore", "hunt_animals").contains(step.type()))) return id;
         }
-        return null;
+        return fallback;
     }
 
     /** The member of a kind he carries now («принеси калитку»: the gate in the bag is the one handed over), or null. */
@@ -419,6 +430,7 @@ public final class CompanionItemLookup {
      */
     private static int match(String said, String part) {
         if (said.equals(part)) return 100;
+        if (DIRECTIONS.contains(said)) return 0;
         if (said.length() >= 4 && part.startsWith(said)) return 80;
         if (part.length() >= 4 && said.startsWith(part)) return 80;
         if (said.length() >= 5 && part.length() >= 5 && common(said, part) >= 4) return 60;

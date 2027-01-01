@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.entity.CompanionChunks;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionObtain;
@@ -240,7 +241,7 @@ public final class CompanionNetherErrandTests {
         h.assertTrue(!on.refused() && on.steps().stream().anyMatch(step -> step.type().equals("nether_go")), "Both switches on: " + on);
         for (int off = 0; off < 2; off++) {
             companion.setLifestyle(off != 0, true);
-            owner.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", off == 0);
+            owner.getPersistentData().putBoolean(CompanionChunks.CHUNK_LOADING_ENABLED, off == 0);
             var plan = companion.obtainPlan("minecraft:quartz", 3);
             h.assertTrue(plan.refused() && plan.steps().isEmpty() && plan.refusal().contains("подгрузка чанков"), (off == 0 ? "His own" : "The player's") + " switch off: " + plan);
             var go = companion.startWork("nether_go", "", 1);

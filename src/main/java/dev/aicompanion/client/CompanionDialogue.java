@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionContainers;
 
@@ -29,7 +30,7 @@ public final class CompanionDialogue {
             String id = matcher.group(), namespace = matcher.group(1);
             var location = net.minecraft.resources.ResourceLocation.tryParse(id);
             // Another namespace is left alone unless it really is an item: a URL or a dimension id is no thing of ours.
-            if (!"minecraft".equals(namespace) && !"aicompanion".equals(namespace)
+            if (!"minecraft".equals(namespace) && !AICompanionMod.MOD_ID.equals(namespace)
                     && (location == null || !net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(location))) continue;
             String name = itemName(id);
             matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(name.equals(id) ? matcher.group(2).replace('_', ' ') : name));
@@ -108,11 +109,13 @@ public final class CompanionDialogue {
             if (item.isEmpty()) return "";
             return item.startsWith("resume") ? RESUME_BUILD : "Проверю, получится ли построить «" + CompanionBuildPlacement.Site.nameOf(item) + "».";
         }
-        boolean wood = actions.stream().anyMatch(action -> "gather_wood".equals(action.type()));
-        boolean crafting = actions.stream().anyMatch(action -> "craft_item".equals(action.type()));
-        if (wood && crafting) return "Окей, схожу за деревом и сделаю инструменты.";
-        if (wood) return "Ладно, я за деревом. Лесопилка на выезде.";
         if (actions.isEmpty()) return "";
+        if ("gather_wood".equals(actions.getFirst().type())) {
+            for (PlannedAction step : actions.reversed()) {
+                if ("craft_item".equals(step.type())) return "Схожу за деревом, чтобы " + describe(step) + ".";
+            }
+            return "Ладно, я за деревом. Лесопилка на выезде.";
+        }
         String text = switch (actions.getFirst().type()) {
             case "gather_dirt" -> "Окей, накопаю земли.";
             case "gather_loose" -> "Ладно, возьму лопату и накопаю " + looseWord(actions.getFirst()) + ".";
@@ -149,7 +152,7 @@ public final class CompanionDialogue {
             case "enter_portal" -> "Попробую зайти в портал.";
             case "walk_heading" -> "Веду " + dev.aicompanion.entity.CompanionCourse.where(actions.getFirst().item()) + ". Не отставай.";
             case "wait" -> "Ладно, жду здесь.";
-            case "protect" -> CompanionPostSpeech.said(actions.getFirst().item(), "Держись рядом, я прикрою.");
+            case "protect" -> CompanionPostSpeech.said(actions.getFirst().item(), "Держись рядом, я прикрою, если смогу добраться.");
             case "hunt_mobs" -> "Окей, разберусь с монстрами поблизости.";
             case "smelt_items" -> "Ага, растоплю печь.";
             case "mine_ore" -> "Ага, возьму кирку и поищу руду.";

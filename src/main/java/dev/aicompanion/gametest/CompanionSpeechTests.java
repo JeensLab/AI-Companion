@@ -51,6 +51,20 @@ public final class CompanionSpeechTests {
     }
 
     @GameTest(template = "empty")
+    public static void gatheringWoodDoesNotAlwaysPromiseTools(GameTestHelper h) {
+        var wood = new PlannedAction("gather_wood", 0, 2);
+        var chest = new PlannedAction("craft_item", 0, 1, "minecraft:chest");
+        var planks = new PlannedAction("craft_item", 0, 8, "minecraft:oak_planks");
+        String order = CompanionDialogue.acknowledge(List.of(wood, planks, chest));
+        h.assertTrue(order.contains("дерев") && order.contains(CompanionDialogue.itemName(chest.item()))
+                && !order.contains("инструмент"), "Wrong craft promised: " + order);
+        h.assertTrue(CompanionDialogue.acknowledge(List.of(chest, wood)).equals(CompanionDialogue.acknowledge(List.of(chest))),
+                "A later wood step displaced the accepted craft");
+        h.assertTrue(CompanionDialogue.acknowledge(List.of(wood)).contains("дерев"), "Wood alone lost its acknowledgement");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void spokenAmountsAreWhatHeDigs(GameTestHelper h) {
         h.assertTrue(CompanionNumbers.parse("добудь пять руды").count() == 5, "«пять»");
         h.assertTrue(CompanionNumbers.parse("Хорошо. Теперь дабудь 20 камня.").count() == 20, "«20»");
@@ -64,7 +78,7 @@ public final class CompanionSpeechTests {
         h.assertTrue(counts("дабудь 20 железа", ONE_IRON).equals(List.of(16, 4)), "twenty: " + counts("дабудь 20 железа", ONE_IRON));
         h.assertTrue(counts("Хорошо, добудь этой киркой столько железной руды, сколько сможешь", ONE_IRON).equals(List.of(16)), "as many");
         h.assertTrue(counts("Добудь нам больше железа и пойди его переплавь в печке", ONE_IRON).equals(List.of(8)), "more");
-        h.assertTrue(counts("добудь железо", ONE_IRON).equals(List.of(16)), "no number for ore is the sixteen one order holds");
+        h.assertTrue(counts("добудь железо", ONE_IRON).equals(List.of(4)), "no number for ore is four");
         h.assertTrue(counts("добудь одну железную руду", ONE_IRON).equals(List.of(1)), "one is one");
         var craft = new CompanionReply("", List.of(new PlannedAction("mine_ore", 0, 6, "minecraft:iron_ore"), new PlannedAction("craft_item", 0, 2, "minecraft:iron_pickaxe")));
         h.assertTrue(CompanionPlanRequirements.apply("сделай 2 железных кирки", craft).actions().equals(craft.actions()), "Craft count went to the ore");
@@ -74,7 +88,7 @@ public final class CompanionSpeechTests {
                 && smelt.get(1).count() == PlannedAction.ALL_CARRIED, "Smelting lost from «добудь и переплавь»: " + smelt);
 
         var noCount = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\"}]"));
-        h.assertTrue(noCount.getFirst().count() == 16, "Model step without count: " + noCount);
+        h.assertTrue(noCount.getFirst().count() == 4, "Model step without count: " + noCount);
 
         h.assertTrue(CompanionWorkCommands.parse("Олег, дабудь-ка двадцать камня", "Олег").count() == 20, "local stone in words");
         h.assertTrue(CompanionWorkCommands.parse("добудь пять железа", "Олег").count() == 5, "local ore in words");
