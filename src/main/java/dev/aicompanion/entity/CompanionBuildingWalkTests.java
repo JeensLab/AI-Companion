@@ -33,7 +33,7 @@ import java.util.List;
 @PrefixGameTestTemplate(false)
 public final class CompanionBuildingWalkTests {
     private static final int START_X = 20, LINE = 64;
-    private static final String WALK = "companion work walk_heading 0 ", ASK = "companion where_going building ";
+    private static final String WALK = CompanionWalkTestSupport.WALK, ASK = CompanionWalkTestSupport.ASK;
 
     @GameTest(template = "empty")
     public static void buildingPhrasesAreHeard(GameTestHelper h) {
@@ -460,12 +460,8 @@ public final class CompanionBuildingWalkTests {
                 }).thenSucceed();
     }
 
-    /** CompanionChatScreen: what drops the plans before the order is queued. */
     private static void say(CompanionParkLink link, CompanionEntity c, String text) {
-        String command = CompanionLocalCommands.route(text, "Олег");
-        if (CompanionLocalCommands.cancelsPlans(command) || CompanionHeadingCommands.leavesTheRound(command, c, link.moreThanAWalk())) link.cancelAll(false, false, false);
-        if (!"companion stop".equals(command)) link.submit(CompanionLocalCommands.actions(command), "gametest-building-walk", () -> false);
-        else CompanionEvents.executeAction(((net.minecraft.server.level.ServerLevel) c.level()).getServer().getPlayerList().getPlayer(c.getOwnerId()), "stop", "", 1);
+        CompanionWalkTestSupport.say(link, c, text, "gametest-building-walk", link.moreThanAWalk());
     }
 
     /** Asked before the game's full check: it never turns away a place the game would take, and turns away most of the rest. */
