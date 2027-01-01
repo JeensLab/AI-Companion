@@ -387,6 +387,49 @@ public final class CompanionThrowOutTests {
         h.succeed();
     }
 
+    /** Ticket 340: «выброси диорит, туф, порох и семена» — every throw of the plan is named, not the last step alone. */
+    @GameTest(template = "large_search", timeoutTicks = 200)
+    public static void everyThrowOfThePlanIsNamed(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        Item[] items = {Items.DIORITE, Items.TUFF, Items.GUNPOWDER, Items.WHEAT_SEEDS};
+        int[] counts = {12, 7, 3, 5};
+        List<PlannedAction> actions = new java.util.ArrayList<>();
+        for (int i = 0; i < items.length; i++) {
+            c.setItem(i, new ItemStack(items[i], counts[i]));
+            actions.add(new PlannedAction("drop_items", 0, 0, BuiltInRegistries.ITEM.getKey(items[i]).toString()));
+        }
+        var told = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-throw-all", () -> false))
+                .thenApply(CompanionPlanRunner.Outcome::report);
+        h.succeedWhen(() -> {
+            h.assertTrue(told.isDone() && !told.isCompletedExceptionally(), "Plan still running or broken: " + told);
+            String spoken = CompanionDialogue.summarize(actions, told.join());
+            for (int i = 0; i < items.length; i++)
+                h.assertTrue(spoken.contains("«" + new ItemStack(items[i]).getHoverName().getString() + "» ×" + counts[i]), "Said: " + spoken);
+            h.assertTrue(spoken.startsWith("Выбросил: ") && spoken.lastIndexOf("Выбросил") == 0, "Not one line: " + spoken);
+        });
+    }
+
+    /** A step that did not throw, refused or asked about, is said as such after what did go; one step alone is said as it was. */
+    @GameTest(template = "large_search")
+    public static void aThrowNotDoneIsNotSaidAsDone(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIORITE, 12));
+        c.setItem(1, new ItemStack(Items.DIAMOND, 2));
+        var diorite = new PlannedAction("drop_items", 0, 0, "minecraft:diorite");
+        var tuff = new PlannedAction("drop_items", 0, 0, "minecraft:tuff");
+        var diamond = new PlannedAction("drop_items", 0, 0, "minecraft:diamond");
+        var done = run(h, c, diorite);
+        var none = run(h, c, tuff);
+        var asked = run(h, c, diamond);
+        h.assertTrue(done.success() && !none.success() && asked.message().endsWith(CompanionThrowOut.ASK), done.message() + none.message() + asked.message());
+        String spoken = CompanionDialogue.summarize(List.of(diorite, tuff, diamond), done.message() + "\nПлан остановлен: " + none.message() + "\nНе выполнено: выбросить вещи");
+        h.assertTrue(spoken.equals(done.message() + " " + none.message()), "Said: " + spoken);
+        spoken = CompanionDialogue.summarize(List.of(diorite, diamond), done.message() + "\nПлан остановлен: " + asked.message());
+        h.assertTrue(spoken.equals(done.message() + " " + asked.message()), "Said: " + spoken);
+        h.assertTrue(CompanionDialogue.summarize(List.of(diorite), done.message()).equals(done.message()), "One step: " + done.message());
+        h.succeed();
+    }
+
     /** Review 7: what is worn is said so, as a hand-over says it. */
     @GameTest(template = "large_search")
     public static void theWornHelmetIsNotNothing(GameTestHelper h) {

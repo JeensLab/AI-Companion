@@ -30,7 +30,31 @@ final class CompanionStepReport {
     /** The line of a craft refused as a repeat (CompanionEntity.alreadyMade). */
     private static final Pattern REPEAT = Pattern.compile("^«([^»]+)» я только что сделал");
 
+    /** The line of CompanionThrowOut: what left the bag, then anything else it had to say. */
+    private static final Pattern THROWN = Pattern.compile("^Выбросил: ((?:«.*?» ×\\d+(?:, )?)+)\\.(.*)$"), THROWN_ONE = Pattern.compile("«(.*?)» ×(\\d+)");
+
     private CompanionStepReport() { }
+
+    /**
+     * «Выброси диорит, туф и семена» planned as a step for each: one line of all that went, then why a step did not (ticket 340: only the
+     * last step was heard). Null for any other plan and when nothing went: the usual summary says that.
+     */
+    static String thrownOut(List<PlannedAction> actions, String report) {
+        if (report == null || actions.size() < 2 || !actions.stream().allMatch(step -> "drop_items".equals(step.type()))) return null;
+        Map<String, Integer> thrown = new LinkedHashMap<>();
+        Set<String> also = new LinkedHashSet<>();
+        for (String line : report.split("\n")) {
+            var done = THROWN.matcher(line);
+            if (done.find()) {
+                THROWN_ONE.matcher(done.group(1)).results().forEach(one -> thrown.merge(one.group(1), Integer.parseInt(one.group(2)), Integer::sum));
+                if (!done.group(2).isBlank()) also.add(done.group(2).strip());
+            } else if (line.contains("отменён")) also.add("Ладно, остановился.");
+            else if (line.startsWith("План остановлен: ")) also.add(line.substring("План остановлен: ".length()));
+        }
+        if (thrown.isEmpty()) return null;
+        String list = thrown.entrySet().stream().map(of -> "«" + of.getKey() + "» ×" + of.getValue()).collect(Collectors.joining(", "));
+        return Stream.concat(Stream.of("Выбросил: " + list + "."), also.stream()).collect(Collectors.joining(" "));
+    }
 
     /** All the logs felled; 0 when no line names any. */
     static int felled(String report) { return sum(Pattern.compile("(?iu)срубил (\\d+)").matcher(report).results()); }
