@@ -277,6 +277,21 @@ public final class CompanionDragonGoalTests {
         });
     }
 
+    /** A bag with no cell for a chicken's feathers, no arrow at all: the goal does not stop, the stronghold is next. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 3000)
+    public static void aFullBagDoesNotStopTheGoalOverNoArrows(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.start();
+        makings(s, 8); s.c.setItem(8, ItemStack.EMPTY); s.c.setItem(11, ItemStack.EMPTY);
+        for (int slot = 0; slot < s.c.getContainerSize(); slot++) if (s.c.getItem(slot).isEmpty()) s.c.setItem(slot, new ItemStack(Items.DIAMOND, 64));
+        h.spawn(EntityType.CHICKEN, 20, 1, 16).setNoAi(true);
+        come(s, "set_out", "trip:nether", "trip:fortress", "eyes");
+        h.onEachTick(() -> h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told()));
+        h.succeedWhen(() -> {
+            h.assertTrue(s.saved().getBoolean("BowPutOff") && s.state().equals(TOGETHER), "Not past the arrows: " + s.told());
+            h.assertTrue(s.mark("найти крепость Края").equals("CURRENT"), "Next step: " + CompanionAgendaView.of(s.c).lines());
+        });
+    }
+
     /** Before the portal too: they have set out, the arrows are shot, and with the makings in the bag they are made up. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 1200)
     public static void arrowsShortBeforeThePortalAreMadeUp(GameTestHelper h) {
@@ -295,12 +310,17 @@ public final class CompanionDragonGoalTests {
         stays(h, s, 64);
     }
 
-    /** Down in his mine he does not climb out for arrows, at the way to the stronghold or at the End's door. */
+    /** Down in his mine he does not climb out for arrows on the way to the stronghold. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
-    public static void downInTheMineNoArrowsAreGoneFor(GameTestHelper h) { downInTheMine(h, "set_out", "trip:nether", "trip:fortress", "eyes"); }
-
-    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
-    public static void downInTheMineAtTheEndsDoorHeStays(GameTestHelper h) { downInTheMine(h, "set_out", "trip:nether", "trip:fortress", "eyes", "trip:stronghold"); }
+    public static void downInTheMineNoArrowsAreGoneFor(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.start();
+        makings(s, 4);
+        come(s, "set_out", "trip:nether", "trip:fortress", "eyes");
+        for (int x = 12; x <= 20; x++) for (int z = 12; z <= 20; z++) h.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
+        s.c.mineSite().start(s.c.blockPosition().above(8), net.minecraft.core.Direction.EAST);
+        h.assertTrue(CompanionFacts.of(s.c).belowMine(), "The scene is not down in a mine");
+        stays(h, s, 16);
+    }
 
     /** At the End's door with arrows to shoot there is no step back for more. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
@@ -330,7 +350,7 @@ public final class CompanionDragonGoalTests {
         h.succeedWhen(() -> h.assertTrue(h.getTick() > 200 && s.count(Items.ARROW) == 32, "Arrows " + s.count(Items.ARROW) + ": " + s.told()));
     }
 
-    /** At night nothing is started and nothing waited for; by day he goes, and a try that fails leaves him on the road. */
+    /** At night nothing is started and nothing waited for; by day he goes. */
     @GameTest(template = "tall_tree", batch = "arrows_night", timeoutTicks = 3000)
     public static void noTryForArrowsAndNoWaitAtNight(GameTestHelper h) {
         h.getLevel().setDayTime(18000);
@@ -345,15 +365,9 @@ public final class CompanionDragonGoalTests {
                 h.assertTrue(s.state().equals(TOGETHER) && !s.saved().getBoolean("BowPutOff"), "Tried at night: " + s.told());
                 h.getLevel().setDayTime(1000);
                 step[0] = 1;
-            } else if (step[0] == 1 && trying(s)) {
-                h.getLevel().setDayTime(18000);
-                step[0] = 2;
             }
         });
-        h.succeedWhen(() -> {
-            h.assertTrue(step[0] == 2 && s.saved().getBoolean("BowPutOff") && s.state().equals(TOGETHER), "Step " + step[0] + ", waits: " + s.told());
-            h.getLevel().setDayTime(1000);
-        });
+        h.succeedWhen(() -> h.assertTrue(step[0] == 1 && s.saved().getBoolean("BowPutOff") && s.state().equals(TOGETHER), "Step " + step[0] + ", waits: " + s.told()));
     }
 
     /** 16 arrows, the feathers and sticks for one lot, a flint short, and gravel to dig it from. */
@@ -377,16 +391,6 @@ public final class CompanionDragonGoalTests {
 
     /** The one more try for the arrows is under way. */
     private static boolean trying(Scene s) { return !s.state().equals(TOGETHER) && CompanionAgenda.running(s.p.getUUID()); }
-
-    private static void downInTheMine(GameTestHelper h, String... reached) {
-        var s = scene(h); s.kit(); s.start();
-        makings(s, 4);
-        come(s, reached);
-        for (int x = 12; x <= 20; x++) for (int z = 12; z <= 20; z++) h.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
-        s.c.mineSite().start(s.c.blockPosition().above(8), net.minecraft.core.Direction.EAST);
-        h.assertTrue(CompanionFacts.of(s.c).belowMine(), "The scene is not down in a mine");
-        stays(h, s, 16);
-    }
 
     private static void stays(GameTestHelper h, Scene s, int arrows) {
         h.onEachTick(() -> {

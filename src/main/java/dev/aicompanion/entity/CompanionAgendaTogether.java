@@ -220,9 +220,12 @@ final class CompanionAgendaTogether {
         return true;
     }
 
-    /** With a bow and some arrows the rest of them never stops the goal, whatever keeps him from them: true when they are put off. */
+    /**
+     * With a bow and some arrows the rest of them never stops the goal, whatever keeps him from them, and neither does a bow or arrows gone for
+     * once more: true when they are put off.
+     */
     static boolean arrowsWait(Goal goal, Milestone milestone, CompanionEntity c, String why) {
-        return milestone.kind() == Kind.BOW && lack(CompanionFacts.of(c)) == null && rests(goal, milestone, c, false, why);
+        return milestone.kind() == Kind.BOW && (goal.reached.contains(BOW_AGAIN) || lack(CompanionFacts.of(c)) == null) && rests(goal, milestone, c, false, why);
     }
 
     /** What a bow is made of and he carries: string and wood. */
