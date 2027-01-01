@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailures;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -278,7 +279,7 @@ public final class CompanionGrinding {
     CompanionActionResult begin(String kind, int count, String unsaid) {
         CompanionEntity c = w.owner;
         this.kind = kind; this.count = Math.max(1, count); grindstone = null; ownTried = false;
-        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Не могу без загруженного мира.");
+        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed(CompanionFailures.NEEDS_LOADED_WORLD);
         List<Held> things = things(c, kind);
         if (things.stream().noneMatch(held -> enchanted(held.stack))) {
             boolean cursed = things.stream().anyMatch(held -> !EnchantmentHelper.getEnchantmentsForCrafting(held.stack).isEmpty());

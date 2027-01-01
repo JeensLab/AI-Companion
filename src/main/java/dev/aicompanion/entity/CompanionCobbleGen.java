@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailures;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -115,7 +116,7 @@ final class CompanionCobbleGen {
     /** Null when the work may start, else why not: the buckets, the world, a place, blocks for the walls. {@code item} "ice": the water fetch gave up, no second one. */
     CompanionActionResult begin(String item) {
         reset();
-        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для работы нужен загруженный мир.");
+        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed(CompanionFailures.WORK_NEEDS_WORLD);
         if (level.dimensionType().ultraWarm()) return CompanionActionResult.failed(NETHER);
         if (w.items.countCarried(Items.LAVA_BUCKET) < 1) return CompanionActionResult.failed(NO_LAVA);
         // Water (spec Г5): his bucket of water; else his empty bucket filled at living water about (the plan gets it first, as a

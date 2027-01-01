@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailures;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -119,7 +120,7 @@ public final class CompanionComposting {
         this.meal = meal;
         what = meal || item == null || item.isBlank() ? "scrap" : item;
         this.count = Math.max(ALL, count); composter = null; ownTried = false; ownPlaced = false; put = 0; made = 0; taken = 0; ripening = null; nextAt = 0;
-        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Не могу без загруженного мира.");
+        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed(CompanionFailures.NEEDS_LOADED_WORLD);
         if (!GROUPS.contains(what)) {
             ResourceLocation id = ResourceLocation.tryParse(what);
             if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return CompanionActionResult.failed("Не понял, что положить в компостер.");

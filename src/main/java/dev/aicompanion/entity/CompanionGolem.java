@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailures;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -124,7 +125,7 @@ public final class CompanionGolem {
         reset();
         Kind kind = Kind.of(item);
         if (kind == null) return CompanionActionResult.failed("Не понял, какого голема делать: железного или снежного.");
-        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для работы нужен загруженный мир.");
+        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed(CompanionFailures.WORK_NEEDS_WORLD);
         BlockPos center = CompanionPortalBuild.center(c);
         // Decision 11: where a snow golem melts (desert, savanna, badlands, the Nether), it is not made.
         if (kind == Kind.SNOW && level.getBiome(center).is(BiomeTags.SNOW_GOLEM_MELTS)) return CompanionActionResult.failed(MELTS);

@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailures;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -60,7 +61,7 @@ public final class CompanionEndPortal {
         CompanionEntity c = w.owner;
         ring = List.of(); frame = null; put = 0; nextAt = 0; spawner = null; broke = false; missed = false; wet = false; byLava = false;
         unreached.clear();
-        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Не могу без загруженного мира.");
+        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed(CompanionFailures.NEEDS_LOADED_WORLD);
         ring = ringNear(level, c.blockPosition());
         if (ring.isEmpty()) return CompanionActionResult.failed("Не вижу рядом рамки портала Края: подведи меня к ней.");
         CompanionActionResult answer = open(level) ? CompanionActionResult.ok("Портал Края уже открыт.")

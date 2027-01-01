@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.CompanionFailures;
 import dev.aicompanion.client.CompanionPlanRunner.Attempt;
 import dev.aicompanion.client.CompanionPlanRunner.State;
 import dev.aicompanion.CompanionDiagnostics;
@@ -572,8 +573,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     public static void tick(ServerTickEvent.Post event) {
         MinecraftServer current = event.getServer();
-        CompanionParkLink.watchAll(current);
-        if (current.getTickCount() % 20 == 0) CompanionParkLink.tickAll(current);
+        ParkLinkRegistry.watch(current);
+        if (current.getTickCount() % 20 == 0) ParkLinkRegistry.tick(current);
         for (var iterator = SLEEPERS.iterator(); iterator.hasNext(); ) {
             Sleeper sleeper = iterator.next();
             if (sleeper.server() == current ? current.getTickCount() < sleeper.wakeTick() : sleeper.server().isRunning()) continue;
@@ -585,7 +586,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     /** A plan waiting on a closed world must fail, or it would block the plan queue of the next world. */
     public static void stop(MinecraftServer stopping) {
-        CompanionParkLink.stop(stopping);
+        ParkLinkRegistry.stop(stopping);
         for (var iterator = SLEEPERS.iterator(); iterator.hasNext(); ) {
             Sleeper sleeper = iterator.next();
             if (sleeper.server() != stopping) continue;
@@ -779,7 +780,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         lease();
         CompletableFuture<T> result = new CompletableFuture<>();
         if (!server.isRunning()) {
-            result.completeExceptionally(new IllegalStateException("Для действий компаньона нужен открытый одиночный мир."));
+            result.completeExceptionally(new IllegalStateException(CompanionFailures.NEEDS_SINGLEPLAYER_WORLD));
             return result;
         }
         server.execute(() -> {

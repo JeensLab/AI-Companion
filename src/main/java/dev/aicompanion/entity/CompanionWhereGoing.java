@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailures;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -23,7 +24,7 @@ public final class CompanionWhereGoing {
     public static final String BUILDING = "building ";
     /** Within this many blocks of the player he is «рядом»; farther, the answer says how far. */
     static final double NEAR = 8;
-    private static final String NOT_LOADED = "Компаньон не загружен рядом с тобой.";
+    private static final String NOT_LOADED = CompanionFailures.COMPANION_NOT_LOADED;
 
     private CompanionWhereGoing() { }
 

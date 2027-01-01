@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailures;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -88,7 +89,7 @@ public final class CompanionBrewing {
     /** null when the work may start, else why not: everything missing is said at once, before anything is spent. */
     CompanionActionResult begin(String item, int count) {
         CompanionEntity c = w.owner;
-        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Не могу без загруженного мира.");
+        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed(CompanionFailures.NEEDS_LOADED_WORLD);
         if (!on) return CompanionActionResult.failed("Варка зелий у меня выключена в настройках.");
         CompanionPotion kind = CompanionPotion.byId(item);
         if (kind == null) return CompanionActionResult.failed(CompanionPotion.ONLY);

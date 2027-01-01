@@ -211,8 +211,7 @@ public final class AICompanionClient {
 
     private void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (preferenceSyncTicks <= 0) dev.aicompanion.CompanionDiagnostics.configure(OpenRouterConfig.DIAGNOSTICS.get(),
-                OpenRouterConfig.API_KEY.get(), OpenRouterConfig.INWORLD_API_KEY.get(), OpenRouterConfig.ELEVENLABS_API_KEY.get());
+        if (preferenceSyncTicks <= 0) dev.aicompanion.CompanionDiagnostics.configureFromSettings();
         if (previousWorld != minecraft.level) {
             previousWorld = minecraft.level; preferenceSyncTicks = 0;
             dev.aicompanion.CompanionDiagnostics.event("", "world_changed", "dimension",

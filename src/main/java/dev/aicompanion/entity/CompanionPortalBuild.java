@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailures;
 import dev.aicompanion.entity.CompanionPortalFrames.Frame;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -157,7 +158,7 @@ final class CompanionPortalBuild {
      * to was looked for before, one near is looked for again (the player may have lit one meanwhile).
      */
     CompanionActionResult begin(String item) {
-        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для работы нужен загруженный мир.");
+        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed(CompanionFailures.WORK_NEEDS_WORLD);
         reset();
         if (level.dimension() == Level.END) return CompanionActionResult.failed(END);
         if (level.dimension() != Level.OVERWORLD && level.dimension() != Level.NETHER) return CompanionActionResult.failed(ELSEWHERE);

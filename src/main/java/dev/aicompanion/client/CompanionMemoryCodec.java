@@ -1,5 +1,7 @@
 package dev.aicompanion.client;
 
+import static dev.aicompanion.client.ChatMessages.message;
+
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -179,13 +181,6 @@ public final class CompanionMemoryCodec {
         if (firstLine < 0) return "";
         text = text.substring(firstLine + 1).strip();
         return text.endsWith("```") ? text.substring(0, text.length() - 3).strip() : text;
-    }
-
-    private static JsonObject message(String role, String content) {
-        JsonObject message = new JsonObject();
-        message.addProperty("role", role);
-        message.addProperty("content", content);
-        return message;
     }
 
     private static String clip(String text) {
