@@ -366,7 +366,7 @@ public final class CompanionDragonBlade {
             double dx = c.getX() - dragon.getX(), dz = c.getZ() - dragon.getZ(), d = Math.max(.1, Math.hypot(dx, dz));
             c.travel().reset();
             c.getNavigation().stop();
-            c.getMoveControl().setWantedPosition(c.getX() + dx / d * 4, c.getY(), c.getZ() + dz / d * 4, 1);
+            walkTo(c.getX() + dx / d * 4, c.getY(), c.getZ() + dz / d * 4);
             return;
         }
         if (!told) { told = true; c.endCrystals.say(GOING_IN); }
@@ -396,7 +396,13 @@ public final class CompanionDragonBlade {
         else if (c.tickCount - wayMovedAt > STUCK_FOR) { stand = wayFor = null; coolUntil = c.tickCount + COOL; return; }
         c.travel().reset();
         c.getNavigation().stop();
-        c.getMoveControl().setWantedPosition(next.getX() + .5, next.getY(), next.getZ() + .5, 1);
+        walkTo(next.getX() + .5, next.getY(), next.getZ() + .5);
+    }
+
+    /** Straight there, over a step in the ground: with no path, the steering itself jumps only right under its aim. */
+    private void walkTo(double x, double y, double z) {
+        c.getMoveControl().setWantedPosition(x, y, z, 1);
+        if (c.horizontalCollision && c.onGround()) c.getJumpControl().jump();
     }
 
     private DamageSource source(ServerLevel level) {
