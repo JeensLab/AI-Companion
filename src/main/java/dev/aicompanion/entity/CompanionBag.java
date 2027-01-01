@@ -314,9 +314,16 @@ final class CompanionBag {
         CompanionObtain.Trip trip = new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null,
                 c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel));
         var natural = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, false, barren);
-        if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows))) return c.places.withLava(natural);
+        if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows)))
+            return smeltRefusal(c.places.withLava(natural));
         var fallback = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, true, barren);
-        return c.places.withLava(fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback);
+        return smeltRefusal(c.places.withLava(fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback));
+    }
+
+    /** A chain that needs the furnace is refused at once with smelting off, before anything is gathered for it. */
+    private CompanionObtain.Plan smeltRefusal(CompanionObtain.Plan plan) {
+        if (c.batches().on() || plan.steps().stream().noneMatch(step -> "smelt_items".equals(step.type()))) return plan;
+        return new CompanionObtain.Plan(List.of(), "Плавка у меня выключена в настройках.");
     }
 
     private CompanionObtain.Plan planObtain(ServerLevel serverLevel, List<ItemStack> carried, boolean bench, String item, int count,

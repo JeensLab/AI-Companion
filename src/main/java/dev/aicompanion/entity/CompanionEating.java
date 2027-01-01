@@ -172,10 +172,10 @@ public final class CompanionEating {
         c.eating = ItemStack.EMPTY;
     }
 
-    static boolean hasFood(CompanionEntity c) { return !new CompanionEating(c).bestFood(1F, false).isEmpty(); }
+    static boolean hasFood(CompanionEntity c) { return c.meals.on && !new CompanionEating(c).bestFood(1F, false).isEmpty(); }
 
     /** What he would eat now, wounded as he is: the player's food he carries counts at half health or less. */
-    static boolean hasMeal(CompanionEntity c) { return !new CompanionEating(c).bestFood(c.getMaxHealth() - c.getHealth()).isEmpty(); }
+    static boolean hasMeal(CompanionEntity c) { return c.meals.on && !new CompanionEating(c).bestFood(c.getMaxHealth() - c.getHealth()).isEmpty(); }
 
     /**
      * His own food first. The player's food (from the chests, or made for them) only when he has none and is at half health or less: then a

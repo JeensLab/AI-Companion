@@ -236,7 +236,6 @@ public final class CompanionFurnaceBatches {
 
     /** Once a second: reads the furnaces of loaded chunks; the ones that are not ticking keep their clock still. */
     void tick(ServerLevel here) {
-        if (!on) return;
         for (Batch batch : List.copyOf(batches.values())) {
             ServerLevel level = here.getServer().getLevel(batch.dimension);
             if (level != null && takenAway(batch, level)) batches.remove(batch.id);
@@ -253,7 +252,7 @@ public final class CompanionFurnaceBatches {
      * dimension is gone, whose furnaces are lost or that he gave up on is released wherever it lies.
      */
     private void collectOrphans(ServerLevel here) {
-        if (owner.hasActiveWorkOrder() || owner.goals().outstanding() || queueBusy.getAsBoolean()
+        if (!on || owner.hasActiveWorkOrder() || owner.goals().outstanding() || queueBusy.getAsBoolean()
                 || owner.autonomy().running() || owner.autonomy().playerStopped()) return;
         boolean goalWorks = CompanionAgenda.suppressesDeeds(owner);
         for (Batch batch : List.copyOf(batches.values())) {
@@ -310,6 +309,7 @@ public final class CompanionFurnaceBatches {
 
     /** A cooked orphan here: a long goal collects it at the boundary of its steps, before anything else. -1 when there is none. */
     long readyOrphan(ServerLevel level) {
+        if (!on) return -1;
         for (Batch batch : List.copyOf(batches.values())) {
             if (!batch.orphan || batch.dimension != level.dimension() || batch.failures >= MAX_COLLECT_FAILURES) continue;
             refresh(batch, level);
@@ -320,6 +320,7 @@ public final class CompanionFurnaceBatches {
 
     /** What every batch {@link #readyOrphan} would send him for holds: whether the trip can wait is asked of all of them. */
     List<Item> readyOutputs(ServerLevel level) {
+        if (!on) return List.of();
         List<Item> outputs = new ArrayList<>();
         for (Batch batch : List.copyOf(batches.values())) {
             if (!batch.orphan || batch.dimension != level.dimension() || batch.failures >= MAX_COLLECT_FAILURES) continue;
@@ -604,7 +605,6 @@ public final class CompanionFurnaceBatches {
 
     /** Why a collection cannot even begin; null when it can. */
     String collectRefusal(String item) {
-        if (!on) return "Плавка у меня выключена в настройках.";
         Batch batch = find(item);
         if (batch == null) return "Партии плавки нет: её уже забрали или отпустили.";
         if (owner.level().dimension() != batch.dimension) return "Печи этой партии в другом измерении, отсюда за ними не сходить.";

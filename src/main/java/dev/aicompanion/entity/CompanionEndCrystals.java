@@ -145,7 +145,17 @@ public final class CompanionEndCrystals {
      * can try stands. Not following the player (told to stay or to guard), only while an arrow gets to it from where he is.
      */
     boolean wanted() {
-        if (!on || !hisFight()) { cage.release(); hand.release(); return false; }
+        if (!hisFight()) { cage.release(); hand.release(); return false; }
+        if (!on) {
+            // The crystals are the player's, but how many stand is read all the same: they keep him off the dragon as before.
+            cage.release(); hand.release();
+            shooting = false; crystal = null;
+            if (scannedAt == 0 || c.tickCount - scannedAt >= FLIGHT_EVERY) {
+                scannedAt = c.tickCount;
+                crystalsLeft = !standing((ServerLevel) c.level()).isEmpty();
+            }
+            return false;
+        }
         ServerLevel level = (ServerLevel) c.level();
         // The crystals are looked over with the flight, not every tick: the box is some four hundred chunks wide, and a flight that
         // fails flies all its pitches. So also with no crystal at hand (guarding a walking player, none to be hit from here).
@@ -267,18 +277,26 @@ public final class CompanionEndCrystals {
         toldLeft = toldCutOff = toldHeld = false;
         ServerLevel level = (ServerLevel) c.level();
         List<EndCrystal> standing = standing(level);
+        crystalsLeft = !standing.isEmpty();
         List<EndCrystal> shut = shut(level, standing);
         int caged = shut.size();
         boolean open = standing.size() > caged, bow = c.archery.armed(), sword = blade.on() && c.equipment.hasMeleeWeapon();
         boolean forDragon = dragon.on() && bow || sword;
         boolean byHand = !bow && hand.could(level, standing.stream().filter(one -> !shut.contains(one)).toList());
+        boolean join = on ? (open ? bow || byHand : forDragon) : forDragon;
         // A guard holds him from walking to a stand or to the dragon: dropped, with a word of it, only for a fight he can join.
         String guard = "";
         if (!c.isProtecting()) c.setFollowing(true);
-        else if (open ? bow || byHand : forDragon) { c.setFollowing(true); guard = " Охрану пока снял."; }
+        else if (join) { c.setFollowing(true); guard = " Охрану пока снял."; }
         String off = dragon.on() || blade.on() ? "" : " Самого дракона бить ты выключил в настройках.";
         String need = " Бить дракона нечем: дай " + (dragon.on() ? "лук и стрелы." : "меч.");
         String after = !off.isEmpty() ? off : forDragon ? "" : need;
+        if (!on) {
+            String stones = "Кристаллы за тобой: их не трогаю.";
+            if (!forDragon) return CompanionActionResult.blocked((stones + after + guard).strip());
+            return CompanionActionResult.ok(stones + (crystalsLeft ? " Бью дракона, когда их не станет."
+                    : dragon.on() && bow ? " Бью дракона!" : " Сядет на портал — порублю." + (dragon.on() ? " Дашь лук и стрелы — буду и стрелять." : "")) + guard);
+        }
         if (open) {
             // The answer is what the reflex would say as it starts.
             if (bow) toldStart = true; else if (byHand) hand.firstClimb(); else toldNoBow = need(level, standing, shut).replaceAll("\\d+", "");

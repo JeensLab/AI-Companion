@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionAgendaData;
+import dev.aicompanion.entity.CompanionEating;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import java.util.List;
@@ -36,6 +37,7 @@ public final class CompanionAgendaDangerTests {
     @AfterBatch(batch = "agenda_danger_again") public static void afterDangerAgain(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_danger_hurt") public static void afterDangerHurt(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_danger_stopped") public static void afterDangerStopped(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_danger_eating_off") public static void afterDangerEatingOff(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     /**
      * Ticket 279: a goal stopped by a danger that lasted the minute goes on by itself once it is gone, and says so once; the next such
@@ -93,6 +95,32 @@ public final class CompanionAgendaDangerTests {
     @GameTest(template = "tall_tree", batch = "agenda_danger_hurt", timeoutTicks = 2400)
     public static void aHurtManWithNoFoodStaysStoppedUntilTold(GameTestHelper h) {
         afterDangerStop(h, c -> c.setHealth(4), player -> { });
+    }
+
+    /** Hurt with eating off, bread in the bag is no meal: the danger stop asks for help instead of waiting for a lunch that will not come. */
+    @GameTest(template = "tall_tree", batch = "agenda_danger_eating_off", timeoutTicks = 2400)
+    public static void hurtWithEatingOffAsksForHelpThoughFoodIsInTheBag(GameTestHelper h) {
+        var player = CompanionAgendaDeathTests.survivalPlayer(h);
+        var c = CompanionAgendaDeathTests.body(h, player);
+        ironFor(h, c);
+        c.setItem(5, new ItemStack(Items.BREAD, 8));
+        CompanionEating.setOn(c, false);
+        CompanionAgendaDeathTests.start(h, player);
+        var server = h.getLevel().getServer();
+        var foe = CompanionAgendaDeathTests.standingFoe(h, 25);
+        var lines = new java.util.ArrayList<String>();
+        int[] serial = {0};
+        h.onEachTick(() -> {
+            if (serial[0] != c.autonomyLineSerial()) { serial[0] = c.autonomyLineSerial(); lines.add(c.autonomyLine()); }
+            c.setHealth(4);
+            c.setTarget(foe);
+            var goal = CompanionAgenda.goal(server, player.getUUID());
+            if (goal.state() == CompanionAgenda.State.BLOCKED) {
+                h.assertTrue(goal.reason().contains("нужна твоя помощь"), "Stopped without asking for help: " + goal.reason());
+                h.assertTrue(said(lines, "нужна твоя помощь. Скажи «продолжай»") == 1, "The hurt man did not ask: " + lines);
+                h.succeed();
+            }
+        });
     }
 
     /** «Стой» after a danger stop is never taken back by the quiet that follows. */
