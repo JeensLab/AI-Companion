@@ -314,6 +314,11 @@ final class CompanionBag {
         CompanionObtain.Trip trip = new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null,
                 c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel));
         var natural = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, false, barren);
+        // Planks that stand only in builds, and no tree to saw new ones of: said so, not as a missing tree alone (432).
+        if (wanted0 != null && new ItemStack(wanted0).is(net.minecraft.tags.ItemTags.PLANKS)
+                && natural.steps().stream().anyMatch(step -> "gather_wood".equals(step.type()) && !woodAvailable(serverLevel, step.item()))
+                && !CompanionGroupLookup.visibleCounts(c, "#minecraft:planks").isEmpty())
+            return new CompanionObtain.Plan(List.of(), "Доски рядом есть только в постройках — ради заказа их не ломаю, а дерева для новых не вижу.");
         if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows))) return c.places.withLava(natural);
         var fallback = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, true, barren);
         return c.places.withLava(fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback);
@@ -479,6 +484,8 @@ final class CompanionBag {
             CompanionWaySearch.skipped(c.diagnosticTrace(), wanted, "листва — своё дело листвы (CompanionLeaves)");
             return null;
         }
+        // A standing plank block is somebody's build, the player's or a village's: an order never breaks it (432). «Сломай все» does.
+        if (new ItemStack(wanted).is(net.minecraft.tags.ItemTags.PLANKS)) return new CompanionReach.Available(0, 0);
         return CompanionWaySearch.available(c, level, wanted, CompanionPickingSearch.requested(c, level, wanted, own));
     }
 

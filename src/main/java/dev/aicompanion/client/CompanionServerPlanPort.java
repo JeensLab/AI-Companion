@@ -467,7 +467,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 // «Все такие блоки»: only the blocks that stand, of every member of the kind, with no craft ahead of them.
                 java.util.List<PlannedAction> all = new java.util.ArrayList<>();
                 for (var entry : counts.entrySet()) {
-                    all.add(new PlannedAction("gather_block", 0, entry.getValue(), entry.getKey()));
+                    // A step gathers at most a stack: more that stands is taken in several.
+                    for (int left = entry.getValue(); left > 0; left -= 64)
+                        all.add(new PlannedAction("gather_block", 0, Math.min(64, left), entry.getKey()));
                     all.add(new PlannedAction("verify_item", 0, entry.getValue(), entry.getKey()));
                 }
                 return new CompanionPlanRunner.Expansion(java.util.List.copyOf(all), null);

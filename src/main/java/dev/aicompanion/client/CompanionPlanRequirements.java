@@ -260,6 +260,8 @@ public final class CompanionPlanRequirements {
             String withoutPoliteness = text.replaceAll("\\bне (забудь|забывай|стесняйся|бойся)\\b", " ");
             if (withoutPoliteness.matches("(?sU).*\\b(не|нельзя|нет)\\b.*")) return decoded;
         }
+        // «Все доски» is no order of one: how many and from where is the model's, as for the router (itemOrder).
+        if (text.matches("(?sU).*\\b(все|всю|весь)\\b.*")) return decoded;
         if (!text.matches("(?sU).*\\b((?:до|да)будь|раздобудь|сломай|сорви|нарви|накопай|выкопай|принеси|притащи)\\b.*")) return decoded;
         // A question that only asks something keeps its words, as for the line above.
         if (text.contains("?") && !text.matches("(?s).*(можешь|сможешь|давай|пожалуйста).*")) return decoded;
