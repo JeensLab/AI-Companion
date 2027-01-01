@@ -199,106 +199,200 @@ public final class CompanionDragonGoalTests {
         h.runAtTickTime(400, () -> h.succeedIf(() -> h.assertTrue(s.state().equals(TOGETHER) && s.count(Items.ARROW) == 64, "Went for arrows: " + s.count(Items.ARROW) + " " + s.told())));
     }
 
-    /** Short of arrows with nothing to make them of, put off; a chicken and gravel come about, and he gets more before the dragon. */
+    /** 96 arrows made, 16 left after the Nether: home again, before the way to the stronghold, he digs the flint and makes more. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 6000)
-    public static void theArrowsShortAreGotWhereThereIsGravelAndAChicken(GameTestHelper h) { moreArrows(h, false); }
+    public static void arrowsSpentInTheNetherAreMadeUpBeforeTheStronghold(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.start();
+        come(s, "set_out", "trip:nether", "trip:fortress", "eyes");
+        boolean[] spent = {false};
+        h.onEachTick(() -> {
+            if (spent[0] || !s.state().equals(TOGETHER)) return;
+            spend(h, s);
+            spent[0] = true;
+        });
+        h.succeedWhen(() -> h.assertTrue(spent[0] && s.count(Items.ARROW) >= 32, "Arrows " + s.count(Items.ARROW) + ": " + s.told()));
+    }
 
-    /** «Стоп» in the middle of that go holds the goal, and «продолжай» has him finish it. */
+    /** «Стоп» in the middle of that try holds the goal, and «продолжай» has him finish it. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 6000)
-    public static void stopInTheMiddleOfTheGoForArrowsAndGoOn(GameTestHelper h) { moreArrows(h, true); }
-
-    private static void moreArrows(GameTestHelper h, boolean stop) {
-        var s = shortOfArrows(h, 60);
+    public static void stopInTheTryForArrowsAndGoOn(GameTestHelper h) {
+        var s = triesBeforeTheStronghold(h);
         int[] step = {0};
         long[] at = {0};
         h.onEachTick(() -> {
-            h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told());
-            if (step[0] == 0 && s.state().equals(TOGETHER) && s.saved().getBoolean("BowPutOff")) {
-                for (int x = 20; x < 24; x++) for (int z = 14; z < 18; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.GRAVEL);
-                s.c.setItem(12, new ItemStack(Items.FEATHER, 16));
-                h.spawn(EntityType.CHICKEN, 12, 1, 22).setNoAi(true);
-                s.goal().restOver();
-                step[0] = 1;
-            } else if (step[0] == 1 && !s.saved().getBoolean("BowPutOff") && CompanionAgenda.running(s.p.getUUID())) {
-                if (stop) {
-                    s.order("stop");
-                    h.assertTrue(s.goal().state() == CompanionAgenda.State.HELD, "Stop did not hold the goal: " + s.told());
-                }
-                step[0] = 2; at[0] = h.getTick();
-            } else if (step[0] == 2 && stop && h.getTick() == at[0] + 60) {
-                h.assertTrue(s.goal().state() == CompanionAgenda.State.HELD && s.count(Items.ARROW) == 60, "Went on after «стоп»: " + s.told());
+            if (step[0] == 0 && trying(s)) {
+                s.order("stop");
+                h.assertTrue(s.goal().state() == CompanionAgenda.State.HELD, "Stop did not hold the goal: " + s.told());
+                step[0] = 1; at[0] = h.getTick();
+            } else if (step[0] == 1 && h.getTick() == at[0] + 60) {
+                h.assertTrue(s.goal().state() == CompanionAgenda.State.HELD && s.count(Items.ARROW) == 16, "Went on after «стоп»: " + s.told());
                 s.order("goal_resume");
+                step[0] = 2;
             }
         });
-        h.succeedWhen(() -> {
-            h.assertTrue(step[0] == 2 && s.count(Items.ARROW) >= 64, "Step " + step[0] + ", arrows " + s.count(Items.ARROW) + ": " + s.told());
-            CompanionPortalBuildTests.putOut(h);
-        });
+        h.succeedWhen(() -> h.assertTrue(step[0] == 2 && s.count(Items.ARROW) >= 32, "Step " + step[0] + ": " + s.told()));
     }
 
-    /** No gravel anywhere: more feathers are a reason for a few goes and no more, and the goal goes on with the arrows it has. */
-    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 4000)
-    public static void theGoesForArrowsNotToBeGotRunOut(GameTestHelper h) {
-        var s = shortOfArrows(h, 48);
-        int[] goes = {0}, feathers = {4}, quiet = {0};
-        // Counted from the wait on: the one more go at the portal is behind him by then.
-        boolean[] putOff = {false}, waits = {false};
+    /** «За мной» in the middle of the try: he comes along and does not go for the arrows again. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 2000)
+    public static void followMeEndsTheTryForArrows(GameTestHelper h) {
+        var s = triesBeforeTheStronghold(h);
+        long[] at = {0};
         h.onEachTick(() -> {
-            h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told());
-            boolean now = s.saved().getBoolean("BowPutOff");
-            waits[0] |= now && s.state().equals(TOGETHER);
-            if (waits[0] && putOff[0] && !now) goes[0]++;
-            putOff[0] = now;
-            if (!now || !s.state().equals(TOGETHER) || h.getTick() % 40 != 0) return;
-            s.c.setItem(12, new ItemStack(Items.FEATHER, feathers[0]++));
-            s.goal().restOver();
-            quiet[0]++;
+            if (at[0] == 0 && trying(s)) {
+                s.order("follow");
+                at[0] = h.getTick();
+            } else if (at[0] != 0) {
+                s.goal().restOver();
+                h.assertTrue(s.state().equals(TOGETHER), "Went for the arrows again: " + s.told());
+            }
         });
-        h.succeedWhen(() -> {
-            h.assertTrue(quiet[0] > 12 && goes[0] == 3 && s.state().equals(TOGETHER), "Goes " + goes[0] + " after " + quiet[0] + " finds: " + s.told());
-            h.assertTrue(s.count(Items.ARROW) == 48, "Arrows " + s.count(Items.ARROW));
-            CompanionPortalBuildTests.putOut(h);
-        });
+        h.succeedWhen(() -> h.assertTrue(at[0] != 0 && h.getTick() > at[0] + 200, "No try: " + s.told()));
     }
 
-    /** With 64 arrows a chicken and feathers are no reason to leave the road. */
+    /** Nothing to make arrows of, before the portal and before the stronghold: the count is said once and the goal goes on. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 3000)
-    public static void arrowsEnoughAreNotGoneForAgain(GameTestHelper h) {
-        var s = shortOfArrows(h, 64);
-        int[] waited = {0};
-        h.onEachTick(() -> {
-            if (waited[0] == 0 && !(s.state().equals(TOGETHER) && s.saved().getBoolean("BowPutOff")) || waited[0] > 100) return;
-            if (waited[0]++ == 0) {
-                s.c.setItem(12, new ItemStack(Items.FEATHER, 16));
-                h.spawn(EntityType.CHICKEN, 12, 1, 22).setNoAi(true);
-            }
-            s.goal().restOver();
-            h.assertTrue(s.state().equals(TOGETHER) && s.saved().getBoolean("BowPutOff"), "Went for arrows: " + s.told());
-        });
-        h.succeedWhen(() -> {
-            h.assertTrue(waited[0] > 100, "Waited " + waited[0] + ": " + s.told());
-            CompanionPortalBuildTests.putOut(h);
-        });
-    }
-
-    /** A bow, that many arrows and sticks, no flint and no feathers, by a lit portal. */
-    private static Scene shortOfArrows(GameTestHelper h, int arrows) {
-        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, arrows));
-        s.c.setItem(10, new ItemStack(Items.STICK, 16));
+    public static void arrowsNotToBeGotAreToldOnce(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 16));
         CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
         s.start();
+        int[] told = {0}, step = {0};
+        String[] last = {""};
+        h.onEachTick(() -> {
+            h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told());
+            String line = s.c.autonomyLine();
+            if (!line.equals(last[0]) && line.startsWith("Стрел у меня 16")) told[0]++;
+            last[0] = line;
+            boolean off = s.saved().getBoolean("BowPutOff");
+            if (step[0] == 0 && off && s.state().equals(TOGETHER)) {
+                come(s, "trip:nether", "trip:fortress", "eyes");
+                step[0] = 1;
+            } else if (step[0] == 1 && !off) step[0] = 2;
+            else if (step[0] == 2 && off && s.state().equals(TOGETHER)) step[0] = 3;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 3 && told[0] == 1, "Step " + step[0] + ", told " + told[0] + ": " + s.told());
+            h.assertTrue(s.mark("найти крепость Края").equals("CURRENT") && s.count(Items.ARROW) == 16, "Not on the way: " + CompanionAgendaView.of(s.c).lines());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** Before the portal too: they have set out, the arrows are shot, and with the makings in the bag they are made up. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 1200)
+    public static void arrowsShortBeforeThePortalAreMadeUp(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.start();
+        makings(s, 4);
+        come(s, "set_out");
+        h.succeedWhen(() -> h.assertTrue(s.count(Items.ARROW) == 32, "Arrows " + s.count(Items.ARROW) + ": " + s.told()));
+    }
+
+    /** With 64 arrows the makings in the bag are no reason for another step. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void arrowsEnoughAreNotGoneForAgain(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.start();
+        makings(s, 4); s.c.setItem(8, new ItemStack(Items.ARROW, 64));
+        come(s, "set_out", "trip:nether", "trip:fortress", "eyes");
+        stays(h, s, 64);
+    }
+
+    /** Down in his mine he does not climb out for arrows, at the way to the stronghold or at the End's door. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void downInTheMineNoArrowsAreGoneFor(GameTestHelper h) { downInTheMine(h, "set_out", "trip:nether", "trip:fortress", "eyes"); }
+
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void downInTheMineAtTheEndsDoorHeStays(GameTestHelper h) { downInTheMine(h, "set_out", "trip:nether", "trip:fortress", "eyes", "trip:stronghold"); }
+
+    /** At the End's door with arrows to shoot there is no step back for more. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void atTheEndsDoorFewArrowsDoNotSendHimBack(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.start();
+        makings(s, 4); s.c.setItem(8, new ItemStack(Items.ARROW, 48));
+        come(s, "set_out", "trip:nether", "trip:fortress", "eyes", "trip:stronghold");
+        stays(h, s, 48);
+    }
+
+    /** With the player far off nothing is started; the try is there when he is back. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 2000)
+    public static void noTryForArrowsWithThePlayerFarOff(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.start();
+        makings(s, 4);
+        come(s, "set_out", "trip:nether", "trip:fortress", "eyes");
+        var home = s.p.position();
+        var stood = s.c.position();
+        var far = h.absoluteVec(new net.minecraft.world.phys.Vec3(-24, 1, -24));
+        s.p.teleportTo(far.x, far.y, far.z);
+        h.runAtTickTime(200, () -> {
+            h.assertTrue(s.count(Items.ARROW) == 16, "Went with the player far off: " + s.told());
+            s.p.teleportTo(home.x, home.y, home.z);
+            // He has set off after the far player meanwhile.
+            s.c.teleportTo(stood.x, stood.y, stood.z);
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 200 && s.count(Items.ARROW) == 32, "Arrows " + s.count(Items.ARROW) + ": " + s.told()));
+    }
+
+    /** At night nothing is started and nothing waited for; by day he goes, and a try that fails leaves him on the road. */
+    @GameTest(template = "tall_tree", batch = "arrows_night", timeoutTicks = 3000)
+    public static void noTryForArrowsAndNoWaitAtNight(GameTestHelper h) {
+        h.getLevel().setDayTime(18000);
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 16));
+        s.start();
+        come(s, "set_out", "trip:nether", "trip:fortress", "eyes");
+        int[] step = {0};
+        h.onEachTick(() -> {
+            if (step[0] == 0) {
+                h.getLevel().setDayTime(18000);
+                if (h.getTick() < 100) return;
+                h.assertTrue(s.state().equals(TOGETHER) && !s.saved().getBoolean("BowPutOff"), "Tried at night: " + s.told());
+                h.getLevel().setDayTime(1000);
+                step[0] = 1;
+            } else if (step[0] == 1 && trying(s)) {
+                h.getLevel().setDayTime(18000);
+                step[0] = 2;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 2 && s.saved().getBoolean("BowPutOff") && s.state().equals(TOGETHER), "Step " + step[0] + ", waits: " + s.told());
+            h.getLevel().setDayTime(1000);
+        });
+    }
+
+    /** 16 arrows, the feathers and sticks for one lot, a flint short, and gravel to dig it from. */
+    private static void spend(GameTestHelper h, Scene s) {
+        makings(s, 3);
+        s.c.setItem(13, new ItemStack(Items.STONE_SHOVEL));
+        for (int x = 20; x < 24; x++) for (int z = 14; z < 18; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.GRAVEL);
+    }
+
+    private static void makings(Scene s, int flint) {
+        s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 16)); s.c.setItem(20, ItemStack.EMPTY);
+        s.c.setItem(10, new ItemStack(Items.STICK, 4)); s.c.setItem(11, new ItemStack(Items.FEATHER, 4)); s.c.setItem(12, new ItemStack(Items.FLINT, flint));
+    }
+
+    private static Scene triesBeforeTheStronghold(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.start();
+        spend(h, s);
+        come(s, "set_out", "trip:nether", "trip:fortress", "eyes");
         return s;
     }
 
-    /** At the End's door short of arrows, with the makings in the bag, they are made up first. */
-    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 2400)
-    public static void atTheEndsDoorTheArrowsShortAreMadeUp(GameTestHelper h) {
-        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 48));
-        s.c.setItem(10, new ItemStack(Items.STICK, 16)); s.c.setItem(11, new ItemStack(Items.FEATHER, 16)); s.c.setItem(12, new ItemStack(Items.FLINT, 16));
-        s.start();
-        come(s, "set_out", "trip:nether", "trip:fortress", "eyes", "trip:stronghold");
-        set(s, "bowPutOff", true);
-        h.succeedWhen(() -> h.assertTrue(s.count(Items.ARROW) == 96, "Arrows " + s.count(Items.ARROW) + ": " + s.told()));
+    /** The one more try for the arrows is under way. */
+    private static boolean trying(Scene s) { return !s.state().equals(TOGETHER) && CompanionAgenda.running(s.p.getUUID()); }
+
+    private static void downInTheMine(GameTestHelper h, String... reached) {
+        var s = scene(h); s.kit(); s.start();
+        makings(s, 4);
+        come(s, reached);
+        for (int x = 12; x <= 20; x++) for (int z = 12; z <= 20; z++) h.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
+        s.c.mineSite().start(s.c.blockPosition().above(8), net.minecraft.core.Direction.EAST);
+        h.assertTrue(CompanionFacts.of(s.c).belowMine(), "The scene is not down in a mine");
+        stays(h, s, 16);
+    }
+
+    private static void stays(GameTestHelper h, Scene s, int arrows) {
+        h.onEachTick(() -> {
+            if (h.getTick() > 20) h.assertTrue(s.state().equals(TOGETHER) && s.count(Items.ARROW) == arrows, "Went for arrows: " + s.count(Items.ARROW) + " " + s.told());
+        });
+        h.runAtTickTime(300, h::succeed);
     }
 
     private static void set(Scene s, String name, Object value) {

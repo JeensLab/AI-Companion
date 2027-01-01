@@ -37,7 +37,8 @@ final class CompanionAgendaWaits {
      */
     static boolean forDaylight(CompanionAgendaData data, Goal goal, Milestone milestone, CompanionEntity c, List<Integer> before, Throwable error) {
         String what = error != null || !c.level().isNight() ? null : CompanionFarRange.heldByNight(c);
-        if (what == null) return false;
+        // A bow or arrows gone for once more do not hold the road till morning.
+        if (what == null || milestone.kind() == Kind.BOW && goal.reached.contains(CompanionAgendaTogether.BOW_AGAIN)) return false;
         CompanionFacts facts = CompanionFacts.of(c);
         var all = goal.book().milestones();
         if (before == null || milestone.satisfied(facts, goal.fallback, all) || !milestone.progress(facts, goal.fallback, all).equals(before)) return false;
