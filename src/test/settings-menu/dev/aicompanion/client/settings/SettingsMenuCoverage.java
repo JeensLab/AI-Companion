@@ -36,9 +36,15 @@ public final class SettingsMenuCoverage {
         checkFoeCallSwitch();
         checkBuildingCallSwitch();
         checkKeyClash();
+        checkActionRegistry();
         dev.aicompanion.client.OutfitFilesCheck.run();
         dev.aicompanion.client.SessionCleanupCheck.run();
         SettingsTransferCheck.run();
+    }
+
+    /** Every catalog link action has a handler in the screen's registry. */
+    private static void checkActionRegistry() {
+        new CompanionSettingsActions();
     }
 
     /** The keys page names what else answers to a key of the mod in the world, and no key that is free there. */
