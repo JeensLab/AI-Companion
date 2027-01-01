@@ -36,7 +36,7 @@ import java.util.Map;
  * The search asks {@link #verdict}; the walk is driven by {@link #tick}.
  */
 public final class CompanionIronDoors {
-    /** Blocks around the door in which an opener counts, and how far he reaches one (a player's reach is 4.5). */
+    /** Blocks around the door in which an opener counts; how far he reaches one is {@link CompanionReach#WORK_REACH}. */
     private static final int AROUND = 2;
     /** Ticks the search is told it costs to open a door (the press, the wait) and to break one beyond its swings (the tool taken, the drop picked up). */
     static final float OPEN_TICKS = 12, BREAK_EXTRA = 10;

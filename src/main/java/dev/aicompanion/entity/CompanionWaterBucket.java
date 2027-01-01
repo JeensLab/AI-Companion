@@ -55,7 +55,6 @@ final class CompanionWaterBucket {
      * later and on five ticks after that, so with something there it would wash away (a crop, a torch) he scoops it before it runs.
      */
     private static final int STAND = 9, STAND_BY_THINGS = 4;
-    /** A player's reach for a block: the block interaction range. */
     /** He says what the bucket did at most this often (ticks): a dragon may fling him again and again (decided 05.11). */
     private static final int TALK = 1200;
     /** How long his water may stand before he gives it up (ticks): 30 seconds (decided 05.11). */
@@ -332,7 +331,7 @@ final class CompanionWaterBucket {
         BlockPos clicked = holdsWater(level, cell, level.getBlockState(cell)) ? cell : cell.below();
         var shape = level.getBlockState(clicked).getShape(level, clicked);
         AABB outline = shape.isEmpty() ? new AABB(clicked) : shape.bounds().move(clicked);
-        return outline.distanceToSqr(c.getEyePosition()) <= CompanionReach.WORK_REACH * CompanionReach.WORK_REACH;
+        return outline.distanceToSqr(c.getEyePosition()) <= CompanionSight.REACH_SQR;
     }
 
     /** Pours this bucket into the cell; the journal keeps the health the landing would have cost him. */
@@ -373,7 +372,7 @@ final class CompanionWaterBucket {
     /** Within his reach and in his sight, as a player's bucket reaches: not through a wall. */
     private boolean reachable(BlockPos cell) {
         Vec3 eyes = c.getEyePosition(), water = Vec3.atCenterOf(cell);
-        if (eyes.distanceToSqr(water) > CompanionReach.WORK_REACH * CompanionReach.WORK_REACH) return false;
+        if (eyes.distanceToSqr(water) > CompanionSight.REACH_SQR) return false;
         BlockHitResult hit = c.level().clip(new ClipContext(eyes, water, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(cell);
     }

@@ -15,6 +15,8 @@ public final class CompanionSight {
     /** A player's reach from the eyes to a block, one rule for every way and pickup ({@link CompanionReach#WORK_REACH}). */
     public static final double REACH = CompanionReach.WORK_REACH;
     public static final double REACH_SQR = REACH * REACH;
+    /** How close a cell he stands at must be to work a block from there: a walk ends off its centre, so this keeps a margin. */
+    public static final double STAND_REACH = REACH - .6;
 
     private CompanionSight() { }
 
@@ -64,6 +66,6 @@ public final class CompanionSight {
     public static boolean handReaches(CompanionEntity c, ServerLevel level, BlockPos cell, boolean fromFeet) {
         Vec3 eyes = c.getEyePosition();
         if (new AABB(cell).distanceToSqr(eyes) <= REACH_SQR && inSight(level, c, eyes, cell, REACH + 1)) return true;
-        return fromFeet && inSight(level, c, Vec3.atBottomCenterOf(c.blockPosition()).add(0, c.getEyeHeight(), 0), cell, REACH - .6);
+        return fromFeet && inSight(level, c, Vec3.atBottomCenterOf(c.blockPosition()).add(0, c.getEyeHeight(), 0), cell, STAND_REACH);
     }
 }

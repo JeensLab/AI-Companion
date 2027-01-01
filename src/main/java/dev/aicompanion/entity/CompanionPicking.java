@@ -48,7 +48,6 @@ public final class CompanionPicking {
     static final int LAST_STEP = 20;
     /** Blocks of water over a block on the bed he dives for: half his breath down and up again, as the dive for a foe. */
     static final int DEEP = 10;
-    /** A player's reach, from the eyes to the middle of the block. */
     /** How far from a leaf a cell he works it from may be: the same reach the stand cells are searched in. */
     static final double LEAF_REACH = 3.5;
     static final double STAND_REACH = 3.5;

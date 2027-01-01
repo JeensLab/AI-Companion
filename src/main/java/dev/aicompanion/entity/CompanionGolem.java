@@ -56,7 +56,6 @@ public final class CompanionGolem {
     static final String TAKEN = "Место голема кто-то занял — построю заново по новой просьбе.";
     static final String NOT_ALIVE = "Голем не ожил — блоки стоят, как я их поставил.";
     static final String RAIN = " Идёт дождь: снеговик под ним тает, укрой его.";
-    /** A player's reach for a block (CompanionCobbleGen). */
     /** How far from the player the golem may stand (blocks). */
     private static final int SITE = 6;
     /** Walks to one place before it is passed over; ticks a cell is waited for to be free, and the carved pumpkin's seeds to be picked up. */
@@ -405,7 +404,7 @@ public final class CompanionGolem {
         AABB room = site.room();
         for (BlockPos stand : BlockPos.betweenClosed(cell.offset(-4, -3, -4), cell.offset(4, 2, 4)))
             if (!room.intersects(new AABB(stand)) && CompanionMiningNavigation.standable(c, stand)
-                    && CompanionSight.inSight(level, c, Vec3.atBottomCenterOf(stand).add(0, c.getEyeHeight(), 0), cell, CompanionReach.WORK_REACH - .6)) cells.add(stand.immutable());
+                    && CompanionSight.inSight(level, c, Vec3.atBottomCenterOf(stand).add(0, c.getEyeHeight(), 0), cell, CompanionSight.STAND_REACH)) cells.add(stand.immutable());
         return cells;
     }
 

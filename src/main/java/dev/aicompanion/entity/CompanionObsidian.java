@@ -45,7 +45,6 @@ final class CompanionObsidian {
     static final String NOT_SET = "Лава не застыла — обсидиан не вышел.";
     static final String FULL_BAG = "Сумка забита — некуда сложить обсидиан.";
     static final String WATER_LEFT = "Не дотянулся до своей воды — осталась у лавы.";
-    /** A player's reach for a block, as his bucket has it (CompanionWaterBucket); a cell to stand at keeps a margin. */
     /** Lava and obsidian above and below his feet that are looked at (blocks), as water is (CompanionWaterFill). */
     static final int DEPTH = 32;
     /** Pours one order takes at most, walks to one place before it is passed over, lava cells of one pond remembered as his. */

@@ -11,7 +11,6 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Blocks;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /**

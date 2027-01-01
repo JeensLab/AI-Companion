@@ -13,8 +13,6 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Matrix4f;
 
-import java.util.HashSet;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -32,7 +30,6 @@ final class CompanionMarker {
     private static final double NEAR = 12;
     /** The outline's gold. */
     private static final int GOLD = 0xFFFFD54A;
-    private static final Set<UUID> outlined = new HashSet<>();
     /** Whether the game draws him now (then the outline is his marker). */
     private static boolean present;
     /** His place for the mark, the world it holds for, and the world of a question to the server still unanswered. */
@@ -62,7 +59,7 @@ final class CompanionMarker {
      * within the entity distance (96 blocks at render distance 12, 64 at 8) — in between nothing showed him.
      */
     static void tick() {
-        outlined.clear(); present = false;
+        present = false;
         Minecraft minecraft = Minecraft.getInstance();
         var player = minecraft.player;
         var level = minecraft.level;
@@ -80,7 +77,6 @@ final class CompanionMarker {
             present = true;
             boolean marked = player.distanceTo(companion) > NEAR || !player.hasLineOfSight(companion);
             companion.setClientOutlined(marked);
-            if (marked) outlined.add(companion.getUUID());
         }
         if (present) { far = null; return; }
         if (undrawn != null) {

@@ -81,7 +81,7 @@ final class CompanionPortalBuild {
     private static final String CHARGE = "minecraft:fire_charge";
     /** A chest with obsidian for the frame is looked for this near the frame (blocks). */
     private static final int OBSIDIAN_FIND = 16;
-    /** A player's reach for a block; walks to the place before he gives it up; ticks a block he set takes; how long he waits for someone in the way. */
+    /** Walks to the place before he gives it up; ticks a block he set takes; how long he waits for someone in the way; the reach is {@link CompanionReach#WORK_REACH}. */
     private static final int LEGS = 8, PLACE_TICKS = 4, WAIT_TICKS = 100;
     /** How long he tries to pick up what lies in the frame before he says he cannot (ticks). */
     private static final int PICK_TICKS = 200;
@@ -234,7 +234,7 @@ final class CompanionPortalBuild {
         // the frame he steps in for, the frame not lit yet.
         Vec3 eyes = c.getEyePosition();
         if (!selfWalk && (!c.onGround() || frame.box().intersects(c.getBoundingBox())
-                || new AABB(step.cell()).distanceToSqr(eyes) > CompanionReach.WORK_REACH * CompanionReach.WORK_REACH || !visible(level, eyes, step.cell()))) {
+                || new AABB(step.cell()).distanceToSqr(eyes) > CompanionSight.REACH_SQR || !visible(level, eyes, step.cell()))) {
             c.workStatus("Иду строить портал.");
             // Come to a place it is still not seen from (a column set since hides it): that place is no good any more.
             if (path != null && w.route.legOver() && stands.remove(c.blockPosition())) path = null;
@@ -764,7 +764,7 @@ final class CompanionPortalBuild {
             BlockPos stand = f.cell(i, dy).relative(f.front(), d).immutable();
             if (!CompanionMiningNavigation.standable(c, stand)) continue;
             Vec3 eyes = Vec3.atBottomCenterOf(stand).add(0, c.getEyeHeight(), 0);
-            if (all.stream().allMatch(cell -> new AABB(cell).distanceToSqr(eyes) <= CompanionReach.WORK_REACH * CompanionReach.WORK_REACH)) cells.add(stand);
+            if (all.stream().allMatch(cell -> new AABB(cell).distanceToSqr(eyes) <= CompanionSight.REACH_SQR)) cells.add(stand);
         }
         return cells;
     }

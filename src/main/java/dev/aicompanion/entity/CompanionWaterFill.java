@@ -36,8 +36,6 @@ final class CompanionWaterFill {
     static final String NO_WAY = "Вижу воду, но не могу к ней подойти.";
     static final String FULL_BAG = "Сумка забита — некуда налить воду.";
     static final String GOING = "Наберу воды в ведро.";
-    /** A player's reach for a block, as his bucket has it (CompanionWaterBucket); a cell to stand at keeps a margin, as a walk ends off its centre. */
-    private static final double STAND_REACH = CompanionReach.WORK_REACH - .6;
     /** How far he steps aside by himself (blocks), the longest walk he takes for it, and how long it may take (ticks). */
     private static final int ASIDE = 16, ASIDE_WALK = 24, ASIDE_TICKS = 400;
     /** How often he looks for water by himself (ticks), and how long a step aside that came to nothing keeps him from that place. */
@@ -282,7 +280,7 @@ final class CompanionWaterFill {
         for (BlockPos cell : water) for (int dy = -1; dy <= 2; dy++) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
             BlockPos stand = cell.offset(dx, dy, dz);
             if (stands.contains(stand) || !standable.computeIfAbsent(stand, at -> CompanionMiningNavigation.standable(c, at))) continue;
-            if (CompanionSight.inSight(level, c, Vec3.atBottomCenterOf(stand).add(0, c.getEyeHeight(), 0), cell, STAND_REACH)) stands.add(stand.immutable());
+            if (CompanionSight.inSight(level, c, Vec3.atBottomCenterOf(stand).add(0, c.getEyeHeight(), 0), cell, CompanionSight.STAND_REACH)) stands.add(stand.immutable());
         }
         return stands;
     }

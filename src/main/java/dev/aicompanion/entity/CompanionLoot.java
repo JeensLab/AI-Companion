@@ -655,7 +655,7 @@ final class CompanionLoot {
         if (!naturalLeaves(state)) {
             leafBreaking.reset(); owner.putToolAway(); leaf = null; path = null; return;
         }
-        if (owner.getEyePosition().distanceToSqr(leaf.getCenter()) > CompanionReach.WORK_REACH * CompanionReach.WORK_REACH
+        if (owner.getEyePosition().distanceToSqr(leaf.getCenter()) > CompanionSight.REACH_SQR
                 || !CompanionMiningNavigation.visible(owner, owner.getEyePosition(), leaf)) {
             leafBreaking.reset();
             // The swing is let go: the hand the tool replaced comes back while he walks to it.

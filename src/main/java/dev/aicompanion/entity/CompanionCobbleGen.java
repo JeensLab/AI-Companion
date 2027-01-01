@@ -52,7 +52,6 @@ final class CompanionCobbleGen {
     static final String NOT_POURED = "Не получилось вылить ведро — ведро осталось при мне.";
     static final String BLOCKED = "В канале кто-то стоит или лежит выкопанное — не могу лить.";
     static final String NO_STONE = "Лава и вода стоят, а булыжник не появился.";
-    /** A player's reach for a block, as his bucket has it (CompanionObsidian). */
     /** How far from the player the stone cell may lie (blocks), and how many levels of ground above and below the player's are looked at. */
     private static final int SITE = 8, BELOW = 2, ABOVE = 1;
     /** The hardest ground he digs (deepslate); walks to one place before it is passed over; ticks the dug blocks' drops are waited for and the stone is. */
