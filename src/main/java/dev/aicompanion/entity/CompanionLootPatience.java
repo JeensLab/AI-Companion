@@ -17,6 +17,8 @@ final class CompanionLootPatience {
     /** The wait with nothing taken and no way made to the drops before he gives some up. */
     static final int BARREN_LIMIT = 20 * 120;
     int barren;
+    /** The last tick he led the player somewhere ({@link CompanionLootRubble#leftWhileLeading}); 0 for never. */
+    long ledAt;
     /**
      * The nearest he has been to the nearest waited drop since the last one taken, and the cells broken on the way: each can be bettered
      * only once, so walking off and back or changing drops is no progress.
