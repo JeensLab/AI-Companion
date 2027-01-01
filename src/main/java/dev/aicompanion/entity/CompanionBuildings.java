@@ -54,7 +54,11 @@ final class CompanionBuildings {
      * what the player put down ({@link CompanionPickingSearch#keptUnlessOwn}). Reached once for each connected group, only for the
      * cells asked about, and kept for a few seconds. Server thread only.
      */
-    static Predicate<BlockPos> timber(ServerLevel level, CompanionEntity owner) {
+    static Predicate<BlockPos> timber(ServerLevel level, CompanionEntity owner) { return timber(level, owner, Integer.MAX_VALUE); }
+
+    /** The same, reading no more than {@code groups} groups anew: past that a log not yet judged passes for no building. */
+    static Predicate<BlockPos> timber(ServerLevel level, CompanionEntity owner, int groups) {
+        int[] left = {groups};
         return pos -> {
             if (!level.getBlockState(pos).is(BlockTags.LOGS)) return false;
             Verdicts verdicts = VERDICTS.computeIfAbsent(owner.getUUID(), id -> new Verdicts());
@@ -64,6 +68,7 @@ final class CompanionBuildings {
             }
             Boolean known = verdicts.built.get(pos);
             if (known == null) {
+                if (left[0]-- <= 0) return false;
                 var group = CompanionLogSearch.connected(level, pos, BlockTags.LOGS);
                 known = builtLogs(level, owner, group, false) || owner.ownPlacesOnly() && decorated(level, group);
                 for (BlockPos log : group) verdicts.built.put(log, known);
@@ -171,14 +176,14 @@ final class CompanionBuildings {
     private static boolean builtLogs(ServerLevel level, CompanionEntity owner, Set<BlockPos> logs, boolean placed) {
         if (!gardenFrame(level, logs).isEmpty()) return true;
         var playerPlaced = CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level);
-        boolean crown = false, crafted = false, wall = false;
+        boolean crown = false, crafted = false;
         for (BlockPos log : logs) {
             if (placed && (playerPlaced.test(log) || owner.placedByMe(log))) return true;
             crown |= crownBeside(level, log);
             crafted |= nearCrafted(level, log);
-            wall |= nearWall(level, log);
+            if (nearWall(level, log)) return true; // a house is told by its first logs
         }
-        return wall || !crown && crafted || !(crown && crownOnTop(level, logs)) && inVillage(level, logs);
+        return !crown && crafted || !(crown && crownOnTop(level, logs)) && inVillage(level, logs);
     }
 
     /**
