@@ -70,10 +70,20 @@ public final class CompanionLocalCommands {
 
     /** The local command for the phrase ("companion stop", "companion work gather_stone 8 resources"…), or null for the model. */
     public static String route(String text, String companionName) {
+        return route(text, companionName, defaultSpeech());
+    }
+
+    /** The same with the caller's road talk state: its queue and his last words decide a bare «что дальше?». */
+    public static String route(String text, String companionName, RoadSpeechState speech) {
         // One snapshot of the client's copy: the marker names and the switch come from the same publication.
         CompanionMarkerView.Snapshot known = CompanionMarkerView.snapshot();
         // The names the player's own language gives the game's things: a client showing en_us must still know «тыкву».
-        return route(text, companionName, CompanionClientNames.names(), known.names(), known.enabled());
+        return route(text, companionName, CompanionClientNames.names(), known.names(), known.enabled(), speech);
+    }
+
+    /** A fresh state with an idle queue; for a caller that keeps no road talk of its own. */
+    private static RoadSpeechState defaultSpeech() {
+        return new RoadSpeechState(() -> true, System::nanoTime);
     }
 
     /**
@@ -81,7 +91,12 @@ public final class CompanionLocalCommands {
      * tune he plays; with the guitar away «копай бодрее» is a word of cheer for the model, and the work goes on.
      */
     public static String route(String text, String companionName, boolean guitarOut) {
-        String command = route(text, companionName);
+        return route(text, companionName, guitarOut, defaultSpeech());
+    }
+
+    /** The guitar variant with the caller's road talk state. */
+    public static String route(String text, String companionName, boolean guitarOut, RoadSpeechState speech) {
+        String command = route(text, companionName, speech);
         return guitarOut || command == null || !command.startsWith("companion campfire")
                 || MUSIC_ASKED.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).find() ? command : null;
     }
@@ -118,10 +133,21 @@ public final class CompanionLocalCommands {
         return route(text, companionName, CompanionClientNames.names(), markers, markersEnabled);
     }
 
+    /** The same routing with the marker names and the caller's road talk state. */
+    public static String route(String text, String companionName, java.util.List<String> markers, boolean markersEnabled, RoadSpeechState speech) {
+        return route(text, companionName, CompanionClientNames.names(), markers, markersEnabled, speech);
+    }
+
     /** Both: the game's item names and the marker names the caller knows. */
     public static String route(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
                                java.util.List<String> markers, boolean markersEnabled) {
-        String command = CompanionWorkCommands.forMe(routeInner(text, companionName, names, markers, markersEnabled), text);
+        return route(text, companionName, names, markers, markersEnabled, defaultSpeech());
+    }
+
+    /** Both: the game's item names and the marker names the caller knows, with the caller's road talk state. */
+    public static String route(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
+                               java.util.List<String> markers, boolean markersEnabled, RoadSpeechState speech) {
+        String command = CompanionWorkCommands.forMe(routeInner(text, companionName, names, markers, markersEnabled, speech), text);
         // Goal changes can only run now. Neither the local command nor the model can schedule one for later.
         boolean resume = "companion goal resume".equals(command) || "companion goal resume long".equals(command);
         if (resume || "companion goal defer".equals(command) || "companion goal cancel".equals(command)) {
@@ -142,7 +168,7 @@ public final class CompanionLocalCommands {
     }
 
     private static String routeInner(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
-                                     java.util.List<String> markers, boolean markersEnabled) {
+                                     java.util.List<String> markers, boolean markersEnabled, RoadSpeechState speech) {
         String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
         if (CompanionCallPhrases.is(text, companionName)) return CompanionCallPhrases.COMMAND;
         // A second order must reach the planner with the deposit, even if another local command recognises its tail.
@@ -173,7 +199,7 @@ public final class CompanionLocalCommands {
         if (whereAreYou(normalized, companionName)) return "companion where_going here";
         String gesture = CompanionGestureCommands.route(text, companionName);
         if (gesture != null) return gesture;
-        String road = CompanionRoadSpeech.shared().parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName));
+        String road = CompanionRoadSpeech.parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName), speech);
         if (road != null) return road;
         if (dev.aicompanion.entity.CompanionBreathBet.asked(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)))
             return CompanionBreathBetClient.COMMAND;
@@ -259,7 +285,7 @@ public final class CompanionLocalCommands {
         }
         // What goes on is the word after the verb: «продолжай работу, а не цель» is about the work.
         var goOn = GO_ON.matcher(normalized);
-        if (goOn.find()) return resumeOrder(goOn, normalized, companionName, names, markers, markersEnabled);
+        if (goOn.find()) return resumeOrder(goOn, normalized, companionName, names, markers, markersEnabled, speech);
         // The goal is named, so neither the rest of a plan put aside nor a broken off walk is meant.
         if (onwardToDragon(text, companionName) && CompanionWorkCommands.dragonGoal.getAsBoolean()) return "companion goal resume long";
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
@@ -364,7 +390,7 @@ public final class CompanionLocalCommands {
         // A ride for the player or a side of the world the heading did not take: the model's, and not «стой» below.
         if (place.kind() == CompanionPlaceSpeech.Kind.MODEL) return null;
         // «Отнеси вещи в сундук» is «сложи вещи в сундук»: read once more in the words the rules above know.
-        if (place.kind() == CompanionPlaceSpeech.Kind.REWORDED) return routeInner(place.name(), companionName, names, markers, markersEnabled);
+        if (place.kind() == CompanionPlaceSpeech.Kind.REWORDED) return routeInner(place.name(), companionName, names, markers, markersEnabled, speech);
         // «Забудь дачу», «удали метку дачу», «забудь всё»: the list is the player's, and the word takes markers off it.
         // The chat answers it from the store, so no step is checked here and no plan is made.
         if (place.kind() == CompanionPlaceSpeech.Kind.FORGET || place.kind() == CompanionPlaceSpeech.Kind.FORGET_ALL)
@@ -507,7 +533,7 @@ public final class CompanionLocalCommands {
     /** A resume is local. Only a separate order can add a step: «копай дальше» describes the same job. */
     private static String resumeOrder(java.util.regex.Matcher resume, String phrase, String name,
                                       java.util.function.Function<net.minecraft.world.item.Item, String> names,
-                                      List<String> markers, boolean enabled) {
+                                      List<String> markers, boolean enabled, RoadSpeechState speech) {
         if (THROW_TOO.matcher(phrase).find()) return null;
         String command = "companion goal resume" + ("цель".equals(resume.group(1)) ? " long" : "");
         String before = withoutAddress(phrase.substring(0, resume.start()), name);
@@ -521,11 +547,11 @@ public final class CompanionLocalCommands {
         if (phrase.matches("(?sU).*\\b(?:когда|если|как\\s+только)\\b.*"))
             return ANOTHER_ORDER.matcher(phrase).find() || phrase.matches("(?sU).*\\b(?:дай|подбери|иди)\\b.*") ? null : command;
         // Reuse the normal parser for the independent order, including its hand-over and localised item names.
-        String step = CompanionWorkCommands.forMe(routeInner(other, name, names, markers, enabled), other);
+        String step = CompanionWorkCommands.forMe(routeInner(other, name, names, markers, enabled, speech), other);
         if (step == null && other.startsWith("принеси ")) {
             // «Принеси камень»: only use a gather that also knows how to hand the result over.
             String dig = other.replaceFirst("^принеси\\s+(?:мне\\s+)?", "добудь мне ");
-            String gift = CompanionWorkCommands.forMe(routeInner(dig, name, names, markers, enabled), dig);
+            String gift = CompanionWorkCommands.forMe(routeInner(dig, name, names, markers, enabled, speech), dig);
             if (gift != null && gift.endsWith(" give")) step = gift;
         }
         // A zero-quantity addendum must never turn into the default stack, even via the model's pickup fallback.

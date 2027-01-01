@@ -210,14 +210,20 @@ public final class CompanionHappeningEvents {
         REJOIN_AFTER_RESPAWN.remove(id);
     }
 
+    /** Long absence in milliseconds, from the setting in minutes. */
+    static long absenceMillis(int minutes) { return minutes * 60_000L; }
+
+    /** Only an absence strictly longer than the setting counts as long. */
+    static boolean absent(long nowMillis, long lastSeen, long absenceMillis) { return nowMillis - lastSeen > absenceMillis; }
+
     /** Tells of a long absence (judged by the stamp left before), then stamps the player as present. */
     public static void welcome(ServerPlayer player, long nowMillis) {
         PRESENT.add(player.getUUID());
         if (!isOwner(player)) return;
         CompanionBonds bonds = bonds(player.getServer());
         var lastSeen = bonds.lastSeen(player.getUUID());
-        long absenceMillis = OpenRouterConfig.intSetting(OpenRouterConfig.RETURN_REMINDER_MINUTES) * 60_000L;
-        if (lastSeen.isPresent() && nowMillis - lastSeen.getAsLong() > absenceMillis) {
+        long absence = absenceMillis(OpenRouterConfig.intSetting(OpenRouterConfig.RETURN_REMINDER_MINUTES));
+        if (lastSeen.isPresent() && absent(nowMillis, lastSeen.getAsLong(), absence)) {
             String text = "Товарищ вернулся в мир после отсутствия около " + absence(nowMillis - lastSeen.getAsLong()) + ".";
             tell(player, "return", text, text, Importance.HIGH);
             CompanionRoad.returned(player);

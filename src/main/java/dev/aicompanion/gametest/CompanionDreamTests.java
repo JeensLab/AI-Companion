@@ -169,7 +169,7 @@ public final class CompanionDreamTests {
     public static void aPausedDreamSurvivesRespawnAndStaysWithItsOwner(GameTestHelper h) {
         var original = h.makeMockServerPlayerInLevel();
         Dreams.configure(original, true);
-        original.getPersistentData().getCompound("aicompanion:dreams").putString("active", Dream.ARCHITECT.id());
+        original.getPersistentData().getCompound(DREAMS_NBT).putString("active", Dream.ARCHITECT.id());
         Dreams.configure(original, false);
         var clone = h.makeMockServerPlayerInLevel();
         CompanionEvents.onClone(new PlayerEvent.Clone(clone, original, true));

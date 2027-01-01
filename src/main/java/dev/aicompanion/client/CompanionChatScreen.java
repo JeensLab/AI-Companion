@@ -97,7 +97,7 @@ public final class CompanionChatScreen extends Screen {
         // A message typed while the last answer is still coming used to vanish silently (review 22.10, М8). It is queued,
         // and «ещё отвечает на прошлую просьбу… сделает следом» says so, as for voice.
         addLine(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
-        var stop = CompanionAfterStop.split(text, companionName());
+        var stop = CompanionAfterStop.split(text, companionName(), AICompanionClient.ROAD_SPEECH);
         if (stop != null) { stopThenOrder(stop, trace, sampleInHand(), CompanionCamera.aimedBlock(), CompanionCamera.sight(), CompanionActionExecutor.askedNow(), 0); return; }
         // An answer to «Сколько …?» goes to the pipeline that asked: no local rule reads «давай всё» or «5» before it.
         if (CompanionMessageHandler.handle(text, trace, again, 0, () -> trySampleCraftReply(text, trace, pendingSampleCraft()),
@@ -137,7 +137,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionWholeStockQuestion.delivered(replyText, companionName(), System.nanoTime());
                 if (replyText.isBlank()) dropThinkingLine();
                 else replaceThinkingLine(Component.literal(companionName() + ": " + replyText).withStyle(ChatFormatting.AQUA));
-                CompanionMemoryFlow.companionSaid("model", replyText);
+                CompanionMemoryFlow.companionSaid("model", replyText, AICompanionClient.ROAD_SPEECH);
                 CompanionDiagnostics.event(trace, "companion_reply", "source", "model", "text", replyText);
                 CompanionAmbientClient.replyDelivered(replyText);
                 if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), sent, trace)) {
@@ -232,7 +232,7 @@ public final class CompanionChatScreen extends Screen {
                     case BAIT, BAIT_PERMISSION -> CompanionWorkCommands.petAnswer(text, kind, companionName(), speaker.awaitsPetSearchPermission());
                 };
                 if (question == CompanionPet.Question.HABITAT_PERMISSION && answer.isEmpty()) {
-                    String local = CompanionLocalCommands.route(text, companionName(), guitarOut);
+                    String local = CompanionLocalCommands.route(text, companionName(), guitarOut, AICompanionClient.ROAD_SPEECH);
                     if (local != null && !local.startsWith("companion work walk_heading ")) return local;
                     answer = "clarify";
                 }
@@ -247,7 +247,7 @@ public final class CompanionChatScreen extends Screen {
             case ACCEPT -> dev.aicompanion.CompanionFishingInvitation.ORDER;
             case DECLINE -> "companion fishing_decline";
             case OTHER -> dev.aicompanion.CompanionFishingInvitation.asksAboutTrip(text)
-                    ? "companion fishing_ask" : CompanionLocalCommands.route(text, companionName(), guitarOut);
+                    ? "companion fishing_ask" : CompanionLocalCommands.route(text, companionName(), guitarOut, AICompanionClient.ROAD_SPEECH);
         };
         return companionAtHelm && "companion stop".equals(command)
                 && !CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason(text, command))
@@ -597,7 +597,7 @@ public final class CompanionChatScreen extends Screen {
                     current.gui.setOverlayMessage(Component.literal("Предложение уже сменилось или истекло."), false);
                     return;
                 }
-                var stop = CompanionAfterStop.split(text, companionName());
+                var stop = CompanionAfterStop.split(text, companionName(), AICompanionClient.ROAD_SPEECH);
                 if (stop != null) stopThenOrder(stop, trace, sample, aimed, sight, askedAt, recordedAt);
                 else sendVoiceMessage(text, trace, sample, craftQuestion, aimed, sight, askedAt, heardPlanGeneration, heardContext, recordedAt);
             }
@@ -808,7 +808,7 @@ public final class CompanionChatScreen extends Screen {
             if (decent.isBlank() || "joke".equals(source) && !decent.equals(CompanionSwearing.soften(text))) return;
             text = decent;
         }
-        CompanionMemoryFlow.companionSaid(source, text);
+        CompanionMemoryFlow.companionSaid(source, text, AICompanionClient.ROAD_SPEECH);
         CompanionDiagnostics.event(trace, "companion_reply", "source", source, "text", text);
         if ("activity_offer".equals(source)) CompanionAmbientClient.activityOffered(text);
         else if ("autonomous".equals(source) || "topic".equals(source) || "joke".equals(source) || "instant".equals(source))

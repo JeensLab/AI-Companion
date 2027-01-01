@@ -1,21 +1,29 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.OpenRouterConfig;
+
 /**
  * His ready words at the owner's blows, no model request (the bond itself is CompanionBond.hitByPlayer). The first blow gets a
- * first word, the second and third in a minute an «enough already», then silence until a minute passes without a blow; in a fight
- * (the owner may be swinging at a monster) only a soft «I am yours», once in half a minute, and the ladder stands still. The head
- * turn to the owner is the touch's own (CompanionEntity.hurt, CompanionGaze). While offended he mentions it once in a while. The
- * decision takes the game time as a parameter; the world side below only asks CompanionSocial to say it.
+ * first word, the second and third within the quiet pause (a minute by default) an «enough already», then silence until that pause
+ * passes without a blow; in a fight (the owner may be swinging at a monster) only a soft «I am yours», once in half the quiet
+ * pause, and the ladder stands still. The head turn to the owner is the touch's own (CompanionEntity.hurt, CompanionGaze). While
+ * offended he mentions it once in a while. The decision takes the game time as a parameter; the world side below only asks
+ * CompanionSocial to say it.
  */
 public final class CompanionGrumble {
     public enum Step { NONE, FIRST, AGAIN, FOE }
 
     private static final int BLOWS_SAID = 3;
 
-    private int quiet = 20 * 60, foeGap = 20 * 30, grudgeGap = 20 * 60 * 5;
-    private boolean on = true;
+    private int quiet, foeGap, grudgeGap;
+    private boolean on;
     private long lastBlow = Long.MIN_VALUE / 2, lastFoe = Long.MIN_VALUE / 2;
     private int blows;
+
+    /** The pauses the player's settings open with: the defaults of the config. */
+    public CompanionGrumble() {
+        configure(true, OpenRouterConfig.DEFAULT_HIT_GRUMBLE_SECONDS, OpenRouterConfig.DEFAULT_GRUDGE_MINUTES);
+    }
 
     public void setOn(boolean on) { this.on = on; }
 
@@ -27,6 +35,8 @@ public final class CompanionGrumble {
         grudgeGap = 20 * 60 * grudgeMinutes;
     }
 
+    int quietGap() { return quiet; }
+    int foeGap() { return foeGap; }
     int grudgeGap() { return grudgeGap; }
 
     /** The step for a blow at this game time. Not saved: a reload or a new body starts the ladder over, which only gives one more word. */
@@ -61,7 +71,7 @@ public final class CompanionGrumble {
 
     /**
      * Offended, he brings it up now and then: near the owner, safe and free to talk, by the ordinary pacing of his remarks and the
-     * event's five minutes. Asked once in ten seconds (CompanionSocial.tick), so the cost is one bond read in ten seconds.
+     * grudge pause (five minutes by default). Asked once in ten seconds (CompanionSocial.tick), so the cost is one bond read in ten seconds.
      */
     static void remember(CompanionEntity companion, CompanionSocial social) {
         if (!companion.social.grumble.on || CompanionBond.Tier.of(companion.gazeBondScore()) != CompanionBond.Tier.OFFENDED) return;

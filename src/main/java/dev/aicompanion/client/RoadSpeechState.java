@@ -9,14 +9,15 @@ public final class RoadSpeechState {
 
     private final LongSupplier clock;
     private volatile BooleanSupplier idle;
-    private long spokeAt = NEVER;
+    private volatile long spokeAt = NEVER;
 
     public RoadSpeechState(BooleanSupplier idle, LongSupplier clock) {
         this.idle = idle;
         this.clock = clock;
     }
 
-    void useIdle(BooleanSupplier idle) {
+    /** The client's queue is empty, so a bare «что дальше?» may answer from the road. */
+    public void useIdle(BooleanSupplier idle) {
         this.idle = idle;
     }
 
@@ -28,11 +29,13 @@ public final class RoadSpeechState {
         return spokeAt == NEVER ? Long.MAX_VALUE : (clock.getAsLong() - spokeAt) / 1_000_000_000L;
     }
 
-    void modelSpoke() {
+    /** The model has just said something ({@link CompanionMemoryFlow}). */
+    public void modelSpoke() {
         spokeAt = clock.getAsLong();
     }
 
-    void forgotTalk(long quietNanos) {
-        spokeAt = clock.getAsLong() - quietNanos;
+    /** As at the start of the game: no talk stands behind the next question. */
+    public void forgetTalk() {
+        spokeAt = NEVER;
     }
 }

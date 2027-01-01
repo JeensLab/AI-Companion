@@ -46,6 +46,8 @@ public final class AICompanionClient {
     );
     public static Component chatKeyName() { return OPEN_CHAT.getTranslatedKeyMessage(); }
     public static boolean hasChatKey() { return !OPEN_CHAT.isUnbound(); }
+    /** The road questions' talk state: the client's queue and clock, passed to the chat and memory callers. */
+    static final RoadSpeechState ROAD_SPEECH = new RoadSpeechState(() -> true, System::nanoTime);
 
     private static final KeyMapping PUSH_TO_TALK = new KeyMapping(
             "key.aicompanion.push_to_talk",
@@ -128,7 +130,7 @@ public final class AICompanionClient {
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
         NeoForge.EVENT_BUS.addListener(this::onLoggingIn);
         NeoForge.EVENT_BUS.addListener(this::onLoggingOut);
-        CompanionRoadSpeech.shared().useIdle(() -> !OpenRouterClient.isBusy() && CompanionActionExecutor.tasks().stream().noneMatch(CompanionTaskQueue.View::open));
+        ROAD_SPEECH.useIdle(() -> !OpenRouterClient.isBusy() && CompanionActionExecutor.tasks().stream().noneMatch(CompanionTaskQueue.View::open));
         // What the sound engine really streams for the evening: the ground truth behind the tune's log lines.
         NeoForge.EVENT_BUS.addListener(CompanionCampfireAudio::streamed);
         // The game's own music is refused while the guitar sounds, not only the track it started with.

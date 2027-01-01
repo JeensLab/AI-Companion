@@ -63,15 +63,30 @@ public final class CompanionRoad {
     /** A step he does not make alone: «продолжай» would not move it, the player's lead does. */
     private static boolean together(Milestone next) { return next != null && !next.supported(); }
 
+    /** Ticks after the greeting before the goal reminder may be said. */
+    static int returnDelayTicks(int seconds) { return 20 * seconds; }
+
+    /** Ticks after the greeting during which the goal reminder may still be said. */
+    static int returnWindowTicks(int minutes) { return 20 * 60 * minutes; }
+
+    /** The game time from which the goal reminder may be said. */
+    static long reminderFrom(long now, int delayTicks) { return now + delayTicks; }
+
+    /** The reminder still waits: its delay has not run out. */
+    static boolean reminderWaits(long now, long from) { return now < from; }
+
+    /** The reminder is too late: only strictly past its window is late. */
+    static boolean reminderLate(long now, long from, int windowTicks) { return now > from + windowTicks; }
+
     static void returned(ServerPlayer player) {
-        BACK.put(player.getUUID(), now(player) + 20 * OpenRouterConfig.intSetting(OpenRouterConfig.RETURN_REMINDER_DELAY_SECONDS));
+        BACK.put(player.getUUID(), reminderFrom(now(player), returnDelayTicks(OpenRouterConfig.intSetting(OpenRouterConfig.RETURN_REMINDER_DELAY_SECONDS))));
     }
 
     /** Once a second for a player in the world: the one back from a long absence hears where they stopped, when his companion is beside him and at peace. */
     static void remind(ServerPlayer player) {
         Long from = BACK.get(player.getUUID());
-        if (from == null || now(player) < from) return;
-        boolean late = now(player) > from + 20 * 60 * OpenRouterConfig.intSetting(OpenRouterConfig.RETURN_REMINDER_WINDOW_MINUTES);
+        if (from == null || reminderWaits(now(player), from)) return;
+        boolean late = reminderLate(now(player), from, returnWindowTicks(OpenRouterConfig.intSetting(OpenRouterConfig.RETURN_REMINDER_WINDOW_MINUTES)));
         CompanionEntity c = CompanionEvents.getOwnedCompanion(player);
         if (!late && (c == null || c.level() != player.level() || c.fighting())) return;
         BACK.remove(player.getUUID());

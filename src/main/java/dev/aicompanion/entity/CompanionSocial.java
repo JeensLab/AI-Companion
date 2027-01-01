@@ -5,6 +5,7 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.level.block.Blocks;
 import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.CompanionDiagnostics;
+import dev.aicompanion.OpenRouterConfig;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import java.util.LinkedHashMap;
@@ -29,7 +30,7 @@ final class CompanionSocial {
     private String urgentKey = "";
     private final CompanionInstantLines lines = new CompanionInstantLines();
     /** Scales the pauses between ready remarks on the world (CompanionInstantLines). */
-    private int commentIntervalPercent = 100;
+    private int commentIntervalPercent = OpenRouterConfig.DEFAULT_WORLD_COMMENT_INTERVAL_PERCENT;
     /** The tick a call was last said at (a monster's name) or may next be said at (the others): the name's pause is the player's, changed any time. */
     private final java.util.EnumMap<CompanionInstantLines.Event, Long> nextShout = new java.util.EnumMap<>(CompanionInstantLines.Event.class);
     /** Until then a fuse warning or a call behind is still being heard: a call behind waits for a fuse, a monster's name for both. */
@@ -225,7 +226,7 @@ final class CompanionSocial {
         if (timeBand >= 0 && band != timeBand) observe("time:" + band, band == 1 ? "В мире наступает ночь." : "В мире наступило утро.");
         timeBand = band;
         fightTalk.tick(this);
-        // Once in ten seconds, not every second: the grudge itself is paced by its event (five minutes).
+        // Once in ten seconds, not every second: the grudge itself is paced by its own pause (the event's five minutes unless set).
         if (owner.tickCount % 200 == 0) CompanionGrumble.remember(owner, this);
         var threats = owner.level().getEntitiesOfClass(Monster.class, owner.getBoundingBox().inflate(8),
                 monster -> CompanionHostiles.observed(owner, monster, 8));

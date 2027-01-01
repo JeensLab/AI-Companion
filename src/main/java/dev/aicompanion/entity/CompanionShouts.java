@@ -4,6 +4,7 @@ import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.CompanionShoutLines;
 import dev.aicompanion.CompanionShoutLines.Kind;
+import dev.aicompanion.OpenRouterConfig;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
@@ -26,18 +27,23 @@ public final class CompanionShouts {
     public static final class Pace {
         /** Kills this close together are one shout; a fight is over after ten seconds without a kill or a foe of his. */
         static final int SETTLE = 10, FIGHT_END = 200, LONG_FIGHT = 400, LONG_FIGHT_KILLS = 5, PLAIN_PER_FIGHT = 2;
-        /** A word on the same turn of mood once a minute: fire that goes out and catches again is no news. */
+        /** A word on the same turn of mood once per mood pause (a minute by default): fire that goes out and catches again is no news. */
         static final int PERIL_LASTED = 40;
-        /** An ordinary kill waits three times the shout pause. */
+        /** An ordinary kill waits this many times the shout pause. */
         private static final int PLAIN_FACTOR = 3;
 
-        private int gap = 200, plainGap = 600, moodGap = 1200;
-        private boolean on = true;
+        private int gap, plainGap, moodGap;
+        private boolean on;
         private long lastShout = Long.MIN_VALUE / 2, lastAlarm = Long.MIN_VALUE / 2, lastRelief = Long.MIN_VALUE / 2;
         private Kind pending;
         private int pendingKills, fightKills, plainSaid;
         private long pendingSince, firstKill, lastKill, lastFight, perilSince = -1;
         private boolean mooded;
+
+        /** The pauses the player's settings open with: the defaults of the config. */
+        public Pace() {
+            configure(true, OpenRouterConfig.DEFAULT_BATTLE_SHOUT_SECONDS, OpenRouterConfig.DEFAULT_BATTLE_MOOD_SECONDS);
+        }
 
         public void setOn(boolean on) { this.on = on; }
 
@@ -48,6 +54,10 @@ public final class CompanionShouts {
             plainGap = PLAIN_FACTOR * gap;
             moodGap = 20 * moodSeconds;
         }
+
+        int gap() { return gap; }
+        int plainGap() { return plainGap; }
+        int moodGap() { return moodGap; }
 
         /** A kill of his own. */
         public void kill(long now, Kind kind) {
