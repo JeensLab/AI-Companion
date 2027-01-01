@@ -13,19 +13,100 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class CompanionPreferencesTests {
     @GameTest(template = "empty")
     public static void theSnapshotCarriesInjectedValuesByGroup(GameTestHelper h) {
-        var snapshot = PreferencesSnapshot.builder()
-                .companionName("Тест").searchRadius(48).chunkLoading(false).autonomousSpeech(false)
-                .murmurIntervalPercent(150).caveExit(false).activityOffers(false).longTermMemory(false)
-                .portalRoad(false).markers(false).landscapeUnderstanding(false).worldComments(false)
-                .foeCall(false).foeCallSeconds(15).hitGrumble(false).battleShouts(false)
-                .dangerSense(false).buildingCall(false)
-                .cat(false).dog(true).parrot(false).horse(false).petSearchRadius(8)
-                .playerBlocks(false).siteChest(false).foundation(false).makeGlass(false).chestRadius(16)
-                .penComfort(false).penHerding(true)
-                .shortMurmurs(false)
-                .chopHelp(false).pickUpRadius(8).sleep(false).sleepWithPlayer(false)
-                .lavaBridge(false).deathRecoveryAttempts(3).deathRecoveryDeaths(4)
-                .build();
+        var snapshot = new PreferencesSnapshot(
+                new PreferencesSnapshot.Identity(
+                    "Тест",
+                    48,
+                    false,
+                    false,
+                    150,
+                    false,
+                    false,
+                    false,
+                    0,
+                    false,
+                    0,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    15,
+                    false,
+                    false,
+                    false,
+                    false),
+                new PreferencesSnapshot.Pets(
+                    false,
+                    true,
+                    false,
+                    false,
+                    8),
+                new PreferencesSnapshot.Build(
+                    false,
+                    false,
+                    false,
+                    false,
+                    16,
+                    false,
+                    true),
+                new PreferencesSnapshot.Voice(
+                    false),
+                new PreferencesSnapshot.Behavior(
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    8,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    3,
+                    4));
         h.assertTrue(snapshot.identity().companionName().equals("Тест") && snapshot.identity().searchRadius() == 48
                         && !snapshot.identity().chunkLoading() && !snapshot.identity().autonomousSpeech()
                         && snapshot.identity().murmurIntervalPercent() == 150 && snapshot.identity().foeCallSeconds() == 15
