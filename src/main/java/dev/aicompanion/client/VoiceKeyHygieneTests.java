@@ -8,7 +8,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.concurrent.CompletableFuture;
 
-import static dev.aicompanion.client.VoiceTestHttp.error;
+import static dev.aicompanion.client.VoiceTestsHttp.error;
 
 /** No key reaches the chat, the journal or a crash report, whichever voice provider refused it. */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -35,7 +35,7 @@ public final class VoiceKeyHygieneTests {
     /** The check lets every real key through: a base64 key of Inworld, a key with a space of an own server. */
     @GameTest(template = "empty")
     public static void aGoodKeyIsSentAsItIs(GameTestHelper h) throws Exception {
-        for (String good : new String[]{"«redacted:sk-…»", "sk_0a9f", "QWJj+/9kZWY6eHl6=="}) {
+        for (String good : new String[]{"sk-or-v1-0a9f", "sk_0a9f", "QWJj+/9kZWY6eHl6=="}) {
             h.assertTrue(ProviderKey.valid(good), "A good key is refused: " + good);
         }
         for (String bad : new String[]{"", "key\u00A0", "ключ", "k\u200Bey", "key\t", "test part"}) {
@@ -43,9 +43,9 @@ public final class VoiceKeyHygieneTests {
         }
         h.assertTrue(ProviderKey.validForOwnServer("not needed") && !ProviderKey.validForOwnServer("k\u200Bey"), "The rule of an own server");
         var sent = new java.util.concurrent.ConcurrentLinkedQueue<String>();
-        var stub = VoiceTestHttp.serve(200, "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}", sent::add);
+        var stub = VoiceTestsHttp.serve(200, "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}", sent::add);
         try {
-            var own = java.net.URI.create(VoiceTestHttp.address(stub) + "/v1/chat/completions");
+            var own = java.net.URI.create(VoiceTestsHttp.address(stub) + "/v1/chat/completions");
             // The last one is an OpenRouter key: an own server never gets it, so its stray character must not stop the request.
             for (String key : new String[]{"my own key", "sk-or-secret\u200B"}) {
                 OpenRouterClient.post(own, new com.google.gson.JsonObject(), false, "test", false, key)
@@ -64,7 +64,7 @@ public final class VoiceKeyHygieneTests {
                 {"401", error("Bad header Authorization: Bearer " + key)},
                 {"400", error("Bad request {\"authorization\":\"" + key + "\"}")},
                 // The key of the proxy itself, and one the server has cut.
-                {"401", error("Incorrect API key provided: «redacted:sk-…»")},
+                {"401", error("Incorrect API key provided: sk-secret-secret-secret")},
                 {"401", error("Unknown token: Bearer " + "secretsecretsecret...")},
                 // Not an error by its status: Gson quoted such a body whole.
                 {"200", "\"POST /v1/chat/completions Authorization: Bearer " + key + "\""}}) {
@@ -104,7 +104,7 @@ public final class VoiceKeyHygieneTests {
             h.assertTrue(told.startsWith("Inworld STT (HTTP 401): ") && !told.contains("secret"), "Inworld: the key is in the message: " + told);
         }
         try {
-            OpenRouterSttClient.transcript(error("Bad header Authorization: Bearer ***"), "«redacted:sk-…»");
+            OpenRouterSttClient.transcript(error("Bad header Authorization: Bearer sk-or-v1-secret"), "sk-or-v1-secret");
             h.fail("An error passed for a transcript");
         } catch (IllegalStateException refused) {
             h.assertTrue(refused.getMessage().contains("Bad header") && !refused.getMessage().contains("secret"), "OpenRouter: the key is in the message: " + refused.getMessage());
@@ -116,7 +116,7 @@ public final class VoiceKeyHygieneTests {
     private static String told(int status, String body, String key) throws Exception { return told(status, body, key, ""); }
 
     private static String told(int status, String body, String key, String query) throws Exception {
-        return VoiceTestHttp.told(status, body, key, query);
+        return VoiceTestsHttp.told(status, body, key, query);
     }
 
     private static void refused(GameTestHelper h, String service, java.util.function.Supplier<CompletableFuture<?>> call) {

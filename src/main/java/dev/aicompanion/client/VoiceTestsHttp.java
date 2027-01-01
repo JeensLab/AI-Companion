@@ -4,8 +4,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
 
 /** Local HTTP stubs and error bodies shared by the voice and key tests; no request leaves the loopback. */
-final class VoiceTestHttp {
-    private VoiceTestHttp() { }
+final class VoiceTestsHttp {
+    private VoiceTestsHttp() { }
 
     /** An OpenAI-style error body with one message, as a server or a proxy repeats it. */
     static String error(String words) {

@@ -33,7 +33,7 @@ public final class CompanionConfigLogTests {
         log.addAppender(ear);
         try {
             // No quotes, only the first one, and a word the loader takes for «true».
-            for (String typed : new String[]{"«redacted:sk-…»", "'«redacted:sk-…»", "token-secret"}) {
+            for (String typed : new String[]{"sk-or-v1-secret", "'sk-or-v1-secret", "token-secret"}) {
                 Path folder = Files.createTempDirectory("aicompanion-settings-");
                 folder.toFile().deleteOnExit();
                 var loader = new ConfigTracker();
@@ -62,7 +62,7 @@ public final class CompanionConfigLogTests {
             Path folder = Files.createTempDirectory("aicompanion-settings-"), file = folder.resolve("aicompanion-client.toml");
             var loader = new ConfigTracker();
             // The whole path as the name: the folder of the game, where a real key may lie, is not touched.
-            var settings = settings(loader, folder, file.toString(), "«redacted:sk-…»");
+            var settings = settings(loader, folder, file.toString(), "sk-or-v1-secret");
             // Read-only, as after «my settings keep being reset»; then open in a program that lets nobody delete it (Windows), in a closed folder (Linux).
             if (!held) file.toFile().setReadOnly();
             // Five former backups, read-only as the files they were copied from: the loader cannot drop the oldest and then copies nothing.
@@ -81,7 +81,7 @@ public final class CompanionConfigLogTests {
                 h.assertFalse(crash.toString().contains("secret"), "The key is in the crash report: " + crash.toString().lines().filter(line -> line.contains("secret")).findFirst().orElse(""));
                 h.assertTrue(held || crash.toString().isEmpty(), "A read-only file stops the game: " + crash);
                 h.assertTrue(crash.toString().isEmpty() || crash.toString().contains("aicompanion-client.toml"), "The crash does not name the file: " + crash);
-                h.assertTrue(held || Files.readString(folder.resolve("aicompanion-client-1.toml.bak")).contains("«redacted:sk-…»"), "The settings were reset with no copy of them");
+                h.assertTrue(held || Files.readString(folder.resolve("aicompanion-client-1.toml.bak")).contains("sk-or-v1-secret"), "The settings were reset with no copy of them");
             } finally {
                 folder.toFile().setWritable(true);
                 forget(loader, folder);
@@ -95,7 +95,7 @@ public final class CompanionConfigLogTests {
     public static void aHeldBackupDoesNotCostTheSettings(GameTestHelper h) throws Exception {
         Path folder = Files.createTempDirectory("aicompanion-settings-"), former = folder.resolve("aicompanion-client-2.toml.bak");
         var loader = new ConfigTracker();
-        settings(loader, folder, folder.resolve("aicompanion-client.toml").toString(), "«redacted:sk-…»");
+        settings(loader, folder, folder.resolve("aicompanion-client.toml").toString(), "sk-or-v1-secret");
         Files.writeString(former, "former");
         try (var program = new java.io.RandomAccessFile(former.toFile(), "r")) {
             String crash = load(loader, folder);
@@ -110,7 +110,7 @@ public final class CompanionConfigLogTests {
     public static void aCopyLeftByAFormerCheckIsNotWrittenOver(GameTestHelper h) throws Exception {
         Path folder = Files.createTempDirectory("aicompanion-settings-");
         var loader = new ConfigTracker();
-        settings(loader, folder, folder.resolve("aicompanion-client.toml").toString(), "«redacted:sk-…»");
+        settings(loader, folder, folder.resolve("aicompanion-client.toml").toString(), "sk-or-v1-secret");
         byte[] typed = Files.readAllBytes(folder.resolve("aicompanion-client.toml"));
         Files.writeString(folder.resolve("aicompanion-client-1.toml.bak"), "former backup");
         String[] left = {"aicompanion-client.toml.tmp", "aicompanion-client.toml-2.tmp", "aicompanion-client-1.toml.bak.tmp"};
@@ -137,7 +137,7 @@ public final class CompanionConfigLogTests {
         for (int attempt = 0; attempt < 50; attempt++) {
             Path folder = Files.createTempDirectory("aicompanion-settings-"), aside = folder.resolve("aicompanion-client.toml.tmp");
             var loader = new ConfigTracker();
-            settings(loader, folder, folder.resolve("aicompanion-client.toml").toString(), "«redacted:sk-…»");
+            settings(loader, folder, folder.resolve("aicompanion-client.toml").toString(), "sk-or-v1-secret");
             var done = new java.util.concurrent.atomic.AtomicBoolean();
             var program = new Thread(() -> {
                 while (!done.get()) try (var open = new java.io.RandomAccessFile(aside.toFile(), "r")) {
@@ -180,10 +180,10 @@ public final class CompanionConfigLogTests {
             Files.delete(folder.resolve(another));
             Files.createDirectories(shared);
             // A name in another case is an entry of its own to the loader: it is removed, with its value in the line about it.
-            Files.writeString(defaults, "apiKey = '«redacted:sk-…»'\napikey = '«redacted:sk-…»'\nfromAnotherBuild = true\n");
+            Files.writeString(defaults, "apiKey = 'sk-or-v1-secret'\napikey = 'sk-or-v1-secret'\nfromAnotherBuild = true\n");
             Files.writeString(others, "apiKey = 'another-value'\nunknownThere = 'another-entry'\n");
             loader.loadConfigs(ModConfig.Type.CLIENT, folder);
-            h.assertTrue(settings.get().equals("«redacted:sk-…»"), "The default settings were not taken");
+            h.assertTrue(settings.get().equals("sk-or-v1-secret"), "The default settings were not taken");
             String leak = lines.stream().filter(line -> line.contains("secret")).findFirst().orElse("");
             h.assertTrue(leak.isEmpty(), "The key is in the log: " + leak);
             h.assertTrue(lines.stream().anyMatch(line -> line.contains(another) && line.contains("another-value")), "The line about the settings of another mod is gone");
@@ -217,7 +217,7 @@ public final class CompanionConfigLogTests {
     private static boolean kept(Path folder) throws java.io.IOException {
         for (String name : new String[]{"aicompanion-client.toml", "aicompanion-client-1.toml.bak"}) {
             Path file = folder.resolve(name);
-            if (Files.exists(file) && Files.readString(file).contains("«redacted:sk-…»")) return true;
+            if (Files.exists(file) && Files.readString(file).contains("sk-or-v1-secret")) return true;
         }
         return false;
     }

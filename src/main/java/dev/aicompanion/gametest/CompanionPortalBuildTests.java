@@ -38,7 +38,7 @@ public final class CompanionPortalBuildTests {
     static final int GROUND = 5;
     /**
      * The tests that light a portal run by themselves: a lit portal is a way for the tests beside them while they run (the walk back
-     * for his things across worlds, CompanionDeathRecoveryTests); each puts its portal out once it passes.
+     * for his things across worlds, CompanionDeathTripTests); each puts its portal out once it passes.
      */
     static final String PORTALS = "portal_build";
 
@@ -718,7 +718,7 @@ public final class CompanionPortalBuildTests {
         });
     }
 
-    /** The portals of a test put out: the world outlives it, and a lit portal is a way for the tests beside (CompanionDeathRecoveryTests). */
+    /** The portals of a test put out: the world outlives it, and a lit portal is a way for the tests beside (CompanionDeathTripTests). */
     public static void putOut(GameTestHelper h) {
         for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(1, 1, 1), new BlockPos(30, GROUND + 6, 30)))
             if (h.getBlockState(pos).is(Blocks.NETHER_PORTAL)) h.setBlock(pos, Blocks.AIR);
