@@ -29,6 +29,10 @@ public final class CompanionCrystalCage {
     private static final int TRIES = 3;
     /** Ticks at one crystal's cage in all: a column of twenty takes some three hundred each way. */
     private static final int LONGEST = 20 * 150;
+    /** A try given up this soon laid nothing: no way to a foot of the column from where he is, as up on what was left of the last one. */
+    private static final int AT_ONCE = 20;
+    /** After such a one he looks again in a while, from another side; so many in a row cost no try, a minute of them in all. */
+    private static final int PAUSE = 20 * 5, FREE = 12;
     /** A fall from the column costs its height less three; this much is to be left of him. */
     private static final float SPARE_HEALTH = 2;
 
@@ -38,6 +42,8 @@ public final class CompanionCrystalCage {
     private EndCrystal crystal;
     private Direction side;
     private int worked;
+    /** Tries in a row that laid nothing, no new one before this tick, and the side of the next: another after any that failed. */
+    private int barren, restUntil, turn;
     private boolean raising;
     private final Set<UUID> opened = new HashSet<>();
     private final Map<UUID, Integer> tries = new HashMap<>();
@@ -72,6 +78,7 @@ public final class CompanionCrystalCage {
     /** Takes the nearest cage he can open, or stays at the one he is at; false when there is none, or he is too hurt for a fall now. */
     boolean take(ServerLevel level, List<EndCrystal> caged) {
         if (working() && caged.contains(crystal) && able(level, crystal)) return true;
+        if (c.tickCount < restUntil) { release(); return false; }
         EndCrystal next = caged.stream().filter(one -> able(level, one) && sound(level, one)).min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
         if (next == null) { release(); return false; }
         crystal = next;
@@ -124,7 +131,7 @@ public final class CompanionCrystalCage {
         BlockPos at = crystal.blockPosition();
         List<Direction> sides = Direction.Plane.HORIZONTAL.stream().filter(way -> height(level, crystal, way) <= c.temporaryPillar.soilCarried())
                 .sorted(Comparator.comparingDouble(way -> c.position().multiply(1, 0, 1).distanceToSqr(at.relative(way, COLUMN).getBottomCenter().multiply(1, 0, 1)))).toList();
-        side = sides.isEmpty() ? Direction.NORTH : sides.get(tries.getOrDefault(crystal.getUUID(), 0) % sides.size());
+        side = sides.isEmpty() ? Direction.NORTH : sides.get(turn % sides.size());
     }
 
     void tick(ServerLevel level) {
@@ -159,15 +166,24 @@ public final class CompanionCrystalCage {
 
     private void open() {
         opened.add(crystal.getUUID());
+        barren = turn = 0;
         event("end_crystal_cage_open", "");
         c.endCrystals.say("Решётку выломал. Спущусь и собью.");
         release();
     }
 
     private void failed(String why) {
-        tries.merge(crystal.getUUID(), 1, Integer::sum);
+        turn++;
+        boolean nothing = worked <= AT_ONCE && c.temporaryPillar.supportCount() == 0;
+        if (nothing && barren < FREE) { barren++; restUntil = c.tickCount + PAUSE; }
+        else {
+            if (!nothing) barren = 0;
+            tries.merge(crystal.getUUID(), 1, Integer::sum);
+        }
         event("end_crystal_cage_failed", why);
         release();
+        // A foot looked for and not found is kept for the same cell (CompanionPillarPlan.planCellColumn): from the ground it is another matter.
+        if (nothing && !c.temporaryPillar.isRecovering()) c.temporaryPillar.requestCleanup();
     }
 
     /** Leaves the cage: his column comes down with him, the crystal waits for the next look. */
@@ -181,10 +197,10 @@ public final class CompanionCrystalCage {
     }
 
     /** The player's order: every cage is tried anew. */
-    void ordered() { tries.clear(); }
+    void ordered() { tries.clear(); barren = restUntil = turn = 0; }
 
     /** The fight is over. */
-    void newFight() { release(); opened.clear(); tries.clear(); }
+    void newFight() { release(); opened.clear(); ordered(); }
 
     private void event(String name, String why) {
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), name, "crystal", crystal.blockPosition().toShortString(), "from", c.blockPosition().toShortString(),
