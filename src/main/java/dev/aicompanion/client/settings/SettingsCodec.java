@@ -8,6 +8,7 @@ import com.google.gson.JsonPrimitive;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.aicompanion.client.AddressPath;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Options;
 import net.minecraft.util.GsonHelper;
@@ -33,15 +34,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 /** Portable settings codec: reads and writes values through injected config and endpoint dependencies. */
 final class SettingsCodec {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String FORMAT = "oleg-settings-v1";
     private static final int MAX_BYTES = 1024 * 1024;
-    /** Path words of known API routes: a token looks different from these and must not be sent in an export. */
-    private static final Set<String> ROUTE_WORDS = Set.of("api", "openai", "chat", "completions", "responses", "models",
-            "embeddings", "deployments", "azure", "beta", "compatible-mode", "openai-compatible", "inference");
+    private static final int LONG_SEGMENT = 16, NUMERIC_SEGMENT = 4, MIXED_LENGTH = 8, MIXED_DIGITS = 2, MIXED_LETTERS = 2;
+    private static final Pattern NUMERIC = Pattern.compile("\\d{" + NUMERIC_SEGMENT + ",}");
 
     /** One readable and writable setting; the production adapter wraps a {@link ConfigValue}. */
     interface Setting<T> {
@@ -161,15 +162,15 @@ final class SettingsCodec {
             String segment = decode(raw);
             if (segment.isEmpty()) continue;
             String lower = segment.toLowerCase(Locale.ROOT);
-            if (ROUTE_WORDS.contains(lower) || lower.matches("v\\d+(?:beta|alpha)?\\d*")) continue;
+            if (AddressPath.isRouteSegment(lower)) continue;
             if (!segment.equals(lower)) return true;
             if (lower.matches(".*(?:token|secret|password|passwd|apikey|api-key|bearer|auth).*")) return true;
             if (segment.contains("-") || segment.contains("_")) return true;
-            if (segment.matches("\\d{4,}")) return true;
-            if (segment.length() >= 16) return true;
+            if (NUMERIC.matcher(segment).matches()) return true;
+            if (segment.length() >= LONG_SEGMENT) return true;
             long digits = segment.chars().filter(Character::isDigit).count();
             long letters = segment.chars().filter(Character::isLetter).count();
-            if (segment.length() >= 8 && digits >= 2 && letters >= 2) return true;
+            if (segment.length() >= MIXED_LENGTH && digits >= MIXED_DIGITS && letters >= MIXED_LETTERS) return true;
         }
         return false;
     }
