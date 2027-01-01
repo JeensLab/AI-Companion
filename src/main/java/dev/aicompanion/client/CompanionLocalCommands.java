@@ -201,7 +201,7 @@ public final class CompanionLocalCommands {
         if (shield != null) return shield;
         // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
         if (normalized.contains("просто будь рядом") || normalized.contains("просто держись рядом") || normalized.matches("(?sU).*\\bне\\s+будь\\s+самостоятельн.*")
-                || normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(хватит|перестань|прекрати|выключи|отключи)\\b.{0,12}самостоятельн.*")) return "companion autonomy off";
+                || normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(хватит|перестань|прекрати|выключи|отключи)\\b.{0,12}самостоятельн.*")) return autonomyOrder(normalized, "companion autonomy off");
         if (!normalized.matches("(?sU).*\\bне\\s+(делай|займись|занимайся|продолжай|включи|включай|стань|найди)\\b.*")
                 && (normalized.matches("(?sU).*\\b(будь|стань)\\s+самостоятельн.*") || normalized.matches("(?sU).*\\b(включи|включай)\\b.{0,12}самостоятельн.*")
                 // Game 23.10: «делай что хочешь» went to the model, which sent him for a walk instead; «займись пока чем нибудь» went
@@ -214,7 +214,7 @@ public final class CompanionLocalCommands {
                 || normalized.contains("займись делом") || normalized.contains("найди себе дело") || normalized.contains("занимайся сам"))) {
             // «Займись чем-нибудь, но сначала добудь камня» is a request with steps, «займись делом, накопай угля» an order: the model plans it.
             if (ANOTHER_ORDER.matcher(normalized).find()) return null;
-            if (!normalized.matches("(?sU).*\\b(но|сначала|потом|затем)\\b.*")) return "companion autonomy on";
+            if (!normalized.matches("(?sU).*\\b(но|сначала|потом|затем)\\b.*")) return autonomyOrder(normalized, "companion autonomy on");
         }
         // The long goal is named before «стоп» and «отмени»: «отмени цель» ends the goal, while «отмени задачу» stays a stop of the work.
         if (normalized.matches("(?sU).*\\bотложи\\b(\\s+\\p{L}+){0,3}?\\s+цель\\b.*")) return "companion goal defer";
@@ -417,6 +417,12 @@ public final class CompanionLocalCommands {
         if (normalized.contains("погуляй") || normalized.contains("прогуляйся")) return "companion roam";
         if (normalized.matches("(?s).*\\d.*")) return null;
         return CompanionEquipmentCommands.parse(normalized, companionName);
+    }
+
+    /** The local switch takes effect at once, so a future condition belongs to the planner. */
+    private static String autonomyOrder(String text, String command) {
+        if (!GOAL_CONDITION.matcher(GOAL_ASIDE.matcher(text).replaceAll(" ")).find()) return command;
+        return PLAIN_STOP.matcher(text).find() ? "companion stop" : null;
     }
 
     /** «Ко мне», «пошли за мной»: the whole message only, as «пошли за мной волка» and «ко мне идет крипер» say something else. */
