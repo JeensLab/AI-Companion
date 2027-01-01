@@ -188,8 +188,10 @@ final class CompanionRecovery {
     }
     boolean canStart() {
         return !active && owner.level().getGameTime() >= retryAfter && stalled >= DUE && owner.canRecoverRoute() && owner.onGround()
-                && !(owner.level() instanceof ServerLevel level && span.heldOff(level));
+                && !heldOff();
     }
+    /** Waits by the start of his bridge for a ghast to go ({@link CompanionSpan#heldOff}). */
+    boolean heldOff() { return owner.level() instanceof ServerLevel level && span.heldOff(level); }
     void begin() {
         previousHand = owner.getMainHandItem().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(owner.getMainHandItem().getItem()).toString();
         active = true; begun++; elapsed = placed = dug = jumpTicks = 0; climbing = false; stairDirection = null; stepUp = aside = null; blockedStairs.clear(); asides = 0;

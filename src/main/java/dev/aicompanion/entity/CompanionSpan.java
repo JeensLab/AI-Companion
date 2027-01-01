@@ -40,26 +40,26 @@ final class CompanionSpan {
     private Ghast foe;
     /** Waited a ghast out: the bridge begun goes on, whether or not there is still a drop beside him. */
     private boolean resume;
+    /** Said of this ghast that it does not let him go on. */
+    private boolean told;
 
     CompanionSpan(CompanionEntity c) { this.c = c; }
 
     void begin(BlockPos to) {
-        // The rescue that a ghast ended goes on with the same bridge, from where it began.
+        // The rescue that a ghast ended goes on with the same bridge; till it is laid again the ghast is not forgotten (driven).
         long off = c.level().getGameTime() - driven;
-        resume = driven != 0 && off <= 2 * CompanionCrossing.BESIEGED && byShore();
-        if (resume && off > CompanionCrossing.BESIEGED) besieged(to);
-        tried = triedAside = outside = walking = false; driven = 0; foe = null;
+        resume = driven != 0 && off <= 2 * CompanionCrossing.BESIEGED && shore != null && c.blockPosition().closerThan(shore, FAR);
+        if (resume && off > CompanionCrossing.BESIEGED && !told) besieged(to);
+        tried = triedAside = outside = walking = false; foe = null;
     }
 
-    private boolean byShore() { return shore != null && c.blockPosition().closerThan(shore, 4); }
-
     /**
-     * Back from his bridge, a ghast about: no rescue takes his legs till none has been for a while, or it stays too long. Till then he shoots it,
-     * hides from it or follows as ever, as where he leads (there the walk is below the fight, a rescue is above it).
+     * Back from his bridge, a ghast about: no rescue takes his legs till none has been for a while, or it stays too long, and neither the follow nor
+     * the bow walks him out on what he has laid. Till then he shoots it or hides from it, as where he leads (there the walk is below the fight, a rescue is above it).
      */
     boolean heldOff(ServerLevel level) {
         long now = level.getGameTime();
-        if (driven == 0 || now - driven > CompanionCrossing.BESIEGED || !byShore()) return false;
+        if (driven == 0 || now - driven > CompanionCrossing.BESIEGED || shore == null || !c.blockPosition().closerThan(shore, 4)) return false;
         if (now - seen >= 10 && about(level)) seen = now;
         return now - seen < CompanionCrossing.QUIET;
     }
@@ -71,6 +71,7 @@ final class CompanionSpan {
     }
 
     private void besieged(BlockPos to) {
+        told = true;
         boolean portal = c.work.course.sites.climb.leadsTo(to);
         c.work.course.say("Гаст не улетает и не даёт достелить мост " + (portal ? "к порталу." : "к товарищу."), "Гаст не даёт положить мост.");
     }
@@ -107,6 +108,7 @@ final class CompanionSpan {
         nav.moveTo(way, 1);
         // Gone on after a ghast from wherever he was: back is still where the bridge began.
         if (!resume || shore == null) shore = c.blockPosition();
+        driven = 0;
         return set();
     }
 
@@ -118,7 +120,7 @@ final class CompanionSpan {
         if (driven == 0) {
             if (!bridge && c.onGround()) shore = c.blockPosition();
             if (!bridge || now % 10 != 0 || !CompanionCrossing.ghast(level, c)) return false;
-            driven = seen = now;
+            driven = seen = now; told = false;
             nav.stop();
             c.work.course.say("Гаст, а я на мосту " + (c.work.course.sites.climb.leadsTo(to) ? "к порталу" : "к товарищу") + ", тут как в тире. Отхожу назад, пережду и потом дострою.", "Гаст! Отхожу с моста назад, пережду.");
         }

@@ -136,7 +136,7 @@ final class CompanionArchery {
     private void tick(LivingEntity target) {
         c.getLookControl().setLookAt(target, 30F, 30F);
         c.lookAt(target, 30F, 30F);
-        if (c.distanceTo(target) > WALK_UP_FROM) { if (c.getNavigation().isDone()) c.getNavigation().moveTo(target, 1D); }
+        if (c.distanceTo(target) > WALK_UP_FROM) { if (c.getNavigation().isDone() && !c.recovery.heldOff()) c.getNavigation().moveTo(target, 1D); }
         else if (!steppingAside()) c.getNavigation().stop();
         // The walk is over within a block of the cell: the line past a friend beside him wants its very middle.
         else if (c.getNavigation().isDone()) c.getMoveControl().setWantedPosition(aside.getX() + .5, aside.getY(), aside.getZ() + .5, 1);
