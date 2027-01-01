@@ -30,7 +30,7 @@ final class CompanionExpeditionOre {
     /** NONE: no ore to take; WORKING: busy with one; DONE: one taken this tick; FULL: a diamond, and the bag has no room for it. */
     enum Result { NONE, WORKING, DONE, FULL }
 
-    private static final int SCAN_RADIUS = 4, TUNNEL_BESIDE = 2, WALK_RADIUS = 12, SIGHT_RADIUS = 16, ORE_PATIENCE = 600;
+    private static final int SCAN_RADIUS = 4, TUNNEL_BESIDE = 2, WALK_RADIUS = 12, SIGHT_RADIUS = 16, ORE_PATIENCE = 600, SETTLE_IN = 40;
 
     /**
      * The item of a long goal's dig step, followed by how many iron ingots and raw iron the stages ahead are made of: {@code IRON} takes the iron
@@ -56,8 +56,13 @@ final class CompanionExpeditionOre {
     private final Set<BlockPos> skipped = new HashSet<>();
     /** Ore beside the tunnel with no cell to stand at yet: looked at again once the tunnel or the stairs have gone on. */
     private final Set<BlockPos> notYet = new HashSet<>();
+    private final CompanionExpeditionVein vein;
     private BlockPos target;
     private boolean beside;
+    /** The target is of the vein ({@code rock}: on a face of it, not ore), worked from {@code spot}; {@code there}: ticks he has stood on it. */
+    private boolean ofVein, rock;
+    private BlockPos spot;
+    private int there;
     private int openedAt;
     /** The target is walked to before it is mined. */
     private boolean walking;
@@ -74,9 +79,10 @@ final class CompanionExpeditionOre {
         this.w = w;
         this.owner = w.owner;
         this.dig = dig;
+        this.vein = new CompanionExpeditionVein(w, dig);
     }
 
-    boolean pending() { return scan || target != null; }
+    boolean pending() { return scan || target != null || vein.pending(); }
 
     boolean busy() { return target != null; }
 
@@ -86,7 +92,7 @@ final class CompanionExpeditionOre {
         skipped.clear();
         notYet.clear();
         target = null;
-        walking = false;
+        walking = ofVein = rock = false;
         allowed = pos -> true;
         ticks = 0;
         scan = missedDiamond = false;
@@ -104,7 +110,16 @@ final class CompanionExpeditionOre {
             Mode looking = mode == Mode.TUNNEL ? Mode.NEAR : mode;
             target = find(level, looking);
             walking = looking != Mode.NEAR;
-            beside = false;
+            beside = ofVein = rock = false;
+            spot = null;
+            there = 0;
+            if (target == null && looking == Mode.NEAR && dig.diamondTrip()) {
+                // The rock first: a diamond deep in a hole is reached once the cells before it are open.
+                target = vein.face(level);
+                rock = target != null;
+                if (!rock) target = vein.shown(level).stream().filter(pos -> takable(level, pos) && vein.spot(level, pos, true) != null).findFirst().orElse(null);
+                ofVein = target != null;
+            }
             if (target == null && mode == Mode.TUNNEL) {
                 target = findBesideTunnel(level);
                 walking = beside = target != null;
@@ -126,13 +141,34 @@ final class CompanionExpeditionOre {
             }
             if (reach != 1) return Result.WORKING;
         }
+        if (ofVein && !vein.inSight(level, target, !rock)) {
+            if (spot == null) spot = vein.spot(level, target, !rock);
+            if (spot == null) skip();
+            else if (dig.reach(spot)) {
+                // The view through a hole is narrow: on to the middle of the cell, and no longer than a walk's settling.
+                Vec3 middle = Vec3.atBottomCenterOf(spot);
+                owner.getMoveControl().setWantedPosition(middle.x, middle.y, middle.z, 1);
+                if (++there > SETTLE_IN) skip();
+            } else if (dig.walkStuck()) skip();
+            return Result.WORKING;
+        }
+        if (rock) return openFace(level);
+        // A walk may have brought him over it.
+        if (ofVein && CompanionExpeditionVein.underFeet(owner.blockPosition(), target) && !floorHolds(level, target)) { skip(); return Result.WORKING; }
         boolean diamond = level.getBlockState(target).is(BlockTags.DIAMOND_ORES);
         // The plain pickaxe broke on the way here: the ore stays, and is reported as seen.
         if (diamond && !dig.takes(level.getBlockState(target))) { missedDiamond = true; skip(); return Result.WORKING; }
         CompanionExpeditionDig.Status dug = dig.dig(level, target, true);
         switch (dug) {
             case WORKING -> { }
-            case DONE -> { dig.flush(); target = null; walking = false; tookDiamond = diamond; return Result.DONE; }
+            case DONE -> {
+                dig.flush();
+                if (diamond && dig.diamondTrip()) vein.mined(target);
+                target = null;
+                walking = ofVein = false;
+                tookDiamond = diamond;
+                return Result.DONE;
+            }
             case FULL -> {
                 // Room is made for what the trip went for: the diamond, or the iron of a trip after iron alone.
                 if (level.getBlockState(target).is(BlockTags.DIAMOND_ORES) || w.requestedItem.startsWith(IRON_ONLY) && ironShort(w) && level.getBlockState(target).is(BlockTags.IRON_ORES))
@@ -140,6 +176,25 @@ final class CompanionExpeditionOre {
                 skip();
             }
             case NO_TOOL, NO_HAND, STUCK -> skip();
+        }
+        return Result.WORKING;
+    }
+
+    /** One tick of the rock on a face of the vein; with no pickaxe to spare for it the vein is left. */
+    private Result openFace(ServerLevel level) {
+        if (CompanionExpeditionVein.underFeet(owner.blockPosition(), target)) { skip(); return Result.WORKING; }
+        switch (dig.dig(level, target, true)) {
+            case WORKING -> { }
+            case DONE -> {
+                vein.opened(target);
+                // What of the vein could not be taken is tried again through the new hole.
+                vein.shown(level).forEach(skipped::remove);
+                target = null;
+                ofVein = rock = false;
+                scan = true;
+            }
+            case NO_TOOL -> { vein.clear(); skip(); }
+            case FULL, NO_HAND, STUCK -> skip();
         }
         return Result.WORKING;
     }
@@ -181,7 +236,7 @@ final class CompanionExpeditionOre {
     private void skip() {
         skipped.add(target);
         target = null;
-        walking = false;
+        walking = ofVein = rock = false;
         dig.forget();
     }
 
@@ -252,6 +307,12 @@ final class CompanionExpeditionOre {
         }
         // The rays of the look go to the nearest first, like every other look for ore.
         return new CompanionOre.Look(level, eye).nearest(candidates);
+    }
+
+    /** Ore of the vein that may be taken, by the same rules as ore seen. */
+    private boolean takable(ServerLevel level, BlockPos pos) {
+        return !skipped.contains(pos) && !w.mine.carriesStand(pos) && exposed(level, pos) && !CompanionOre.liquidNear(level, pos) && allowed.test(pos)
+                && dig.takes(level.getBlockState(pos));
     }
 
     /** An open face on a cell within two blocks of his feet that no cave record has shut. */

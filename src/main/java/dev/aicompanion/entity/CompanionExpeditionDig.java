@@ -347,7 +347,7 @@ final class CompanionExpeditionDig {
     }
 
     /** A trip after diamonds. Elsewhere (iron, lava, the way up, the stairs to a stronghold) no ore is worth a refusal. */
-    private boolean diamondTrip() {
+    boolean diamondTrip() {
         return w.job == CompanionWork.Job.EXPEDITION && !CompanionExpedition.SURFACE.equals(w.requestedItem)
                 && !w.requestedItem.startsWith(CompanionExpeditionOre.IRON_ONLY) && !CompanionLavaTrip.trip(w);
     }
