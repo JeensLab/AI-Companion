@@ -171,6 +171,72 @@ public final class CompanionBuildingsTests {
         });
     }
 
+    /** Game log 01.01: the log frames of the village gardens were «trees» to him, and the water ran over the village. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void theFrameOfAVillageGardenIsNotFirewood(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        garden(h, 8, 8, Blocks.OAK_LOG);
+        int frame = count(h, Blocks.OAK_LOG);
+        // A real tree with its crown farther away, smaller than the order: what is missing is not taken from the garden.
+        for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(26, y, 26), Blocks.BIRCH_LOG);
+        for (int x = 24; x <= 28; x++) for (int z = 24; z <= 28; z++) for (int y = 4; y <= 6; y++)
+            if (h.getBlockState(new BlockPos(x, y, z)).isAir()) h.setBlock(new BlockPos(x, y, z), Blocks.BIRCH_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        CompanionEntity companion = spawn(h);
+        companion.startGatheringLogs(12);
+        h.succeedWhen(() -> {
+            h.assertTrue(count(h, Blocks.OAK_LOG) == frame, "The garden frame was chopped: " + (frame - count(h, Blocks.OAK_LOG)) + " logs gone");
+            h.assertTrue(!companion.isGatheringTask(), "Still gathering: " + companion.getLastTaskResult());
+            h.assertTrue(count(h, Blocks.BIRCH_LOG) <= 2, "Did not get the tree: " + companion.getLastTaskResult());
+        });
+    }
+
+    /** Trunks with no leaves against a garden, beside its frame and on a bed inside it, and a stump apart: all trees still. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aTrunkAgainstAGardenIsStillFelled(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        garden(h, 8, 8, Blocks.OAK_LOG);
+        int frame = count(h, Blocks.OAK_LOG);
+        for (int y = 1; y <= 4; y++) {
+            h.setBlock(new BlockPos(15, y, 12), Blocks.OAK_LOG); // side by side with the frame
+            h.setBlock(new BlockPos(13, y, 12), Blocks.OAK_LOG); // in the garden, farmland beside its foot
+        }
+        h.setBlock(new BlockPos(18, 1, 18), Blocks.OAK_LOG);
+        CompanionEntity companion = spawn(h);
+        companion.startGatheringLogs(16);
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isGatheringTask(), "Still gathering: " + companion.getLastTaskResult());
+            // 9 are the two trunks and the stump; some of them he may craft into a shovel on the way.
+            h.assertTrue(count(h, Blocks.OAK_LOG) == frame && companion.getLastTaskResult().contains("срубил 9 из 16"),
+                    "Want the trunks and the stump, not the frame of " + frame + ": " + count(h, Blocks.OAK_LOG) + " left, " + companion.getLastTaskResult());
+        });
+    }
+
+    /** The savanna and snowy frames: with nothing but gardens about he says there are no trees. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void withOnlyGardensAboutThereIsNoWood(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        garden(h, 6, 8, Blocks.ACACIA_LOG);
+        garden(h, 19, 8, Blocks.STRIPPED_SPRUCE_WOOD);
+        h.setBlock(new BlockPos(19, 2, 8), Blocks.COMPOSTER);
+        int acacia = count(h, Blocks.ACACIA_LOG), spruce = count(h, Blocks.STRIPPED_SPRUCE_WOOD);
+        CompanionEntity companion = spawn(h);
+        companion.startGatheringLogs(3);
+        h.succeedWhen(() -> {
+            h.assertTrue(count(h, Blocks.ACACIA_LOG) == acacia && count(h, Blocks.STRIPPED_SPRUCE_WOOD) == spruce, "A garden frame was chopped");
+            h.assertTrue(!companion.isGatheringTask(), "Still gathering: " + companion.getLastTaskResult());
+            h.assertTrue(!companion.didLastTaskSucceed() && companion.getLastTaskResult().contains("не нашёл доступных деревьев"), companion.getLastTaskResult());
+        });
+    }
+
+    /** A bed as the villages lay it: a 7 by 7 frame of logs, farmland inside, water down the middle, wheat on it. */
+    private static void garden(GameTestHelper h, int west, int north, Block log) {
+        for (int x = 0; x <= 6; x++) for (int z = 0; z <= 6; z++) {
+            boolean edge = x == 0 || x == 6 || z == 0 || z == 6;
+            h.setBlock(new BlockPos(west + x, 1, north + z), edge ? log : x == 3 ? Blocks.WATER : Blocks.FARMLAND);
+            if (!edge && x != 3) h.setBlock(new BlockPos(west + x, 2, north + z), Blocks.WHEAT);
+        }
+    }
+
     /** A block the player sets down himself, as the game tells it. */
     static void laid(GameTestHelper h, CompanionEntity c, BlockPos cell, Block block) {
         BlockSnapshot before = BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(cell));

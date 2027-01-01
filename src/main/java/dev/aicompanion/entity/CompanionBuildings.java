@@ -5,10 +5,14 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.ArrayDeque;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Telling a player's building from nature (review 22.10, К2: a log cabin was «trees», a cobblestone wall was «stone»).
@@ -65,11 +69,43 @@ final class CompanionBuildings {
     }
 
     /**
+     * The logs of these that frame a garden bed (game log 01.01: the village gardens were felled and their water ran out): logs one
+     * block high, no log over or under them, joined at one level to one that touches farmland. A trunk against the frame or on the bed
+     * has a log over its foot and is no part of it; a lone stump beside farmland is, and stays.
+     */
+    static Set<BlockPos> gardenFrame(ServerLevel level, Set<BlockPos> logs) {
+        Set<BlockPos> frame = new HashSet<>();
+        var queue = new ArrayDeque<BlockPos>();
+        for (BlockPos log : logs) if (flat(level, log) && byFarmland(level, log) && frame.add(log)) queue.add(log);
+        while (!queue.isEmpty()) {
+            BlockPos log = queue.removeFirst();
+            for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+                BlockPos next = log.offset(x, 0, z);
+                if (logs.contains(next) && !frame.contains(next) && flat(level, next)) { frame.add(next); queue.add(next); }
+            }
+        }
+        return frame;
+    }
+
+    private static boolean flat(ServerLevel level, BlockPos log) {
+        return level.hasChunkAt(log) && !level.getBlockState(log.above()).is(BlockTags.LOGS) && !level.getBlockState(log.below()).is(BlockTags.LOGS);
+    }
+
+    private static boolean byFarmland(ServerLevel level, BlockPos log) {
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos near = log.relative(side);
+            if (level.hasChunkAt(near) && level.getBlockState(near).getBlock() instanceof FarmBlock) return true;
+        }
+        return false;
+    }
+
+    /**
      * Protect the connected beam or wall, even if the evidence is only at one end of it. Beside a living crown only a recorded
      * placement or a wall block (planks, stairs, a door…) is evidence: a bee nest, a torch on the trunk or a bench at its foot
      * leave a tree of the wild a tree.
      */
-    static boolean builtLogs(ServerLevel level, CompanionEntity owner, Collection<BlockPos> logs) {
+    static boolean builtLogs(ServerLevel level, CompanionEntity owner, Set<BlockPos> logs) {
+        if (!gardenFrame(level, logs).isEmpty()) return true;
         var playerPlaced = CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level);
         boolean crown = false, crafted = false, wall = false;
         for (BlockPos log : logs) {
