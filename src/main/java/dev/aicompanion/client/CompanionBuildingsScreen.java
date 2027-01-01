@@ -433,7 +433,8 @@ final class CompanionBuildingsScreen extends Screen {
                 if (line.name() != null && split > 0 && !label.equals(line.label())) {
                     drawLabel(graphics, line.label().substring(0, split), textX, y + 3, room, INK);
                     drawLabel(graphics, line.label().substring(split).strip(), textX, y + 13, room, INK);
-                } else graphics.drawString(font, label, textX, textY, line.color(), false);
+                } else if (line.name() != null) drawLabel(graphics, line.label(), textX, textY, room, line.color());
+                else graphics.drawString(font, label, textX, textY, line.color(), false);
                 graphics.drawString(font, value, valueX, textY, choosing ? ACCENT : INK, false);
                 if (hovered && item && !line.hint().isEmpty()) tooltip = line.label() + " · " + line.hint();
             }
