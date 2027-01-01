@@ -170,7 +170,7 @@ final class CompanionExpeditionOre {
         if (mode == Mode.NEAR) {
             double distance = eye.distanceToSqr(pos.getCenter());
             if (underFeet(feet, pos) && !floorHolds(level, pos)) return "under feet";
-            if (distance > CompanionSeal.REACH * CompanionSeal.REACH) return "out of reach";
+            if (distance > CompanionSight.REACH * CompanionSight.REACH) return "out of reach";
             if (!CompanionMiningNavigation.visible(owner, eye, pos)) return "not visible";
             if (!CompanionMiningNavigation.dropCollectable(level, pos, feet)) return "drop not collectable";
         }
@@ -266,7 +266,7 @@ final class CompanionExpeditionOre {
 
     /** In reach and sight, and its drop to be picked up; the floor under his own feet only when what lies under that ore holds him, and never the floor of a step of his own stairs. */
     private boolean withinHands(ServerLevel level, Vec3 eye, BlockPos feet, BlockPos pos, double distanceSqr) {
-        return !w.mine.carriesStand(pos) && (!underFeet(feet, pos) || floorHolds(level, pos)) && distanceSqr <= CompanionSeal.REACH * CompanionSeal.REACH
+        return !w.mine.carriesStand(pos) && (!underFeet(feet, pos) || floorHolds(level, pos)) && distanceSqr <= CompanionSight.REACH * CompanionSight.REACH
                 && CompanionMiningNavigation.visible(owner, eye, pos) && CompanionMiningNavigation.dropCollectable(level, pos, feet);
     }
 

@@ -625,10 +625,12 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 .build());
     }
 
-    /** Client only: whether his owner wants him outlined through walls right now (set by the client marker, CompanionMarker). */
-    public static java.util.function.Predicate<CompanionEntity> clientOutline = companion -> false;
-    @Override public boolean isCurrentlyGlowing() { return super.isCurrentlyGlowing() || level().isClientSide && clientOutline.test(this); }
-    @Override public int getTeamColor() { return level().isClientSide && getTeam() == null && clientOutline.test(this) ? 0xFFD54A : super.getTeamColor(); }
+    /** Client only: whether his owner's marker outlines him through walls right now (CompanionMarker). */
+    private boolean clientOutlined;
+    /** Client only: the marker sets whether this companion is outlined; server state never carries it. */
+    public void setClientOutlined(boolean outlined) { clientOutlined = outlined; }
+    @Override public boolean isCurrentlyGlowing() { return super.isCurrentlyGlowing() || level().isClientSide && clientOutlined; }
+    @Override public int getTeamColor() { return level().isClientSide && getTeam() == null && clientOutlined ? 0xFFD54A : super.getTeamColor(); }
 
     public UUID getOwnerId() {
         return entityData.get(DATA_OWNER).orElse(ownerId);
@@ -1446,7 +1448,6 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean reachesItem(net.minecraft.world.entity.item.ItemEntity item) { return loot.touches(position(), item); }
     /** Whether this stack would fit in his bag as it is now. */
     public boolean canStore(ItemStack stack) { return canStoreDrops(List.of(stack)); }
-
 
     boolean storeInCompanionInventory(ItemStack stack) { return bag.storeInCompanionInventory(stack); }
     void refreshInventorySummary() { bag.refreshInventorySummary(); }

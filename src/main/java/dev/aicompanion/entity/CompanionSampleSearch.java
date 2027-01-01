@@ -228,7 +228,7 @@ final class CompanionSampleSearch {
         if (pending && (cropToReplant != null || missing() > 0)) return;
         if (drop != null) releaseDrop();
         if (cropToReplant != null) {
-            if (work.owner.distanceToSqr(cropToReplant.getCenter()) <= 4.5 * 4.5)
+            if (work.owner.distanceToSqr(cropToReplant.getCenter()) <= CompanionSight.REACH_SQR)
                 work.farming.replantSample(level, cropToReplant, crop);
             cropToReplant = null;
         }

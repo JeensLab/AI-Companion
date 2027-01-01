@@ -170,7 +170,7 @@ final class CompanionLavaExit extends Goal {
         BlockPos next = firstBlock(level, step);
         if (next == null) { step = null; return; }
         if (inside(step)) { drawOff(level); return; }
-        if (c.getEyePosition().distanceTo(next.getCenter()) > CompanionSeal.REACH) {
+        if (c.getEyePosition().distanceTo(next.getCenter()) > CompanionSight.REACH) {
             c.getMoveControl().setWantedPosition(step.getX() + .5, step.getY() + 1, step.getZ() + .5, 1 / c.getAttributeValue(Attributes.MOVEMENT_SPEED));
             return;
         }

@@ -140,8 +140,6 @@ final class CompanionSmelting {
     static int logsFor(int needTicks) { return Math.max(2, Math.min(16, (needTicks + 299) / 300)); }
 
     static int count(List<ItemStack> carried, Item item) {
-        int result = 0;
-        for (ItemStack stack : carried) if (stack.is(item)) result += stack.getCount();
-        return result;
+        return CompanionTools.count(carried, item);
     }
 }

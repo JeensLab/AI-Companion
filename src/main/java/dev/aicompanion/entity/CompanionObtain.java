@@ -293,7 +293,7 @@ public final class CompanionObtain {
     }
 
     static int carried(List<ItemStack> carried, Item item) {
-        return carried.stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum();
+        return CompanionTools.count(carried, item);
     }
 
     /** «stripped_oak_log»: an axe of his, the logs of that species chopped (the wood block made, the bamboo block crafted), then strip_log. */

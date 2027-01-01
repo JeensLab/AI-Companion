@@ -57,7 +57,6 @@ public final class CompanionGolem {
     static final String NOT_ALIVE = "Голем не ожил — блоки стоят, как я их поставил.";
     static final String RAIN = " Идёт дождь: снеговик под ним тает, укрой его.";
     /** A player's reach for a block (CompanionCobbleGen). */
-    private static final double REACH = 4.5;
     /** How far from the player the golem may stand (blocks). */
     private static final int SITE = 6;
     /** Walks to one place before it is passed over; ticks a cell is waited for to be free, and the carved pumpkin's seeds to be picked up. */
@@ -406,15 +405,13 @@ public final class CompanionGolem {
         AABB room = site.room();
         for (BlockPos stand : BlockPos.betweenClosed(cell.offset(-4, -3, -4), cell.offset(4, 2, 4)))
             if (!room.intersects(new AABB(stand)) && CompanionMiningNavigation.standable(c, stand)
-                    && CompanionWaterFill.seen(c, level, Vec3.atBottomCenterOf(stand).add(0, c.getEyeHeight(), 0), cell, REACH - .6)) cells.add(stand.immutable());
+                    && CompanionSight.inSight(level, c, Vec3.atBottomCenterOf(stand).add(0, c.getEyeHeight(), 0), cell, CompanionReach.WORK_REACH - .6)) cells.add(stand.immutable());
         return cells;
     }
 
     /** As a player's hand reaches a block: to its nearest face, and in sight (CompanionCobbleGen). */
     private boolean inReach(ServerLevel level, BlockPos cell) {
-        Vec3 eyes = c.getEyePosition();
-        if (new AABB(cell).distanceToSqr(eyes) <= REACH * REACH && CompanionWaterFill.seen(c, level, eyes, cell, REACH + 1)) return true;
-        return CompanionWaterFill.seen(c, level, Vec3.atBottomCenterOf(c.blockPosition()).add(0, c.getEyeHeight(), 0), cell, REACH - .6);
+        return CompanionSight.handReaches(c, level, cell, true);
     }
 
     /** One tick of the walk to the stand cells: false when there is no way (or no progress after {@link #LEGS} walks). */

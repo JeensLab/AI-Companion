@@ -599,7 +599,6 @@ final class CompanionLoot {
     private static final int LEAVES_PER_DROP = 6;
     /** Where a leaf in the way is broken from: within reach and sight, off its own cell. */
     private static final CompanionRoute.Need LEAF_STAND = new CompanionRoute.Need(3.5, false, true, false);
-    private static final double REACH = 4.5;
     /** Leaves that grew on a tree; those a player set (persistent) are his, not in the way. */
     private static boolean naturalLeaves(net.minecraft.world.level.block.state.BlockState state) {
         return state.is(net.minecraft.tags.BlockTags.LEAVES) && state.hasProperty(net.minecraft.world.level.block.LeavesBlock.PERSISTENT)
@@ -656,7 +655,7 @@ final class CompanionLoot {
         if (!naturalLeaves(state)) {
             leafBreaking.reset(); owner.putToolAway(); leaf = null; path = null; return;
         }
-        if (owner.getEyePosition().distanceToSqr(leaf.getCenter()) > REACH * REACH
+        if (owner.getEyePosition().distanceToSqr(leaf.getCenter()) > CompanionReach.WORK_REACH * CompanionReach.WORK_REACH
                 || !CompanionMiningNavigation.visible(owner, owner.getEyePosition(), leaf)) {
             leafBreaking.reset();
             // The swing is let go: the hand the tool replaced comes back while he walks to it.

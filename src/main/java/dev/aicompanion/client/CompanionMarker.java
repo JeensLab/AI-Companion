@@ -46,7 +46,6 @@ final class CompanionMarker {
     private static Vec3 camera = Vec3.ZERO;
 
     static void init() {
-        CompanionEntity.clientOutline = companion -> outlined.contains(companion.getUUID());
         NeoForge.EVENT_BUS.addListener(CompanionMarker::framed);
     }
 
@@ -67,6 +66,8 @@ final class CompanionMarker {
         Minecraft minecraft = Minecraft.getInstance();
         var player = minecraft.player;
         var level = minecraft.level;
+        // The outline lives on each companion it was put on: cleared here for all, set below for those who need it now.
+        if (level != null) for (var entity : level.entitiesForRendering()) if (entity instanceof CompanionEntity companion) companion.setClientOutlined(false);
         if (player == null || level == null || !OpenRouterConfig.COMPANION_MARKER.get()) {
             far = null; farWorld = null; askedIn = null; nowhere = false; return;
         }
@@ -77,7 +78,9 @@ final class CompanionMarker {
             // The same distance check the world renderer makes before drawing him and his outline.
             if (!companion.shouldRender(eye.x, eye.y, eye.z)) { undrawn = companion; continue; }
             present = true;
-            if (player.distanceTo(companion) > NEAR || !player.hasLineOfSight(companion)) outlined.add(companion.getUUID());
+            boolean marked = player.distanceTo(companion) > NEAR || !player.hasLineOfSight(companion);
+            companion.setClientOutlined(marked);
+            if (marked) outlined.add(companion.getUUID());
         }
         if (present) { far = null; return; }
         if (undrawn != null) {

@@ -31,6 +31,18 @@ public final class CompanionTools {
         if (owner.getOffhandItem().is(tag)) total += owner.getOffhandItem().getCount();
         return total;
     }
+    /**
+     * How many of an item a list of stacks holds: the one rule every bag count uses (a stack matches by {@link ItemStack#is}).
+     */
+    static int count(List<ItemStack> bag, Item item) {
+        return bag.stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum();
+    }
+
+    /** How many of the stacks matching {@code matches} a list holds. */
+    static int count(List<ItemStack> bag, java.util.function.Predicate<ItemStack> matches) {
+        return bag.stream().filter(matches).mapToInt(ItemStack::getCount).sum();
+    }
+
     static int soil(CompanionEntity owner) {
         int count = 0;
         for (int slot = 0; slot < owner.getContainerSize(); slot++) if (soilItem(owner.getItem(slot))) count += owner.getItem(slot).getCount();
@@ -60,20 +72,8 @@ public final class CompanionTools {
             ItemStack shears = shears(owner);
             if (!shears.isEmpty()) return shears;
         }
-        ItemStack best = ItemStack.EMPTY;
-        float bestSpeed = 1;
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) {
-            ItemStack stack = owner.getItem(slot);
-            if (owner.carriedForPlayer(stack) || !takesTheDrop(stack, state)) continue;
-            float speed = breakSpeed(owner, stack, state);
-            if (better(stack, speed, best, bestSpeed)) { best = stack; bestSpeed = speed; }
-        }
-        for (ItemStack held : new ItemStack[]{owner.getMainHandItem(), owner.getOffhandItem()}) {
-            if (!takesTheDrop(held, state)) continue;
-            float speed = breakSpeed(owner, held, state);
-            if (better(held, speed, best, bestSpeed)) { best = held; bestSpeed = speed; }
-        }
-        return best;
+        // A hand keeps what he carries for the player; the bag does not take that stack at all.
+        return bestTool(owner, state, false, false);
     }
 
     /**
@@ -82,18 +82,26 @@ public final class CompanionTools {
      * and a silk tool no faster than a bare hand on the block (shears or a wooden pickaxe on a coral plant) still gives it.
      */
     static ItemStack bestSilkToolForBlock(CompanionEntity owner, BlockState state) {
+        return bestTool(owner, state, true, true);
+    }
+
+    /**
+     * The best of his tools for a block from the bag and both hands: silk limits them to stacks carrying Silk Touch; a stack at
+     * speed one still counts only for silk; {@code filterHandsForPlayer} keeps a hand stack carried for the player out too.
+     */
+    private static ItemStack bestTool(CompanionEntity owner, BlockState state, boolean silk, boolean filterHandsForPlayer) {
         ItemStack best = ItemStack.EMPTY;
         float bestSpeed = 1;
         for (int slot = 0; slot < owner.getContainerSize(); slot++) {
             ItemStack stack = owner.getItem(slot);
-            if (owner.carriedForPlayer(stack) || !silkTouch(owner, stack) || !takesTheDrop(stack, state)) continue;
+            if (owner.carriedForPlayer(stack) || !takesTheDrop(stack, state) || silk && !silkTouch(owner, stack)) continue;
             float speed = breakSpeed(owner, stack, state);
-            if (betterSilk(stack, speed, best, bestSpeed)) { best = stack; bestSpeed = speed; }
+            if (better(stack, speed, best, bestSpeed, silk)) { best = stack; bestSpeed = speed; }
         }
         for (ItemStack held : new ItemStack[]{owner.getMainHandItem(), owner.getOffhandItem()}) {
-            if (owner.carriedForPlayer(held) || !silkTouch(owner, held) || !takesTheDrop(held, state)) continue;
+            if (filterHandsForPlayer && owner.carriedForPlayer(held) || !takesTheDrop(held, state) || silk && !silkTouch(owner, held)) continue;
             float speed = breakSpeed(owner, held, state);
-            if (betterSilk(held, speed, best, bestSpeed)) { best = held; bestSpeed = speed; }
+            if (better(held, speed, best, bestSpeed, silk)) { best = held; bestSpeed = speed; }
         }
         return best;
     }
@@ -106,21 +114,11 @@ public final class CompanionTools {
 
     /**
      * The better of two stacks of tool for a block: the faster one, and at the same speed the one with more use left, so a fresh
-     * tool in the bag wears instead of a nearly broken one.
+     * tool in the bag wears instead of a nearly broken one. With {@code silk} a speed of one is no reason to pass a stack over:
+     * Silk Touch gives the block itself whatever the speed, so a silk tool as slow as a hand on it is still the only one that gives it.
      */
-    private static boolean better(ItemStack stack, float speed, ItemStack best, float bestSpeed) {
-        if (speed <= 1) return false;
-        if (best.isEmpty()) return true;
-        if (speed != bestSpeed) return speed > bestSpeed;
-        return left(stack) > left(best);
-    }
-
-    /**
-     * The better of two stacks carrying Silk Touch for a block: the faster one, and at the same speed the one with more use left.
-     * A speed of one is no reason to pass a stack over here, as {@link #better} does for a tool: Silk Touch gives the block
-     * itself whatever the speed, so a silk tool as slow as a hand on it is still the only one that gives it.
-     */
-    private static boolean betterSilk(ItemStack stack, float speed, ItemStack best, float bestSpeed) {
+    private static boolean better(ItemStack stack, float speed, ItemStack best, float bestSpeed, boolean silk) {
+        if (!silk && speed <= 1) return false;
         if (best.isEmpty()) return true;
         if (speed != bestSpeed) return speed > bestSpeed;
         return left(stack) > left(best);

@@ -6,13 +6,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
@@ -39,7 +37,7 @@ final class CompanionWaterFill {
     static final String FULL_BAG = "Сумка забита — некуда налить воду.";
     static final String GOING = "Наберу воды в ведро.";
     /** A player's reach for a block, as his bucket has it (CompanionWaterBucket); a cell to stand at keeps a margin, as a walk ends off its centre. */
-    private static final double REACH = 4.5, STAND_REACH = REACH - .6;
+    private static final double STAND_REACH = CompanionReach.WORK_REACH - .6;
     /** How far he steps aside by himself (blocks), the longest walk he takes for it, and how long it may take (ticks). */
     private static final int ASIDE = 16, ASIDE_WALK = 24, ASIDE_TICKS = 400;
     /** How often he looks for water by himself (ticks), and how long a step aside that came to nothing keeps him from that place. */
@@ -224,30 +222,19 @@ final class CompanionWaterFill {
         if (!level.getGameRules().getBoolean(GameRules.RULE_WATER_SOURCE_CONVERSION)) return new Water(List.of(), Set.of());
         int minY = Math.max(level.getMinBuildHeight(), center.getY() - depth), maxY = Math.min(level.getMaxBuildHeight() - 1, center.getY() + depth);
         double far = (double) radius * radius;
-        List<int[]> sections = new ArrayList<>();
-        for (int cx = (center.getX() - radius) >> 4; cx <= (center.getX() + radius) >> 4; cx++)
-            for (int cz = (center.getZ() - radius) >> 4; cz <= (center.getZ() + radius) >> 4; cz++)
-                for (int index = level.getSectionIndex(minY); index <= level.getSectionIndex(maxY); index++) sections.add(new int[]{cx, cz, index});
-        sections.sort(Comparator.comparingDouble(s -> new BlockPos((s[0] << 4) + 8, (level.getSectionYFromSectionIndex(s[2]) << 4) + 8, (s[1] << 4) + 8).distSqr(center)));
-        BlockPos nearest = null;
-        int found = 0;
-        for (int[] s : sections) {
-            if (found >= CELLS) break;
-            var chunk = level.getChunkSource().getChunkNow(s[0], s[1]);
-            if (chunk == null) continue;
-            var section = chunk.getSection(s[2]);
-            if (section.hasOnlyAir() || !section.maybeHas(state -> state.is(Blocks.WATER))) continue;
-            int bottom = level.getSectionYFromSectionIndex(s[2]) << 4;
-            for (int y = Math.max(minY, bottom); y <= Math.min(maxY, bottom + 15); y++) for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
-                if (!section.getBlockState(x, y & 15, z).is(Blocks.WATER)) continue;
-                BlockPos cell = new BlockPos((s[0] << 4) + x, y, (s[1] << 4) + z);
-                if (cell.distSqr(center) > far || passed.contains(cell) || !open(level, cell)) continue;
-                found++;
-                if (nearest == null || cell.distSqr(center) < nearest.distSqr(center)) nearest = cell;
-            }
+        BlockPos[] nearest = {null};
+        int[] found = {0};
+        for (CompanionSectionScan.Section s : CompanionSectionScan.nearestFirst(level, center, radius, minY, maxY, state -> state.is(Blocks.WATER))) {
+            if (found[0] >= CELLS) break;
+            CompanionSectionScan.forEachBlock(level, s, minY, maxY, state -> state.is(Blocks.WATER), (cell, state) -> {
+                if (cell.distSqr(center) > far || passed.contains(cell) || !open(level, cell)) return;
+                found[0]++;
+                if (nearest[0] == null || cell.distSqr(center) < nearest[0].distSqr(center)) nearest[0] = cell;
+            });
         }
-        if (nearest == null) return new Water(List.of(), Set.of());
-        Set<BlockPos> body = new HashSet<>(List.of(nearest));
+        if (nearest[0] == null) return new Water(List.of(), Set.of());
+        BlockPos nearestCell = nearest[0];
+        Set<BlockPos> body = new HashSet<>(List.of(nearestCell));
         ArrayDeque<BlockPos> next = new ArrayDeque<>(body);
         while (!next.isEmpty() && body.size() < BODY) {
             BlockPos cell = next.poll();
@@ -295,7 +282,7 @@ final class CompanionWaterFill {
         for (BlockPos cell : water) for (int dy = -1; dy <= 2; dy++) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
             BlockPos stand = cell.offset(dx, dy, dz);
             if (stands.contains(stand) || !standable.computeIfAbsent(stand, at -> CompanionMiningNavigation.standable(c, at))) continue;
-            if (seen(c, level, Vec3.atBottomCenterOf(stand).add(0, c.getEyeHeight(), 0), cell, STAND_REACH)) stands.add(stand.immutable());
+            if (CompanionSight.inSight(level, c, Vec3.atBottomCenterOf(stand).add(0, c.getEyeHeight(), 0), cell, STAND_REACH)) stands.add(stand.immutable());
         }
         return stands;
     }
@@ -304,23 +291,15 @@ final class CompanionWaterFill {
     private BlockPos inReach(ServerLevel level, BlockPos anchor) {
         Vec3 eyes = c.getEyePosition();
         BlockPos best = null;
-        double bestDistance = REACH * REACH;
+        double bestDistance = CompanionSight.REACH_SQR;
         for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(eyes).offset(-5, -5, -5), BlockPos.containing(eyes).offset(5, 5, 5))) {
             if (anchor != null && pos.distSqr(anchor) > WELL_RADIUS * WELL_RADIUS) continue;
             double distance = eyes.distanceToSqr(Vec3.atCenterOf(pos));
-            if (distance <= bestDistance && level.getBlockState(pos).is(Blocks.WATER) && open(level, pos) && seen(c, level, eyes, pos, REACH)) {
+            if (distance <= bestDistance && level.getBlockState(pos).is(Blocks.WATER) && open(level, pos) && CompanionSight.inSight(level, c, eyes, pos, CompanionSight.REACH)) {
                 best = pos.immutable(); bestDistance = distance;
             }
         }
         return best;
-    }
-
-    /** Within this reach from these eyes and in their sight: not through a wall. */
-    static boolean seen(CompanionEntity c, ServerLevel level, Vec3 eyes, BlockPos cell, double reach) {
-        Vec3 water = Vec3.atCenterOf(cell);
-        if (eyes.distanceToSqr(water) > reach * reach) return false;
-        HitResult hit = level.clip(new ClipContext(eyes, water, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c));
-        return hit.getType() == HitResult.Type.MISS || hit instanceof net.minecraft.world.phys.BlockHitResult block && block.getBlockPos().equals(cell);
     }
 
     /**

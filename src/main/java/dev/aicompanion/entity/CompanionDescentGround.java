@@ -81,7 +81,7 @@ final class CompanionDescentGround {
             if (!(level.getBlockState(cell.above()).getBlock() instanceof FallingBlock)) continue;
             for (int up = STACK; up >= 0; up--) {
                 BlockPos pos = cell.above(up);
-                if (level.getBlockState(pos).getBlock() instanceof FallingBlock && !wet(level, pos) && eye.distanceTo(pos.getCenter()) <= CompanionSeal.REACH
+                if (level.getBlockState(pos).getBlock() instanceof FallingBlock && !wet(level, pos) && eye.distanceTo(pos.getCenter()) <= CompanionSight.REACH
                         && CompanionMiningNavigation.visible(owner, eye, pos)) return pos;
             }
         }

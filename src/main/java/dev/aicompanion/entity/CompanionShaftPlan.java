@@ -468,7 +468,7 @@ public final class CompanionShaftPlan {
 
     static boolean clearTo(ServerLevel level, Vec3 eye, BlockPos cell) {
         Vec3 centre = cell.getCenter();
-        if (eye.distanceTo(centre) > CompanionSeal.REACH) return false;
+        if (eye.distanceTo(centre) > CompanionSight.REACH) return false;
         var hit = level.clip(new ClipContext(eye, centre, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
         return hit.getType() == HitResult.Type.MISS || hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(cell);
     }

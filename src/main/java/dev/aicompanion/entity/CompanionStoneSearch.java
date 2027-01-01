@@ -17,12 +17,11 @@ import java.util.function.Predicate;
 
 /** Incremental loaded-section search. Keeps exposed targets spread across the search area. */
 final class CompanionStoneSearch {
-    private record Section(int cx, int cz, int index) { }
     private final BlockPos origin;
     private final int radius;
     private final int minY;
     private final int maxY;
-    private final Deque<Section> pending = new ArrayDeque<>();
+    private final Deque<CompanionSectionScan.Section> pending = new ArrayDeque<>();
     /** The floors of his own stairs: the face kept for a cell is not one of them, or a wall beside it would be lost. */
     private final Set<BlockPos> kept;
     private final Map<BlockPos, BlockPos> samples = new LinkedHashMap<>();
@@ -36,33 +35,17 @@ final class CompanionStoneSearch {
         this.origin = origin.immutable(); this.radius = Math.clamp(radius, 16, CompanionEntity.MAX_SEARCH_RADIUS);
         minY = Math.max(level.getMinBuildHeight(), origin.getY() - 24);
         maxY = Math.min(level.getMaxBuildHeight() - 1, origin.getY() + 32);
-        List<Section> sections = new ArrayList<>();
-        for (int cx = (origin.getX() - radius) >> 4; cx <= (origin.getX() + radius) >> 4; cx++) for (int cz = (origin.getZ() - radius) >> 4; cz <= (origin.getZ() + radius) >> 4; cz++) {
-            var chunk = level.getChunkSource().getChunkNow(cx, cz);
-            if (chunk == null) continue;
-            for (int index = level.getSectionIndex(minY); index <= level.getSectionIndex(maxY); index++) {
-                var section = chunk.getSection(index);
-                if (!section.hasOnlyAir() && section.maybeHas(CompanionWork::isStone)) sections.add(new Section(cx, cz, index));
-            }
-        }
-        sections.sort(Comparator.comparingDouble(section -> new BlockPos((section.cx << 4) + 8, (level.getSectionYFromSectionIndex(section.index) << 4) + 8, (section.cz << 4) + 8).distSqr(origin)));
-        pending.addAll(sections);
+        pending.addAll(CompanionSectionScan.nearestFirst(level, origin, radius, minY, maxY, CompanionWork::isStone));
     }
 
     boolean scan(ServerLevel level) {
         for (int budget = 0; budget < 4 && !pending.isEmpty(); budget++) {
-            Section next = pending.removeFirst();
-            var chunk = level.getChunkSource().getChunkNow(next.cx, next.cz);
-            if (chunk == null) continue;
-            var section = chunk.getSection(next.index);
-            int bottom = level.getSectionYFromSectionIndex(next.index) << 4;
-            for (int y = Math.max(minY, bottom); y <= Math.min(maxY, bottom + 15); y++) for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
-                if (!CompanionWork.isStone(section.getBlockState(x, y & 15, z))) continue;
-                BlockPos pos = new BlockPos((next.cx << 4) + x, y, (next.cz << 4) + z);
+            CompanionSectionScan.Section next = pending.removeFirst();
+            CompanionSectionScan.forEachBlock(level, next, minY, maxY, CompanionWork::isStone, (pos, state) -> {
                 long dx = pos.getX() - origin.getX(), dz = pos.getZ() - origin.getZ();
-                if (dx * dx + dz * dz > (long)radius * radius) continue;
+                if (dx * dx + dz * dz > (long)radius * radius) return;
                 boolean dry = exposed(level, pos);
-                if (!dry && !under.test(pos) || kept.contains(pos)) continue;
+                if (!dry && !under.test(pos) || kept.contains(pos)) return;
                 // One starting face per 3x3x3 cell prevents an inaccessible cave nearby from
                 // crowding every reachable cliff out of the result. New faces are added after mining.
                 BlockPos cell = new BlockPos(Math.floorDiv(pos.getX(), 3), Math.floorDiv(pos.getY(), 3), Math.floorDiv(pos.getZ(), 3));
@@ -72,7 +55,7 @@ final class CompanionStoneSearch {
                     samples.put(cell, pos);
                     if (!dry) wet.add(pos);
                 }
-            }
+            });
         }
         return pending.isEmpty();
     }

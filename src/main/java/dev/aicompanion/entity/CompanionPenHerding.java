@@ -224,7 +224,7 @@ public final class CompanionPenHerding {
             if (now < stageEnds && walk(door, () -> Set.of(door), now)) return;
             if (yard.ringed(w.owner.blockPosition())) { report(level, " Выйти из загона не смог."); return; }
             // By hand only: not from across the field.
-            if (w.owner.distanceToSqr(yard.gate().getCenter()) > 4.5 * 4.5) { openedGate = false; report(level, " Калитка открыта, но к ней не подойти."); return; }
+            if (w.owner.distanceToSqr(yard.gate().getCenter()) > CompanionSight.REACH_SQR) { openedGate = false; report(level, " Калитка открыта, но к ней не подойти."); return; }
         }
         w.owner.getNavigation().stop();
         // One standing in the gate is given a moment to step out of it.

@@ -20,7 +20,6 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Blocks;
@@ -28,8 +27,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
@@ -85,7 +82,6 @@ final class CompanionPortalBuild {
     /** A chest with obsidian for the frame is looked for this near the frame (blocks). */
     private static final int OBSIDIAN_FIND = 16;
     /** A player's reach for a block; walks to the place before he gives it up; ticks a block he set takes; how long he waits for someone in the way. */
-    private static final double REACH = 4.5;
     private static final int LEGS = 8, PLACE_TICKS = 4, WAIT_TICKS = 100;
     /** How long he tries to pick up what lies in the frame before he says he cannot (ticks). */
     private static final int PICK_TICKS = 200;
@@ -238,7 +234,7 @@ final class CompanionPortalBuild {
         // the frame he steps in for, the frame not lit yet.
         Vec3 eyes = c.getEyePosition();
         if (!selfWalk && (!c.onGround() || frame.box().intersects(c.getBoundingBox())
-                || new AABB(step.cell()).distanceToSqr(eyes) > REACH * REACH || !visible(level, eyes, step.cell()))) {
+                || new AABB(step.cell()).distanceToSqr(eyes) > CompanionReach.WORK_REACH * CompanionReach.WORK_REACH || !visible(level, eyes, step.cell()))) {
             c.workStatus("Иду строить портал.");
             // Come to a place it is still not seen from (a column set since hides it): that place is no good any more.
             if (path != null && w.route.legOver() && stands.remove(c.blockPosition())) path = null;
@@ -768,7 +764,7 @@ final class CompanionPortalBuild {
             BlockPos stand = f.cell(i, dy).relative(f.front(), d).immutable();
             if (!CompanionMiningNavigation.standable(c, stand)) continue;
             Vec3 eyes = Vec3.atBottomCenterOf(stand).add(0, c.getEyeHeight(), 0);
-            if (all.stream().allMatch(cell -> new AABB(cell).distanceToSqr(eyes) <= REACH * REACH)) cells.add(stand);
+            if (all.stream().allMatch(cell -> new AABB(cell).distanceToSqr(eyes) <= CompanionReach.WORK_REACH * CompanionReach.WORK_REACH)) cells.add(stand);
         }
         return cells;
     }
@@ -798,10 +794,7 @@ final class CompanionPortalBuild {
             Vec3 face = Vec3.atCenterOf(cell).add(Vec3.atLowerCornerOf(side.getNormal()).scale(.49));
             if (eyes.subtract(face).dot(Vec3.atLowerCornerOf(side.getNormal())) > 0) aims.add(face);
         }
-        for (Vec3 aim : aims) {
-            HitResult hit = level.clip(new ClipContext(eyes, aim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c));
-            if (hit.getType() == HitResult.Type.MISS || hit instanceof BlockHitResult block && block.getBlockPos().equals(cell)) return true;
-        }
+        for (Vec3 aim : aims) if (CompanionSight.clearAim(level, c, eyes, aim, cell)) return true;
         return false;
     }
 

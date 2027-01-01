@@ -49,7 +49,6 @@ public final class CompanionPicking {
     /** Blocks of water over a block on the bed he dives for: half his breath down and up again, as the dive for a foe. */
     static final int DEEP = 10;
     /** A player's reach, from the eyes to the middle of the block. */
-    static final double REACH = 4.5;
     /** How far from a leaf a cell he works it from may be: the same reach the stand cells are searched in. */
     static final double LEAF_REACH = 3.5;
     static final double STAND_REACH = 3.5;
@@ -613,7 +612,7 @@ public final class CompanionPicking {
     /** Within a player's reach of it, nothing solid between: a block under water is broken from there, the water does not stop the eye. */
     private boolean reaches(ServerLevel level) {
         Vec3 eye = c.getEyePosition();
-        if (eye.distanceTo(target.getCenter()) > REACH) return false;
+        if (eye.distanceTo(target.getCenter()) > CompanionReach.WORK_REACH) return false;
         var hit = level.clip(new ClipContext(eye, target.getCenter(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(target);
     }

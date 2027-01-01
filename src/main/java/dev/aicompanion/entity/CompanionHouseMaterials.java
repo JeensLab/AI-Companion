@@ -239,7 +239,7 @@ final class CompanionHouseMaterials {
         int kinds = 0;
         for (var entry : required.entrySet()) {
             Item item = entry.getKey();
-            int carried = count(virtual, item);
+            int carried = CompanionTools.count(virtual, item);
             int missing = entry.getValue() - carried;
             if (missing <= 0) continue;
             // A chalet can use more material than one obtain plan can make. Plan only the next stack.
@@ -259,10 +259,10 @@ final class CompanionHouseMaterials {
             if (!obtainable(obtain, wood == null ? main : wood, gathers)) { lacking.put(item, missing); continue; }
             if (++kinds > MAX_KINDS) continue;
             for (Gather gather : gathers) {
-                if (gather.raw().equals(SMELT)) usable = without(usable, gather.count() - count(usable, Items.SAND) > 0 ? Items.RED_SAND : Items.SAND, gather.count());
+                if (gather.raw().equals(SMELT)) usable = without(usable, gather.count() - CompanionTools.count(usable, Items.SAND) > 0 ? Items.RED_SAND : Items.SAND, gather.count());
                 usable = with(usable, rawItem(gather), gather.count());
             }
-            int still = target - count(usable, item);
+            int still = target - CompanionTools.count(usable, item);
             if (still > 0) {
                 var crafted = CompanionCrafting.plan(level, usable, id, Math.min(64, still), table);
                 // The recipes do not make it from what the plan gathers: not something to go for.
@@ -389,7 +389,7 @@ final class CompanionHouseMaterials {
 
     private int have(Gather gather) {
         if (gather.raw().equals("stone")) return owner.collectedStone();
-        return count(CompanionTools.snapshot(owner), rawItem(gather));
+        return CompanionTools.count(CompanionTools.snapshot(owner), rawItem(gather));
     }
 
     /** What a round of nothing to gather says: the items, counted, and what stands so far. */
@@ -420,7 +420,6 @@ final class CompanionHouseMaterials {
         return best;
     }
 
-    private static int count(List<ItemStack> bag, Item item) { return bag.stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum(); }
     private static List<ItemStack> without(List<ItemStack> bag, Item item, int count) {
         List<ItemStack> result = new ArrayList<>();
         for (ItemStack stack : bag) {

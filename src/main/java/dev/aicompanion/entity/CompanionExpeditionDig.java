@@ -154,9 +154,9 @@ final class CompanionExpeditionDig {
         if (!(state.is(BlockTags.DIAMOND_ORES) && cheapest(state, true) != null ? holdPlain(tool) : holdTool(tool))) return Status.NO_HAND;
         Vec3 eye = owner.getEyePosition();
         owner.getLookControl().setLookAt(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
-        if (eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH || !sees(eye, pos)) {
+        if (eye.distanceTo(pos.getCenter()) > CompanionSight.REACH || !sees(eye, pos)) {
             w.breaking.reset();
-            return ++unseen > UNSEEN_PATIENCE ? stuck(eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH ? "reach" : "unseen") : Status.WORKING;
+            return ++unseen > UNSEEN_PATIENCE ? stuck(eye.distanceTo(pos.getCenter()) > CompanionSight.REACH ? "reach" : "unseen") : Status.WORKING;
         }
         return w.breaking.tick(level, pos) ? harvest(level, pos, state) : Status.WORKING;
     }
@@ -481,7 +481,7 @@ final class CompanionExpeditionDig {
         if (!(owner.level() instanceof ServerLevel level)) return false;
         BlockPos web = webIn(level, to);
         if (web == null) web = webIn(level, owner.blockPosition());
-        if (web == null || owner.getEyePosition().distanceTo(web.getCenter()) > CompanionSeal.REACH) return false;
+        if (web == null || owner.getEyePosition().distanceTo(web.getCenter()) > CompanionSight.REACH) return false;
         return w.handOver.takeUp(level, web, "Рву паутину на пути.") == CompanionHandOver.Taking.WORKING;
     }
 
@@ -521,7 +521,7 @@ final class CompanionExpeditionDig {
             if (mine.temporary().contains(cell) || onHisWay && blocksHisWay(level, cell, to)) shut = cell;
             if (shut != null || onHisWay) break;
         }
-        if (shut == null || owner.getEyePosition().distanceTo(shut.getCenter()) > CompanionSeal.REACH) return false;
+        if (shut == null || owner.getEyePosition().distanceTo(shut.getCenter()) > CompanionSight.REACH) return false;
         if (!mine.temporary().contains(shut) && !CompanionMiningNavigation.visible(owner, owner.getEyePosition(), shut)) return false;
         long now = level.getGameTime();
         List<net.minecraft.world.entity.monster.Creeper> waiting = level.getEntitiesOfClass(net.minecraft.world.entity.monster.Creeper.class,
@@ -569,7 +569,7 @@ final class CompanionExpeditionDig {
         if (level.getBlockState(pos).getDestroySpeed(level, pos) < 0) return stuck("unbreakable");
         if (!pos.equals(cell)) { cell = pos.immutable(); unseen = 0; }
         owner.getLookControl().setLookAt(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
-        if (owner.getEyePosition().distanceTo(pos.getCenter()) > CompanionSeal.REACH || !CompanionMiningNavigation.visible(owner, owner.getEyePosition(), pos)) {
+        if (owner.getEyePosition().distanceTo(pos.getCenter()) > CompanionSight.REACH || !CompanionMiningNavigation.visible(owner, owner.getEyePosition(), pos)) {
             w.breaking.reset();
             return ++unseen > UNSEEN_PATIENCE ? stuck("reach") : Status.WORKING;
         }
