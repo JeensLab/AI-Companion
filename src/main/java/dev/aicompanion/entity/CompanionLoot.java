@@ -306,7 +306,7 @@ public final class CompanionLoot {
     private boolean waits(ServerLevel level, java.util.Collection<UUID> ids) {
         return ids.stream().anyMatch(id -> !(level.getEntity(id) instanceof ItemEntity item)
                 || hasRoomFor(item)
-                && (chaseable(level, id) || !unreachable.contains(id) && !letLie(level, id) && settling(level, id, item)));
+                && (chaseable(level, id) || !unreachable.contains(id) && !CompanionLootWatches.letLie(this, level, id) && settling(level, id, item)));
     }
     /**
      * Whether the stair still has a drop worth waiting for, regardless of whether the chase can go for it this tick: a foe
@@ -319,7 +319,7 @@ public final class CompanionLoot {
             if (unreachable.contains(id)) continue;
             if (!(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive() || item.getItem().isEmpty()) continue;
             if (!hasRoomFor(item)) continue;
-            if (letLie(level, id) || chaseable(level, id) || settling(level, id, item)) return true;
+            if (CompanionLootWatches.letLie(this, level, id) || chaseable(level, id) || settling(level, id, item)) return true;
             // What he will not walk to (far rubble, behind the plug, or a give's reach) is no reason to hold the stair.
             if (rubbleFarBelow(item) || behindThePlug(item)
                     || owner.work.job == CompanionWork.Job.GIVE && owner.distanceToSqr(item) >= GIVE_REACH * GIVE_REACH) continue;
@@ -394,7 +394,7 @@ public final class CompanionLoot {
         }
     }
     /** The drops he had to back off from (CompanionDanger), let lie until this game time or until those foes are no match for him. */
-    private final Map<UUID, Long> leftToFoes = new HashMap<>();
+    final Map<UUID, Long> leftToFoes = new HashMap<>();
     private static final int LEFT_TICKS = 20 * 30;
     private int lookedForBackOff, brokenOffAt;
     /** The drop he was after when the chase last broke off, and his tick count then. */
@@ -782,7 +782,7 @@ public final class CompanionLoot {
     }
 
     private boolean chaseable(ServerLevel level, UUID id) {
-        if (letLie(level, id)) return false;
+        if (CompanionLootWatches.letLie(this, level, id)) return false;
         if (unreachable.contains(id)) {
             // Given up from one spot only: four blocks away the drop is tried again.
             BlockPos from = unreachableFrom.get(id);
@@ -856,7 +856,6 @@ public final class CompanionLoot {
     }
     /** Drops left lying until the given game time (a creeper that will not leave them): not chased, and the work does not wait for them. */
     final Map<UUID, Long> shunned = new HashMap<>();
-    private boolean letLie(ServerLevel level, UUID id) { return Math.max(shunned.getOrDefault(id, 0L), leftToFoes.getOrDefault(id, 0L)) > level.getGameTime(); }
     void shun(long until) { for (UUID id : pending) shunned.put(id, until); pause(); }
     /** One drop of his left lying until the given game time; the others are his pickup as before. */
     void shun(UUID id, long until) { shunned.put(id, until); }

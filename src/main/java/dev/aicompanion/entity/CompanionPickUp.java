@@ -329,6 +329,12 @@ public final class CompanionPickUp {
         return count;
     }
 
+    /** How many of the named item/group lie on the ground about a point: the count the ore work waits for. */
+    public static int lying(ServerLevel level, BlockPos center, int radius, String item, java.util.UUID playerId) {
+        Meaning meaning = of(item);
+        return meaning == null ? 0 : total(find(level, center, radius, meaning, ALL_AT_ONCE, playerId));
+    }
+
     /**
      * «Лежит рядом: minecraft:cobblestone (3), minecraft:chicken (1).» — what really lies around, for the honest answer
      * when nothing matched. The radius is the scan's own: the answer never names a drop the order would not have looked

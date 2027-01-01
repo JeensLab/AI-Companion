@@ -49,6 +49,10 @@ public final class CompanionLootWatches {
         return false;
     }
 
+    static boolean letLie(CompanionLoot loot, ServerLevel level, UUID id) {
+        return Math.max(loot.shunned.getOrDefault(id, 0L), loot.leftToFoes.getOrDefault(id, 0L)) > level.getGameTime();
+    }
+
     /** Whether the drop still to be taken fell below his feet while his own column stands. */
     static boolean waitsBelowHisColumn(CompanionLoot loot) { return loot.owner.temporaryPillar.isActive() && dropsBelow(loot); }
 }
