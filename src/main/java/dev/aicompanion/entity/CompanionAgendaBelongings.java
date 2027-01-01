@@ -78,7 +78,7 @@ public final class CompanionAgendaBelongings {
         UUID owner = c.getOwnerId();
         // Hurt, he goes for his things only after he has mended; with nothing to mend him the try is spent, with the reason said.
         boolean hurt = c.getHealth() < RECOVER_HEALTH;
-        if (hurt && (c.satiety > 0 || c.eatTicks > 0 || CompanionEating.hasFood(c))) { CompanionAgenda.waiting(data, owner, goal, c, "жду, пока поправлюсь, прежде чем идти за вещами"); return true; }
+        if (hurt && (CompanionEating.canMendFromStomach(c) || c.eatTicks > 0 || CompanionEating.hasFood(c))) { CompanionAgenda.waiting(data, owner, goal, c, "жду, пока поправлюсь, прежде чем идти за вещами"); return true; }
         String why = !level.dimension().equals(goal.deathDimension) ? "это другое измерение"
                 : place.getY() < level.getMinBuildHeight() + VOID_MARGIN ? "там пустота"
                 : c.mineSite().shunned(place) ? "там пещера, из которой я бежал"

@@ -5,6 +5,7 @@ import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionTaskQueue;
 import dev.aicompanion.client.PlannedAction;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -19,7 +20,10 @@ import net.minecraft.world.entity.projectile.SmallFireball;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -31,6 +35,7 @@ import java.util.List;
 @PrefixGameTestTemplate(false)
 public final class CompanionWorldActionSwitchTests {
     private static final int GROUND = 1;
+    private static final BlockPos SMELT_FURNACE = new BlockPos(21, 1, 16), BREW_STAND = new BlockPos(18, 1, 16);
 
     /** Every order of the switched-off mechanics is refused honestly and starts no work. */
     @GameTest(template = "empty", timeoutTicks = 60)
@@ -195,6 +200,32 @@ public final class CompanionWorldActionSwitchTests {
         });
     }
 
+    /** The End crystals off before the fight starts: the standing crystal is the player's, and once it is gone the dragon is his again. */
+    @GameTest(template = "tall_tree", batch = "world_switch_crystals_off", timeoutTicks = 300)
+    public static void switchedOffDragonCrystalsBeforeFightLeaveTheCrystalToThePlayer(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = GROUND; y <= GROUND + 31; y++)
+            h.setBlock(new BlockPos(x, y, z), y == GROUND ? Blocks.END_STONE : Blocks.AIR);
+        EndCrystal crystal = pillarCrystal(h);
+        dragon(h);
+        CompanionEntity c = crystalArcher(h);
+        CompanionEndCrystals.setOn(c, false);
+        h.onEachTick(() -> {
+            if (h.getTick() == 30) {
+                h.assertFalse(c.endCrystals.wanted(), "A crystal was wanted with the switch off from before the fight");
+                h.assertTrue(CompanionEndCrystals.crystalsLeft(c), "A standing crystal was not counted with the switch off before the fight");
+                h.assertFalse(CompanionEndCrystals.shooting(c), "He shot with the switch off before the fight");
+                h.assertTrue(crystal.isAlive(), "The crystal was broken with the switch off before the fight");
+                h.assertFalse(new CompanionEndCrystals.CrystalGoal(c).canUse(), "He went for the dragon while the crystal stood");
+                crystal.discard();
+            }
+            if (h.getTick() == 80) {
+                h.assertFalse(CompanionEndCrystals.crystalsLeft(c), "crystalsLeft must be false once the crystal is gone");
+                h.assertTrue(new CompanionEndCrystals.CrystalGoal(c).canUse(), "He did not go for the dragon once the crystal was gone");
+                h.succeed();
+            }
+        });
+    }
+
     /** Smelting off with a player's order waiting for its batch: the started batch is still finished and collected. */
     @GameTest(template = "tall_tree", batch = "world_switch_smelt", timeoutTicks = 2400)
     public static void switchedOffSmeltingStillCollectsAStartedBatch(GameTestHelper h) {
@@ -250,6 +281,114 @@ public final class CompanionWorldActionSwitchTests {
         });
     }
 
+    /** Smelting off with a stopped brew and an orphan batch: «продолжай» does not stop at the smelt refusal and resumes the brew. */
+    @GameTest(template = "tall_tree", batch = "world_switch_smelt_brew", timeoutTicks = 3600)
+    public static void switchedOffSmeltingStillResumesBrew(GameTestHelper h) {
+        CompanionEntity c = wideCompanion(h);
+        h.setBlock(BREW_STAND, Blocks.BREWING_STAND);
+        ItemStack water = PotionContents.createItemStack(Items.POTION, Potions.WATER);
+        for (int slot = 0; slot < 3; slot++) c.setItem(slot, water.copy());
+        c.setItem(3, new ItemStack(Items.NETHER_WART));
+        c.setItem(4, new ItemStack(Items.GLISTERING_MELON_SLICE));
+        c.setItem(5, new ItemStack(Items.BLAZE_POWDER));
+        h.assertTrue(CompanionEvents.executeAction(owner(c), "brew_potions", "healing", 3).success(), "Brew order not accepted");
+        h.assertTrue(CompanionEvents.executeAction(owner(c), "stop", "", 1).success(), "Stop refused");
+        startOrphanSmelt(h, c);
+        boolean[] off = {false}, resumed = {false};
+        h.onEachTick(() -> {
+            hurryBrew(h, BREW_STAND);
+            if (!off[0]) {
+                if (!smeltParked(c)) return;
+                off[0] = true;
+                CompanionFurnaceBatches.setOn(c, false);
+                return;
+            }
+            if (resumed[0]) return;
+            resumed[0] = true;
+            var result = CompanionEvents.executeAction(owner(c), "goal_resume", "", 1);
+            h.assertTrue(result.success() && !result.message().contains("Плавка"), "Brew did not resume past the smelt refusal: " + result.message());
+            h.assertTrue(c.work.job == CompanionWork.Job.BREW, "«Продолжай» did not go back to the brew: " + c.work.job + " " + result.message());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(off[0] && resumed[0], "No resume past the smelt refusal: " + c.getLastTaskResult());
+            h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Brew still active: " + c.getLastTaskResult());
+            h.assertTrue(healingPotions(c) == 3, "The resumed brew did not finish: " + c.getStoredItemsSummary() + " | " + c.getLastTaskResult());
+        });
+    }
+
+    /** Smelting off with a stopped walk and an orphan batch: «продолжай» goes back to the walk instead of stopping at the smelt refusal. */
+    @GameTest(template = "tall_tree", batch = "world_switch_smelt_walk", timeoutTicks = 2400)
+    public static void switchedOffSmeltingStillResumesWalk(GameTestHelper h) {
+        CompanionEntity c = wideCompanion(h);
+        h.assertTrue(CompanionEvents.executeAction(owner(c), "walk_heading", "east", 60).success(), "Walk not accepted");
+        h.runAfterDelay(20, () -> {
+            h.assertTrue(CompanionEvents.executeAction(owner(c), "stop", "", 1).success(), "Stop refused");
+            startOrphanSmelt(h, c);
+        });
+        boolean[] off = {false}, resumed = {false};
+        h.onEachTick(() -> {
+            if (!off[0]) {
+                if (!smeltParked(c)) return;
+                off[0] = true;
+                CompanionFurnaceBatches.setOn(c, false);
+                return;
+            }
+            if (resumed[0]) return;
+            resumed[0] = true;
+            var result = CompanionEvents.executeAction(owner(c), "goal_resume", "", 1);
+            h.assertTrue(result.success() && !result.message().contains("Плавка"), "Walk did not resume past the smelt refusal: " + result.message());
+            h.assertTrue(c.work.job == CompanionWork.Job.COURSE && c.isWorking(), "«Продолжай» did not go back to the walk: " + c.work.job + " " + result.message());
+            h.succeed();
+        });
+    }
+
+    /** Smelting off with a paused pickaxe goal and an orphan batch: «продолжай» resumes the goal instead of stopping at the smelt refusal. */
+    @GameTest(template = "tall_tree", batch = "world_switch_smelt_goal", timeoutTicks = 2400)
+    public static void switchedOffSmeltingStillResumesGoal(GameTestHelper h) {
+        CompanionEntity c = wideCompanion(h);
+        h.assertTrue(CompanionEvents.executeAction(owner(c), "goal_pickaxes", "", 1).success(), "Pickaxe goal not accepted");
+        h.assertTrue(CompanionEvents.executeAction(owner(c), "wait", "", 1).success(), "Wait refused");
+        h.assertTrue(c.goals().state() == CompanionGoals.State.PAUSED_PLAYER, "The goal did not pause: " + c.goals().status());
+        startOrphanSmelt(h, c);
+        boolean[] off = {false}, resumed = {false};
+        h.onEachTick(() -> {
+            if (!off[0]) {
+                if (!smeltParked(c)) return;
+                off[0] = true;
+                CompanionFurnaceBatches.setOn(c, false);
+                return;
+            }
+            if (resumed[0]) return;
+            resumed[0] = true;
+            var result = CompanionEvents.executeAction(owner(c), "goal_resume", "", 1);
+            h.assertTrue(result.success() && !result.message().contains("Плавка"), "Goal did not resume past the smelt refusal: " + result.message());
+            h.assertTrue(c.goals().state() == CompanionGoals.State.ACTIVE, "The goal was not taken up: " + c.goals().status() + " " + result.message());
+            h.succeed();
+        });
+    }
+
+    /** Smelting off with an orphan batch whose furnace is gone: the lost batch is released and reported, not kept for ever. */
+    @GameTest(template = "tall_tree", batch = "world_switch_smelt_lost", timeoutTicks = 2400)
+    public static void switchedOffSmeltingStillReleasesALostBatch(GameTestHelper h) {
+        CompanionEntity c = wideCompanion(h);
+        startOrphanSmelt(h, c);
+        boolean[] off = {false}, released = {false};
+        h.onEachTick(() -> {
+            if (!off[0]) {
+                if (!smeltParked(c)) return;
+                off[0] = true;
+                CompanionFurnaceBatches.setOn(c, false);
+                h.setBlock(SMELT_FURNACE, Blocks.AIR);
+                return;
+            }
+            if (released[0] || !c.batches().summaries().isEmpty()) return;
+            released[0] = true;
+            h.assertTrue(c.autonomy().said().stream().anyMatch(line -> line.contains("печей с продуктом не осталось")),
+                    "No word about the lost batch: " + c.autonomy().said());
+            h.succeed();
+        });
+    }
+
     @AfterBatch(batch = "world_switch_crystals")
     public static void afterCrystals(ServerLevel level) {
         for (EnderDragon dragon : level.getDragons()) dragon.discard();
@@ -262,6 +401,21 @@ public final class CompanionWorldActionSwitchTests {
 
     @AfterBatch(batch = "world_switch_smelt_off")
     public static void afterSmeltOff(ServerLevel level) { afterCrystals(level); }
+
+    @AfterBatch(batch = "world_switch_crystals_off")
+    public static void afterCrystalsOff(ServerLevel level) { afterCrystals(level); }
+
+    @AfterBatch(batch = "world_switch_smelt_brew")
+    public static void afterSmeltBrew(ServerLevel level) { afterCrystals(level); }
+
+    @AfterBatch(batch = "world_switch_smelt_walk")
+    public static void afterSmeltWalk(ServerLevel level) { afterCrystals(level); }
+
+    @AfterBatch(batch = "world_switch_smelt_goal")
+    public static void afterSmeltGoal(ServerLevel level) { afterCrystals(level); }
+
+    @AfterBatch(batch = "world_switch_smelt_lost")
+    public static void afterSmeltLost(ServerLevel level) { afterCrystals(level); }
 
     private static EndCrystal pillarCrystal(GameTestHelper h) {
         BlockPos top = new BlockPos(16, GROUND + 8, 26);
@@ -306,6 +460,38 @@ public final class CompanionWorldActionSwitchTests {
         CompanionEvents.getOwnedCompanion(player);
         c.setSearchRadius(16);
         return c;
+    }
+
+    private static void startOrphanSmelt(GameTestHelper h, CompanionEntity c) {
+        h.setBlock(SMELT_FURNACE, Blocks.FURNACE);
+        c.setItem(10, new ItemStack(Items.RAW_IRON, 4));
+        c.setItem(11, new ItemStack(Items.COAL, 2));
+        h.assertTrue(CompanionEvents.executeAction(owner(c), "smelt_items", "minecraft:raw_iron", 4).success(), "Smelt order not accepted");
+        c.markDeedParkable(c.activeWorkId());
+    }
+
+    private static boolean smeltParked(CompanionEntity c) {
+        var batches = c.batches().summaries();
+        return batches.size() == 1 && batches.getFirst().orphan() && !c.hasActiveWorkOrder();
+    }
+
+    private static void hurryBrew(GameTestHelper h, BlockPos pos) {
+        if (!(h.getBlockEntity(pos) instanceof BrewingStandBlockEntity stand)) return;
+        var registries = h.getLevel().registryAccess();
+        var tag = stand.saveWithoutMetadata(registries);
+        if (tag.getShort("BrewTime") <= 20) return;
+        tag.putShort("BrewTime", (short) 20);
+        stand.loadWithComponents(tag, registries);
+    }
+
+    private static int healingPotions(CompanionEntity c) {
+        int count = 0;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) {
+            ItemStack stack = c.getItem(slot);
+            if (stack.is(Items.POTION) && stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(Potions.HEALING))
+                count += stack.getCount();
+        }
+        return count;
     }
 
     private static void refused(GameTestHelper h, CompanionEntity c, CompanionActionResult result, String word) {

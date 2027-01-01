@@ -323,7 +323,7 @@ final class CompanionBag {
     /** A chain that needs the furnace is refused at once with smelting off, before anything is gathered for it. */
     private CompanionObtain.Plan smeltRefusal(CompanionObtain.Plan plan) {
         if (c.batches().on() || plan.steps().stream().noneMatch(step -> "smelt_items".equals(step.type()))) return plan;
-        return new CompanionObtain.Plan(List.of(), "Плавка у меня выключена в настройках.");
+        return new CompanionObtain.Plan(List.of(), CompanionFurnaceBatches.SMELT_OFF_REFUSAL);
     }
 
     private CompanionObtain.Plan planObtain(ServerLevel serverLevel, List<ItemStack> carried, boolean bench, String item, int count,

@@ -131,6 +131,9 @@ public final class CompanionEndCrystals {
     /** He is at a crystal or the dragon now: the bow is his weapon, whatever blade the player chose (CompanionEquipment.selectWeaponForCombat). */
     boolean shooting() { return shooting || dragon.shooting(); }
 
+    /** Whether the pillars' crystals are still standing: the dragon keeps his off while they do. */
+    public static boolean crystalsLeft(CompanionEntity c) { return c.endCrystals.crystalsLeft; }
+
     /** Whether the reflex is at a crystal now, for a test that watches the next fight start. */
     public static boolean shooting(CompanionEntity c) { return c.endCrystals.shooting; }
 

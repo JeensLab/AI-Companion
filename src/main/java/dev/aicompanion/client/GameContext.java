@@ -145,20 +145,6 @@ public final class GameContext {
 
     /** The world-work switches turned off: the model asks nothing of a switched-off skill before a refusal. */
     static String switchedOffForAi() {
-        java.util.List<String> off = new java.util.ArrayList<>();
-        if (!dev.aicompanion.OpenRouterConfig.COVER.get()) off.add("укрываться от стрелка");
-        if (!dev.aicompanion.OpenRouterConfig.WATER_BUCKET_CLUTCH.get()) off.add("ловить падение ведром");
-        if (!dev.aicompanion.OpenRouterConfig.DRAGON_CRYSTALS.get()) off.add("сбивать кристаллы Края");
-        if (!dev.aicompanion.OpenRouterConfig.TRADING.get()) off.add("торговать и искать торговцев");
-        if (!dev.aicompanion.OpenRouterConfig.PEN_AND_BREEDING.get()) off.add("строить загон и разводить животных");
-        if (!dev.aicompanion.OpenRouterConfig.SMELTING.get()) off.add("плавить и готовить в печах");
-        if (!dev.aicompanion.OpenRouterConfig.SORTING.get()) off.add("раскладывать вещи по сундукам");
-        if (!dev.aicompanion.OpenRouterConfig.END_PORTAL.get()) off.add("открывать портал Края");
-        if (!dev.aicompanion.OpenRouterConfig.GOLEM_BUILD.get()) off.add("строить голема");
-        if (!dev.aicompanion.OpenRouterConfig.GRINDING.get()) off.add("чинить вещи и снимать чары");
-        if (!dev.aicompanion.OpenRouterConfig.COMPOSTING.get()) off.add("работать с компостером");
-        if (!dev.aicompanion.OpenRouterConfig.FISHING.get()) off.add("рыбачить");
-        if (!dev.aicompanion.OpenRouterConfig.EATING.get()) off.add("есть и лечиться едой");
-        return off.isEmpty() ? "" : ", выключено в настройках: " + String.join(", ", off);
+        return dev.aicompanion.client.settings.CompanionSettingsCatalog.switchedOffForAi();
     }
 }

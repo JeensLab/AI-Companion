@@ -608,7 +608,7 @@ public final class CompanionWork {
                 gameForFood = CompanionGame.foodRun(item);
             }
             case "smelt_items" -> {
-                if (!owner.batches().on()) return CompanionActionResult.failed("Плавка у меня выключена в настройках.");
+                if (!owner.batches().on()) return CompanionActionResult.failed(CompanionFurnaceBatches.SMELT_OFF_REFUSAL);
                 smelt = CompanionSmelting.resolve(level, item, items.carriedItems());
                 if (smelt == null && CompanionGame.ANY_MEAT.equals(item)) return CompanionActionResult.shortage("У меня нет сырого мяса, жарить нечего.");
                 if (smelt == null) return CompanionActionResult.failed("Это в печи не переплавляется: в рецептах мира такой плавки нет.");

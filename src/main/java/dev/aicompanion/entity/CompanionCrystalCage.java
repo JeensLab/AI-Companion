@@ -105,7 +105,7 @@ public final class CompanionCrystalCage {
     /** He could open one of them, now or once his wounds are better: nothing to leave to the player yet. They do not heal on an empty stomach, and less than one never does. */
     boolean can(ServerLevel level, List<EndCrystal> caged) { return caged.stream().anyMatch(one -> could(level, one)); }
 
-    private boolean could(ServerLevel level, EndCrystal one) { return able(level, one) && (sound(level, one) || c.satiety > 0 && c.getMaxHealth() - c.getHealth() >= 1 || CompanionEating.hasFood(c)); }
+    private boolean could(ServerLevel level, EndCrystal one) { return able(level, one) && (sound(level, one) || CompanionEating.canMendFromStomach(c) && c.getMaxHealth() - c.getHealth() >= 1 || CompanionEating.hasFood(c)); }
 
     /** Only a meal is between him and the cage. */
     boolean waitsForMeal() { return hurtFor != null && hurtFor.isAlive() && c.getHealth() < enough && c.tickCount - hurtAt < HURT_FOR; }

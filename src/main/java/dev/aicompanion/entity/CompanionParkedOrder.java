@@ -219,8 +219,8 @@ final class CompanionParkedOrder {
     /** «Продолжай»: the rest put aside, or else the later broken off of the walk he led and the brew. */
     CompanionActionResult resumeOrWalk() {
         CompanionActionResult rest = resume();
-        // With smelting switched off the parked batch is not taken up; that refusal must not hold back a brew, a walk or a goal.
-        if (rest != null && rest.status() == CompanionActionResult.Status.FAILED && !owner.batches().on()) rest = null;
+        // Only the refusal of a smelt left in a furnace with smelting switched off is passed over: it must not hold back a brew, a walk or a goal.
+        if (rest != null && rest.status() == CompanionActionResult.Status.FAILED && CompanionFurnaceBatches.SMELT_OFF_REFUSAL.equals(rest.message())) rest = null;
         if (rest != null) return rest;
         boolean brewLast = owner.work.brewing.brokenAt() > owner.work.course.memory.brokenAt();
         if (brewLast) rest = resumeBrew();
@@ -280,7 +280,7 @@ final class CompanionParkedOrder {
     CompanionActionResult collectOrphan(boolean tell, String output) {
         long batch = owner.level() instanceof net.minecraft.server.level.ServerLevel level ? owner.batches().orphanHere(level, output) : -1;
         if (batch < 0) return null;
-        if (!owner.batches().on()) return CompanionActionResult.failed("Плавка у меня выключена в настройках.");
+        if (!owner.batches().on()) return CompanionActionResult.failed(CompanionFurnaceBatches.SMELT_OFF_REFUSAL);
         if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked(CompanionActionResult.BUSY);
         CompanionActionResult result = owner.startWork("collect_smelt", String.valueOf(batch), 1);
         if (!result.success()) return result;

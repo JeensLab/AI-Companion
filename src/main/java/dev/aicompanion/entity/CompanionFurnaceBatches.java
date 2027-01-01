@@ -91,6 +91,8 @@ public final class CompanionFurnaceBatches {
     }
 
     private static final String STATUS_PREFIX = "Жарится «";
+    /** Refusal of smelting work while the player's «Плавить и готовить в печах» switch is off. */
+    static final String SMELT_OFF_REFUSAL = "Плавка у меня выключена в настройках.";
     /** What a save may bring back: more is a damaged or hand-edited file, and every lot holds a chunk ticket. */
     public static final int MAX_BATCHES = 32;
     public static final int MAX_LOTS = 16;
@@ -249,26 +251,34 @@ public final class CompanionFurnaceBatches {
     /**
      * A batch nobody waits for is his own business: with no order, no work, no deed and no «стоп» he goes for the cooked ones as a deed of his
      * own (never through an order, which would lift the «стоп»). A cooked one in another dimension waits until he is there; one whose
-     * dimension is gone, whose furnaces are lost or that he gave up on is released wherever it lies.
+     * dimension is gone, whose furnaces are lost or that he gave up on is released wherever it lies, also with smelting switched off.
      */
     private void collectOrphans(ServerLevel here) {
-        if (!on || owner.hasActiveWorkOrder() || owner.goals().outstanding() || queueBusy.getAsBoolean()
+        if (owner.hasActiveWorkOrder() || owner.goals().outstanding() || queueBusy.getAsBoolean()
                 || owner.autonomy().running() || owner.autonomy().playerStopped()) return;
+        if (releaseLost(here) || !on) return;
         boolean goalWorks = CompanionAgenda.suppressesDeeds(owner);
         for (Batch batch : List.copyOf(batches.values())) {
             if (!batch.orphan) continue;
-            boolean gone = here.getServer().getLevel(batch.dimension) == null;
-            if (gone || batch.failures >= MAX_COLLECT_FAILURES || batch.status == Status.LOST) {
-                String name = CompanionWork.itemName(batch.recipe.result().getItem());
-                String note = release(batch.id);
-                String why = gone ? "Печи с «" + name + "» остались в измерении, которого больше нет."
-                        : batch.status == Status.LOST ? "Плавка «" + name + "» не удалась: печей с продуктом не осталось."
-                        : "Не вышло забрать «" + name + "» из печей.";
-                owner.autonomy().report(why + (note.isBlank() ? "" : " " + note.strip()));
-                return;
-            }
             if (!goalWorks && batch.dimension == here.dimension() && batch.status == Status.READY && fetchable(batch) && owner.autonomy().collectOrphan(batch.id)) return;
         }
+    }
+
+    /** Releases one orphan whose dimension is gone, whose furnaces are lost or that he gave up on, with a word where its product lies. */
+    private boolean releaseLost(ServerLevel here) {
+        for (Batch batch : List.copyOf(batches.values())) {
+            if (!batch.orphan) continue;
+            boolean gone = here.getServer().getLevel(batch.dimension) == null;
+            if (!gone && batch.failures < MAX_COLLECT_FAILURES && batch.status != Status.LOST) continue;
+            String name = CompanionWork.itemName(batch.recipe.result().getItem());
+            String note = release(batch.id);
+            String why = gone ? "Печи с «" + name + "» остались в измерении, которого больше нет."
+                    : batch.status == Status.LOST ? "Плавка «" + name + "» не удалась: печей с продуктом не осталось."
+                    : "Не вышло забрать «" + name + "» из печей.";
+            owner.autonomy().report(why + (note.isBlank() ? "" : " " + note.strip()));
+            return true;
+        }
+        return false;
     }
 
     /**

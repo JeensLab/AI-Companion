@@ -35,9 +35,9 @@ public final class CompanionEating {
         if (on && missing >= 1 && c.satiety > 0 && c.tickCount - c.lastHurtTick > 200 && c.tickCount % 80 == 0) { c.heal(1); c.satiety--; }
         if (!on) { drinking.auto(serverLevel); return; }
         boolean expedition = c.work.expedition.active();
-        // An empty stomach does not heal the wound by itself: the retreat's rest eats up to the fit health, however small the wound.
+        // A stomach that cannot heal (empty, or eating switched off) does not heal the wound by itself: the retreat's rest eats up to the fit health, however small the wound.
         // A caged crystal that waits for whole health does not wait for the stomach either: it heals no part of one, and nothing at all under blows.
-        boolean mends = c.satiety <= 0 && c.work.expedition.retreating() && c.getHealth() < CompanionExpeditionRetreat.FIT || c.endCrystals.cage.waitsForMeal();
+        boolean mends = !canMendFromStomach(c) && c.work.expedition.retreating() && c.getHealth() < CompanionExpeditionRetreat.FIT || c.endCrystals.cage.waitsForMeal();
         // In his mine the meal does not wait: a loaf is five health in 32 ticks, as much as a zombie takes from him in that time, and the sword hand
         // is free while he eats (the mine probe: dead from 19 health in 100 ticks with sixteen loaves in the bag). Neither the twenty-tick beat
         // holds it nor a foe farther than a zombie's arm, and the next meal starts the tick this one ends, while the wound is below the line.
@@ -65,7 +65,7 @@ public final class CompanionEating {
 
     /** The player hears once why he does not get better, when the fight is over and he is near; an order and a goal speak of food themselves. */
     private void tellHungry(ServerLevel level) {
-        if (level.getGameTime() < nextHungry || c.satiety > 0 || c.tickCount - c.lastHurtTick <= 200 || !c.talksOnOwn() || !woundedWithoutFood(c)
+        if (level.getGameTime() < nextHungry || canMendFromStomach(c) || c.tickCount - c.lastHurtTick <= 200 || !c.talksOnOwn() || !woundedWithoutFood(c)
                 || c.getTarget() != null && c.getTarget().isAlive() || c.isSleeping() || c.hasActiveWorkOrder()
                 || CompanionAgenda.goal(level.getServer(), c.ownerId) != null) return;
         var player = c.getOwnerPlayer();
@@ -176,6 +176,9 @@ public final class CompanionEating {
 
     /** What he would eat now, wounded as he is: the player's food he carries counts at half health or less. */
     static boolean hasMeal(CompanionEntity c) { return c.meals.on && !new CompanionEating(c).bestFood(c.getMaxHealth() - c.getHealth()).isEmpty(); }
+
+    /** Whether a full stomach can still heal him: only while eating and healing by food is switched on. */
+    static boolean canMendFromStomach(CompanionEntity c) { return c.meals.on && c.satiety > 0; }
 
     /**
      * His own food first. The player's food (from the chests, or made for them) only when he has none and is at half health or less: then a
