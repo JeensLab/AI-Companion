@@ -41,6 +41,8 @@ public record PlannedAction(String type, int seconds, int count, String item, St
         return !dev.aicompanion.entity.CompanionOrderSight.picture(slot) || "ride:sight".equals(item) ? this
                 : new PlannedAction(type, seconds, count, item, "auto", location, interrupted, continuation);
     }
+    /** The slot of an obtain_item said with a breaking verb («сломай 5 досок»): the blocks that stand are broken, a build's planks too. */
+    public static final String STANDING = "standing";
     public PlannedAction withCount(int count) { return new PlannedAction(type, seconds, count, item, slot, location, interrupted, continuation); }
     public PlannedAction(String type, int seconds, int count, String item, String slot) {
         this(type, seconds, count, item, slot, "near_player");
