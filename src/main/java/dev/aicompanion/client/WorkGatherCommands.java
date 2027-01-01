@@ -19,7 +19,8 @@ final class WorkGatherCommands {
     private static final Pattern ONE_DIAMOND = Pattern.compile(".*\\sалмаз(?:\\s+(?:руды|руда|руду))?");
     private static final Pattern LEAVES = Pattern.compile("^(?:(?:до|да)будь(?:ка)?|собери|набери|нарви)(?: мне| нам| себе)?\\s+(листв\\p{L}*|листь\\p{L}*|листьев)"
             + "(?:\\s+(?:рядом|поблизости|с дерева|с деревьев|на дереве))?$");
-    private static final Pattern WOOD = Pattern.compile("^(?:сруби|наруби|поруби|наколи)(?: мне| нам| себе)?\\s+(дерево|дерева|деревце|дров|дрова|дровец|бревна|бревен)"
+    private static final Pattern WOOD = Pattern.compile("^(?:(?:сруби|наруби|поруби|наколи)(?: мне| нам| себе)?\\s+(?:дерево|дерева|деревце|дров|дрова|дровец|бревна|бревен|древесину|древесины)"
+            + "|((?:до|да)будь(?:ка)?)(?: мне| нам| себе)?\\s+(?:дерево|дерева|древесину|древесины))"
             + "(?:\\s+(?:рядом|поблизости))?$");
     private static final Pattern ORE = Pattern.compile("^(?:(?:до|да)будь(?:ка)?|накопай|выкопай|наколи)(?: мне| нам| себе)?\\s+(угля|уголь|железа|железо|железной|меди|медь|медной|золота|золото|золотой"
             + "|алмазов|алмазы|алмаз|изумрудов|изумруды|изумруд|лазурита|лазурит|редстоуна|редстоун)(?:\\s+(?:руды|руда|руду))?(?:\\s+(?:рядом|поблизости))?$");
@@ -67,8 +68,11 @@ final class WorkGatherCommands {
             return count >= 1 && count <= dev.aicompanion.entity.CompanionWork.MAX_LEAVES
                     ? new PlannedAction("obtain_item", 0, count, dev.aicompanion.entity.CompanionLeaves.FAMILY) : null;
         }
-        // «Сруби дерево», «наруби дров»: the trunk, any species — the wood order the model used to plan, now without it.
-        if (WOOD.matcher(bare).matches()) {
+        // «Сруби дерево», «наруби дров», «добудь древесины»: the trunk, any species — the wood order the model used to plan, now without it.
+        var wood = WOOD.matcher(bare);
+        if (wood.matches()) {
+            // «Добудь всё дерево», «добудь много дерева»: how much that is, the model says.
+            if (wood.group(1) != null && (said.count() == CompanionNumbers.AS_MANY || said.count() == CompanionNumbers.MORE)) return null;
             int count = woodCount(said, value);
             return count >= 1 && count <= 16 ? new PlannedAction("gather_wood", 0, count, "") : null;
         }
