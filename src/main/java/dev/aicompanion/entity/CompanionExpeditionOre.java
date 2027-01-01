@@ -117,9 +117,12 @@ final class CompanionExpeditionOre {
             if (!dig.diamondTrip() || !owner.diamondMine()) vein.clear();
             else if (target == null && looking == Mode.NEAR) {
                 // The rock first: a diamond deep in a hole is reached once the cells before it are open.
-                target = vein.face(level);
-                rock = target != null;
-                if (!rock) target = vein.shown(level).stream().filter(pos -> takable(level, pos) && vein.spot(level, pos, true, null) != null).findFirst().orElse(null);
+                BlockPos face = vein.face(level);
+                // The rock under a diamond waits for the diamonds in sight too.
+                BlockPos diamond = face != null && !vein.under(face) ? null
+                        : vein.shown(level).stream().filter(pos -> takable(level, pos) && vein.spot(level, pos, true, null) != null).findFirst().orElse(null);
+                target = diamond != null ? diamond : face;
+                rock = diamond == null && face != null;
                 ofVein = target != null;
             }
             if (target == null && mode == Mode.TUNNEL) {

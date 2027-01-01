@@ -102,7 +102,8 @@ final class CompanionExpeditionVein {
         Vec3 up = owner.getEyePosition().subtract(owner.position());
         BlockPos best = null;
         for (BlockPos cell : air != null ? air : dig.mineAir(List.of())) {
-            if (cell.distManhattan(pos) > SPOT_RANGE || best != null && cell.distSqr(feet) >= best.distSqr(feet)) continue;
+            // More than a block down is a pit he may not jump out of.
+            if (cell.getY() < feet.getY() - 1 || cell.distManhattan(pos) > SPOT_RANGE || best != null && cell.distSqr(feet) >= best.distSqr(feet)) continue;
             if (!CompanionShaftPlan.open(level, cell) || !CompanionShaftPlan.open(level, cell.above()) || !dig.floored(cell)) continue;
             if (seenFrom(level, Vec3.atBottomCenterOf(cell).add(0, up.y, 0), cell, pos, forDrop)) best = cell;
         }
@@ -120,6 +121,7 @@ final class CompanionExpeditionVein {
         BlockPos feet = owner.blockPosition();
         Set<BlockPos> ways = CompanionMineSite.mineCells(w.mine), air = dig.mineAir(List.of());
         CompanionShaftPlan.Avoid avoid = w.mine.avoid();
+        BlockPos bottom = null;
         for (var each = faces.iterator(); each.hasNext(); ) {
             BlockPos pos = each.next();
             if (!level.hasChunkAt(pos) || owner.getEyePosition().distanceTo(pos.getCenter()) > NEAR || CompanionShaftPlan.open(level, pos)) { each.remove(); continue; }
@@ -128,8 +130,11 @@ final class CompanionExpeditionVein {
             if (state.is(Tags.Blocks.ORES) || ways.contains(pos.above()) || floorAhead(pos) || w.mine.carriesStand(pos) || underFeet(feet, pos)
                     || w.mine.seals().contains(pos) || w.mine.temporary().contains(pos)
                     || CompanionShaftPlan.classify(level, feet, pos, air, avoid, null).kind() != CompanionShaftPlan.Kind.OK) { each.remove(); continue; }
-            if (spot(level, pos, false, air) != null) return pos;
+            if (spot(level, pos, false, air) == null) continue;
+            if (!under(pos)) return pos;
+            bottom = pos;
         }
+        if (bottom != null) return bottom;
         waitedAt = feet.immutable();
         waitedBroken = dig.broken;
         return null;
@@ -145,8 +150,15 @@ final class CompanionExpeditionVein {
                 if (CompanionShaftPlan.tunnelFloor(foot.relative(t.direction(), t.length() + k - 1), t.direction()).contains(pos)) return true;
             }
         }
+        // At the foot of the stairs no tunnel is on the record yet, and the search for ore goes before the first: it may start to any side.
+        if (w.mine.tunnels().isEmpty()) {
+            for (Direction side : Direction.Plane.HORIZONTAL) if (CompanionShaftPlan.tunnelFloor(foot, side).contains(pos)) return true;
+        }
         return false;
     }
+
+    /** The face under a mined diamond: opened after all else of the vein, as the hole above has no floor once it is. */
+    boolean under(BlockPos pos) { return mined.contains(pos.above()); }
 
     static boolean underFeet(BlockPos feet, BlockPos pos) {
         return pos.getX() == feet.getX() && pos.getZ() == feet.getZ() && pos.getY() < feet.getY();
