@@ -65,6 +65,8 @@ public final class CompanionMilestones {
     static final int FRAMES = 12;
     // In a live End (30.12) an arrow of his took 2.1-2.6 of the dragon's 200 health, misses counted; the crystals take some first.
     static final int EYES = FRAMES + 3, ARROWS = 96, ARROW_LOT = 16;
+    /** Fewer arrows than this are worth another go: about ten go on the crystals, and the other fifty-odd take only some 110-140 of the dragon's 200 at that rate, the blade the rest. */
+    static final int ARROWS_ENOUGH = 4 * ARROW_LOT;
     /** Kept with the goal ({@link CompanionAgendaTogether}): the frames counted at the portal that the eyes of the two of them do not fill. */
     static final String FRAMES_LEFT = "frames:";
     /** Swords he goes down with; without one he fights the tunnel's monsters with his pickaxes (a wooden or golden one is no better). */
