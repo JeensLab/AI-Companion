@@ -100,7 +100,6 @@ public final class CompanionLifeAndDeathTests {
         return companion;
     }
 
-
     private static int count(CompanionEntity companion, Item item) {
         int count = 0;
         for (int slot = 0; slot < companion.getContainerSize(); slot++) if (companion.getItem(slot).is(item)) count += companion.getItem(slot).getCount();

@@ -346,9 +346,6 @@ public final class CompanionPillarTests {
         });
     }
 
-
-
-
     /** The new way to a block no walk reaches: off, the climb is refused; on, it starts. */
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void wayClimbIsRefusedWhenTheBuildWaySwitchIsOff(GameTestHelper helper) {
