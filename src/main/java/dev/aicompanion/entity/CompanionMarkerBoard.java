@@ -135,9 +135,8 @@ public final class CompanionMarkerBoard {
     /** The line for a refused save, one cause at a time: «метка не найдена» and «имя не подошло» are never one sentence. */
     private static String refusal(CompanionMarkers.Renamed outcome, CompanionMarkers store, ServerPlayer player, UUID markerId, String clean) {
         if (outcome == CompanionMarkers.Renamed.NOT_FOUND) return "Такой метки уже нет: возможно, её удалили.";
-        if (outcome == CompanionMarkers.Renamed.EMPTY_NAME) return "Название метки не может быть пустым.";
-        if (outcome == CompanionMarkers.Renamed.TOO_LONG) return "Название метки — до " + CompanionMarkerNames.MAX + " символов.";
-        if (outcome == CompanionMarkers.Renamed.COORDINATES) return "«" + clean + "» — это координаты, а не название.";
+        if (outcome == CompanionMarkers.Renamed.EMPTY_NAME || outcome == CompanionMarkers.Renamed.TOO_LONG
+                || outcome == CompanionMarkers.Renamed.COORDINATES) return CompanionMarkerNames.refusal(clean);
         for (CompanionMarkers.Marker other : store.all(player.getUUID()))
             if (!other.id().equals(markerId) && other.name().equalsIgnoreCase(clean))
                 return "Такое название уже есть у метки «" + other.name() + "».";

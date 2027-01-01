@@ -330,8 +330,7 @@ final class CompanionAgendaDetour {
     }
 
     private static int carried(CompanionEntity c, Item item) {
-        int count = c.getMainHandItem().is(item) || c.getOffhandItem().is(item) ? 1 : 0;
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
-        return count;
+        // The rubble rule counts both hands together as one carried item and the bag by stack.
+        return CompanionTools.countCarriedHandsAsOne(c, item);
     }
 }

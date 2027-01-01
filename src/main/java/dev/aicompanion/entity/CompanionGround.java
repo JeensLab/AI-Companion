@@ -66,11 +66,8 @@ public enum CompanionGround {
     /** What the bag and the hands hold of the ordered item. */
     int count(CompanionEntity owner) {
         if (this == SOIL) return CompanionTools.soil(owner);
-        int total = 0;
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).is(item)) total += owner.getItem(slot).getCount();
-        if (owner.getMainHandItem().is(item)) total += owner.getMainHandItem().getCount();
-        if (owner.getOffhandItem().is(item)) total += owner.getOffhandItem().getCount();
-        return total;
+        // The bag and both hands, as this count always read them.
+        return CompanionTools.countCarried(owner, item, true, true);
     }
 
     /** Any of the loose blocks; a column of them falls together. */
