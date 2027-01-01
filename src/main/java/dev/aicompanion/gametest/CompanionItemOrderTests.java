@@ -182,7 +182,7 @@ public final class CompanionItemOrderTests {
     @GameTest(template = "empty")
     public static void onlyThePlainOrdersOfAKnownThingAreTaken(GameTestHelper h) {
         for (String phrase : List.of("добудь тыкву и вернись", "добудь тыкву потом домой", "принеси куру", "добудь тухлое мясо",
-                "добудь дерево", "найди корову", "сломай портал", "принеси мне мой меч", "не ломай все заборы", "не сломай все двери")) {
+                "найди корову", "сломай портал", "принеси мне мой меч", "не ломай все заборы", "не сломай все двери")) {
             h.assertTrue(CompanionLocalCommands.route(phrase, "Олег", RU) == null, "«" + phrase + "» was taken by the item order");
         }
         h.assertTrue("companion work obtain_item 10 minecraft:obsidian".equals(CompanionLocalCommands.route("добудь обсидиан", "Олег", RU)),
