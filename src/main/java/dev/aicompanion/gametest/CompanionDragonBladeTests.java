@@ -61,6 +61,7 @@ public final class CompanionDragonBladeTests {
     @AfterBatch(batch = "blade_neither") public static void afterNeither(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_hits") public static void afterHits(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_step") public static void afterStep(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_wall") public static void afterWall(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_askew") public static void afterAskew(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_behind") public static void afterBehind(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_shut") public static void afterShut(ServerLevel level) { clean(level); }
@@ -122,6 +123,24 @@ public final class CompanionDragonBladeTests {
         keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
         h.onEachTick(() -> bitten(h, dragon, c));
         h.succeedWhen(() -> h.assertTrue(dragon.getHealth() <= dragon.getMaxHealth() - 12, "The dragon has " + dragon.getHealth() + "; he is " + away(h, c) + " from the portal at " + h.relativeVec(c.position())));
+    }
+
+    /**
+     * A player's wall across the straight way to its head, which looks west here: he goes round its end by the circle, not into it. Open
+     * ground and a step one block high he walks as before (the tests above).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "blade_wall")
+    public static void aWallOnTheStraightWayHeGoesRoundIt(GameTestHelper h) {
+        arena(h);
+        for (int x = 10; x < 20; x++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, 13), Blocks.OBSIDIAN);
+        CompanionEntity c = oleg(h, true);
+        Vec3 start = h.absoluteVec(new Vec3(12.5, FLOOR, 9.5));
+        c.moveTo(start.x, start.y, start.z);
+        EnderDragon dragon = sitting(h);
+        dragon.moveTo(dragon.getX(), dragon.getY(), dragon.getZ(), -90, 0);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        h.onEachTick(() -> bitten(h, dragon, c));
+        h.succeedWhen(() -> h.assertTrue(dragon.getHealth() <= dragon.getMaxHealth() - 6, "The dragon has " + dragon.getHealth() + "; he is " + away(h, c) + " from the portal at " + h.relativeVec(c.position())));
     }
 
     /** It sits askew to the blocks, the ground a block over the portal's: no cell's middle by its head is out of the bite, the wings and the lane, but a place off the middle is. */

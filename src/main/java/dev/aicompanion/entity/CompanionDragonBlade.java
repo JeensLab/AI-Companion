@@ -2,6 +2,7 @@ package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -22,6 +23,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * The companion's sword or axe at the Ender Dragon sitting on the exit portal, under the player's
@@ -69,6 +71,8 @@ public final class CompanionDragonBlade {
     private static final int TURNS = 8;
     /** How high a jump takes him. */
     private static final double JUMP = 1.25;
+    /** A drop this deep does not hurt him: a deeper one on his way is a hole. */
+    private static final double DROP = 3;
     /** A stand keeps this far from the lane before its head. */
     private static final double LANE_SPARE = .5;
     /** Where the wings throw he walks round the dragon: on a circle this far from its middle (its wings' throw reaches 13), in steps of this many radians. */
@@ -116,6 +120,8 @@ public final class CompanionDragonBlade {
     private java.util.List<Vec3> way = java.util.List.of();
     private int wayAt, wayMovedAt;
     private double wayBest;
+    /** A walk came no nearer: the next takes the other way, not the straight one first. */
+    private boolean otherWay;
 
     CompanionDragonBlade(CompanionEntity c) { this.c = c; }
 
@@ -125,7 +131,7 @@ public final class CompanionDragonBlade {
     boolean on() { return on; }
 
     /** A new fight: told about again from the start. */
-    void newFight() { told = leaving = engaged = offered = false; coolUntil = 0; yieldedAt = -1; stand = wayFor = null; reach = null; lookedAt = -LOOK_EVERY; }
+    void newFight() { told = leaving = engaged = offered = false; coolUntil = 0; yieldedAt = -1; stand = wayFor = null; reach = null; lookedAt = -LOOK_EVERY; otherWay = false; }
 
     /** The blows he has dealt, for a test and the journal. */
     int blows() { return blows; }
@@ -355,12 +361,43 @@ public final class CompanionDragonBlade {
         return true;
     }
 
-    /** The cells he walks by to {@code to}: straight if that ground is clear, else round the dragon on the circle, the way that is clear. */
+    /**
+     * Whether no wall or hole stops him on the way as {@link #tick} walks it: straight at each place, on to the next once within WAY_NEAR
+     * of it, sliding along what he meets at a slant.
+     */
+    private boolean open(java.util.List<Vec3> places) {
+        double x = c.getX(), y = c.getY(), z = c.getZ();
+        for (int i = 0; i < places.size(); i++) {
+            Vec3 to = places.get(i);
+            double near = i == places.size() - 1 ? NEAR : WAY_NEAR;
+            for (double away = Math.hypot(to.x - x, to.z - z); away > near; ) {
+                double step = Math.min(.5, away) / away, nx = x + (to.x - x) * step, nz = z + (to.z - z) * step, ny = footing(nx, y, nz);
+                if (Double.isNaN(ny)) ny = footing(nx, y, nz = z);
+                if (Double.isNaN(ny)) ny = footing(nx = x, y, nz = z + (to.z - z) * step);
+                double left = Math.hypot(to.x - nx, to.z - nz);
+                if (Double.isNaN(ny) || left > away - .1) return false;
+                x = nx; y = ny; z = nz; away = left;
+            }
+        }
+        return true;
+    }
+
+    /** The height his feet come to at x, z from the height y, up by a jump or down by a safe drop; NaN with a wall or a hole there. */
+    private double footing(double x, double y, double z) {
+        double half = c.getBbWidth() / 2, top = Double.NEGATIVE_INFINITY;
+        for (VoxelShape shape : c.level().getBlockCollisions(c, new AABB(x - half, y - DROP, z - half, x + half, y + JUMP, z + half)))
+            top = Math.max(top, shape.max(Direction.Axis.Y));
+        boolean stands = top >= y - DROP && top <= y + JUMP && c.level().noCollision(c, new AABB(x - half, top, z - half, x + half, top + c.getBbHeight(), z + half));
+        return stands ? top : Double.NaN;
+    }
+
+    /** The cells he walks by to {@code to}: straight if that ground is clear and open, else round the dragon on the circle, the way that is. */
     private java.util.List<Vec3> wayTo(Vec3 to) {
         double cx = dragon.getX(), cz = dragon.getZ(), tx = to.x, tz = to.z;
-        if (clear(c.getX(), c.getZ(), tx, tz)) return java.util.List.of(to);
+        if (!otherWay && clear(c.getX(), c.getZ(), tx, tz) && open(java.util.List.of(to))) return java.util.List.of(to);
         double from = Math.atan2(c.getZ() - cz, c.getX() - cx), turn = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(tz - cz, tx - cx) - from)) * Math.PI / 180;
-        for (int side = 0; side < 2; side++) {
+        for (int k = 0; k < 2; k++) {
+            int side = otherWay ? 1 - k : k;
             double dir = (turn >= 0) == (side == 0) ? 1 : -1, span = side == 0 ? Math.abs(turn) : 2 * Math.PI - Math.abs(turn);
             int n = Math.max(1, (int) Math.ceil(span / ORBIT_STEP));
             java.util.List<Vec3> cells = new java.util.ArrayList<>();
@@ -372,7 +409,10 @@ public final class CompanionDragonBlade {
                 ok = cell != null && clear(px, pz, cell.getX() + .5, cell.getZ() + .5);
                 if (ok) { cells.add(cell.getBottomCenter()); px = cell.getX() + .5; pz = cell.getZ() + .5; }
             }
-            if (ok && clear(px, pz, tx, tz)) { cells.add(to); return cells; }
+            if (ok && clear(px, pz, tx, tz)) {
+                cells.add(to);
+                if (open(cells)) return cells;
+            }
         }
         // Both ways are shut: while it breathes he stays where he is safe, straight is under its wings and through what lies there.
         return java.util.List.of(waiting && waitOk(c.getBoundingBox()) ? c.position() : to);
@@ -394,6 +434,7 @@ public final class CompanionDragonBlade {
         if (!CompanionEquipment.isMelee(c.getMainHandItem())) { c.equipment.takeMelee(); return; }
         EnderDragonPart part = waiting ? null : hereBlow();
         if (part != null) {
+            otherWay = false;
             c.travel().reset();
             c.getNavigation().stop();
             c.getLookControl().setLookAt(part.getBoundingBox().getCenter());
@@ -407,13 +448,13 @@ public final class CompanionDragonBlade {
         double away = Math.hypot(next.x - c.getX(), next.z - c.getZ());
         boolean last = wayAt == way.size() - 1;
         if (away <= (last ? NEAR : WAY_NEAR)) {
-            if (last) { c.getNavigation().stop(); return; }
+            if (last) { c.getNavigation().stop(); otherWay = false; return; }
             wayAt++;
             wayBest = Double.MAX_VALUE;
             return;
         }
         if (away + .1 < wayBest) { wayBest = away; wayMovedAt = c.tickCount; }
-        else if (c.tickCount - wayMovedAt > STUCK_FOR) { stand = wayFor = null; coolUntil = c.tickCount + COOL; return; }
+        else if (c.tickCount - wayMovedAt > STUCK_FOR) { otherWay = !otherWay; stand = wayFor = null; coolUntil = c.tickCount + COOL; return; }
         c.travel().reset();
         c.getNavigation().stop();
         walkTo(next.x, next.y, next.z);
