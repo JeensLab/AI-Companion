@@ -237,33 +237,6 @@ public final class CompanionBridgeDescentTests {
         });
     }
 
-    /** Led to a portal (game 1.01), he left the player for over a minute: a stair of thirty steps down to a drop. Leading, he lets it lie, and told to pick it up after that he goes. */
-    @GameTest(template = "way_high", skyAccess = true, timeoutTicks = 900)
-    public static void leadingThePlayerHeLaysNoStairDownToADrop(GameTestHelper h) {
-        CompanionEntity c = platform(h, true);
-        box(h, 0, 34, 10, 9, 34, 20, Blocks.STONE);
-        ItemEntity drop = leafBelow(h);
-        c.claimDrops(java.util.List.of(drop));
-        var player = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
-        // Away from the drop, along the platform: the batch may have turned the scene round.
-        BlockPos from = h.absolutePos(new BlockPos(20, 35, 15)), to = h.absolutePos(new BlockPos(3, 35, 15));
-        String way = net.minecraft.core.Direction.getNearest(to.getX() - from.getX(), 0, to.getZ() - from.getZ()).getName();
-        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", way, 17).success(), "No walk: " + c.getLastTaskResult());
-        boolean[] led = {false}, asked = {false};
-        h.onEachTick(() -> {
-            if (asked[0]) return;
-            led[0] |= c.distanceToSqr(from.getCenter()) > 12 * 12;
-            h.assertTrue(c.getTemporaryDescentCount() == 0, "A stair at tick " + h.getTick() + ": " + report(c));
-        });
-        h.runAtTickTime(600, () -> {
-            h.assertTrue(led[0] && drop.isAlive() && !c.hasActiveWorkOrder(), "Never led away from it: " + report(c));
-            asked[0] = true;
-            c.teleportTo(from.getX() + .5, from.getY(), from.getZ() + .5);
-            c.claimDrops(java.util.List.of(drop)); // as an order to pick it up does
-        });
-        h.succeedWhen(() -> h.assertTrue(asked[0] && c.getTemporaryDescentCount() > 0, "Does not go for it when told: " + report(c)));
-    }
-
     /** The same drop with «Строить себе путь» off: no stair, and the drop is given up honestly as before. */
     @GameTest(template = "way_high", timeoutTicks = 900)
     public static void theSameDropIsNotDescendedToWithoutTheWaySwitch(GameTestHelper h) {

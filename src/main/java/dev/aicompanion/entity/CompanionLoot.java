@@ -103,7 +103,7 @@ final class CompanionLoot {
             item.getPersistentData().remove(GIVEN_UP);
             patience.restart(); patience.forget(item.getUUID());
             pending.add(item.getUUID()); born.put(item.getUUID(), level.getGameTime());
-            leftToFoes.remove(item.getUUID()); shunned.remove(item.getUUID()); // asked for: let lie no longer
+            leftToFoes.remove(item.getUUID()); // asked for: let lie no longer
             sites.addLast(new Site(item.blockPosition(), List.of(item.getItem().copy()), level.getGameTime() + 20 * 300));
         }
         while (sites.size() > 256) sites.removeFirst();
@@ -569,7 +569,7 @@ final class CompanionLoot {
                 // A drop below him that no walk reaches is his own stair down to it (PATH7, #105): cells of his soil laid one
                 // below and one aside, he steps down to the drop, and the way back takes every cell up again. Only when no stair
                 // can be laid is the drop given up (the owner, 12.12: a leaf thirty below the platform was «no way to it»).
-                CompanionDescent.Outcome down = CompanionLootRubble.leftWhileLeading(owner, target) ? CompanionDescent.Outcome.FAILED : owner.temporaryDescent.tickTowardCell(target);
+                CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(target);
                 if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; return; }
                 if (down == CompanionDescent.Outcome.READY) {
                     // His body touches the drop: stay on the stair while the pickup takes it (the item has a pickup delay
