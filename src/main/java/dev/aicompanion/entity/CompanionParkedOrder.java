@@ -51,6 +51,9 @@ final class CompanionParkedOrder {
     private boolean forPlan;
     /** The part of an order for all put aside that the next start of its ore goes on from. */
     private Parked carried;
+    /** The last job ended unfinished and its task: told by «продолжай» until the next work order. Not kept in the save. */
+    private String droppedJob;
+    private long droppedTask;
     /** The rest of a plan put aside, and its world; null when none. */
     private List<PlannedAction> plan;
     private String planDimension;
@@ -224,6 +227,14 @@ final class CompanionParkedOrder {
         if (brewLast) rest = resumeBrew();
         if (rest == null) rest = owner.work.course.memory.resume();
         return rest != null || brewLast ? rest : resumeBrew();
+    }
+
+    void dropped(String job, long task) { droppedJob = job; droppedTask = task; }
+
+    /** «Продолжай» with nothing put aside: a job dropped for good («стоп») is named, so the player can ask for it anew. */
+    CompanionActionResult resumeDropped() {
+        return droppedJob == null || droppedTask != owner.work.taskId ? owner.goals.resume()
+                : CompanionActionResult.failed("Доделывать нечего: я прервал " + droppedJob + " совсем. Попроси ещё раз — сделаю.");
     }
 
     /** A brew broken off by «стоп» or an urgent order: its end is said as of a resumed dig. */
