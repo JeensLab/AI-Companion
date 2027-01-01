@@ -14,9 +14,9 @@ import net.minecraft.world.level.Level;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -46,7 +46,7 @@ public final class CompanionObtain {
     static final int MAX_STEPS = 16;
     static final String NO_LAVA = "Рядом нечего копать: ни обсидиана, ни лавы — отведи меня туда, где они есть.";
     static final int MAX_DEPTH = 6;
-    public static final String FLINT = "minecraft:flint";
+    static final String FLINT = "minecraft:flint";
     static final int FLINT_STEP = 8;
     static final String LOGS = CompanionWoodKeys.LOGS, PLANKS = CompanionWoodKeys.PLANKS, STONE = CompanionWoodKeys.STONE;
     final ServerLevel level;
@@ -118,7 +118,9 @@ public final class CompanionObtain {
     /**
      * What the world about him is asked about the order: whether a block or a monster gives it, the portal and the
      * errand in the Nether, whether a carried stack is his to use, what the reach answers, why not, what lies on the
-     * ground and the ores the chain looked for in vain. Left-out values take the defaults below.
+     * ground and the ores the chain looked for in vain. The world lookups stay null when nothing is known about it;
+     * {@code his}, {@code loose} and {@code barren} never stay null — a null there means every stack is his, nothing
+     * lies on the ground, no ore is barren.
      */
     public record Options(Predicate<Item> grows, Predicate<Item> roams, Trip trip, Predicate<ItemStack> his,
                           Function<Item, CompanionReach.Available> reachable, Function<Item, String> whyNot,
@@ -137,9 +139,6 @@ public final class CompanionObtain {
         public Options withHis(Predicate<ItemStack> value) { return new Options(grows, roams, trip, value, reachable, whyNot, loose, newOnly, barren); }
         public Options withReachable(Function<Item, CompanionReach.Available> value) { return new Options(grows, roams, trip, his, value, whyNot, loose, newOnly, barren); }
         public Options withWhyNot(Function<Item, String> value) { return new Options(grows, roams, trip, his, reachable, value, loose, newOnly, barren); }
-        public Options withLoose(Function<Item, CompanionObsidian.Loose> value) { return new Options(grows, roams, trip, his, reachable, whyNot, value, newOnly, barren); }
-        public Options withNewOnly(boolean value) { return new Options(grows, roams, trip, his, reachable, whyNot, loose, value, barren); }
-        public Options withBarren(Set<String> value) { return new Options(grows, roams, trip, his, reachable, whyNot, loose, newOnly, value); }
     }
 
     public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count) {

@@ -549,7 +549,7 @@ public final class CompanionWork {
                 job = Job.CRAFT; phase = Phase.CRAFT;
             }
             // Any recipe whose bench is a few steps away: walk there and craft once; materials are not gathered.
-            // The same for a stonecutter a few steps away that makes the run.item from less (CompanionPlacement.cutterWalk).
+            // The same for a stonecutter a few steps away that makes the item from less (CompanionPlacement.cutterWalk).
             case "bench_craft", "cutter_craft" -> { job = Job.CRAFT; phase = Phase.CRAFT; }
             case "store_items" -> { job = Job.STORE; phase = Phase.STORE; }
             case "take_items" -> { job = Job.TAKE; phase = Phase.STORE; }

@@ -331,7 +331,14 @@ final class CompanionBag {
         java.util.function.Predicate<net.minecraft.world.item.Item> standing = ownTargets
                 ? wanted -> own.contains(wanted) || !CompanionPickable.sources(serverLevel, wanted).isEmpty()
                 : wanted -> !CompanionPickable.sources(serverLevel, wanted).isEmpty();
-        return CompanionObtain.plan(serverLevel, carried, bench, item, count, new CompanionObtain.Options(grows, roams, trip, stack -> !c.carriedForPlayer(stack), wanted -> standing.test(wanted) ? available(serverLevel, wanted, targetOwn.test(wanted)) : new CompanionReach.Available(0, 0), wanted -> whyNot(serverLevel, wanted, targetOwn.test(wanted)), wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted), newOnly, barren));
+        return CompanionObtain.plan(serverLevel, carried, bench, item, count, new CompanionObtain.Options(grows, roams, trip,
+                stack -> !c.carriedForPlayer(stack),
+                wanted -> standing.test(wanted) ? available(serverLevel, wanted, targetOwn.test(wanted))
+                        : new CompanionReach.Available(0, 0),
+                wanted -> whyNot(serverLevel, wanted, targetOwn.test(wanted)),
+                wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel)
+                        : CompanionObsidian.loose(c, serverLevel, wanted),
+                newOnly, barren));
     }
 
     /**
