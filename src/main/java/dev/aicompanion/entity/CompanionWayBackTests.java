@@ -279,6 +279,26 @@ public final class CompanionWayBackTests {
         });
     }
 
+    /** Near the portal he waits too: «Пришли» is not said with the player still far behind. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1200, batch = "way_back_lag_near")
+    public static void byThePortalHeStillWaitsForThePlayer(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        BlockPos portal = portal(h, 54, LINE);
+        c.rememberObserved(portal);
+        long id = order(h, c);
+        var player = owner(h, c);
+        h.runAfterDelay(300, () -> {
+            h.assertTrue(c.isWorking() && c.activeWorkId() == id, "Not waiting: " + c.getLastTaskResult());
+            h.assertTrue(c.distanceTo(player) <= CompanionCourse.LAG + 2, "Walked off: " + c.distanceTo(player));
+            player.teleportTo(c.getX() - 3, c.getY(), c.getZ());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 300, "The player has not caught up yet");
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(result.success() && result.message().equals(CompanionPortalBuild.LED), result.message());
+        });
+    }
+
     /** With none remembered he says so; in the End he says where the way out is, and promises nothing. */
     @GameTest(template = "empty")
     public static void withNoPortalKnownHeSaysSo(GameTestHelper h) {
