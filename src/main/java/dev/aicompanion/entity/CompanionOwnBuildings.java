@@ -17,7 +17,7 @@ final class CompanionOwnBuildings {
 
     /** One building per length: the catalogue tells buildings apart by identity («дострой стену 12», a repeated order). */
     private static final List<CompanionVillageBuildings.Building> WALLS = IntStream.rangeClosed(2, 16).mapToObj(length ->
-            new CompanionVillageBuildings.Building("стена " + length, "стена", "aicompanion:plains/wall_" + length, length, 1, 4)).toList();
+            new CompanionVillageBuildings.Building("стена " + length, "стена", CompanionVillageBuildings.NAMESPACE + "plains/wall_" + length, length, 1, 4)).toList();
 
     private CompanionOwnBuildings() { }
 

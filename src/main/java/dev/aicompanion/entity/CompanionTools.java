@@ -24,6 +24,12 @@ public final class CompanionTools {
         for (int slot = 0; slot < owner.getContainerSize(); slot++) result.add(owner.getItem(slot).copy());
         return result;
     }
+    /** How many cells of his bag are empty. */
+    static int freeSlots(CompanionEntity owner) {
+        int free = 0;
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).isEmpty()) free++;
+        return free;
+    }
     static int count(CompanionEntity owner, TagKey<Item> tag) {
         int total = 0;
         for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).is(tag)) total += owner.getItem(slot).getCount();

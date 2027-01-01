@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.AICompanionMod;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BiomeTags;
@@ -34,6 +35,9 @@ public final class CompanionVillageBuildings {
     /** Bounds of the largest catalogue blueprint, including its empty interior. */
     public static final int MAX_VOLUME = 35 * 27 * 20, MAX_HEIGHT = 20;
 
+    /** Namespace of this mod's own templates; vanilla village paths carry none. */
+    static final String NAMESPACE = AICompanionMod.MOD_ID + ":";
+
     private static final List<Kind> KINDS = List.of(
             new Kind("дом", "дом", List.of()),
             new Kind("кузница", "кузн", List.of("кузница", "кузницу")),
@@ -49,11 +53,11 @@ public final class CompanionVillageBuildings {
 
     /** The five upgrades occupy the first house slots, independently of the alphabetical village list. */
     public static final List<Building> HOMES = List.of(
-            new Building("стартовый дом", "дом", "aicompanion:taiga/homes/01_survival_shelter", 7, 7, 5, 1, "Starter Home"),
-            new Building("еловый дом на двоих", "дом", "aicompanion:taiga/homes/02_spruce_house_for_two", 11, 9, 7, 1, "Spruce House for Two"),
-            new Building("дом-мастерская", "дом", "aicompanion:taiga/homes/03_workshop_house", 13, 10, 8, 1, "Workshop House"),
-            new Building("альпийское шале", "дом", "aicompanion:taiga/homes/04_alpine_chalet", 21, 19, 16, 6, "Alpine Chalet"),
-            new Building("большое шале", "дом", "aicompanion:taiga/homes/05_grand_chalet", 35, 27, 20, 6, "Grand Chalet"));
+            new Building("стартовый дом", "дом", NAMESPACE + "taiga/homes/01_survival_shelter", 7, 7, 5, 1, "Starter Home"),
+            new Building("еловый дом на двоих", "дом", NAMESPACE + "taiga/homes/02_spruce_house_for_two", 11, 9, 7, 1, "Spruce House for Two"),
+            new Building("дом-мастерская", "дом", NAMESPACE + "taiga/homes/03_workshop_house", 13, 10, 8, 1, "Workshop House"),
+            new Building("альпийское шале", "дом", NAMESPACE + "taiga/homes/04_alpine_chalet", 21, 19, 16, 6, "Alpine Chalet"),
+            new Building("большое шале", "дом", NAMESPACE + "taiga/homes/05_grand_chalet", 35, 27, 20, 6, "Grand Chalet"));
 
     private static final List<Building> VILLAGE = List.of(
             new Building("кузница равнин", "кузница", "plains/houses/plains_armorer_house_1", 9, 8, 8),
@@ -72,18 +76,18 @@ public final class CompanionVillageBuildings {
             new Building("таёжный дом", "дом", "taiga/houses/taiga_small_house_4", 7, 8, 6),
             new Building("кузница тайги", "кузница", "taiga/houses/taiga_tool_smith_1", 11, 8, 6),
             new Building("снежный дом", "дом", "snowy/houses/snowy_medium_house_3", 5, 7, 5),
-            new Building("компактный дом", "дом", "aicompanion:plains/cottage", 5, 4, 6),
-            new Building("дом с двориком", "дом", "aicompanion:plains/courtyard", 9, 5, 6),
-            new Building("сторожевая башня", "башня", "aicompanion:plains/watchtower", 5, 5, 8),
+            new Building("компактный дом", "дом", NAMESPACE + "plains/cottage", 5, 4, 6),
+            new Building("дом с двориком", "дом", NAMESPACE + "plains/courtyard", 9, 5, 6),
+            new Building("сторожевая башня", "башня", NAMESPACE + "plains/watchtower", 5, 5, 8),
             // The two walls of the menu; any other length 2-16 is said or typed (CompanionOwnBuildings).
             CompanionOwnBuildings.wall(8),
             CompanionOwnBuildings.wall(16),
-            new Building("небесный город", "небесный город", "aicompanion:plains/dream_sky", 25, 22, 13, 1, "Sky City"),
-            new Building("заповедник", "заповедник", "aicompanion:plains/dream_reserve", 25, 21, 7, 1, "Sanctuary"),
-            new Building("королевство", "королевство", "aicompanion:plains/dream_kingdom", 23, 21, 12, 1, "Kingdom"),
-            new Building("библиотека", "библиотека", "aicompanion:plains/dream_library", 15, 13, 12, 1, "Dream Library"),
-            new Building("сарай", "сарай", "aicompanion:plains/shed", 5, 4, 5),
-            new Building("мостик", "мостик", "aicompanion:plains/footbridge", 3, 7, 4));
+            new Building("небесный город", "небесный город", NAMESPACE + "plains/dream_sky", 25, 22, 13, 1, "Sky City"),
+            new Building("заповедник", "заповедник", NAMESPACE + "plains/dream_reserve", 25, 21, 7, 1, "Sanctuary"),
+            new Building("королевство", "королевство", NAMESPACE + "plains/dream_kingdom", 23, 21, 12, 1, "Kingdom"),
+            new Building("библиотека", "библиотека", NAMESPACE + "plains/dream_library", 15, 13, 12, 1, "Dream Library"),
+            new Building("сарай", "сарай", NAMESPACE + "plains/shed", 5, 4, 5),
+            new Building("мостик", "мостик", NAMESPACE + "plains/footbridge", 3, 7, 4));
 
     private static final List<Building> ALL = java.util.stream.Stream.concat(VILLAGE.stream(), HOMES.stream()).toList();
 
