@@ -35,6 +35,30 @@ public final class CompanionPlanCodec {
     /** Actions that take one count only, never a number of things to do. */
     private static final Set<String> SINGLE_COUNT = Set.of("build_house", "sort_chests", "set_home", "build_portal", "open_end_portal",
             "build_cobble_gen", "build_golem", "campfire_song", "break_block");
+    /** A full stack: the largest count one step carries before the codec splits it. */
+    private static final int STACK = 64;
+    /** The counts the prompt promises an action that named no number. */
+    private static final int DEFAULT_STONE = 8;
+    private static final int DEFAULT_PEN = 4;
+    private static final int DEFAULT_WAIT_SECONDS = 5;
+    private static final int MAX_WAIT_SECONDS = 30;
+    /** How much of a building name a refusal quotes: the model may have written a paragraph. */
+    private static final int HOUSE_NAME_CHARS = 40;
+    private static final String TAG_PREFIX = "#";
+    private static final String MINECRAFT = "minecraft:";
+    private static final String MINECRAFT_ALL = MINECRAFT + "all";
+    private static final String MINECRAFT_FOOD = MINECRAFT + "food";
+    private static final Set<String> ALL_WORDS = Set.of("all", MINECRAFT_ALL);
+    /** Actions whose item lives in a container and may be one of its stored words. */
+    private static final Set<String> STORAGE_ACTIONS = Set.of("store_items", "take_items");
+    private static final Set<String> STORED_WORDS = Set.of("resources", "all", "logs", "stone");
+    private static final Set<String> GIVE_KINDS = Set.of("logs", "food", "all");
+    private static final Set<String> SPARE_KINDS = Set.of("logs", "food", "spare");
+    /** Actions whose item has to be a namespaced id; obtain_item and craft_item may also name a tag. */
+    private static final Set<String> ITEM_ID_ACTIONS = Set.of("craft_item", "place_block", "equip_item", "smelt_items", "obtain_item", "pick_up", "break_block");
+    private static final Set<String> HORSE_ACTIONS = Set.of("tame_horse", "ride_horse", "dismount_horse");
+    private static final Set<String> SLOTS = Set.of("auto", "mainhand", "offhand", "head", "chest", "legs", "feet");
+    private static final Set<String> DEATH_STEP_FIELDS = Set.of("action", "count", "item", "slot", "location");
     /** Flint is dug out of gravel, which drops it rarely: one step asks for at most this much. */
     static final String FLINT = "minecraft:flint";
     static final int FLINT_STEP = 8;
@@ -103,7 +127,7 @@ public final class CompanionPlanCodec {
 
     /** near_player for any step; inside_house for placing and storing; a container block id for store_items and take_items only. */
     private static boolean validLocation(String location, String type) {
-        boolean storage = Set.of("store_items", "take_items").contains(type);
+        boolean storage = STORAGE_ACTIONS.contains(type);
         if (dev.aicompanion.entity.CompanionContainers.KINDS.contains(location)) return storage;
         return location.equals("near_player") || location.equals("inside_house") && (storage || type.equals("place_block"));
     }
@@ -161,7 +185,7 @@ public final class CompanionPlanCodec {
         // «Всё» of one named thing is count 0 (CompanionWholeStockOrder): checked as any count, then put back.
         boolean whole = count == PlannedAction.ALL_CARRIED && CompanionWholeStockOrder.takes(type) && step.has("item") && !itemField.isBlank();
         if (whole) count = 1;
-        int seconds = step.has("seconds") ? step.get("seconds").getAsBigDecimal().intValueExact() : 5;
+        int seconds = step.has("seconds") ? step.get("seconds").getAsBigDecimal().intValueExact() : DEFAULT_WAIT_SECONDS;
         if (!countAllowed(type, count, maxCount(type, itemField.trim()))) throw invalid();
         // "Smelt the iron" names no number: all of it, not a single piece (game log 22.10).
         // «Закинь саженцы в компостер» names no number: all of them, not one (as the smelting above).
@@ -169,7 +193,7 @@ public final class CompanionPlanCodec {
         if (!step.has("count") && ("smelt_items".equals(type) || "compost_items".equals(type) || "fish".equals(type))) count = PlannedAction.ALL_CARRIED;
         if (whole) count = PlannedAction.ALL_CARRIED;
         if (SINGLE_COUNT.contains(type) && count != 1) throw invalid();
-        if ("wait".equals(type) && (seconds < 1 || seconds > 30)) throw invalid();
+        if ("wait".equals(type) && (seconds < 1 || seconds > MAX_WAIT_SECONDS)) throw invalid();
         ParsedStep parsed = new ParsedStep(step, type, count, seconds, itemField.trim());
         normalizeItem(parsed);
         validateItem(parsed);
@@ -181,17 +205,17 @@ public final class CompanionPlanCodec {
     private static int defaultCount(String type, String item) {
         return switch (type) {
             case "mine_ore" -> CompanionPlanRequirements.DEFAULT_ORE;
-            case "gather_loose" -> FLINT.equals(item) ? FLINT_DEFAULT : 8;
-            case "gather_stone" -> 8;
+            case "gather_loose" -> FLINT.equals(item) ? FLINT_DEFAULT : DEFAULT_STONE;
+            case "gather_stone" -> DEFAULT_STONE;
             case "hunt_animals" -> CompanionPlanRequirements.DEFAULT_GAME;
             case "pursue_goal" -> "find_diamonds".equals(item) ? dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_DEFAULT : 1;
             case "farm_crops" -> dev.aicompanion.entity.CompanionCrops.DEFAULT_TILES;
             case "harvest_crops", "use_bone_meal" -> dev.aicompanion.entity.CompanionCrops.MAX_HARVEST;
-            case "build_pen" -> 4;
+            case "build_pen" -> DEFAULT_PEN;
             // «Подбери» without a number takes everything of that kind lying around.
-            case "pick_up" -> 64;
+            case "pick_up" -> STACK;
             // «Забери/дай еду» without a number is all the food there is (issue 258).
-            case "take_items", "give_items" -> "food".equals(item) ? 64 : 1;
+            case "take_items", "give_items" -> "food".equals(item) ? STACK : 1;
             // A heading with no distance is walked until «стоп».
             case "walk_heading", "drop_items" -> 0;
             default -> 1;
@@ -207,10 +231,10 @@ public final class CompanionPlanCodec {
             case "trade_items" -> dev.aicompanion.entity.CompanionTradeOrder.MAX_COUNT;
             case "craft_item" -> MAX_CRAFT;
             // «Отдай всё» is the whole bag whatever number the model wrote with it (issue 128).
-            case "give_items" -> Set.of("all", "minecraft:all").contains(item) ? Integer.MAX_VALUE : MAX_CRAFT;
+            case "give_items" -> ALL_WORDS.contains(item) ? Integer.MAX_VALUE : MAX_CRAFT;
             // «Скрафти мне 128 досок»: the craft is handed over in one order of its count; the hand-over gives what he carries, cell by cell.
             case "drop_items" -> MAX_CRAFT;
-            default -> 64;
+            default -> STACK;
         };
     }
 
@@ -226,34 +250,64 @@ public final class CompanionPlanCodec {
 
     /** The item-side rules before the slot and location are read: they may turn the action into another one or empty its item. */
     private static void normalizeItem(ParsedStep parsed) {
+        normalizeStone(parsed);
+        normalizeDropAndHome(parsed);
+        normalizeTrade(parsed);
+        normalizeHouse(parsed);
+        normalizeKinds(parsed);
+        normalizeLongGoalAndGather(parsed);
+    }
+
+    /**
+     * gather_stone digs any stone: granite, tuff or cobbled deepslate named there is obtain_item's, dug by name where it shows
+     * (in game 17.11: «добудь 2 диорита» given to gather_stone dug two of plain stone and said done).
+     */
+    private static void normalizeStone(ParsedStep parsed) {
+        if (!"gather_stone".equals(parsed.type)) return;
+        String stoneId = parsed.item.contains(":") ? parsed.item : MINECRAFT + parsed.item;
+        if (NAMED_STONE.contains(stoneId)) { parsed.type = "obtain_item"; parsed.item = stoneId; }
+    }
+
+    /** «Подбери всё» may come with no item or with a word for the whole ground: the codec's own meaning for any drop. */
+    private static void normalizeDropAndHome(ParsedStep parsed) {
         String type = parsed.type;
         String item = parsed.item;
-        // gather_stone digs any stone: granite, tuff or cobbled deepslate named there is obtain_item's, dug by name where it shows
-        // (in game 17.11: «добудь 2 диорита» given to gather_stone dug two of plain stone and said done).
-        String stoneId = item.contains(":") ? item : "minecraft:" + item;
-        if ("gather_stone".equals(type) && NAMED_STONE.contains(stoneId)) { parsed.type = "obtain_item"; parsed.item = stoneId; type = parsed.type; item = parsed.item; }
-        // «Подбери всё» may come with no item or with a word for the whole ground: the codec's own meaning for any drop.
-        if ("pick_up".equals(type) && (item.isEmpty() || "any".equals(item) || "all".equals(item) || "minecraft:all".equals(item)))
+        if ("pick_up".equals(type) && (item.isEmpty() || "any".equals(item) || ALL_WORDS.contains(item)))
             parsed.item = dev.aicompanion.entity.CompanionPickUp.ANY_ITEM;
         if ("set_home".equals(type) && !item.isEmpty()) throw invalid();
         // The round of traders takes no item and no number: anything written there spoils the plan.
         if ("scout_traders".equals(type) && (!item.isEmpty() || parsed.count != 1)) throw invalid();
-        // A trade names its goods (a book also its enchantment), maybe what to pay and whom, and the player's word; the fields ride in the item text.
-        if ("trade_items".equals(type)) {
-            parsed.item = dev.aicompanion.entity.CompanionTradeOrder.read(parsed.json).pack();
-            // The real number rides in the packed order; the step's own count must pass the server's one-order limit of 64.
-            parsed.count = 1;
-        }
-        // A building is named from the catalogue (or a kind of it) or not at all («resume» goes on with the one left unfinished); the name is kept as the catalogue spells it.
-        // «дом», «house», «маленький дом», «дом 5×5»: the plain house, as an empty item always was.
-        if ("build_house".equals(type) && dev.aicompanion.entity.CompanionVillageBuildings.plankHouse(parsed.item)) parsed.item = "";
-        if ("build_house".equals(type) && dev.aicompanion.entity.CompanionVillageBuildings.resume(parsed.item) != null) parsed.item = dev.aicompanion.entity.CompanionVillageBuildings.resume(parsed.item);
-        else if ("build_house".equals(type) && !parsed.item.isEmpty()) {
+    }
+
+    /** A trade names its goods (a book also its enchantment), maybe what to pay and whom, and the player's word; the fields ride in the item text. */
+    private static void normalizeTrade(ParsedStep parsed) {
+        if (!"trade_items".equals(parsed.type)) return;
+        parsed.item = dev.aicompanion.entity.CompanionTradeOrder.read(parsed.json).pack();
+        // The real number rides in the packed order; the step's own count must pass the server's one-order limit of 64.
+        parsed.count = 1;
+    }
+
+    /**
+     * A building is named from the catalogue (or a kind of it) or not at all («resume» goes on with the one left unfinished);
+     * the name is kept as the catalogue spells it. «дом», «house», «маленький дом», «дом 5×5»: the plain house, as an empty item always was.
+     */
+    private static void normalizeHouse(ParsedStep parsed) {
+        if (!"build_house".equals(parsed.type)) return;
+        if (dev.aicompanion.entity.CompanionVillageBuildings.plankHouse(parsed.item)) parsed.item = "";
+        if (dev.aicompanion.entity.CompanionVillageBuildings.resume(parsed.item) != null) {
+            parsed.item = dev.aicompanion.entity.CompanionVillageBuildings.resume(parsed.item);
+        } else if (!parsed.item.isEmpty()) {
             String named = dev.aicompanion.entity.CompanionVillageBuildings.named(parsed.item, false);
             // Not invalid(): the player is told what the model named and what is like it (the message is kept by decode).
-            if (named == null) throw new IllegalStateException("Модель назвала постройку «" + parsed.item.substring(0, Math.min(parsed.item.length(), 40)) + "», ничего не запущено. " + dev.aicompanion.entity.CompanionVillageBuildings.refusal(parsed.item));
+            if (named == null) throw new IllegalStateException("Модель назвала постройку «" + parsed.item.substring(0, Math.min(parsed.item.length(), HOUSE_NAME_CHARS)) + "», ничего не запущено. " + dev.aicompanion.entity.CompanionVillageBuildings.refusal(parsed.item));
             parsed.item = named;
         }
+    }
+
+    /** The kind of tune, one golem, a portal, a guard's shield or the portal's side: the named kind or nothing. */
+    private static void normalizeKinds(ParsedStep parsed) {
+        String type = parsed.type;
+        String item = parsed.item;
         // The kind of tune: none named, the saddest or a sadder one, the happiest or a happier one, or simply another one.
         if ("campfire_song".equals(type) && !dev.aicompanion.entity.CompanionCampfire.MOODS.contains(item)) throw invalid();
         // One golem a request, iron or snow (decision 12).
@@ -264,6 +318,12 @@ public final class CompanionPlanCodec {
         // The one item a guard takes: «shield» to cover with it, by whatever name the model calls it.
         if ("protect".equals(type)) parsed.item = item.contains("shield") || item.contains("щит") ? "shield" : "";
         if ("enter_portal".equals(type)) parsed.item = item.contains("nether") ? "nether" : item.contains("end") ? "end" : "";
+    }
+
+    /** A long goal's catalogue id, a compass heading's direction, the wood species and the loose block: what the model wrote or nothing. */
+    private static void normalizeLongGoalAndGather(ParsedStep parsed) {
+        String type = parsed.type;
+        String item = parsed.item;
         // A long goal is a catalog id with a level of 1 or 2 (iron, diamond), for find_diamonds a count; the model cannot make one up.
         if ("pursue_goal".equals(type) && (!dev.aicompanion.entity.CompanionPlaybooks.IDS.contains(item)
                 || parsed.count > ("find_diamonds".equals(item) ? dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX : 2))) throw invalid();
@@ -276,22 +336,37 @@ public final class CompanionPlanCodec {
 
     /** The item rules of the action families; some of them also fix the count. */
     private static void validateItem(ParsedStep parsed) {
-        JsonObject step = parsed.json;
+        validateFoodAndStorage(parsed);
+        validateGiveAndTools(parsed);
+        validateFishAndBlock(parsed);
+        validatePets(parsed);
+    }
+
+    private static void validateFoodAndStorage(ParsedStep parsed) {
         String type = parsed.type;
         String item = parsed.item;
         // «Еда» for take_items: the model does not see what lies in the chests, so it cannot name the id (issue 258).
         // A live model wrote «minecraft:food» for it, an id no item has: the same word.
-        if (("take_items".equals(type) || "give_items".equals(type) || "drop_items".equals(type)) && "minecraft:food".equals(item)) { parsed.item = "food"; item = "food"; }
-        if (("store_items".equals(type) || "take_items".equals(type)) && !item.isEmpty() && !Set.of("resources", "all", "logs", "stone").contains(item)
+        if (("take_items".equals(type) || "give_items".equals(type) || "drop_items".equals(type)) && MINECRAFT_FOOD.equals(item)) {
+            parsed.item = "food";
+            item = parsed.item;
+        }
+        if (STORAGE_ACTIONS.contains(type) && !item.isEmpty() && !STORED_WORDS.contains(item)
                 && !("take_items".equals(type) && "food".equals(item))
                 && !validItemId(item)) throw invalid();
-        if ("give_items".equals(type) && "minecraft:all".equals(item)) { parsed.item = "all"; item = "all"; }
+        if ("give_items".equals(type) && MINECRAFT_ALL.equals(item)) { parsed.item = "all"; item = parsed.item; }
         // The server takes a count of one to a stack only; «всё» sets its own.
         if ("give_items".equals(type) && "all".equals(item)) parsed.count = 1;
-        if ("give_items".equals(type) && !Set.of("logs", "food", "all").contains(item) && !validItemId(item)
+        if ("give_items".equals(type) && !GIVE_KINDS.contains(item) && !validItemId(item)
                 && !validTaggedItemId(item)) throw invalid();
+    }
+
+    private static void validateGiveAndTools(ParsedStep parsed) {
+        JsonObject step = parsed.json;
+        String type = parsed.type;
+        String item = parsed.item;
         // «Выброси порох»: an item, any log, the food, or what the full-bag rule calls spare; the yes of a confirmed step is not the model's to write.
-        if ("drop_items".equals(type) && (!Set.of("logs", "food", "spare").contains(item) && !validItemId(item)
+        if ("drop_items".equals(type) && (!SPARE_KINDS.contains(item) && !validItemId(item)
                 || step.has("slot") && !"auto".equals(step.get("slot").getAsString()))) throw invalid();
         // «Почини кирку» / «сними чары с меча»: an item, or a kind with no material (any pickaxe of his).
         if (("repair_item".equals(type) || "disenchant_item".equals(type)) && !dev.aicompanion.entity.CompanionGrinding.KINDS.contains(item)
@@ -303,30 +378,43 @@ public final class CompanionPlanCodec {
                 && !validItemId(item)) throw invalid();
         // A potion by its effect's word; one he cannot brew is answered by the server.
         if ("brew_potions".equals(type) && !item.matches("(?:minecraft:|potion:)?[a-z_]{1,40}")) throw invalid();
+    }
+
+    private static void validateFishAndBlock(ParsedStep parsed) {
+        JsonObject step = parsed.json;
+        String type = parsed.type;
         // fish: any fish, or one of the four the game's fishing gives.
-        if ("fish".equals(type) && item.isEmpty()) { parsed.item = dev.aicompanion.entity.CompanionFishing.ANY; item = parsed.item; }
+        if ("fish".equals(type) && parsed.item.isEmpty()) parsed.item = dev.aicompanion.entity.CompanionFishing.ANY;
+        String item = parsed.item;
         if ("fish".equals(type) && !dev.aicompanion.entity.CompanionFishing.NAMES.contains(item)) throw invalid();
-        if (("craft_item".equals(type) || "place_block".equals(type) || "equip_item".equals(type) || "smelt_items".equals(type) || "obtain_item".equals(type)
-                || "pick_up".equals(type) || "break_block".equals(type)) && !validItemId(item)
+        if (ITEM_ID_ACTIONS.contains(type) && !validItemId(item)
                 // obtain_item may name a kind («#minecraft:fences»), which the server answers with the member that stands;
                 // craft_item may name one too («сделай забор»), made as the member the chain can make of what he carries.
                 && !(("obtain_item".equals(type) || "craft_item".equals(type)) && validTaggedItemId(item))) throw invalid();
-        // «Сломай печку»: a block the game has, never air; the model cannot make one up.
-        if ("break_block".equals(type)) {
-            var blockId = net.minecraft.resources.ResourceLocation.parse(item);
-            // Any air (cave_air, void_air too) is no block to break.
-            if (!net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(blockId)
-                    || net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(blockId).defaultBlockState().isAir()) throw invalid();
-            // «give» is a true or false and nothing else: a string or a number spoils the plan.
-            if (step.has("give") && !(step.get("give").isJsonPrimitive() && step.get("give").getAsJsonPrimitive().isBoolean())) throw invalid();
-        }
+        validateBreakBlock(step, type, item);
+    }
+
+    /** «Сломай печку»: a block the game has, never air; the model cannot make one up. */
+    private static void validateBreakBlock(JsonObject step, String type, String item) {
+        if (!"break_block".equals(type)) return;
+        var blockId = net.minecraft.resources.ResourceLocation.parse(item);
+        // Any air (cave_air, void_air too) is no block to break.
+        if (!net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(blockId)
+                || net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(blockId).defaultBlockState().isAir()) throw invalid();
+        // «give» is a true or false and nothing else: a string or a number spoils the plan.
+        if (step.has("give") && !(step.get("give").isJsonPrimitive() && step.get("give").getAsJsonPrimitive().isBoolean())) throw invalid();
+    }
+
+    private static void validatePets(ParsedStep parsed) {
+        String type = parsed.type;
+        String item = parsed.item;
         if (PET_ORDERS.contains(type)) {
             var tame = CompanionPet.forTamingAction(type);
             boolean trip = tame != null && CompanionCourse.petSearchCourse(item, tame) != null;
             if (parsed.count != 1 || !item.isEmpty() && !(type.startsWith("sit_") && item.equals("home")) && !trip) throw invalid();
         }
         // The kind of animal to tame or ride, or none: a horse to tame, his own to ride.
-        if (Set.of("tame_horse", "ride_horse", "dismount_horse").contains(type) && (parsed.count != 1
+        if (HORSE_ACTIONS.contains(type) && (parsed.count != 1
                 || !item.isEmpty() && (type.equals("dismount_horse") || dev.aicompanion.entity.CompanionMount.byItem(item) == null))) throw invalid();
         if ("pet_location".equals(type) && (parsed.count != 1
                 || !"all".equals(item) && !"horse".equals(item) && CompanionPet.byId(item) == null)) throw invalid();
@@ -336,23 +424,41 @@ public final class CompanionPlanCodec {
     private static void validateSlotAndLocation(ParsedStep parsed, int stepCount, int repeat) {
         JsonObject step = parsed.json;
         String type = parsed.type;
-        String item = parsed.item;
-        String slot = step.has("slot") ? step.get("slot").getAsString() : "auto";
         // A cell of a furnace or a brewing stand (SLOTX) only on a store or take order: set aside here, decided once the location is read.
-        boolean storage = "store_items".equals(type) || "take_items".equals(type);
+        boolean storage = STORAGE_ACTIONS.contains(type);
+        String slot = step.has("slot") ? step.get("slot").getAsString() : "auto";
         String cell = storage && (dev.aicompanion.entity.CompanionContainers.CELLS.contains(slot) || dev.aicompanion.entity.CompanionContainers.ANY.equals(slot)) ? slot : null;
         if (cell != null) slot = "auto";
+        slot = validateSlot(parsed, step, slot);
+        String location = step.has("location") ? step.get("location").getAsString() : "near_player";
+        slot = validateLocationRules(parsed, step, slot, location, stepCount, repeat, storage, cell);
+        validateRestRules(parsed, slot, location);
+        parsed.slot = slot;
+        parsed.location = location;
+    }
+
+    /** The action's own slot rules; break_block carries its «give» answer in the slot. */
+    private static String validateSlot(ParsedStep parsed, JsonObject step, String slot) {
+        String type = parsed.type;
+        String item = parsed.item;
         if ("survey_terrain".equals(type) && (parsed.count != 1 || !slot.equals("auto") || !dev.aicompanion.terrain.TerrainSurvey.TOPICS.contains(item))) throw invalid();
         if (("recall_landmark".equals(type) || "guide_landmark".equals(type)) &&
                 (parsed.count != 1 || !slot.equals("auto") || !dev.aicompanion.terrain.LandmarkMemory.validQuery(item))) throw invalid();
-        if (!Set.of("auto", "mainhand", "offhand", "head", "chest", "legs", "feet").contains(slot)) throw invalid();
+        if (!SLOTS.contains(slot)) throw invalid();
         // «…и отдай мне»: break_block carries it in the slot, the field the step has no other use for.
         // ponytail: a boolean of PlannedAction when a second step wants one; until then the slot spares a record change in every constructor call.
-        if ("break_block".equals(type)) slot = step.has("give") && step.get("give").getAsBoolean() ? "give" : "auto";
-        String location = step.has("location") ? step.get("location").getAsString() : "near_player";
+        if ("break_block".equals(type)) return step.has("give") && step.get("give").getAsBoolean() ? "give" : "auto";
+        return slot;
+    }
+
+    /** The rules that bind a location to the action, and the storage slot a container order ends with. */
+    private static String validateLocationRules(ParsedStep parsed, JsonObject step, String slot, String location,
+                                                int stepCount, int repeat, boolean storage, String cell) {
+        String type = parsed.type;
+        String item = parsed.item;
         if (CompanionDeathCommands.ACTIONS.contains(type)
                 && (!item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)
-                || !Set.of("action", "count", "item", "slot", "location").containsAll(step.keySet())
+                || !DEATH_STEP_FIELDS.containsAll(step.keySet())
                 || parsed.count > ("recall_death".equals(type)
                 ? 1 : dev.aicompanion.entity.CompanionPlayerDeaths.LIMIT))) throw invalid();
         if (("find_cave_exit".equals(type) || "enter_room".equals(type)) && (parsed.count != 1 || !item.isEmpty() || !slot.equals("auto")
@@ -361,53 +467,76 @@ public final class CompanionPlanCodec {
                 || item.startsWith("ride:sight:") || step.has("seconds") || !dev.aicompanion.entity.CompanionBoatCrossing.validOrder(item, parsed.count, location, slot))) throw invalid();
         if (!validLocation(location, type)) throw invalid();
         // For a block without that cell («всё из сундука», slot=any) it is the plain order, as an equipment slot on these steps always was.
-        if (storage) slot = cell != null && dev.aicompanion.entity.CompanionContainers.cellOk(location, cell, "take_items".equals(type)) ? cell : "auto";
-        if ("sleep".equals(type) && (parsed.count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
-        if ("eat_food".equals(type) && (parsed.count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
+        if (storage) return cell != null && dev.aicompanion.entity.CompanionContainers.cellOk(location, cell, "take_items".equals(type)) ? cell : "auto";
+        return slot;
+    }
+
+    /** Sleeping, eating, drinking and the marker names: the step stays by the player with no slot. */
+    private static void validateRestRules(ParsedStep parsed, String slot, String location) {
+        String type = parsed.type;
+        String item = parsed.item;
+        if (("sleep".equals(type) || "eat_food".equals(type)) && (parsed.count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
         if ("drink_potion".equals(type) && (parsed.count != 1 || dev.aicompanion.entity.CompanionDrinking.Kind.byId(item) == null || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
         // A marker is named by the player's own word: 1..24 characters, never a coordinate triple.
         if (("remember_place".equals(type) || "go_to_place".equals(type))
                 && (!dev.aicompanion.entity.CompanionMarkerNames.valid(item) || parsed.count != 1 || !"near_player".equals(location))) throw invalid();
-        parsed.slot = slot;
-        parsed.location = location;
     }
 
     /** Turns the validated step into the queued steps: a long obtain or craft, a field or a big gather is split as the plan has room. */
     private static void queueSteps(List<PlannedAction> result, JsonArray steps, int index, ParsedStep parsed) {
-        if ("obtain_item".equals(parsed.type) && parsed.count > 64) { splitObtain(result, steps, index, parsed); return; }
-        if ("craft_item".equals(parsed.type) && parsed.count > 64) { splitCraft(result, parsed); return; }
+        if (splitLongOrder(result, steps, index, parsed)) return;
+        normalizeMineAndHunt(parsed);
+        normalizeCrops(parsed);
+        // A larger field is the same field in consecutive steps of at most 16 tiles.
+        if ("farm_crops".equals(parsed.type) && parsed.count != PlannedAction.ALL_CARRIED) { splitFarm(result, parsed); return; }
+        normalizePen(parsed);
+        splitGather(result, parsed);
+    }
+
+    /** A long obtain or craft is folded into stack-sized steps before the rest of the action is normalized. */
+    private static boolean splitLongOrder(List<PlannedAction> result, JsonArray steps, int index, ParsedStep parsed) {
+        if ("obtain_item".equals(parsed.type) && parsed.count > STACK) { splitObtain(result, steps, index, parsed); return true; }
+        if ("craft_item".equals(parsed.type) && parsed.count > STACK) { splitCraft(result, parsed); return true; }
+        return false;
+    }
+
+    private static void normalizeMineAndHunt(ParsedStep parsed) {
         if ("mine_ore".equals(parsed.type)) {
             var kind = dev.aicompanion.entity.CompanionOre.Kind.of(parsed.item);
             if (kind == null) throw invalid();
-            parsed.item = "minecraft:" + kind.key() + "_ore";
+            parsed.item = MINECRAFT + kind.key() + "_ore";
         }
         if ("hunt_animals".equals(parsed.type)) {
             var game = dev.aicompanion.entity.CompanionGame.Kind.of(parsed.item);
             if (game == null && !dev.aicompanion.entity.CompanionGame.anyKind(parsed.item)) throw invalid();
             parsed.item = game == null ? parsed.item.equals("food") ? "food" : "any"
-                    : (dev.aicompanion.entity.CompanionGame.foodRun(parsed.item) ? "food:" : "minecraft:") + game.key;
+                    : (dev.aicompanion.entity.CompanionGame.foodRun(parsed.item) ? "food:" : MINECRAFT) + game.key;
         }
-        // Bone meal goes on the sapling nearest the player (one; «oak_sapling», «saplings» say the same), or on young crops as
-        // harvest_crops names them (the meal itself named: any crop).
-        String meal = "use_bone_meal".equals(parsed.type) ? parsed.item.toLowerCase(java.util.Locale.ROOT).replaceFirst("^minecraft:", "") : "";
-        if (meal.contains("sapling") || meal.contains("propagule") || meal.equals("tree")) { parsed.item = "sapling"; parsed.count = 1; }
-        else if ("farm_crops".equals(parsed.type) || "harvest_crops".equals(parsed.type) || "use_bone_meal".equals(parsed.type)) {
-            if (meal.equals("bone_meal")) parsed.item = "any";
-            // One of the crops, a pumpkin and a melon too (each named by its seeds), or for a harvest any of them; anything else spoils the plan.
-            var crop = dev.aicompanion.entity.CompanionCrops.Kind.of(parsed.item);
-            // All of it (count 0) may be several kinds: «all» (also «any», «crops») and «seeds». A number, or no item, is wheat.
-            String every = "farm_crops".equals(parsed.type) && parsed.count == PlannedAction.ALL_CARRIED ? parsed.item.replaceFirst("^minecraft:", "") : "";
-            if (crop == null && !dev.aicompanion.entity.CompanionCrops.anyKind(parsed.item) && !"seeds".equals(every)) throw invalid();
-            parsed.item = crop != null ? crop.seedId() : "seeds".equals(every) ? every : !every.isEmpty() ? "all" : "farm_crops".equals(parsed.type) ? "minecraft:wheat_seeds" : "any";
-        }
-        // A larger field is the same field in consecutive steps of at most 16 tiles.
-        if ("farm_crops".equals(parsed.type) && parsed.count != PlannedAction.ALL_CARRIED) { splitFarm(result, parsed); return; }
-        if ("build_pen".equals(parsed.type) || "breed_animals".equals(parsed.type)) {
-            var animal = dev.aicompanion.entity.CompanionGame.Kind.of(parsed.item);
-            if (animal == null && !dev.aicompanion.entity.CompanionGame.anyKind(parsed.item) || parsed.count > dev.aicompanion.entity.CompanionGame.MAX_PEN) throw invalid();
-            parsed.item = animal == null ? "any" : "minecraft:" + animal.key;
-        }
-        splitGather(result, parsed);
+    }
+
+    /**
+     * Bone meal goes on the sapling nearest the player (one; «oak_sapling», «saplings» say the same), or on young crops as
+     * harvest_crops names them (the meal itself named: any crop).
+     */
+    private static void normalizeCrops(ParsedStep parsed) {
+        String type = parsed.type;
+        String meal = "use_bone_meal".equals(type) ? parsed.item.toLowerCase(java.util.Locale.ROOT).replaceFirst("^" + MINECRAFT, "") : "";
+        if (meal.contains("sapling") || meal.contains("propagule") || meal.equals("tree")) { parsed.item = "sapling"; parsed.count = 1; return; }
+        if (!("farm_crops".equals(type) || "harvest_crops".equals(type) || "use_bone_meal".equals(type))) return;
+        if (meal.equals("bone_meal")) parsed.item = "any";
+        // One of the crops, a pumpkin and a melon too (each named by its seeds), or for a harvest any of them; anything else spoils the plan.
+        var crop = dev.aicompanion.entity.CompanionCrops.Kind.of(parsed.item);
+        // All of it (count 0) may be several kinds: «all» (also «any», «crops») and «seeds». A number, or no item, is wheat.
+        String every = "farm_crops".equals(type) && parsed.count == PlannedAction.ALL_CARRIED ? parsed.item.replaceFirst("^" + MINECRAFT, "") : "";
+        if (crop == null && !dev.aicompanion.entity.CompanionCrops.anyKind(parsed.item) && !"seeds".equals(every)) throw invalid();
+        parsed.item = crop != null ? crop.seedId() : "seeds".equals(every) ? every : !every.isEmpty() ? "all" : "farm_crops".equals(type) ? MINECRAFT + "wheat_seeds" : "any";
+    }
+
+    private static void normalizePen(ParsedStep parsed) {
+        if (!("build_pen".equals(parsed.type) || "breed_animals".equals(parsed.type))) return;
+        var animal = dev.aicompanion.entity.CompanionGame.Kind.of(parsed.item);
+        if (animal == null && !dev.aicompanion.entity.CompanionGame.anyKind(parsed.item) || parsed.count > dev.aicompanion.entity.CompanionGame.MAX_PEN) throw invalid();
+        parsed.item = animal == null ? "any" : MINECRAFT + animal.key;
     }
 
     /**
@@ -419,10 +548,10 @@ public final class CompanionPlanCodec {
      */
     private static void splitObtain(List<PlannedAction> result, JsonArray steps, int index, ParsedStep parsed) {
         int budget = MAX_STEPS - result.size() - (steps.size() - 1 - index);
-        int chunks = Math.min(budget, (parsed.count + 63) / 64);
+        int chunks = Math.min(budget, (parsed.count + STACK - 1) / STACK);
         if (chunks < 1) throw invalid();
         for (int part = 1; part < chunks; part++)
-            result.add(new PlannedAction(parsed.type, 0, 64 * part, parsed.item, parsed.slot, parsed.location, false, part > 1));
+            result.add(new PlannedAction(parsed.type, 0, STACK * part, parsed.item, parsed.slot, parsed.location, false, part > 1));
         result.add(new PlannedAction(parsed.type, 0, parsed.count, parsed.item, parsed.slot, parsed.location, false, chunks > 1));
         if (result.size() > MAX_STEPS) throw invalid();
     }
@@ -453,7 +582,7 @@ public final class CompanionPlanCodec {
 
     private static boolean validItemId(String item) { return ITEM_ID.matcher(item).matches(); }
 
-    private static boolean validTaggedItemId(String item) { return item.startsWith("#") && validItemId(item.substring(1)); }
+    private static boolean validTaggedItemId(String item) { return item.startsWith(TAG_PREFIX) && validItemId(item.substring(TAG_PREFIX.length())); }
 
     /** A validated plan: the steps as the model wrote them and the repeat it asked for, 1 when it named none. */
     public record DecodedPlan(List<PlannedAction> actions, int repeat) { }
@@ -518,9 +647,9 @@ public final class CompanionPlanCodec {
 
     /** The step in steps of a stack each, the last one the rest; a count of a stack or less, «всё» too, is the step itself. */
     static void addStacks(List<PlannedAction> result, PlannedAction step) {
-        if (step.count() <= 64) result.add(step);
-        else for (int left = step.count(); left > 0; left -= 64)
-            result.add(new PlannedAction(step.type(), step.seconds(), Math.min(64, left), step.item(), step.slot(), step.location()));
+        if (step.count() <= STACK) result.add(step);
+        else for (int left = step.count(); left > 0; left -= STACK)
+            result.add(new PlannedAction(step.type(), step.seconds(), Math.min(STACK, left), step.item(), step.slot(), step.location()));
     }
 
     /** Why the plan was refused, for the journal only (plan_rejected); null when the error carries none. */

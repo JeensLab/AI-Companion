@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -24,49 +25,78 @@ final class CompanionPlanWire {
         List<PlannedAction> actions = new ArrayList<>();
         int repeat = 1;
         if (message.has("tool_calls") && message.get("tool_calls").isJsonArray()) {
-            for (JsonElement element : message.getAsJsonArray("tool_calls")) {
-                JsonObject function = element.getAsJsonObject().getAsJsonObject("function");
-                if (!CompanionPlanCodec.TOOL_NAME.equals(function.getAsJsonPrimitive("name").getAsString())) throw CompanionPlanCodec.invalid();
-                JsonElement args = function.get("arguments");
-                CompanionPlanCodec.DecodedPlan plan = CompanionPlanCodec.parsePlanWithRepeat(args.isJsonPrimitive() ? JsonParser.parseString(args.getAsString()) : args);
-                actions.addAll(plan.actions());
-                repeat = mergedRepeat(repeat, plan.repeat());
-            }
+            Planned calls = toolPlans(message.getAsJsonArray("tool_calls"));
+            actions.addAll(calls.actions());
+            repeat = mergedRepeat(repeat, calls.repeat());
         }
         String raw = textContent(message.get("content"));
+        Planned embedded = embeddedPlans(raw);
+        if (actions.isEmpty()) {
+            actions.addAll(embedded.actions());
+            if (!embedded.actions().isEmpty()) repeat = mergedRepeat(repeat, embedded.repeat());
+        }
+        String reply = plainReply(raw);
+        if (actions.isEmpty()) {
+            Extraction envelope = jsonEnvelope(raw, repeat);
+            if (envelope != null) return envelope;
+        }
+        return new Extraction(List.copyOf(actions), repeat, reply);
+    }
+
+    /** One or more plan tool calls of the answer and their merged repeat. */
+    private static Planned toolPlans(JsonArray calls) {
+        List<PlannedAction> actions = new ArrayList<>();
+        int repeat = 1;
+        for (JsonElement element : calls) {
+            JsonObject function = element.getAsJsonObject().getAsJsonObject("function");
+            if (!CompanionPlanCodec.TOOL_NAME.equals(function.getAsJsonPrimitive("name").getAsString())) throw CompanionPlanCodec.invalid();
+            JsonElement args = function.get("arguments");
+            CompanionPlanCodec.DecodedPlan plan = CompanionPlanCodec.parsePlanWithRepeat(args.isJsonPrimitive() ? JsonParser.parseString(args.getAsString()) : args);
+            actions.addAll(plan.actions());
+            repeat = mergedRepeat(repeat, plan.repeat());
+        }
+        return new Planned(List.copyOf(actions), repeat);
+    }
+
+    /** The plans embedded as DSML invoke parameters in the reply text, with their merged repeat. */
+    private static Planned embeddedPlans(String raw) {
         var matcher = DSML_INVOKE.matcher(raw);
-        List<PlannedAction> embedded = new ArrayList<>();
-        int embeddedRepeat = 1;
+        List<PlannedAction> actions = new ArrayList<>();
+        int repeat = 1;
         while (matcher.find()) {
             String invoke = matcher.group(1);
             var steps = DSML_STEPS.matcher(invoke);
             if (!steps.find()) continue;
             CompanionPlanCodec.DecodedPlan plan = CompanionPlanCodec.parsePlanWithRepeat(JsonParser.parseString(steps.group(1)));
-            embedded.addAll(plan.actions());
+            actions.addAll(plan.actions());
             // Two invokes of one answer may not ask for different counts, as two tool calls may not.
-            embeddedRepeat = mergedRepeat(embeddedRepeat, plan.repeat());
-            embeddedRepeat = mergedRepeat(embeddedRepeat, dsmlRepeat(invoke));
+            repeat = mergedRepeat(repeat, plan.repeat());
+            repeat = mergedRepeat(repeat, dsmlRepeat(invoke));
         }
-        if (actions.isEmpty()) {
-            actions.addAll(embedded);
-            if (!embedded.isEmpty()) repeat = mergedRepeat(repeat, embeddedRepeat);
-        }
-        String reply = raw.replaceAll("(?s)<\\|DSML\\|invoke\\b.*?</\\|DSML\\|invoke>", "")
-                .replaceAll("</?\\|DSML\\|[^>]*>", "").trim().replaceFirst("(?i)^assistant\\s*:\\s*", "").trim();
-        String json = raw.trim().replaceFirst("^```(?:json)?\\s*", "").replaceFirst("\\s*```$", "");
-        if (actions.isEmpty() && json.startsWith("{")) {
-            try {
-                JsonObject envelope = JsonParser.parseString(json).getAsJsonObject();
-                if (envelope.has("steps")) {
-                    CompanionPlanCodec.DecodedPlan plan = CompanionPlanCodec.parsePlanWithRepeat(envelope);
-                    actions.addAll(plan.actions());
-                    repeat = mergedRepeat(repeat, plan.repeat());
-                    reply = envelope.has("reply") ? textContent(envelope.get("reply")) : "";
-                }
-            } catch (RuntimeException exception) { throw CompanionPlanCodec.refusedOrInvalid(exception, "json answer"); }
-        }
-        return new Extraction(List.copyOf(actions), repeat, reply);
+        return new Planned(List.copyOf(actions), repeat);
     }
+
+    /** The reply words with the DSML markup and a leading assistant label stripped. */
+    private static String plainReply(String raw) {
+        return raw.replaceAll("(?s)<\\|DSML\\|invoke\\b.*?</\\|DSML\\|invoke>", "")
+                .replaceAll("</?\\|DSML\\|[^>]*>", "").trim().replaceFirst("(?i)^assistant\\s*:\\s*", "").trim();
+    }
+
+    /** A JSON envelope reply, or null when the text is no envelope with steps. */
+    private static Extraction jsonEnvelope(String raw, int repeat) {
+        String json = raw.trim().replaceFirst("^```(?:json)?\\s*", "").replaceFirst("\\s*```$", "");
+        if (!json.startsWith("{")) return null;
+        try {
+            JsonObject envelope = JsonParser.parseString(json).getAsJsonObject();
+            if (!envelope.has("steps")) return null;
+            CompanionPlanCodec.DecodedPlan plan = CompanionPlanCodec.parsePlanWithRepeat(envelope);
+            return new Extraction(plan.actions(), mergedRepeat(repeat, plan.repeat()),
+                    envelope.has("reply") ? textContent(envelope.get("reply")) : "");
+        } catch (RuntimeException exception) { throw CompanionPlanCodec.refusedOrInvalid(exception, "json answer"); }
+    }
+
+    /** The actions and repeat read from one wire format. */
+    private record Planned(List<PlannedAction> actions, int repeat) { }
 
     /** A repeat covers the whole answer: two plans of one message may not ask for different counts. */
     private static int mergedRepeat(int current, int declared) {
