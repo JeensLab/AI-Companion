@@ -2,7 +2,6 @@ package dev.aicompanion;
 
 import net.neoforged.fml.loading.FMLPaths;
 
-import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -34,8 +33,10 @@ public final class CompanionDiagnostics {
         if (active != null) return active;
         synchronized (CompanionDiagnostics.class) {
             if (sink == null) {
-                Path directory = FMLPaths.GAMEDIR.get().resolve("logs").resolve(AICompanionMod.MOD_ID);
-                sink = new FileDiagnosticSink(directory, newWriter(), Clock.systemUTC());
+                // Resolve the game directory on first write: settings-menu checks create the sink before the loader knows it.
+                sink = new FileDiagnosticSink(
+                        () -> FMLPaths.GAMEDIR.get().resolve("logs").resolve(AICompanionMod.MOD_ID),
+                        newWriter(), Clock.systemUTC());
             }
             return sink;
         }

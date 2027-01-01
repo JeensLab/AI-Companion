@@ -49,8 +49,8 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     private static final Set<String> GOAL_ORDERS = Set.of("pursue_goal", "goal_cancel", "goal_defer", "goal_resume");
     private static final Set<String> FOR_NOW = Set.of("come", "enter_room", "wait", "follow", "protect", "stop_protect", "stop", "goal_resume", "give_items");
 
-    private final CompanionTaskQueue queue;
-    private final PortFactory ports;
+    private final CompanionTaskQueue queue = new CompanionTaskQueue(this::held, this);
+    private final PortFactory ports = SERVER_PORTS;
     private volatile Binding binding = new Binding(null, null);
     /** Queued requests he has already said to wait with. */
     private final Set<Long> toldWaiting = new HashSet<>();
@@ -77,17 +77,6 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     private static final BiConsumer<List<PlannedAction>, Integer> NO_PROGRESS = (plan, index) -> { };
     private static final PortFactory SERVER_PORTS = request -> new CompanionServerPlanPort(request.server(), request.playerId(),
             request.trace(), request.cancelled(), request.progress(), request.task(), request.link(), request.offer());
-
-    public CompanionParkLink() {
-        queue = new CompanionTaskQueue(this::held, this);
-        ports = SERVER_PORTS;
-    }
-
-    /** The queue and the port factory belong to the caller; the queue's hooks and the world stay with this link. */
-    public CompanionParkLink(CompanionTaskQueue queue, PortFactory ports) {
-        this.queue = queue;
-        this.ports = ports;
-    }
 
     private CompanionServerPlanPort port(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
                                          BiConsumer<List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task, Offer offer) {

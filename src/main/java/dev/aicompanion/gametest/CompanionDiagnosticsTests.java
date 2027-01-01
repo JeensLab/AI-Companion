@@ -39,6 +39,12 @@ public final class CompanionDiagnosticsTests {
     private static final String URL_SECRET = "url_secret_123456";
     private static final String BEARER_SECRET = "bearerToken123456";
     private static final String ENTITY_ID = "53767c0f-5e96-43b8-84dd-f8d9daf2f039";
+    private static final String MODEL_NAME = "deepseek/deepseek-v4-flash";
+    private static final String STATE_SNAPSHOT = "woodBreaking=target=null,dirtBreaking=target=null";
+    private static final String POSITION = "x=0.1234567890123456, y=64.0, z=-3.5";
+    private static final String ERROR_TOKENS = "You requested up to 4096 tokens, but can only afford 1200.";
+    private static final String ERROR_KEY = "Укажи API-ключ OpenRouter в настройках мода…";
+    private static final String BEARER_COLON = "Bearer abcdefgh12:tail567890";
 
     @GameTest(template = "empty")
     public static void journalMasksCredentialsAndKeepsDiagnosticShape(GameTestHelper h) throws Exception {
@@ -55,7 +61,16 @@ public final class CompanionDiagnosticsTests {
                     "url", "https://example.test/v1?api_key=" + URL_SECRET + "&x=1",
                     "exact", EXACT_SECRET,
                     "bearer", "Bearer " + BEARER_SECRET,
+                    "bearerColon", BEARER_COLON,
                     "entity", ENTITY_ID,
+                    "model", MODEL_NAME,
+                    "state", STATE_SNAPSHOT,
+                    "position", POSITION,
+                    "failureType", "HttpConnectTimeoutException",
+                    "concurrentType", "java.util.ConcurrentModificationException",
+                    "frames", List.of("dev.aicompanion.entity.CompanionExpeditionSupply"),
+                    "errorTokens", ERROR_TOKENS,
+                    "errorKey", ERROR_KEY,
                     "stand", "x=12, y=64, z=-3");
             sink.flush();
             String journal = Files.readString(directory.resolve("companion-latest.jsonl"));
@@ -71,6 +86,22 @@ public final class CompanionDiagnosticsTests {
             h.assertTrue(parsed.get("stand").getAsString().equals("x=12, y=64, z=-3"),
                     "Diagnostic coordinates were masked: " + parsed.get("stand"));
             h.assertTrue(parsed.get("entity").getAsString().equals(ENTITY_ID), "Entity id was masked: " + parsed.get("entity"));
+            h.assertTrue(parsed.get("model").getAsString().equals(MODEL_NAME), "Model name was masked: " + parsed.get("model"));
+            h.assertTrue(parsed.get("state").getAsString().equals(STATE_SNAPSHOT), "State snapshot was masked: " + parsed.get("state"));
+            h.assertTrue(parsed.get("position").getAsString().equals(POSITION), "Position was masked: " + parsed.get("position"));
+            h.assertTrue(parsed.get("failureType").getAsString().equals("HttpConnectTimeoutException"),
+                    "Failure class name was masked: " + parsed.get("failureType"));
+            h.assertTrue(parsed.get("concurrentType").getAsString().equals("java.util.ConcurrentModificationException"),
+                    "Exception class name was masked: " + parsed.get("concurrentType"));
+            h.assertTrue(parsed.get("frames").toString().contains("CompanionExpeditionSupply"),
+                    "Frame class name was masked: " + parsed.get("frames"));
+            h.assertTrue(parsed.get("errorTokens").getAsString().equals(ERROR_TOKENS),
+                    "Error text after the word tokens was changed: " + parsed.get("errorTokens"));
+            h.assertTrue(parsed.get("errorKey").getAsString().equals(ERROR_KEY),
+                    "Error text after API-ключ was changed: " + parsed.get("errorKey"));
+            h.assertTrue(parsed.get("bearerColon").getAsString().equals("Bearer [REDACTED]"),
+                    "Bearer token with a colon was only partly masked: " + parsed.get("bearerColon"));
+            h.assertTrue(!journal.contains("tail567890"), "Bearer token tail leaked into the journal");
             h.assertTrue(parsed.get("scope") == null, "The leak probe took the startup row");
             for (String line : Files.readAllLines(directory.resolve("companion-latest.jsonl"))) {
                 JsonParser.parseString(line).getAsJsonObject();

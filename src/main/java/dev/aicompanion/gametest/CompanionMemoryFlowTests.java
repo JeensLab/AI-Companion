@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionMemoryFlowTests {
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(template = "empty", batch = "memory_flow_talk_off", timeoutTicks = 100)
     public static void talkQueuedBeforeMemoryOffIsNotStored(GameTestHelper h) throws Exception {
         MinecraftServer server = h.getLevel().getServer();
         UUID owner = UUID.randomUUID();
@@ -51,7 +51,7 @@ public final class CompanionMemoryFlowTests {
         });
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(template = "empty", batch = "memory_flow_forget", timeoutTicks = 100)
     public static void forgetSavesOnceAfterBondsAreForgotten(GameTestHelper h) {
         MinecraftServer server = h.getLevel().getServer();
         UUID owner = UUID.randomUUID();
@@ -83,7 +83,7 @@ public final class CompanionMemoryFlowTests {
         }
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(template = "empty", batch = "memory_flow_stopped", timeoutTicks = 100)
     public static void stoppedServerForgetsNothingAndSavesNothing(GameTestHelper h) throws Exception {
         MinecraftServer server = h.getLevel().getServer();
         UUID owner = UUID.randomUUID();

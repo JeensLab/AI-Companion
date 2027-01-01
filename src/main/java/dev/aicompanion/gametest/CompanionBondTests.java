@@ -85,6 +85,11 @@ public final class CompanionBondTests {
             h.assertTrue(forms.remember(CompanionMemory.PLAYER_FACT, text) == CompanionMemory.Outcome.REJECTED && CompanionMemory.isSensitive(text), "Word form not flagged: " + text);
         }
         var m = new CompanionMemory();
+        String underscoreToken = "abcdefgh12_ijklmnop34_qrstuvwx56";
+        h.assertTrue(CompanionMemory.isSensitive(underscoreToken) && CompanionMemory.mask(underscoreToken).equals(CompanionMemory.MASK),
+                "Underscore token was not masked by memory: " + CompanionMemory.mask(underscoreToken));
+        h.assertTrue(m.remember(CompanionMemory.PLAYER_FACT, underscoreToken) == CompanionMemory.Outcome.REJECTED,
+                "Underscore token was stored in memory");
         h.assertTrue(m.remember("secret_kind", "Любит арбузы") == CompanionMemory.Outcome.REJECTED, "Unknown kind accepted");
         h.assertTrue(m.remember(CompanionMemory.PLAYER_FACT, "   ") == CompanionMemory.Outcome.REJECTED, "Blank accepted");
         h.assertTrue(!m.setCallMe("sk-abcdef1234567890abcdef") && !m.addLike("minecraft:stone") && m.callMe().isEmpty() && m.likes().isEmpty(), "Secret got in as a name or preference");
