@@ -33,7 +33,7 @@ final class CompanionLoot {
     /** How near a creeper in sight must be for the pickup to wait, whether or not he fights it: the drop may lie beside it. */
     static final double CREEPER_NEAR = 7;
     private final CompanionEntity owner;
-    private final Set<UUID> pending = new HashSet<>();
+    final Set<UUID> pending = new HashSet<>();
     private final Set<UUID> unreachable = new HashSet<>();
     private final Map<UUID, Long> born = new HashMap<>();
     private ItemEntity target;

@@ -276,12 +276,18 @@ public final class CompanionBridgeDescentTests {
 
     /** Left lying on the walk, it is left over a reload of the world too (review #861), till he is told to pick it up. */
     @GameTest(template = "way_high", timeoutTicks = 2400, skyAccess = true)
-    public static void reloadedHeStillLeavesTheDropOfTheWalk(GameTestHelper h) {
+    public static void reloadedHeStillLeavesTheDropOfTheWalk(GameTestHelper h) { reloadedAfterTheWalk(h, 140); }
+
+    /** The same with the reload right after the walk, before the drop was weighed at all. */
+    @GameTest(template = "way_high", timeoutTicks = 2400, skyAccess = true)
+    public static void reloadedRightAfterTheWalkHeLeavesItsDropToo(GameTestHelper h) { reloadedAfterTheWalk(h, 36); }
+
+    private static void reloadedAfterTheWalk(GameTestHelper h, int at) {
         ItemEntity[] drop = {null};
         long[] walk = {0}, order = {0};
         CompanionEntity[] active = {led(h, 2, 3, drop, walk)};
         h.onEachTick(() -> h.assertTrue(order[0] != 0 || active[0].getTemporaryDescentCount() == 0, "A stair at tick " + h.getTick() + ": " + report(active[0])));
-        h.runAtTickTime(140, () -> {
+        h.runAtTickTime(at, () -> {
             h.assertTrue(done(active[0], walk[0]) && !active[0].hasActiveWorkOrder(), "SETUP: the walk is not over: " + report(active[0]));
             active[0] = reloaded(h, active[0]);
             active[0].setPickUpNearby(true, 32); // the client sends it again

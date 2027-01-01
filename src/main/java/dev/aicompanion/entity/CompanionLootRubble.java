@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -39,6 +40,16 @@ final class CompanionLootRubble {
     private static final int LEFT_LYING = 20 * 300;
     /** On a drop left so: the game time it is left till, kept over a reload of the world. */
     static final String LEFT_UNTIL = "aicompanion:left_leading_until";
+
+    /** A tick of leading the player: what he means to pick up is marked as seen on the walk, so that a reload at any moment after it keeps that. */
+    static void leads(CompanionEntity c, ServerLevel level) {
+        long now = c.loot.patience.ledAt = level.getGameTime();
+        for (var id : c.loot.pending) {
+            // Once a second is enough, and the same mark is not written over every tick.
+            if (level.getEntity(id) instanceof ItemEntity item && !ofDeath(item) && item.getPersistentData().getLong(LEFT_UNTIL) < now + LEFT_LYING - 20)
+                item.getPersistentData().putLong(LEFT_UNTIL, now + LEFT_LYING);
+        }
+    }
 
     /**
      * Leading the player he lays no stair down to a drop (game 1.01: thirty steps, over a minute away from the player), nor turns back for it
