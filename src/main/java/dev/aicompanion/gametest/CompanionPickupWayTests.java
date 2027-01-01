@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionPillarPlan;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -195,7 +196,7 @@ public final class CompanionPickupWayTests {
                 broke[0] = h.getLevel().getGameTime();
                 supportsAtBreak[0] = c.getTemporarySupportCount();
                 recoveringAtBreak[0] = c.isRecoveringSupports();
-                underHimAtBreak[0] = c.temporaryPillar().isUnderHim();
+                underHimAtBreak[0] = CompanionPillarPlan.isUnderHim(c.temporaryPillar());
                 goldBefore[0] = lastGold[0];
             }
             if (broke[0] >= 0 && bagged[0] < 0 && gold > goldBefore[0]) bagged[0] = h.getLevel().getGameTime();
