@@ -86,7 +86,7 @@ final class CompanionAdvancedSettingsScreen extends CompanionMenuPage {
     }
 
     private void loadFile(Selection file) {
-        CompanionSettingsFile.Import prepared;
+        SettingsCodec.Import prepared;
         try {
             prepared = CompanionSettingsFile.prepare(file.settings, minecraft.options);
         } catch (RuntimeException invalid) {
@@ -95,7 +95,7 @@ final class CompanionAdvancedSettingsScreen extends CompanionMenuPage {
         }
         Runnable apply = () -> {
             try {
-                prepared.apply(minecraft.options);
+                prepared.apply(() -> CompanionSettingsFile.persist(minecraft.options));
             } catch (RuntimeException failure) {
                 report("Не удалось применить настройки");
                 return;

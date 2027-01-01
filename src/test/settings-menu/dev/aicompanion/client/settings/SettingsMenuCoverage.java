@@ -17,7 +17,9 @@ import static dev.aicompanion.client.settings.CompanionSettingsCatalog.*;
 
 /** Compares the registered config with the controls reachable from «Все настройки» (all settings). */
 public final class SettingsMenuCoverage {
-    public static void main(String[] args) throws ReflectiveOperationException {
+    public static void main(String[] args) throws ReflectiveOperationException, java.io.IOException {
+        SettingsCodecChecks.run();
+        dev.aicompanion.client.ProviderKeyChecks.run();
         Set<ConfigValue<?>> editable = new HashSet<>();
         for (Section section : SECTIONS) {
             for (Group group : section.groups()) {
