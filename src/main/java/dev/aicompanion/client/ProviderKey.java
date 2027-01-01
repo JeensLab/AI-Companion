@@ -43,7 +43,7 @@ final class ProviderKey {
      */
     static String hidden(String words, String key, java.net.URI address) {
         var parts = new ArrayList<>(List.of(key, key.replaceFirst("(?i)^(?:bearer|basic) +", "")));
-        if (address != null) addAddressParts(parts, address);
+        if (address != null) addAddressParts(parts, address, key);
         parts.sort(java.util.Comparator.comparingInt(String::length).reversed());
         for (String part : parts) {
             String exact = Pattern.quote(part);
@@ -52,8 +52,8 @@ final class ProviderKey {
         return words.replaceAll("(?i)(?<![a-z])sk[-_][a-z0-9_-]{16,}|(?<=\\b(?:bearer|basic)\\s)[a-z0-9+/=_:.-]{16,}", CompanionMemory.MASK);
     }
 
-    /** Every non-route part of the address a server may echo, raw and decoded. */
-    private static void addAddressParts(List<String> parts, java.net.URI address) {
+    /** Every secret-bearing part of the address a server may echo, raw and decoded; ordinary route words stay readable. */
+    private static void addAddressParts(List<String> parts, java.net.URI address, String key) {
         String userInfo = address.getRawUserInfo();
         if (userInfo != null && !userInfo.isEmpty()) {
             addVariants(parts, userInfo);
@@ -64,14 +64,11 @@ final class ProviderKey {
         String path = address.getRawPath();
         if (path != null) {
             for (String raw : path.split("/")) {
-                if (raw.isEmpty()) continue;
-                String decoded = decode(raw);
-                if (AddressPath.isRouteSegment(decoded)) continue;
+                if (!AddressPath.isSecretPathSegment(raw, key)) continue;
                 addVariants(parts, raw);
-                if (!decoded.equals(raw)) addOnce(parts, decoded);
             }
         }
-        String query = address.getRawQuery();
+        String query = withoutChatTail(address.getRawQuery());
         if (query != null) {
             for (String part : query.split("&")) {
                 if (part.isEmpty()) continue;
@@ -82,7 +79,7 @@ final class ProviderKey {
                 if (value.length() >= SHORT_VALUE || sensitiveName(name) || tokenLike(value)) addVariants(parts, value);
             }
         }
-        String fragment = address.getRawFragment();
+        String fragment = withoutChatTail(address.getRawFragment());
         if (fragment != null && !fragment.isEmpty()) {
             addVariants(parts, fragment);
             for (String part : fragment.split("[&=]")) {
@@ -91,12 +88,23 @@ final class ProviderKey {
         }
     }
 
+    private static String withoutChatTail(String value) {
+        String tail = "/chat/completions";
+        return value != null && value.endsWith(tail) ? value.substring(0, value.length() - tail.length()) : value;
+    }
+
     private static void addVariants(List<String> parts, String value) {
         addOnce(parts, value);
-        String decoded = decode(value);
-        if (!decoded.equals(value)) addOnce(parts, decoded);
-        String plusDecoded = decode(value.replace("+", "%2B"));
-        if (!plusDecoded.equals(value) && !plusDecoded.equals(decoded)) addOnce(parts, plusDecoded);
+        addOnce(parts, decode(value));
+        addOnce(parts, decodeForm(value));
+    }
+
+    private static String decodeForm(String value) {
+        try {
+            return java.net.URLDecoder.decode(value, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException notEncoded) {
+            return value;
+        }
     }
 
     private static void addOnce(List<String> parts, String value) {

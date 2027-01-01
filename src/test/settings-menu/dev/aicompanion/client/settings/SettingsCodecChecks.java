@@ -3,6 +3,7 @@ package dev.aicompanion.client.settings;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.aicompanion.client.OpenRouterClient;
 import net.minecraft.client.KeyMapping;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.client.settings.KeyModifier;
@@ -94,6 +95,31 @@ public final class SettingsCodecChecks {
             JsonObject snapshot = SettingsCodec.snapshot(new KeyMapping[0], source, resolver, validator);
             check(snapshot.getAsJsonObject("settings").has(field), "A portable address was left out: " + safe);
         }
+        fixture.apiKey.set("abc123");
+        fixture.toggle.set(false);
+        fixture.count.set(7);
+        fixture.text.set("value");
+        fixture.mode.set(Mode.TWO);
+        for (String secret : new String[]{"https://proxy.example/key/abc123/v1", "https://proxy.example/key/abc%31%32%33/v1"}) {
+            fixture.apiUrl.set(secret);
+            JsonObject snapshot = SettingsCodec.snapshot(new KeyMapping[0], source, resolver, validator);
+            JsonObject settings = snapshot.getAsJsonObject("settings");
+            check(!settings.has(field), "An address with the configured key in its path was exported: " + secret);
+            check(settings.has("testToggle") && !settings.get("testToggle").getAsBoolean()
+                    && settings.has("testCount") && settings.get("testCount").getAsInt() == 7
+                    && settings.has("testText") && settings.get("testText").getAsString().equals("value")
+                    && settings.has("testMode") && settings.get("testMode").getAsString().equals("TWO"),
+                    "Other settings were lost when the key-bearing address was omitted: " + secret);
+            check(!settings.has("testApiKey"), "The API key was exported: " + secret);
+        }
+        fixture.apiUrl.set("https://proxy.example/v1/chat/completions");
+        JsonObject control = SettingsCodec.snapshot(new KeyMapping[0], source, resolver, validator);
+        JsonObject controlSettings = control.getAsJsonObject("settings");
+        check(controlSettings.has(field), "A portable address was left out with a short configured key");
+        check(controlSettings.has("testToggle") && controlSettings.has("testCount") && controlSettings.has("testText") && controlSettings.has("testMode"),
+                "Other settings were lost with the control address");
+        check(!controlSettings.has("testApiKey"), "The API key was exported in the control");
+        fixture.apiKey.set("");
         fixture.apiUrl.set("");
         JsonObject blank = SettingsCodec.snapshot(new KeyMapping[0], source, resolver, validator);
         check(blank.getAsJsonObject("settings").has(field), "An empty address (OpenRouter) was left out");
@@ -132,11 +158,18 @@ public final class SettingsCodecChecks {
         expectThrows(IllegalArgumentException.class, "Wrong setting type",
                 () -> SettingsCodec.prepare(json("{\"format\":\"oleg-settings-v1\",\"settings\":{\"testCount\":1.5},\"keys\":{}}"), new KeyMapping[0], source, resolver, validator));
         String field = fixture.serverField;
-        for (String secret : new String[]{"https://host/v1/TOKEN", "https://user:pass@host/v1", "https://host/v1?token=abc123"}) {
-            String text = "{\"format\":\"oleg-settings-v1\",\"settings\":{\"testToggle\":true,\"" + field + "\":\""
+        fixture.apiKey.set("");
+        for (String secret : new String[]{"https://host/v1/TOKEN", "https://user:pass@host/v1", "https://host/v1?token=abc123",
+                "https://proxy.example/openai/deployments/gpt-4o"}) {
+            fixture.apiUrl.set("https://keep.test/v1");
+            fixture.toggle.set(true);
+            String text = "{\"format\":\"oleg-settings-v1\",\"settings\":{\"testToggle\":false,\"" + field + "\":\""
                     + secret.replace("\"", "\\\"") + "\"},\"keys\":{}}";
-            expectThrows(IllegalArgumentException.class, "Invalid server address",
-                    () -> SettingsCodec.prepare(json(text), new KeyMapping[0], source, resolver, validator));
+            SettingsCodec.Import prepared = SettingsCodec.prepare(json(text), new KeyMapping[0], source, resolver, validator);
+            prepared.apply(() -> {});
+            check(!fixture.toggle.current(), "Other settings were rejected with an invalid address: " + secret);
+            check(fixture.apiUrl.current().equals("https://keep.test/v1"), "An invalid address replaced the current one: " + secret);
+            check(prepared.newServer() == null, "An invalid address was offered as a new server: " + secret);
         }
     }
 
@@ -271,13 +304,9 @@ public final class SettingsCodecChecks {
 
     private static final class Resolver implements SettingsCodec.EndpointResolver {
         @Override public URI endpoint(String address) {
-            String value = address == null ? "" : address.trim();
-            if (value.isEmpty()) return URI.create("https://openrouter.ai/api/v1/chat/completions");
             try {
-                URI uri = URI.create(value);
-                if (uri.getHost() == null) throw new IllegalArgumentException("no host");
-                return uri;
-            } catch (IllegalArgumentException invalid) {
+                return OpenRouterClient.endpoint(address);
+            } catch (IllegalStateException | IllegalArgumentException invalid) {
                 throw new IllegalStateException("Invalid server address");
             }
         }

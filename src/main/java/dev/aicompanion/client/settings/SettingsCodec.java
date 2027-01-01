@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.lang.reflect.Type;
 import java.net.URI;
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -30,19 +29,15 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 
 /** Portable settings codec: reads and writes values through injected config and endpoint dependencies. */
 final class SettingsCodec {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String FORMAT = "oleg-settings-v1";
     private static final int MAX_BYTES = 1024 * 1024;
-    private static final int LONG_SEGMENT = 16, NUMERIC_SEGMENT = 4, MIXED_LENGTH = 8, MIXED_DIGITS = 2, MIXED_LETTERS = 2;
-    private static final Pattern NUMERIC = Pattern.compile("\\d{" + NUMERIC_SEGMENT + ",}");
 
     /** One readable and writable setting; the production adapter wraps a {@link ConfigValue}. */
     interface Setting<T> {
@@ -122,7 +117,7 @@ final class SettingsCodec {
         source.values().forEach((name, value) -> {
             if (name.equals(source.serverField())) {
                 String address = source.serverAddress().current();
-                if (portableAddress(address, resolver, validator)) settings.add(name, JSON.toJsonTree(address));
+                if (portableAddress(address, source.apiKey().current(), resolver, validator)) settings.add(name, JSON.toJsonTree(address));
             } else if (!source.isApiKey(name)) {
                 settings.add(name, JSON.toJsonTree(value.current()));
             }
@@ -138,9 +133,10 @@ final class SettingsCodec {
         return root;
     }
 
-    private static boolean portableAddress(String address, EndpointResolver resolver, EndpointValidator validator) {
+    private static boolean portableAddress(String address, String apiKey, EndpointResolver resolver, EndpointValidator validator) {
         try {
-            return validator.portable(resolver.endpoint(address));
+            URI endpoint = resolver.endpoint(address);
+            return validator.portable(endpoint) && !AddressPath.pathCarriesKey(endpoint.getRawPath(), apiKey);
         } catch (IllegalStateException | IllegalArgumentException invalid) {
             return false;
         }
@@ -158,29 +154,9 @@ final class SettingsCodec {
     private static boolean tokenLikePath(String rawPath) {
         if (rawPath == null || rawPath.isEmpty()) return false;
         for (String raw : rawPath.split("/")) {
-            if (raw.isEmpty()) continue;
-            String segment = decode(raw);
-            if (segment.isEmpty()) continue;
-            String lower = segment.toLowerCase(Locale.ROOT);
-            if (AddressPath.isRouteSegment(lower)) continue;
-            if (!segment.equals(lower)) return true;
-            if (lower.matches(".*(?:token|secret|password|passwd|apikey|api-key|bearer|auth).*")) return true;
-            if (segment.contains("-") || segment.contains("_")) return true;
-            if (NUMERIC.matcher(segment).matches()) return true;
-            if (segment.length() >= LONG_SEGMENT) return true;
-            long digits = segment.chars().filter(Character::isDigit).count();
-            long letters = segment.chars().filter(Character::isLetter).count();
-            if (segment.length() >= MIXED_LENGTH && digits >= MIXED_DIGITS && letters >= MIXED_LETTERS) return true;
+            if (AddressPath.isSecretPathSegment(raw, "")) return true;
         }
         return false;
-    }
-
-    private static String decode(String value) {
-        try {
-            return URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException notEncoded) {
-            return value;
-        }
     }
 
     static void write(Path path, JsonObject snapshot) throws IOException {
@@ -240,24 +216,32 @@ final class SettingsCodec {
         var settings = GsonHelper.getAsJsonObject(root, "settings");
         var keys = GsonHelper.getAsJsonObject(root, "keys");
         var changes = new ArrayList<Change>();
+        String serverField = source.serverField();
         source.values().forEach((name, setting) -> {
-            if (!source.isApiKey(name) && settings.has(name)) changes.add(settingChange(setting, settings.get(name)));
+            if (!name.equals(serverField) && !source.isApiKey(name) && settings.has(name)) {
+                changes.add(settingChange(setting, settings.get(name)));
+            }
         });
         for (KeyMapping key : keyMappings) {
             if (key.getCategory().equals("key.categories.aicompanion") && keys.has(key.getName()))
                 changes.add(keyChange(key, keys.get(key.getName())));
         }
-        if (changes.isEmpty()) throw new IllegalArgumentException("No companion settings");
         String newServer = null;
-        String serverField = source.serverField();
-        if (settings.has(serverField)) {
+        if (settings.has(serverField) && isString(settings.get(serverField))) {
             String address = settings.get(serverField).getAsString();
-            if (!portableAddress(address, resolver, validator)) throw new IllegalArgumentException("Invalid server address");
-            if (!source.apiKey().current().isBlank() && !source.serverAddress().current().equals(address)) {
-                newServer = resolver.service(resolver.endpoint(address));
+            if (portableAddress(address, source.apiKey().current(), resolver, validator)) {
+                changes.add(settingChange(source.serverAddress(), settings.get(serverField)));
+                if (!source.apiKey().current().isBlank() && !source.serverAddress().current().equals(address)) {
+                    newServer = resolver.service(resolver.endpoint(address));
+                }
             }
         }
+        if (changes.isEmpty()) throw new IllegalArgumentException("No companion settings");
         return new Import(List.copyOf(changes), newServer);
+    }
+
+    private static boolean isString(JsonElement element) {
+        return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isString();
     }
 
     private static <T> Change settingChange(Setting<T> setting, JsonElement element) {
