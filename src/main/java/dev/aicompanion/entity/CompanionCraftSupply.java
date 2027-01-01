@@ -49,12 +49,7 @@ public final class CompanionCraftSupply {
 
     private static List<PlannedAction> takes(ServerLevel level, List<ItemStack> bag, List<ItemStack> stock, String item, int count, boolean bench, boolean cutter) {
         if (stock.isEmpty() || CompanionCrafting.plan(level, bag, item, count, bench, cutter).success()) return List.of();
-        Map<Item, Integer> stored = new LinkedHashMap<>();
-        Set<Item> kept = new LinkedHashSet<>();
-        // A take goes by the id: of a thing with an enchanted or named one in a chest nothing is asked for.
-        for (ItemStack stack : stock) if (stack.isEnchanted() || stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) kept.add(stack.getItem());
-        stock.removeIf(stack -> kept.contains(stack.getItem()));
-        for (ItemStack stack : stock) stored.merge(stack.getItem(), stack.getCount(), Integer::sum);
+        Map<Item, Integer> stored = takable(stock);
         // The planner copies its bag at every step of its search: it sees only what the order is made of, in as few stacks as can
         // be, and no more of a thing than the largest order spends (64 crafts of 9).
         var made = BuiltInRegistries.ITEM.getOptional(net.minecraft.resources.ResourceLocation.tryParse(item)).orElse(Items.AIR);
@@ -65,10 +60,44 @@ public final class CompanionCraftSupply {
         });
         if (stock.isEmpty()) return List.of();
         List<PlannedAction> takes = new ArrayList<>();
-        beyondBag(level, bag, stock, item, count, bench, cutter).forEach((needed, amount) -> {
-            for (int left = Math.min(amount, stored.getOrDefault(needed, 0)); left > 0; left -= 64)
-                takes.add(new PlannedAction("take_items", 0, Math.min(left, 64), BuiltInRegistries.ITEM.getKey(needed).toString()));
-        });
+        beyondBag(level, bag, stock, item, count, bench, cutter).forEach((needed, amount) ->
+                take(takes, needed, Math.min(amount, stored.getOrDefault(needed, 0))));
+        return takes;
+    }
+
+    /** What of the chests' stacks may be asked for, by item. */
+    private static Map<Item, Integer> takable(List<ItemStack> stock) {
+        Set<Item> kept = new LinkedHashSet<>();
+        // A take goes by the id: of a thing with an enchanted or named one in a chest nothing is asked for.
+        for (ItemStack stack : stock) if (stack.isEnchanted() || stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) kept.add(stack.getItem());
+        stock.removeIf(stack -> kept.contains(stack.getItem()));
+        Map<Item, Integer> stored = new LinkedHashMap<>();
+        for (ItemStack stack : stock) stored.merge(stack.getItem(), stack.getCount(), Integer::sum);
+        return stored;
+    }
+
+    private static void take(List<PlannedAction> takes, Item item, int amount) {
+        for (int left = amount; left > 0; left -= 64)
+            takes.add(new PlannedAction("take_items", 0, Math.min(left, 64), BuiltInRegistries.ITEM.getKey(item).toString()));
+    }
+
+    /**
+     * The take_items that bring from the same chests what a wood or stone step of a craft's own chain would go for (a pickaxe's
+     * planks are not in the order's plan), no more than its count. None for any other step, or with the switch off.
+     */
+    public static List<PlannedAction> instead(CompanionEntity c, PlannedAction gather) {
+        boolean wood = "gather_wood".equals(gather.type());
+        if (!wood && !"gather_stone".equals(gather.type()) || !(c.level() instanceof ServerLevel level) || !c.autonomy.storesInPlayersChests()) return List.of();
+        List<PlannedAction> takes = new ArrayList<>();
+        int left = gather.count();
+        for (var entry : takable(stock(c, level)).entrySet()) {
+            boolean serves = !wood ? entry.getKey() == Items.COBBLESTONE
+                    : gather.item().isEmpty() ? new ItemStack(entry.getKey()).is(ItemTags.LOGS)
+                    : gather.item().equals(BuiltInRegistries.ITEM.getKey(entry.getKey()).toString());
+            int amount = serves ? Math.min(left, entry.getValue()) : 0;
+            take(takes, entry.getKey(), amount);
+            left -= amount;
+        }
         return takes;
     }
 
