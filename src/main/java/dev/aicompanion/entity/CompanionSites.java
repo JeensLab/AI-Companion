@@ -391,7 +391,7 @@ public final class CompanionSites {
             int far = (int) Math.round(course.line(portal));
             owner.workStatus("Веду к порталу: " + CompanionWorkItems.blocks(far) + ", направление — " + course.side() + ".");
         }
-        if (noWay || owner.fighting() || far(owner.getX(), owner.getZ()) > LAST_STEPS) return false;
+        if (noWay || owner.social.fightHolds() || far(owner.getX(), owner.getZ()) > LAST_STEPS) return false;
         if (climb.on()) {
             // Between two rescues the player left behind is waited for as on the rest of the walk, with nothing meant meanwhile.
             var player = owner.getOwnerPlayer();
@@ -419,7 +419,7 @@ public final class CompanionSites {
         if (pieces == null) { searchTick(level); return true; }
         if (pieces.isEmpty()) { none(level); return true; }
         // The player first: called from afar, he may stand at the place already, and it is the player who is led there.
-        if (!met && site.building() && !owner.fighting() && fetch(level)) return true;
+        if (!met && site.building() && !owner.social.fightHolds() && fetch(level)) return true;
         if (arrived(level)) { if (met || !site.building()) arrive(); return true; } // else in a fight: after it
         if (!said) {
             said = true;
