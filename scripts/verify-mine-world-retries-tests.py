@@ -30,11 +30,28 @@ New-Item -ItemType Directory -Force -Path $out | Out-Null
 $sleep = 0
 if ($env:STUB_SLEEP_SECONDS) { $sleep = [double]$env:STUB_SLEEP_SECONDS }
 if ($sleep -gt 0) { Start-Sleep -Milliseconds ([int]($sleep * 1000)) }
+if ($env:STUB_STDERR_FAIL) {
+    [Console]::Error.WriteLine('World scan failed')
+    exit 1
+}
+$side = ''
+$attempt = 0
+if ($RunName -match '-(branch|base)-(\d+)$') {
+    $side = $Matches[1]
+    $attempt = [int]$Matches[2]
+}
+$plan = if ($side -eq 'branch') { $env:STUB_BRANCH_RESULTS } else { $env:STUB_BASE_RESULTS }
+$mark = 'P'
+if ($plan -and $attempt -ge 1 -and $attempt -le $plan.Length) {
+    $mark = $plan.Substring($attempt - 1, 1)
+} elseif ($env:STUB_FAIL) {
+    $mark = 'F'
+}
 $verdict = 'PASS'
 $reason = ''
-if ($env:STUB_FAIL) {
+if ($mark -eq 'F') {
     $verdict = 'FAIL'
-    $coords = if ($RunName -match 'branch') { '10, 20, 30' } else { '40, 50, 60' }
+    $coords = if ($RunName -match 'branch') { '-10, 20, 30' } else { '40, -50, 60' }
     $reason = "stalled for 6000 ticks at $coords"
     [IO.File]::WriteAllText((Join-Path $out "$RunName-stage.txt"), "stage log $RunName`n", [Text.UTF8Encoding]::new($false))
 }
@@ -83,14 +100,19 @@ class RetriesWorktreeSafetyTests(unittest.TestCase):
             env.update(extra)
         return env
 
-    def command(self, run_name):
-        return [PWSH, "-NoProfile", "-File", str(self.repo / "scripts" / "verify-mine-world-retries.ps1"),
-                "-RunName", run_name, "-BranchCommit", "HEAD", "-BaseCommit", "HEAD",
-                "-Seeds", "1", "-Scenarios", "descent", "-Repetitions", "1"]
+    def command(self, run_name, repetitions=1, summary_path=None):
+        args = [PWSH, "-NoProfile", "-File", str(self.repo / "scripts" / "verify-mine-world-retries.ps1"),
+                "-RunName", run_name, "-BranchCommit", "HEAD", "-BaseCommit", "HEAD"]
+        if summary_path is not None:
+            args += ["-SummaryPath", str(summary_path)]
+        else:
+            args += ["-Seeds", "1", "-Scenarios", "descent"]
+        args += ["-Repetitions", str(repetitions)]
+        return args
 
-    def run_script(self, run_name, extra_env=None):
-        return subprocess.run(self.command(run_name), cwd=self.repo, env=self.env(extra_env),
-                              text=True, capture_output=True, timeout=60)
+    def run_script(self, run_name, extra_env=None, repetitions=1, summary_path=None, timeout=90):
+        return subprocess.run(self.command(run_name, repetitions, summary_path), cwd=self.repo,
+                              env=self.env(extra_env), text=True, capture_output=True, timeout=timeout)
 
     def worktrees(self):
         output = self.git(self.repo, "worktree", "list", "--porcelain").stdout
@@ -163,8 +185,9 @@ class RetriesWorktreeSafetyTests(unittest.TestCase):
         self.assertIn(str(self.foreign), self.worktrees())
 
         stdout, stderr = first.communicate(timeout=30)
-        self.assertEqual(first.returncode, 0, stdout + stderr)
-        self.assertIn("RETRIES ACCEPTED", stdout)
+        self.assertNotEqual(first.returncode, 0, stdout + stderr)
+        self.assertIn("RETRIES DIAGNOSTIC", stdout)
+        self.assertNotIn("RETRIES ACCEPTED", stdout)
         self.assertFalse(root.exists())
         self.assertEqual(self.worktrees(), before)
         self.assert_foreign_preserved()
@@ -193,7 +216,8 @@ class RetriesWorktreeSafetyTests(unittest.TestCase):
         run_name = "mine-world-retries-failed"
         result = self.run_script(run_name, {"STUB_FAIL": "1"})
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("RETRIES REJECTED", result.stdout)
+        self.assertIn("RETRIES DIAGNOSTIC", result.stdout)
+        self.assertNotIn("RETRIES ACCEPTED", result.stdout)
         diagnostics = self.repo / "build" / "diagnostics"
         self.assertTrue((diagnostics / f"{run_name}-mine-world-retry-1-branch-1.log").is_file())
         self.assertTrue((diagnostics / f"{run_name}-mine-world-retry-1-branch-1-stage.txt").is_file())
@@ -205,6 +229,112 @@ class RetriesWorktreeSafetyTests(unittest.TestCase):
         self.assertEqual(base["causes"], ["stalled for # ticks at #, #, #"])
         self.assertEqual(report["pairs"][0]["newCauses"], [])
         self.assertTrue(all(record["log"] for record in report["records"]))
+        self.assert_foreign_preserved()
+
+    def test_branch_8_of_8_against_base_5_of_8_is_rejected(self):
+        run_name = "mine-world-retries-weak-base"
+        result = self.run_script(run_name, {
+            "STUB_BRANCH_RESULTS": "P" * 8,
+            "STUB_BASE_RESULTS": "P" * 5 + "F" * 3,
+        }, repetitions=8)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("RETRIES ACCEPTED", result.stdout)
+        self.assertIn("RETRIES REJECTED", result.stdout)
+        diagnostics = self.repo / "build" / "diagnostics"
+        report = json.loads((diagnostics / f"{run_name}.json").read_text(encoding="utf-8"))
+        pair = report["pairs"][0]
+        self.assertEqual(report["requiredRepetitions"], 8)
+        self.assertFalse(report["ok"])
+        self.assertFalse(pair["accepted"])
+        self.assertEqual(pair["branch"]["passes"], 8)
+        self.assertEqual(pair["base"]["passes"], 5)
+        self.assertEqual(pair["base"]["fails"], 3)
+        self.assertEqual(pair["newCauses"], [])
+        self.assert_foreign_preserved()
+
+    def test_short_repetitions_are_diagnostic_without_acceptance(self):
+        run_name = "mine-world-retries-short"
+        result = self.run_script(run_name, {
+            "STUB_BRANCH_RESULTS": "P",
+            "STUB_BASE_RESULTS": "P",
+        }, repetitions=1)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("RETRIES DIAGNOSTIC", result.stdout)
+        self.assertNotIn("RETRIES ACCEPTED", result.stdout)
+        diagnostics = self.repo / "build" / "diagnostics"
+        report = json.loads((diagnostics / f"{run_name}.json").read_text(encoding="utf-8"))
+        pair = report["pairs"][0]
+        self.assertTrue(report["diagnostic"])
+        self.assertFalse(report["ok"])
+        self.assertFalse(pair["accepted"])
+        self.assertEqual(pair["branch"]["counted"], 1)
+        self.assertEqual(pair["branch"]["passes"], 1)
+        self.assertEqual(pair["base"]["counted"], 1)
+        self.assertEqual(pair["base"]["passes"], 1)
+        self.assert_foreign_preserved()
+
+    def test_summary_path_with_four_failed_pairs_is_refused(self):
+        summary_path = Path(self._temp.name) / "series-summary.json"
+        summary = {"seeds": [{"seed": "1", "results": [
+            {"scenario": "descent", "verdict": "FAIL"},
+            {"scenario": "lava", "verdict": "FAIL"},
+            {"scenario": "mobs", "verdict": "FAIL"},
+            {"scenario": "water", "verdict": "FAIL"},
+            {"scenario": "void", "verdict": "PASS"},
+            {"scenario": "deepdark", "verdict": "SKIPPED"},
+        ]}]}
+        summary_path.write_text(json.dumps(summary), encoding="utf-8", newline="\n")
+        before = self.worktrees()
+        result = self.run_script("mine-world-retries-summary-limit", summary_path=summary_path, repetitions=8)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("4 failed pairs", result.stdout + result.stderr)
+        self.assertIn("retry limit is 3", result.stdout + result.stderr)
+        self.assertNotIn("RETRIES ACCEPTED", result.stdout)
+        self.assertEqual(self.worktrees(), before)
+        self.assert_foreign_preserved()
+
+    def test_7_of_8_branch_against_6_of_8_base_is_accepted(self):
+        run_name = "mine-world-retries-positive"
+        result = self.run_script(run_name, {
+            "STUB_BRANCH_RESULTS": "P" * 7 + "F",
+            "STUB_BASE_RESULTS": "P" * 6 + "F" * 2,
+        }, repetitions=8)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RETRIES ACCEPTED", result.stdout)
+        diagnostics = self.repo / "build" / "diagnostics"
+        report = json.loads((diagnostics / f"{run_name}.json").read_text(encoding="utf-8"))
+        pair = report["pairs"][0]
+        self.assertTrue(report["ok"])
+        self.assertTrue(pair["accepted"])
+        self.assertEqual(pair["branch"]["passes"], 7)
+        self.assertEqual(pair["branch"]["fails"], 1)
+        self.assertEqual(pair["branch"]["deaths"], 0)
+        self.assertEqual(pair["base"]["passes"], 6)
+        self.assertEqual(pair["base"]["fails"], 2)
+        self.assertEqual(pair["base"]["deaths"], 0)
+        self.assertEqual(pair["branch"]["causes"], ["stalled for # ticks at #, #, #"])
+        self.assertEqual(pair["branch"]["causes"], pair["base"]["causes"])
+        self.assertEqual(pair["newCauses"], [])
+        self.assert_foreign_preserved()
+
+    def test_stderr_failure_is_counted_as_error_retried_and_report_written(self):
+        run_name = "mine-world-retries-stderr"
+        result = self.run_script(run_name, {"STUB_STDERR_FAIL": "1"}, repetitions=1)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("RETRIES DIAGNOSTIC", result.stdout)
+        diagnostics = self.repo / "build" / "diagnostics"
+        report_path = diagnostics / f"{run_name}.json"
+        self.assertTrue(report_path.is_file(), result.stdout + result.stderr)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertTrue(report["records"])
+        self.assertTrue(all(record["verdict"] == "ERROR" for record in report["records"]))
+        self.assertTrue(all(not record["counted"] for record in report["records"]))
+        pair = report["pairs"][0]
+        self.assertEqual(pair["branch"]["retryVerdicts"]["ERROR"], 4)
+        self.assertEqual(pair["base"]["retryVerdicts"]["ERROR"], 4)
+        self.assertEqual(pair["branch"]["counted"], 0)
+        self.assertEqual(pair["base"]["counted"], 0)
+        self.assertTrue((diagnostics / f"{run_name}-mine-world-retry-1-branch-1.log").is_file())
         self.assert_foreign_preserved()
 
     def test_failed_cleanup_keeps_path_and_reports_it(self):
@@ -229,6 +359,11 @@ class RetriesWorktreeSafetyTests(unittest.TestCase):
         self.assertIn(str(root), output)
         self.assertTrue((root / "branch").exists())
         self.assertIn(str(root / "branch"), self.worktrees())
+        self.assertFalse((root / "base").exists())
+        self.assertNotIn(str(root / "base"), self.worktrees())
+        self.assertTrue((self.repo / "build" / "diagnostics" / f"{run_name}.json").is_file())
+        self.assertIn("Summary", result.stdout)
+        self.assertIn("| Сид |", result.stdout)
         self.assert_foreign_preserved()
 
 

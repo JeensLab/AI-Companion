@@ -19,7 +19,7 @@
 | `verify-diamond-mine.ps1` | Алмазная шахта и цель `find_diamonds` |
 | `verify-mine-restart.ps1` | Шахта при перезапуске сервера (prepare, resume, verify) |
 | `verify-mine-world.ps1` | Шахта в обычном мире: серия по трём сидам `-Seeds` (по умолчанию `20261031,314159,7`), 13 сценариев на сид, зачёт 36/36 (12 на сид, `deepdark` исключён); `-Scenarios`/`-Seed` — диагностический прогон без GREEN серии |
-| `verify-mine-world-retries.ps1` | Повторы упавших пар «сид и сценарий» на ветке и базе: `-BranchCommit`, `-BaseCommit`, `-Seeds`, `-Scenarios`, `-Repetitions 8`; JSON и таблица для PR; временный каталог worktree не переиспользуется, удаляются только свои worktree, при ошибке путь остаётся в диагностике |
+| `verify-mine-world-retries.ps1` | Повторы упавших пар «сид и сценарий» на ветке и базе: `-BranchCommit`, `-BaseCommit`, `-Seeds`, `-Scenarios`, `-Repetitions 8`; зачёт требует 8 засчитанных прогонов и не меньше 6 проходов на каждой стороне, меньше 8 повторов — диагностика без зачёта; из `-SummaryPath` берутся не больше трёх упавших пар; JSON и таблица для PR; временный каталог worktree не переиспользуется, удаляются только свои worktree, при ошибке путь остаётся в диагностике |
 | `verify-furnace-restart.ps1` | Плавка при перезапуске сервера (prepare, resume, verify) |
 | `verify-memory.ps1` | Память, отношения и события; сначала `memory-budget.ps1`, затем фокусный прогон (и `-Full`/`-Banter` по флагам) |
 | `verify-memory-live.ps1` | Живое сжатие памяти через OpenRouter; платный, только с `-AllowPaidRequests` |

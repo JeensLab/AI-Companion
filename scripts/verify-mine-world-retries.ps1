@@ -18,13 +18,22 @@ $Seeds=@($Seeds | ForEach-Object {$_ -split ','} | ForEach-Object {$_.Trim()} | 
 $Scenarios=@($Scenarios | ForEach-Object {$_ -split ','} | ForEach-Object {$_.Trim()} | Where-Object {$_})
 
 function Resolve-Commit([string]$revision){
-    $sha=(& git -C $root rev-parse --verify "$revision^{commit}" 2>$null)
-    if($LASTEXITCODE -ne 0 -or -not $sha){throw "Unknown commit: $revision"}
+    $previousErrorActionPreference=$ErrorActionPreference
+    $resolveExit=0
+    try {
+        $ErrorActionPreference='Continue'
+        $sha=(& git -C $root rev-parse --verify "$revision^{commit}" 2>$null)
+        $resolveExit=$LASTEXITCODE
+    } finally {
+        $ErrorActionPreference=$previousErrorActionPreference
+    }
+    if($resolveExit -ne 0 -or -not $sha){throw "Unknown commit: $revision"}
     return ([string]$sha).Trim()
 }
 
 function Get-Pairs(){
     $pairs=@()
+    $fromSummary=$false
     if($Seeds.Count -gt 0 -and $Scenarios.Count -gt 0){
         foreach($pairSeed in $Seeds){
             if($pairSeed -notmatch '^-?[0-9]+$'){throw 'Seed must be a number'}
@@ -33,6 +42,7 @@ function Get-Pairs(){
             }
         }
     }elseif($SummaryPath){
+        $fromSummary=$true
         $summary=Get-Content -Raw -LiteralPath $SummaryPath | ConvertFrom-Json
         foreach($seedRun in @($summary.seeds)){
             foreach($result in @($seedRun.results)){
@@ -51,13 +61,14 @@ function Get-Pairs(){
         $key="$($pair.seed)|$($pair.scenario)"
         if(-not $seen.ContainsKey($key)){$seen[$key]=$true;$unique+=$pair}
     }
+    if($fromSummary -and $unique.Count -gt 3){throw "Summary has $($unique.Count) failed pairs; the retry limit is 3"}
     return $unique
 }
 
 function Get-FailureCause($record){
     if($record.verdict -ne 'FAIL'){return ''}
     $reason=if($record.reason){[string]$record.reason}else{'(no reason)'}
-    return (($reason.Trim() -replace '\d+','#') -replace '\s+',' ').Trim()
+    return (($reason.Trim() -replace '-?\d+','#') -replace '\s+',' ').Trim()
 }
 
 function Format-Cell([string]$value){
@@ -67,7 +78,9 @@ function Format-Cell([string]$value){
 $branchSha=Resolve-Commit $BranchCommit
 $baseSha=Resolve-Commit $BaseCommit
 $pairs=@(Get-Pairs)
-$threshold=[int][math]::Ceiling($Repetitions*6/8)
+$requiredRepetitions=8
+$threshold=6
+$shortRun=($Repetitions -ne $requiredRepetitions)
 $pwshCommand=Get-Command pwsh -ErrorAction SilentlyContinue
 if(-not $pwshCommand){$pwshCommand=Get-Command powershell -ErrorAction SilentlyContinue}
 if(-not $pwshCommand){throw 'PowerShell executable not found'}
@@ -95,8 +108,14 @@ function Invoke-Attempt([string]$side,[string]$worktree,[string]$commit,[int]$pa
     $psArgs=@('-NoProfile','-File',$script,'-RunName',$runId,'-Seed',$attemptSeed,'-Scenarios',$attemptScenario)
     if($Night){$psArgs+='-Night'}
     $exitCode=0
-    & $pwshPath @psArgs *> $attemptLog
-    $exitCode=$LASTEXITCODE
+    $previousErrorActionPreference=$ErrorActionPreference
+    try {
+        $ErrorActionPreference='Continue'
+        & $pwshPath @psArgs *> $attemptLog
+        $exitCode=$LASTEXITCODE
+    } finally {
+        $ErrorActionPreference=$previousErrorActionPreference
+    }
     $summary=Join-Path $worktree "build/diagnostics/$runId-summary.json"
     $verdict='ERROR'
     $deaths=0
@@ -138,15 +157,32 @@ function Invoke-Attempt([string]$side,[string]$worktree,[string]$commit,[int]$pa
 }
 
 try {
-    & git -C $root worktree add --detach $branchWorktree $branchSha | Out-Null
-    if($LASTEXITCODE -ne 0){throw "Could not create branch worktree at $branchSha"}
+    $addExit=0
+    $previousErrorActionPreference=$ErrorActionPreference
+    try {
+        $ErrorActionPreference='Continue'
+        & git -C $root worktree add --detach $branchWorktree $branchSha | Out-Null
+        $addExit=$LASTEXITCODE
+    } finally {
+        $ErrorActionPreference=$previousErrorActionPreference
+    }
+    if($addExit -ne 0){throw "Could not create branch worktree at $branchSha"}
     $worktrees+=$branchWorktree
-    & git -C $root worktree add --detach $baseWorktree $baseSha | Out-Null
-    if($LASTEXITCODE -ne 0){throw "Could not create base worktree at $baseSha"}
+    $addExit=0
+    $previousErrorActionPreference=$ErrorActionPreference
+    try {
+        $ErrorActionPreference='Continue'
+        & git -C $root worktree add --detach $baseWorktree $baseSha | Out-Null
+        $addExit=$LASTEXITCODE
+    } finally {
+        $ErrorActionPreference=$previousErrorActionPreference
+    }
+    if($addExit -ne 0){throw "Could not create base worktree at $baseSha"}
     $worktrees+=$baseWorktree
     Write-Output "Branch $BranchCommit -> $branchSha"
     Write-Output "Base $BaseCommit -> $baseSha"
-    Write-Output "Repetitions $Repetitions; threshold $threshold/$Repetitions passes per side; pairs $($pairs.Count)"
+    if($shortRun){Write-Output "Diagnostic run: $Repetitions repetitions instead of $requiredRepetitions; no retries verdict"}
+    Write-Output "Repetitions $Repetitions; required $requiredRepetitions; threshold $threshold/$requiredRepetitions passes per side; pairs $($pairs.Count)"
     $pairIndex=0
     foreach($pair in $pairs){
         $pairIndex++
@@ -192,7 +228,7 @@ try {
         $branch=$sideResults.branch
         $base=$sideResults.base
         $newCauses=@($branch.causes | Where-Object {$_ -notin @($base.causes)})
-        $accepted=($branch.counted -eq $Repetitions) -and ($base.counted -eq $Repetitions) -and ($branch.passes -ge $threshold) -and ($branch.passes -ge $base.passes) -and ($branch.deaths -le $base.deaths) -and ($newCauses.Count -eq 0)
+        $accepted=(-not $shortRun) -and ($branch.counted -eq $requiredRepetitions) -and ($base.counted -eq $requiredRepetitions) -and ($branch.passes -ge $threshold) -and ($base.passes -ge $threshold) -and ($branch.passes -ge $base.passes) -and ($branch.deaths -le $base.deaths) -and ($newCauses.Count -eq 0)
         if(-not $accepted){$allAccepted=$false}
         $pairResults+=[ordered]@{
             seed=$pair.seed;scenario=$pair.scenario
@@ -205,8 +241,17 @@ try {
 } finally {
     foreach($worktree in $worktrees){
         if(-not $worktree){continue}
-        $removeOutput=@(& git -C $root worktree remove $worktree 2>&1)
-        if($LASTEXITCODE -ne 0){
+        $removeOutput=@()
+        $removeExit=0
+        $previousErrorActionPreference=$ErrorActionPreference
+        try {
+            $ErrorActionPreference='Continue'
+            $removeOutput=@(& git -C $root worktree remove $worktree 2>&1)
+            $removeExit=$LASTEXITCODE
+        } finally {
+            $ErrorActionPreference=$previousErrorActionPreference
+        }
+        if($removeExit -ne 0){
             $cleanupErrors+="Could not remove worktree ${worktree}: $($removeOutput -join ' ')"
         }
     }
@@ -226,7 +271,7 @@ try {
 $summaryFile=Join-Path $diagnostics "$RunName.json"
 $report=[ordered]@{
     run=$RunName;branchCommit=$BranchCommit;baseCommit=$BaseCommit;branchSha=$branchSha;baseSha=$baseSha
-    repetitions=$Repetitions;threshold=$threshold;pairs=$pairResults
+    repetitions=$Repetitions;requiredRepetitions=$requiredRepetitions;diagnostic=$shortRun;threshold=$threshold;pairs=$pairResults
     records=@($records);ok=$allAccepted;cleanupErrors=@($cleanupErrors)
 }
 [IO.File]::WriteAllText($summaryFile,(ConvertTo-Json -InputObject $report -Depth 12),[Text.UTF8Encoding]::new($false))
@@ -257,6 +302,11 @@ foreach($pairResult in $pairResults){
 }
 Write-Output ''
 Write-Output ("Summary {0}" -f $summaryFile)
+$cleanupSuffix=if($cleanupErrors.Count -gt 0){" worktree cleanup failed: $($cleanupErrors -join '; ')"}else{''}
+if($shortRun){
+    Write-Output ("RETRIES DIAGNOSTIC (not a verdict): repetitions {0}/{1}{2}" -f $Repetitions,$requiredRepetitions,$cleanupSuffix)
+    exit 1
+}
 if($allAccepted -and $cleanupErrors.Count -eq 0){Write-Output 'RETRIES ACCEPTED';exit 0}
 if($allAccepted){Write-Output ("RETRIES ACCEPTED; worktree cleanup failed: {0}" -f ($cleanupErrors -join '; '));exit 1}
-Write-Output 'RETRIES REJECTED';exit 1
+Write-Output ("RETRIES REJECTED{0}" -f $cleanupSuffix);exit 1
