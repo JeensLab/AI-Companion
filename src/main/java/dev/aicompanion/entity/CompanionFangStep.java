@@ -168,7 +168,7 @@ final class CompanionFangStep {
         if (!(foe instanceof Monster monster) || monster instanceof Creeper || !monster.isAlive() || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(monster)
                 || owner.combat.unarmedOnTask() || !owner.combat.fairTarget(monster, owner.combat.provokes(monster))) return;
         owner.selectWeaponForCombat();
-        owner.equipment.blowWithWeapon(() -> owner.combat.strike(monster, owner.getSensing().hasLineOfSight(monster), false));
+        owner.equipment.blowPastTheBow(() -> owner.combat.strike(monster, owner.getSensing().hasLineOfSight(monster), false));
     }
 
     /** Priority 1, below the creeper guard, the TNT run and the breath: they end it at once; the melee walk waits. */
