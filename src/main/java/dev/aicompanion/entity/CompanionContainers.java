@@ -49,7 +49,9 @@ public final class CompanionContainers {
     /** Blocks `storageAt` decides for (a closed lid or a block above means shut); every other kind is opened as it stands. */
     private static final Set<String> STORAGE_KINDS = Set.of("minecraft:chest", "minecraft:trapped_chest", "minecraft:barrel", SHULKER);
     /** The cells a store or take order may name in its {@code slot} for a block that has them (SLOTX): on top, under the fire, what is done. */
-    public static final Set<String> CELLS = Set.of("input", "fuel", "result");
+    public static final List<String> CELL_NAMES = List.of("input", "fuel", "result");
+    /** The same cells as a set, for the codec's checks. */
+    public static final Set<String> CELLS = Set.copyOf(CELL_NAMES);
     /** A take order's {@code slot} for «всё»: every cell, the input and the fuel too. */
     public static final String ANY = "any";
     private static final Set<String> CELL_KINDS = Set.of("minecraft:furnace", "minecraft:blast_furnace", "minecraft:smoker", "minecraft:brewing_stand");

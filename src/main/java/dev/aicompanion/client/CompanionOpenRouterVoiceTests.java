@@ -7,7 +7,9 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /** The microphone through the OpenRouter key: who listens, and the request, without contacting any provider. */
@@ -172,7 +174,38 @@ public final class CompanionOpenRouterVoiceTests {
             String text = CompanionSpeech.transcribe(new byte[1600], SpeechListener.INWORLD, "key").join();
             byte[] voice = CompanionSpeech.synthesize(SpeechEngine.INWORLD, "Привет", "key", "", "trace").join();
             h.assertTrue(text.equals("стенограмма"), "The injected transcriber was ignored: " + text);
-            h.assertTrue(java.util.Arrays.equals(voice, new byte[]{1, 2}), "The injected voice adapter was ignored");
+            h.assertTrue(java.util.Arrays.equals(voice, new byte[]{1, 2}), "The injected voice adapter was ignored: " + voice);
+        } finally {
+            CompanionSpeech.useVoiceClients(null);
+        }
+        h.succeed();
+    }
+
+    /** ElevenLabs and OpenRouter speech adapters receive only their own listener's microphone and voice calls. */
+    @GameTest(template = "empty")
+    public static void speechRoutesElevenLabsAndOpenRouterToTheirOwnAdapters(GameTestHelper h) {
+        var calls = new java.util.ArrayList<String>();
+        var clients = new VoiceClients(
+                (audio, key) -> { calls.add("inworld-stt"); return CompletableFuture.completedFuture("inworld"); },
+                (audio, key) -> { calls.add("eleven-stt"); return CompletableFuture.completedFuture("eleven"); },
+                (audio, key) -> { calls.add("openrouter-stt"); return CompletableFuture.completedFuture("openrouter"); },
+                (text, key, voiceId, trace) -> { calls.add("inworld-tts"); return CompletableFuture.completedFuture(new byte[]{1}); },
+                (text, key, voiceId, trace) -> { calls.add("eleven-tts"); return CompletableFuture.completedFuture(new byte[]{2}); });
+        CompanionSpeech.useVoiceClients(clients);
+        try {
+            byte[] audio = new byte[3200];
+            h.assertTrue(CompanionSpeech.transcribe(audio, SpeechListener.ELEVENLABS, "key").join().equals("eleven"),
+                    "The ElevenLabs microphone went to another adapter");
+            h.assertTrue(CompanionSpeech.transcribe(audio, SpeechListener.OPENROUTER, "key").join().equals("openrouter"),
+                    "The OpenRouter microphone went to another adapter");
+            h.assertTrue(CompanionSpeech.transcribe(audio, SpeechListener.INWORLD, "key").join().equals("inworld"),
+                    "The Inworld microphone went to another adapter");
+            h.assertTrue(Arrays.equals(CompanionSpeech.synthesize(SpeechEngine.ELEVENLABS, "Привет", "key", "voice", "trace").join(),
+                    new byte[]{2}), "The ElevenLabs voice went to another adapter");
+            h.assertTrue(Arrays.equals(CompanionSpeech.synthesize(SpeechEngine.INWORLD, "Привет", "key", "", "trace").join(),
+                    new byte[]{1}), "The Inworld voice went to another adapter");
+            h.assertTrue(calls.equals(List.of("eleven-stt", "openrouter-stt", "inworld-stt", "eleven-tts", "inworld-tts")),
+                    "Speech adapters were called in an unexpected order: " + calls);
         } finally {
             CompanionSpeech.useVoiceClients(null);
         }

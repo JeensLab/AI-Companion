@@ -6,6 +6,8 @@ import java.time.Duration;
 
 /** Shared HTTP JSON conventions for the model and cloud voice clients. */
 final class HttpJson {
+    /** The Chat Completions path shared by endpoint normalization and provider-key hiding. */
+    static final String CHAT_COMPLETIONS = "/chat/completions";
     static final String CONTENT_TYPE = "application/json";
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(15);
 

@@ -9,11 +9,11 @@ public final class CompanionFishingInvite {
 
     /**
      * All conditions of an invitation besides its timer read and side effects: a spoken line or a busy
-     * conversation suppresses it before {@code checked}/{@code offered} can run.
+     * conversation suppresses it before the timer is checked and the invitation is offered.
      */
-    public static boolean allowed(boolean due, boolean ready, boolean canAskQuestion, boolean busy, boolean speaking,
+    public static boolean allowed(boolean ready, boolean canAskQuestion, boolean busy, boolean speaking,
                                   double distanceSqr, boolean safe, boolean visiblyBusy, boolean gathering, boolean fighting) {
-        return due && ready && canAskQuestion && !busy && !speaking && distanceSqr <= RANGE_BLOCKS * RANGE_BLOCKS
+        return ready && canAskQuestion && !busy && !speaking && distanceSqr <= RANGE_BLOCKS * RANGE_BLOCKS
                 && safe && !visiblyBusy && !gathering && !fighting;
     }
 }

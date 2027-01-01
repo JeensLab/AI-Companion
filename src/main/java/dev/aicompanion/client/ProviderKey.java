@@ -35,7 +35,7 @@ final class ProviderKey {
     static String hidden(String words, String key, java.net.URI address) {
         var parts = new java.util.ArrayList<>(java.util.List.of(key, key.replaceFirst("(?i)^(?:bearer|basic) +", "")));
         if (address != null && address.getRawQuery() != null) {
-            for (String part : address.getRawQuery().replace(OpenRouterClient.CHAT_COMPLETIONS, "").split("&")) {
+            for (String part : address.getRawQuery().replace(HttpJson.CHAT_COMPLETIONS, "").split("&")) {
                 String value = part.substring(part.indexOf('=') + 1);
                 if (value.length() < 8) continue;
                 parts.add(value);

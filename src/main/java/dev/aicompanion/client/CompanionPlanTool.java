@@ -2,6 +2,10 @@ package dev.aicompanion.client;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.aicompanion.entity.CompanionContainers;
+import dev.aicompanion.entity.CompanionTradeOrder;
+
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
@@ -12,13 +16,6 @@ final class CompanionPlanTool {
             "Проверить память о месте смерти игрока (recall_death), предложить маршрут к месту выбранной смерти (guide_death), "
             + "проверить память о руде или пещере (recall_landmark), провести к находке (guide_landmark) или составить план "
             + "из поддерживаемых действий по просьбе игрока.";
-    private static final int MAX_STEPS = 12;
-    private static final int COUNT_MAX = 640;
-    private static final int SECONDS_MAX = 30;
-    private static final int LEVEL_MAX = 10;
-    private static final List<String> SLOT_NAMES = List.of("auto", "mainhand", "offhand", "head", "chest", "legs", "feet",
-            "input", "fuel", "result", "any");
-    private static final List<String> TRADE_TEXT_FIELDS = List.of("enchantment", "pay", "profession");
     private static final String COUNT_DESCRIPTION =
             "Количество 1–64; для walk_heading — блоки пути 1–500, без count — до «стоп»; для trade_items, craft_item и give_items — "
             + "штуки, 1–640; для farm_crops 0 — все семена этой культуры из сумки. "
@@ -66,7 +63,7 @@ final class CompanionPlanTool {
         JsonObject steps = new JsonObject();
         steps.addProperty("type", "array");
         steps.addProperty("description", STEPS_DESCRIPTION);
-        steps.addProperty("maxItems", MAX_STEPS);
+        steps.addProperty("maxItems", CompanionPlanCodec.MAX_STEPS);
         steps.add("items", step());
         return steps;
     }
@@ -87,24 +84,32 @@ final class CompanionPlanTool {
         // Set.of has another order in every launch, and the schema stands before the prompt: unsorted, the provider's cache of the whole beginning missed after each start of the game.
         List<String> actions = CompanionPlanCodec.ACTIONS.stream().sorted().toList();
         properties.add("action", enumField(actions));
-        JsonObject count = integerField(0, COUNT_MAX);
+        JsonObject count = integerField(0, Math.max(CompanionPlanCodec.MAX_CRAFT, CompanionTradeOrder.MAX_COUNT));
         count.addProperty("description", COUNT_DESCRIPTION);
         properties.add("count", count);
         JsonObject item = stringField();
         item.addProperty("description", ITEM_DESCRIPTION);
         properties.add("item", item);
-        properties.add("slot", enumField(SLOT_NAMES));
+        properties.add("slot", enumField(slotNames()));
         JsonObject location = enumField(CompanionPlanCodec.LOCATIONS);
         location.addProperty("description", LOCATION_DESCRIPTION);
         properties.add("location", location);
         // trade_items only: the enchantment and level of a book, what to pay with, whom, and the player's word for a fresh villager.
-        for (String field : TRADE_TEXT_FIELDS) properties.add(field, stringField());
-        properties.add("level", integerField(1, LEVEL_MAX));
+        for (String field : CompanionTradeOrder.TEXT_FIELDS) properties.add(field, stringField());
+        properties.add("level", integerField(1, CompanionTradeOrder.MAX_LEVEL));
         properties.add("consent", booleanField());
         // break_block only: «…и отдай мне».
         properties.add("give", booleanField());
-        properties.add("seconds", integerField(1, SECONDS_MAX));
+        properties.add("seconds", integerField(1, CompanionPlanCodec.MAX_WAIT_SECONDS));
         return properties;
+    }
+
+    /** Equipment slots first, then the container cells and «any», in the order the schema has always offered them. */
+    private static List<String> slotNames() {
+        List<String> names = new ArrayList<>(CompanionPlanCodec.EQUIPMENT_SLOTS);
+        names.addAll(CompanionContainers.CELL_NAMES);
+        names.add(CompanionContainers.ANY);
+        return List.copyOf(names);
     }
 
     private static JsonObject repeat() {

@@ -216,15 +216,15 @@ public final class CompanionAmbientClient {
 
     /**
      * The readiness of a fishing invitation apart from its timer read and side effects: a spoken line or a busy
-     * conversation suppresses it before {@code checked}/{@code offerFishing} can run.
+     * conversation suppresses it before the timer is checked and {@code offerFishing} can run.
      */
     private static boolean inviteFishing(dev.aicompanion.entity.CompanionEntity speaker) {
-        if (!OpenRouterConfig.FISHING_INVITATIONS.get() || now() % 20 != 0) return false;
         long now = now();
+        if (!OpenRouterConfig.FISHING_INVITATIONS.get() || now % 20 != 0) return false;
         boolean due = fishing.due(now, OpenRouterConfig.FISHING_INVITE_MINUTES.get(),
                 java.util.concurrent.ThreadLocalRandom.current().nextInt());
         if (!due) return false;
-        if (!dev.aicompanion.CompanionFishingInvite.allowed(due, conversation.ready(now), conversation.canAskQuestion(), busy(),
+        if (!dev.aicompanion.CompanionFishingInvite.allowed(conversation.ready(now), conversation.canAskQuestion(), busy(),
                 CompanionSpeech.isSpeaking(), speaker.distanceToSqr(Minecraft.getInstance().player), safe(speaker),
                 speaker.isVisiblyBusy(), speaker.isGatheringTask(), speaker.fighting())) return false;
         fishing.checked(now);

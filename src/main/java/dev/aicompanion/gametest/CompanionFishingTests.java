@@ -47,16 +47,16 @@ public final class CompanionFishingTests {
     @GameTest(template = "empty")
     public static void fishingInvitationWaitsForQuietVoice(GameTestHelper h) {
         int range = CompanionFishingInvite.RANGE_BLOCKS;
-        h.assertTrue(CompanionFishingInvite.allowed(true, true, true, false, false, range * range, true, false, false, false),
+        h.assertTrue(CompanionFishingInvite.allowed(true, true, false, false, range * range, true, false, false, false),
                 "A quiet invitation was refused");
-        h.assertTrue(!CompanionFishingInvite.allowed(true, true, true, false, true, 0, true, false, false, false),
+        h.assertTrue(!CompanionFishingInvite.allowed(true, true, false, true, 0, true, false, false, false),
                 "An invitation spoke over an active phrase");
-        h.assertTrue(!CompanionFishingInvite.allowed(true, true, true, true, false, 0, true, false, false, false),
+        h.assertTrue(!CompanionFishingInvite.allowed(true, true, true, false, 0, true, false, false, false),
                 "An invitation ran while the companion was busy");
-        h.assertTrue(!CompanionFishingInvite.allowed(true, true, true, false, false, range * range + 1, true, false, false, false),
+        h.assertTrue(!CompanionFishingInvite.allowed(true, true, false, false, range * range + 1, true, false, false, false),
                 "An invitation went past the invitation range");
-        h.assertTrue(!CompanionFishingInvite.allowed(false, true, true, false, false, 0, true, false, false, false),
-                "An invitation ignored its timer");
+        h.assertTrue(!CompanionFishingInvite.allowed(false, true, false, false, 0, true, false, false, false),
+                "An invitation ignored the dialogue readiness");
         h.succeed();
     }
 

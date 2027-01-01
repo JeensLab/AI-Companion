@@ -20,6 +20,10 @@ public final class CompanionPlanCodec {
     public static final int WOOD_STEP = 16;
     /** The most one craft order makes, carried as one step and split by the server into stacks (Oleg 02.12: ten stacks). */
     public static final int MAX_CRAFT = 640;
+    /** The longest wait one wait step may ask for; the plan schema offers the same limit. */
+    public static final int MAX_WAIT_SECONDS = 30;
+    /** The equipment values of a step's {@code slot}; a store or take order may also name a container cell or any. */
+    public static final List<String> EQUIPMENT_SLOTS = List.of("auto", "mainhand", "offhand", "head", "chest", "legs", "feet");
     public static final Set<String> ACTIONS = Set.of("follow", "wait", "come", "enter_room", "protect", "stop_protect", "wander", "stop", "enter_portal", "open_end_portal", "drop_items",
             "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "recall_death", "guide_death", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "upgrade_gear", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit", "row_boat", "eat_food",
             "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat", "drink_potion",
@@ -238,7 +242,7 @@ public final class CompanionPlanCodec {
                 if ("fish".equals(type) && !step.has("count")) count = PlannedAction.ALL_CARRIED;
                 if (whole) count = PlannedAction.ALL_CARRIED;
                 if (("build_house".equals(type) || "sort_chests".equals(type) || "set_home".equals(type) || "build_portal".equals(type) || "open_end_portal".equals(type) || "build_cobble_gen".equals(type) || "build_golem".equals(type) || "campfire_song".equals(type) || "break_block".equals(type)) && count != 1) throw invalid();
-                if ("wait".equals(type) && (seconds < 1 || seconds > 30)) throw invalid();
+                if ("wait".equals(type) && (seconds < 1 || seconds > MAX_WAIT_SECONDS)) throw invalid();
                 String item = step.has("item") ? step.get("item").getAsString().trim() : "";
                 // gather_stone digs any stone: granite, tuff or cobbled deepslate named there is obtain_item's, dug by name where it shows
                 // (in game 17.11: «добудь 2 диорита» given to gather_stone dug two of plain stone and said done).
@@ -343,7 +347,7 @@ public final class CompanionPlanCodec {
                 if ("survey_terrain".equals(type) && (count != 1 || !slot.equals("auto") || !dev.aicompanion.terrain.TerrainSurvey.TOPICS.contains(item))) throw invalid();
                 if (("recall_landmark".equals(type) || "guide_landmark".equals(type)) &&
                         (count != 1 || !slot.equals("auto") || !dev.aicompanion.terrain.LandmarkMemory.validQuery(item))) throw invalid();
-                if (!Set.of("auto", "mainhand", "offhand", "head", "chest", "legs", "feet").contains(slot)) throw invalid();
+                if (!EQUIPMENT_SLOTS.contains(slot)) throw invalid();
                 // «…и отдай мне»: break_block carries it in the slot, the field the step has no other use for.
                 // ponytail: a boolean of PlannedAction when a second step wants one; until then the slot spares a record change in every constructor call.
                 if ("break_block".equals(type)) slot = step.has("give") && step.get("give").getAsBoolean() ? "give" : "auto";

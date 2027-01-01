@@ -30,7 +30,7 @@ import java.util.function.Supplier;
 public final class OpenRouterClient {
     private static final String OPENROUTER = "https://openrouter.ai/api/v1";
     /** The chat completions path shared by endpoint normalization and provider-key hiding. */
-    public static final String CHAT_COMPLETIONS = "/chat/completions";
+    public static final String CHAT_COMPLETIONS = HttpJson.CHAT_COMPLETIONS;
     /** OpenCode Go asks clients to identify themselves and to keep one session id per conversation. */
     private static volatile String opencodeSession = java.util.UUID.randomUUID().toString();
     private static final List<JsonObject> HISTORY = new ArrayList<>();
@@ -69,8 +69,8 @@ public final class OpenRouterClient {
         // Not repeated back: an address may carry a password or a token.
         throw new IllegalStateException("Адрес сервера модели в настройках неверный. Пример: http://localhost:11434/v1");
     }
-    static boolean isOpenRouter(URI endpoint) { return "openrouter.ai".equalsIgnoreCase(endpoint.getHost()); }
-    static boolean isOpenAi(URI endpoint) { return "api.openai.com".equalsIgnoreCase(endpoint.getHost()); }
+    static boolean isOpenRouter(URI endpoint) { return WireFormat.isOpenRouter(endpoint); }
+    static boolean isOpenAi(URI endpoint) { return WireFormat.isOpenAi(endpoint); }
     /** OpenCode Go and Zen live only on opencode.ai; no other host gets its session header. */
     public static boolean isOpenCode(URI endpoint) { return "opencode.ai".equalsIgnoreCase(endpoint.getHost()); }
     public static String userAgent() {
@@ -121,9 +121,7 @@ public final class OpenRouterClient {
         return "";
     }
     /** The server named in errors and diagnostics: host and port, never credentials written into the address. */
-    public static String service(URI endpoint) {
-        return isOpenRouter(endpoint) ? "OpenRouter" : endpoint.getHost() + (endpoint.getPort() < 0 ? "" : ":" + endpoint.getPort());
-    }
+    public static String service(URI endpoint) { return WireFormat.service(endpoint); }
     private static URI endpoint() { return endpoint(OpenRouterConfig.API_URL.get()); }
     /** The dialogue key when the dialogue goes to OpenRouter, blank otherwise: the microphone may borrow only that key. */
     static String openRouterKey() { return openRouterKey(OpenRouterConfig.API_URL.get(), OpenRouterConfig.API_KEY.get()); }
@@ -747,28 +745,13 @@ public final class OpenRouterClient {
      * the budget stays the one {@link #answerBudget(boolean)} gives for the same thinking state.
      * Public so that a GameTest can check the fields without a request.
      */
-    public static JsonObject openRouterBody(JsonObject chat) { return openRouterBody(chat, false); }
+    public static JsonObject openRouterBody(JsonObject chat) { return WireFormat.openRouterBody(chat); }
 
     /** The same body without its reasoning field, for a provider that refused the field by name. */
-    static JsonObject openRouterBody(JsonObject chat, boolean dropReasoning) {
-        JsonObject body = chat.deepCopy();
-        body.remove(WireFormat.CHAT_TEMPLATE_FIELD);
-        // No OpenRouter endpoint lists parallel_tool_calls, so under provider.require_parameters it left none (404, live 30.11).
-        body.remove("parallel_tool_calls");
-        if (!dropReasoning && !thinking(chat)) {
-            JsonObject reasoning = new JsonObject();
-            reasoning.addProperty("effort", "none");
-            body.add(WireFormat.REASONING_FIELD, reasoning);
-        }
-        return body;
-    }
+    static JsonObject openRouterBody(JsonObject chat, boolean dropReasoning) { return WireFormat.openRouterBody(chat, dropReasoning); }
 
     /** Whether the chat body asked for thinking. Absent means off: that is the chat body's own default and the owner's. */
-    static boolean thinking(JsonObject chat) {
-        JsonElement kwargs = chat.get(WireFormat.CHAT_TEMPLATE_FIELD);
-        return kwargs != null && kwargs.isJsonObject() && kwargs.getAsJsonObject().has("enable_thinking")
-                && kwargs.getAsJsonObject().get("enable_thinking").getAsBoolean();
-    }
+    static boolean thinking(JsonObject chat) { return WireFormat.thinking(chat); }
 
     /**
      * The owner's sampling value, or null when it is «не задавать»: the model server keeps its own default then. The mod
@@ -918,7 +901,7 @@ public final class OpenRouterClient {
      * tools and every request would go without them. Public so that a GameTest can check the words without a request.
      */
     public static boolean refusedReasoning(String lower, boolean openRouter) {
-        return lower.contains(WireFormat.REASONING_FIELD) || openRouter && lower.contains("no endpoints found");
+        return WireFormat.refusedReasoning(lower, openRouter);
     }
 
     /**
@@ -928,10 +911,7 @@ public final class OpenRouterClient {
      * 100-180 s answers for nothing.
      */
     public static boolean refusedUnknownField(String lower, boolean withTools) {
-        if (lower.contains("chat_template") || lower.contains("enable_thinking")) return true;
-        if (withTools) return false;
-        return lower.contains("unknown field") || lower.contains("extra field") || lower.contains("unexpected field")
-                || lower.contains("unrecognized field") || lower.contains("additional propert");
+        return WireFormat.refusedUnknownField(lower, withTools);
     }
 
     /**
@@ -941,15 +921,6 @@ public final class OpenRouterClient {
      */
     public static JsonObject wireBody(URI endpoint, JsonObject body) {
         return WireFormat.of(endpoint).encode(body, false);
-    }
-
-    /** Validates a Chat Completions response for a format that carries it as is; the player gets one message. */
-    static JsonObject decodeChatCompletions(JsonObject parsed, URI endpoint, String rawBody, int statusCode, String key) {
-        String service = service(endpoint);
-        if (!parsed.has("choices") || !parsed.get("choices").isJsonArray() || parsed.getAsJsonArray("choices").isEmpty()) {
-            throw new IllegalStateException(service + " вернул ответ без сообщения модели. " + readError(endpoint, rawBody, statusCode, key));
-        }
-        return parsed;
     }
 
     private static CompletableFuture<JsonObject> post(URI endpoint, JsonObject body, boolean withTools, String trace) {
@@ -1078,16 +1049,6 @@ public final class OpenRouterClient {
     }
 
     static String readError(URI endpoint, String body, int statusCode, String key) {
-        String service = service(endpoint);
-        if (statusCode == 429) return service + " временно ограничил запросы (429). Два автоповтора не помогли. Подожди немного или выбери другую модель в настройках мода.";
-        if (statusCode == 402) return "На " + service + " недостаточно средств для запроса. Проверь баланс API.";
-        try {
-            JsonObject error = JsonParser.parseString(body).getAsJsonObject().getAsJsonObject("error");
-            if (error != null && error.has("message")) return service + " (" + statusCode + "): " + ProviderKey.hidden(error.get("message").getAsString(), key, endpoint);
-        } catch (RuntimeException ignored) {
-            // Fall back to a concise status message if the service returns non-JSON data.
-        }
-        return service + " вернул ошибку HTTP " + statusCode + (service.equals("OpenRouter")
-                ? ". Проверь ключ, модель и баланс." : ". Проверь адрес сервера и модель в настройках.");
+        return WireFormat.readError(endpoint, body, statusCode, key);
     }
 }
