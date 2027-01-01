@@ -390,7 +390,8 @@ public final class CompanionLocalCommands {
         String told = withoutTrailingAddress(withoutAddress(normalized, companionName), companionName);
         if (told.matches("(?sU).*(?<!\\bне\\s{1,3})\\b" + GO_IN + "(\\s+первым)?\\s+(в|через)\\s+((\\p{L}+\\s+)?(портал|незер)\\b.*"
                 + "|(край|энд)(\\s+первым)?(?=\\s*(?:$|[,.!?;])|\\s+пожалуйста\\b).*)"))
-            return portalOrder(told);
+            // Stripping a trailing name also strips the question mark after it.
+            return text.contains("?") ? null : portalOrder(told);
         // «Не стой столбом» is no order; in «стой, не иди туда» only the negated verb is cut out, the rest is read below.
         normalized = normalized.replaceAll("(?U)\\bне\\s+(стой|останься|жди|защищай|защити|прикрывай|помогай|(?:пре)?следуй(?:те)?|иди|пойдем|пошли|приди|подойди|вернись|появись|телепортируйся)\\b", " ");
         if (normalized.matches("(?sU).*\\b(стой|останься|жди)\\b.*")
@@ -440,7 +441,6 @@ public final class CompanionLocalCommands {
      * second thing to do, another's name, a retelling or a question goes to the model (null). The Nether's portal is entered as before, a question apart.
      */
     private static String portalOrder(String told) {
-        if (told.contains("?")) return null;
         boolean whole = java.util.Arrays.stream(told.split("[,.!;—]+")).map(String::strip).allMatch(part -> part.isEmpty() || part.matches("(?U)" + PORTAL_PART));
         // Which one, when it is said: the way into the End is not taken for the Nether's, nor the other way round.
         if (whole) return portalDestination(told);
