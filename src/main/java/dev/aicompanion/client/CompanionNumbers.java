@@ -46,8 +46,7 @@ public final class CompanionNumbers {
 
     /** «1 блок», «3 блока», «5 блоков»: the Russian form of a count, one place for the whole mod. */
     public static String plural(int count, String one, String few, String many) {
-        int last = count % 10, tens = count % 100;
-        return last == 1 && tens != 11 ? one : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? few : many;
+        return plural((long) count, one, few, many);
     }
 
     /** The same for counts that outgrow an int, as the world clock counts ticks. */

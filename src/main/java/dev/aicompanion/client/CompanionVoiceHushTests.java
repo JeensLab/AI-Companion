@@ -6,7 +6,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Push-to-talk hush (#261): active voices are cut when it turns on, ready sounds are dropped while it is on. */
+/** Push-to-talk hush: active voices are cut when it turns on, ready sounds are dropped while it is on. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionVoiceHushTests {

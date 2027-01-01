@@ -101,7 +101,6 @@ public final class CompanionLocalCommands {
     private static final String WORK_QUESTION = "(?:что\\s+ты\\s+(?:сейчас\\s+)?делаешь|чем\\s+ты\\s+(?:сейчас\\s+)?занят"
             + "|как\\s+там\\s+(?:наши\\s+)?кирки|как\\s+идет\\s+(?:работа|заказ))";
 
-
     /** The local command for the phrase ("companion stop", "companion work gather_stone 8 resources"…), or null for the model. */
     public static String route(String text, String companionName) {
         // One snapshot of the client's copy: the marker names and the switch come from the same publication.
@@ -175,20 +174,55 @@ public final class CompanionLocalCommands {
                 .anyMatch(mention -> mention.group("question") != null);
     }
 
+    /** What a recognizer decided about a phrase: not its phrase, or the command (null when the model answers). */
+    private record Routed(boolean matched, String command) {
+        static Routed skip() { return new Routed(false, null); }
+        static Routed of(String command) { return new Routed(true, command); }
+        static Routed model() { return new Routed(true, null); }
+    }
+
+    /** The local command for the phrase, one family at a time: the first recognizer that claims it decides. */
     private static String routeInner(String text, String companionName, Function<net.minecraft.world.item.Item, String> names,
                                      List<String> markers, boolean markersEnabled) {
         String normalized = text.toLowerCase(Locale.ROOT).replace('ё', 'е');
         if (CompanionCallPhrases.is(text, companionName)) return CompanionCallPhrases.COMMAND;
         // A second order must reach the planner with the deposit, even if another local command recognises its tail.
-        if (CompanionContainerCommands.mentionsMarkedChest(normalized)) {
-            String order = CompanionWorkCommands.plain(text, companionName);
-            if (order.matches("(?sU)^(?:нет[\\s,]+)?(стоп|отмена|отмени|остановись)\\b.*")) return "companion stop";
-            var deposit = CompanionContainerCommands.parse(order, markers);
-            return deposit == null ? null : workCommand(deposit);
-        }
+        if (CompanionContainerCommands.mentionsMarkedChest(normalized)) return routeMarkedChest(text, companionName, markers);
         String quiet = routeQuiet(text, normalized, companionName, markers, markersEnabled);
         if (quiet != null) return quiet;
-        // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
+        String autonomy = routeAutonomy(normalized);
+        if (autonomy != null) return autonomy;
+        // A cancel is terminal: only filler words may stand between the verb and the goal, and «не забудь про цель» is no cancel.
+        // Keep «если» so «если я скажу стоп, иди ко мне» cannot become an immediate summons.
+        String stopWords = MENTIONED_STOP.matcher(normalized).replaceAll("${condition} ");
+        String goals = routeGoalsAndHeading(normalized, companionName, stopWords, markers, markersEnabled);
+        if (goals != null) return goals;
+        normalized = stopWords;
+        String stop = routeStop(normalized);
+        if (stop != null) return stop;
+        String resume = routeResume(text, normalized, companionName, names, markers, markersEnabled);
+        if (resume != null) return resume;
+        Routed questions = routeQuestions(normalized, companionName);
+        if (questions.matched()) return questions.command();
+        String moves = routeMoves(text, normalized, companionName, names, markers, markersEnabled);
+        if (moves != null) return moves;
+        String work = routeWorkOrders(text, companionName, names);
+        if (work != null) return work;
+        Routed place = routePlaceOrPortal(text, normalized, companionName, names, markers, markersEnabled);
+        if (place.matched()) return place.command();
+        return routeTail(normalized, companionName);
+    }
+
+    /** A phrase that names a marked chest: the deposit, or a stop that came beside it, goes to the planner. */
+    private static String routeMarkedChest(String text, String companionName, List<String> markers) {
+        String order = CompanionWorkCommands.plain(text, companionName);
+        if (order.matches("(?sU)^(?:нет[\\s,]+)?(стоп|отмена|отмени|остановись)\\b.*")) return "companion stop";
+        var deposit = CompanionContainerCommands.parse(order, markers);
+        return deposit == null ? null : workCommand(deposit);
+    }
+
+    /** «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order. */
+    private static String routeAutonomy(String normalized) {
         if (normalized.contains("просто будь рядом") || normalized.contains("просто держись рядом") || normalized.matches("(?sU).*\\bне\\s+будь\\s+самостоятельн.*")
                 || normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(хватит|перестань|прекрати|выключи|отключи)\\b.{0,12}самостоятельн.*")) return "companion autonomy off";
         if (!normalized.matches("(?sU).*\\bне\\s+(делай|займись|занимайся|продолжай|включи|включай|стань|найди)\\b.*")
@@ -205,14 +239,12 @@ public final class CompanionLocalCommands {
             if (ANOTHER_ORDER.matcher(normalized).find()) return null;
             if (!normalized.matches("(?sU).*\\b(но|сначала|потом|затем)\\b.*")) return "companion autonomy on";
         }
-        // A cancel is terminal: only filler words may stand between the verb and the goal, and «не забудь про цель» is no cancel.
-        // Keep «если» so «если я скажу стоп, иди ко мне» cannot become an immediate summons.
-        String stopWords = MENTIONED_STOP.matcher(normalized).replaceAll("${condition} ");
-        String goals = routeGoalsAndHeading(normalized, companionName, stopWords, markers, markersEnabled);
-        if (goals != null) return goals;
-        normalized = stopWords;
-        String stop = routeStop(normalized);
-        if (stop != null) return stop;
+        return null;
+    }
+
+    /** What goes on after a stop: a resume order, the named dragon goal, his parked smelt or a bare «продолжай». */
+    private static String routeResume(String text, String normalized, String companionName,
+                                      Function<net.minecraft.world.item.Item, String> names, List<String> markers, boolean markersEnabled) {
         // What goes on is the word after the verb: «продолжай работу, а не цель» is about the work.
         var goOn = GO_ON.matcher(normalized);
         if (goOn.find()) return resumeOrder(goOn, normalized, companionName, names, markers, markersEnabled);
@@ -230,23 +262,30 @@ public final class CompanionLocalCommands {
         };
         // His own hints say «скажи «продолжай»»: the bare word, alone or after his name, resumes what waits; «продолжай рассказ» is not it.
         if (normalized.matches("(?sU)\\s*(?:" + Pattern.quote(companionName == null ? "" : companionName.toLowerCase(Locale.ROOT).replace('ё', 'е')) + "[\\s,!]+)?(?:давай\\s+|ну\\s+)?(?:продолжай|продолжи|продолжаем)[\\s.!]*")) return "companion goal resume";
+        return null;
+    }
+
+    /** A work question answered here, or the model's when the phrase asks more than his work. */
+    private static Routed routeQuestions(String normalized, String companionName) {
         // A work question is answered here only as the whole phrase: «что ты делаешь, когда я сплю?» and «как там кирки,
         // которые ты делал?» ask more than his work, and the model answers them.
-        if (asksMoreThanHisWork(normalized, companionName)) return null;
+        if (asksMoreThanHisWork(normalized, companionName)) return Routed.model();
         // «Что ты делаешь?» is this moment, asked of the server past the task queue like «куда идёшь?»: queued, it waited for the
         // very work it asks about (DONOW). «Как там кирки?» stays the pickaxe order's.
         if (normalized.matches("(?sU).*\\b(что ты (?:сейчас )?делаешь|чем ты (?:сейчас )?занят|как идет работа)\\b.*"))
-            return "companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW;
-        if (normalized.matches("(?sU).*\\b(как там (?:наши )?кирки|как идет заказ)\\b.*")) return "companion goal status";
-        if (CompanionGoalCommands.pickaxesForTwo(normalized, companionName)) return "companion goal pickaxes";
-        String moves = routeMoves(text, normalized, companionName, names, markers, markersEnabled);
-        if (moves != null) return moves;
-        String work = routeWorkOrders(text, companionName, names);
-        if (work != null) return work;
+            return Routed.of("companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW);
+        if (normalized.matches("(?sU).*\\b(как там (?:наши )?кирки|как идет заказ)\\b.*")) return Routed.of("companion goal status");
+        if (CompanionGoalCommands.pickaxesForTwo(normalized, companionName)) return Routed.of("companion goal pickaxes");
+        return Routed.skip();
+    }
+
+    /** A remembered place, a place order, a question about one or a portal order; a skipped phrase goes to the tail. */
+    private static Routed routePlaceOrPortal(String text, String normalized, String companionName,
+                                             Function<net.minecraft.world.item.Item, String> names, List<String> markers, boolean markersEnabled) {
         // «Запомни это место, это дом» names a marker: after the work grammar, so «запомни это место как дом» stays the
         // home it always was.
         CompanionPlaceSpeech.Result remembered = CompanionPlaceSpeech.remember(text, companionName, markersEnabled);
-        if (remembered.kind() == CompanionPlaceSpeech.Kind.REMEMBER) return "companion place remember " + remembered.name();
+        if (remembered.kind() == CompanionPlaceSpeech.Kind.REMEMBER) return Routed.of("companion place remember " + remembered.name());
         // A named place he remembers: «иди к колодцу», «проведи меня до железного рудника», «отведи меня к даче»,
         // «охраняй дачу», «отнеси ресы в дом». What is left after the name decides: a name that itself holds «и»
         // («сад и огород», «дом и баня») leaves nothing, so it stays one local step; «иди к даче, потом домой» leaves
@@ -254,41 +293,41 @@ public final class CompanionLocalCommands {
         CompanionPlaceSpeech.Result place = CompanionPlaceSpeech.parse(text, companionName, markers, markersEnabled);
         // «Отгони мобов от дачи», «охраняй дом, пока меня нет», «хватит охранять», and «охраняешь дачу?», which is no order.
         String post = CompanionPostSpeech.route(text, companionName, markers, markersEnabled);
-        if (post != null) return post.isEmpty() ? null : post;
+        if (post != null) return post.isEmpty() ? Routed.model() : Routed.of(post);
         // «Проводишь до дома?»: a marker the words name otherwise stays the walk to it, as before.
         if (CompanionPlaceSpeech.leadsHome(text, companionName)
-                && (place.kind() == CompanionPlaceSpeech.Kind.NONE || "дом".equalsIgnoreCase(place.name()))) return "companion place lead дом";
+                && (place.kind() == CompanionPlaceSpeech.Kind.NONE || "дом".equalsIgnoreCase(place.name()))) return Routed.of("companion place lead дом");
         // A ride for the player or a side of the world the heading did not take: the model's, and not «стой» below.
-        if (place.kind() == CompanionPlaceSpeech.Kind.MODEL) return null;
+        if (place.kind() == CompanionPlaceSpeech.Kind.MODEL) return Routed.model();
         // «Отнеси вещи в сундук» is «сложи вещи в сундук»: read once more in the words the rules above know.
-        if (place.kind() == CompanionPlaceSpeech.Kind.REWORDED) return routeInner(place.name(), companionName, names, markers, markersEnabled);
+        if (place.kind() == CompanionPlaceSpeech.Kind.REWORDED) return Routed.of(routeInner(place.name(), companionName, names, markers, markersEnabled));
         // «Забудь дачу», «удали метку дачу», «забудь всё»: the list is the player's, and the word takes markers off it.
         // The chat answers it from the store, so no step is checked here and no plan is made.
         if (place.kind() == CompanionPlaceSpeech.Kind.FORGET || place.kind() == CompanionPlaceSpeech.Kind.FORGET_ALL)
-            return "companion place forget" + (place.name().isEmpty() ? "" : " " + place.name());
+            return Routed.of("companion place forget" + (place.name().isEmpty() ? "" : " " + place.name()));
         if (place.kind() == CompanionPlaceSpeech.Kind.GO || place.kind() == CompanionPlaceSpeech.Kind.GUARD
                 || place.kind() == CompanionPlaceSpeech.Kind.CARRY) {
-            if (!oneStep(place.leftover())) return null;
+            if (!oneStep(place.leftover())) return Routed.model();
             String verb = place.kind() == CompanionPlaceSpeech.Kind.GO ? CompanionPlaceSpeech.leads(text) ? "lead" : "go"
                     : place.kind() == CompanionPlaceSpeech.Kind.GUARD ? "guard" : "carry";
-            return "companion place " + verb + " " + place.name();
+            return Routed.of("companion place " + verb + " " + place.name());
         }
         // An unknown or ambiguous name is asked about here, in this order: an order read above («вернись к цели», «веди на
         // восток 70 блоков», «отвези меня на другой берег») runs and is never turned into a marker question (task 93).
         if (place.question() != null)
-            return PLACE_QUESTION + place.kind().name().toLowerCase(Locale.ROOT) + " " + place.question();
+            return Routed.of(PLACE_QUESTION + place.kind().name().toLowerCase(Locale.ROOT) + " " + place.question());
         // Only when the place parse had nothing to say: a request with steps stays the model's, and a digit is no reason to
         // leave the places.
         // …and a condition («когда закончишь», «если сможешь») waits for something: the order would run now and the
         // condition be lost, so the model plans both.
         if (normalized.contains(" и ") || normalized.contains("потом") || normalized.contains("затем")
-                || normalized.matches("(?sU).*\\b(когда|если)\\b.*")) return null;
+                || normalized.matches("(?sU).*\\b(когда|если)\\b.*")) return Routed.model();
         // Before «стой»: «зайди в портал, жди там» is an order to go in.
         String told = withoutTrailingAddress(withoutAddress(normalized, companionName), companionName);
         if (told.matches("(?sU).*(?<!\\bне\\s{1,3})\\b" + GO_IN + "(\\s+первым)?\\s+(в|через)\\s+((\\p{L}+\\s+)?(портал|незер)\\b.*"
                 + "|(край|энд)(\\s+первым)?(?=\\s*(?:$|[,.!?;])|\\s+пожалуйста\\b).*)"))
-            return portalOrder(told);
-        return routeTail(normalized, companionName);
+            return Routed.of(portalOrder(told));
+        return Routed.skip();
     }
 
     /** Local answers about the world and his own state, before the autonomy and goal grammar. */

@@ -24,6 +24,14 @@ final class CompanionActionPresentation {
 
     private static Map<String, Presenter> catalogue() {
         Map<String, Presenter> p = new HashMap<>();
+        describeCatalogue(p);
+        acknowledgeCatalogue(p);
+        return Map.copyOf(p);
+    }
+
+    /** The description of a plan step, grouped by what he does: work, places, movement and long goals. */
+    private static void describeCatalogue(Map<String, Presenter> p) {
+        // Work: gathering, farming, hunting, crafting and the items in his hands.
         describe(p, "collect_smelt", action -> action.item().contains(":") ? "забрать из печи «" + CompanionDialogue.itemName(action.item()) + "»" : "забрать плавку из печи");
         describe(p, "gather_wood", action -> {
             var wood = dev.aicompanion.entity.CompanionWoodKind.of(action.item());
@@ -77,25 +85,12 @@ final class CompanionActionPresentation {
         describe(p, "collect_eggs", action -> "подобрать яйца (" + action.count() + " шт.)");
         describe(p, "harvest_hive", action -> "собрать с улья «" + CompanionDialogue.itemName(action.item()) + "» (" + action.count() + " шт.)");
         describe(p, "scoop_block", action -> "набрать ведром «" + CompanionDialogue.itemName(action.item()) + "» (" + action.count() + " шт.)");
-        describe(p, "nether_go", action -> "сходить в Незер через портал у " + action.item());
-        describe(p, "nether_back", action -> "вернуться из Незера через портал");
         describe(p, "scoop_mob", action -> "зачерпнуть ведром «" + CompanionDialogue.itemName(action.item()) + "» (" + action.count() + " шт.)");
         describe(p, "fish", action -> "порыбачить" + (action.count() > 0 ? " (" + action.count() + " шт.)" : ""));
         describe(p, "strip_log", action -> "обтесать топором: «" + CompanionDialogue.itemName(action.item()) + "» (" + action.count() + " шт.)");
         describe(p, "craft_item", action -> "сделать «" + CompanionDialogue.itemName(action.item()) + "»" + (action.count() == PlannedAction.ALL_CARRIED ? " из всего, что есть" : ""));
-        describe(p, "place_block", action -> "поставить «" + CompanionDialogue.itemName(action.item()) + "»");
-        describe(p, "break_block", action -> "сломать «" + CompanionDialogue.itemName(action.item()) + "»" + ("give".equals(action.slot()) ? " и отдать тебе" : ""));
-        describe(p, CompanionBlockOrder.ACTION, action -> "сломать указанный блок и подобрать дроп");
         describe(p, "equip_item", action -> "взять «" + CompanionDialogue.itemName(action.item()) + "»");
         describe(p, "unequip_item", action -> "убрать предмет из руки");
-        describe(p, "store_items", action -> CompanionMoveCommands.moves(action) ? "перенести вещи" : "home".equals(action.location()) ? "отнести вещи домой" : "сложить вещи " + CompanionContainers.into(action.location()));
-        describe(p, "sort_chests", action -> "разложить по сундукам");
-        describe(p, "take_items", action -> "забрать вещи " + CompanionContainers.from(action.location()));
-        describe(p, "build_house", action -> "построить дом");
-        describe(p, CompanionFoundationOrder.ACTION, CompanionFoundationOrder::title);
-        describe(p, "build_portal", action -> "построить портал в Незер");
-        describe(p, "open_end_portal", action -> "вставить очи в портал Края");
-        describe(p, "build_cobble_gen", action -> "построить генератор булыжника");
         describe(p, "brew_potions", action -> dev.aicompanion.entity.CompanionPotion.byId(action.item()) == null ? "сварить зелье"
                 : "сварить зелья " + dev.aicompanion.entity.CompanionPotion.byId(action.item()).genitive() + " (" + Math.min(action.count(), 3) + " шт.)");
         describe(p, "build_golem", action -> "snow".equals(action.item()) ? "слепить снеговика" : "сделать железного голема");
@@ -107,6 +102,23 @@ final class CompanionActionPresentation {
                 : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + CompanionDialogue.gift(action.item()));
         describe(p, "smelt_items", action -> dev.aicompanion.entity.CompanionGame.ANY_MEAT.equals(action.item()) ? "пожарить мясо" : "переплавить «" + CompanionDialogue.itemName(action.item()) + "» ("
                 + (action.count() <= PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")");
+
+        // Places: blocks, containers, home and buildings.
+        describe(p, "place_block", action -> "поставить «" + CompanionDialogue.itemName(action.item()) + "»");
+        describe(p, "break_block", action -> "сломать «" + CompanionDialogue.itemName(action.item()) + "»" + ("give".equals(action.slot()) ? " и отдать тебе" : ""));
+        describe(p, CompanionBlockOrder.ACTION, action -> "сломать указанный блок и подобрать дроп");
+        describe(p, "store_items", action -> CompanionMoveCommands.moves(action) ? "перенести вещи" : "home".equals(action.location()) ? "отнести вещи домой" : "сложить вещи " + CompanionContainers.into(action.location()));
+        describe(p, "sort_chests", action -> "разложить по сундукам");
+        describe(p, "take_items", action -> "забрать вещи " + CompanionContainers.from(action.location()));
+        describe(p, "build_house", action -> "построить дом");
+        describe(p, CompanionFoundationOrder.ACTION, CompanionFoundationOrder::title);
+        describe(p, "build_portal", action -> "построить портал в Незер");
+        describe(p, "open_end_portal", action -> "вставить очи в портал Края");
+        describe(p, "build_cobble_gen", action -> "построить генератор булыжника");
+
+        // Movement: travel, portals, rest and company.
+        describe(p, "nether_go", action -> "сходить в Незер через портал у " + action.item());
+        describe(p, "nether_back", action -> "вернуться из Незера через портал");
         describe(p, "tame_horse", action -> "найти и приручить " + dev.aicompanion.entity.CompanionMount.spoken(action.item()));
         describe(p, "ride_horse", action -> "llama".equals(action.item()) ? "взять ламу на поводок" : "сесть на " + dev.aicompanion.entity.CompanionMount.spoken(action.item()) + " и ехать за тобой");
         describe(p, "dismount_horse", action -> "слезть");
@@ -132,6 +144,8 @@ final class CompanionActionPresentation {
         describe(p, "stop_protect", action -> "закончить охрану");
         describe(p, "wander", action -> "прогуляться");
         describe(p, "campfire_song", action -> "сыграть на гитаре");
+
+        // Goals: long goals, autonomy and stopping.
         describe(p, "pursue_goal", action -> {
             var book = dev.aicompanion.entity.CompanionPlaybooks.of(action.item(), action.count());
             if (book != null && "find_diamonds".equals(book.id())) return "сходить в шахту за алмазами (" + book.tier() + ")";
@@ -144,47 +158,17 @@ final class CompanionActionPresentation {
         describe(p, "goal_status", action -> "проверить сохранённую цель");
         describe(p, "autonomy", action -> "on".equals(action.item()) ? "заняться полезными делами" : "закончить самостоятельную работу");
         describe(p, "stop", action -> "остановиться");
+    }
 
+    /** The acknowledgement said before the work starts, grouped by the same families. */
+    private static void acknowledgeCatalogue(Map<String, Presenter> p) {
+        // Work: gathering, farming, hunting, crafting and the items in his hands.
         acknowledge(p, "gather_dirt", actions -> "Окей, накопаю земли.");
         acknowledge(p, "gather_loose", actions -> "Ладно, возьму лопату и накопаю " + CompanionDialogue.looseWord(actions.getFirst()) + ".");
         acknowledge(p, "gather_stone", actions -> "Ладно, возьму кирку и пойду за камнем.");
-        acknowledge(p, "store_items", actions -> actions.getFirst().location().startsWith(CompanionContainers.MARKER) || CompanionMoveCommands.moves(actions.getFirst())
-                ? "" : "Сейчас сложу " + CompanionContainers.into(actions.getFirst().location()) + ".");
-        acknowledge(p, "build_portal", actions -> "Окей, займусь порталом в Незер.");
-        acknowledge(p, "open_end_portal", actions -> "Окей, вставлю очи в портал Края.");
-        acknowledge(p, "build_cobble_gen", actions -> "Окей, сделаю генератор булыжника.");
-        acknowledge(p, "build_golem", actions -> "snow".equals(actions.getFirst().item()) ? "Окей, слеплю снеговика." : "Окей, сделаю железного голема.");
         acknowledge(p, "craft_item", actions -> "Сейчас сделаю.");
         acknowledge(p, "equip_item", actions -> "Сейчас возьму.");
         acknowledge(p, "unequip_item", actions -> "Ага, уберу.");
-        acknowledge(p, "place_block", actions -> "Поставлю вот тут.");
-        acknowledge(p, "break_block", actions -> "Ага, сейчас сломаю.");
-        acknowledge(p, "survey_terrain", actions -> "Осмотрюсь.");
-        acknowledge(p, "recall_death", actions -> "");
-        acknowledge(p, "sleep", actions -> "Поищу кровать.");
-        acknowledge(p, "eat_food", actions -> actions.size() == 1 ? "" : "Окей.");
-        acknowledge(p, "drop_items", actions -> actions.size() == 1 ? "" : "Окей.");
-        acknowledge(p, "set_home", actions -> actions.size() == 1 ? "" : "Окей.");
-        acknowledge(p, "take_items", actions -> actions.size() == 1 ? "" : "Окей.");
-        acknowledge(p, "guide_landmark", actions -> "Проверю, смогу ли провести.");
-        acknowledge(p, "guide_death", actions -> "Проверю, смогу ли провести.");
-        acknowledge(p, "find_cave_exit", actions -> "Попробую вспомнить, как мы сюда спустились.");
-        acknowledge(p, "row_boat", actions -> "Ищу берег для переправы.");
-        acknowledge(p, "drink_potion", actions -> actions.size() == 1 ? "" : "Окей.");
-        acknowledge(p, "wander", actions -> "Ладно, прогуляюсь. Я недалеко.");
-        // The server answers at once, by what really happens: «сыграю» promised here came before «тут неспокойно» (stream С(47)), and
-        // «сыграю другую» over the same recording.
-        acknowledge(p, "campfire_song", actions -> "");
-        acknowledge(p, "remember_place", actions -> "Запомнил это место как «" + actions.getFirst().item() + "».");
-        acknowledge(p, "go_to_place", actions -> PlannedAction.LEAD.equals(actions.getFirst().slot()) ? "Пошли, провожу. Не отставай."
-                : "Ага, иду к метке «" + actions.getFirst().item() + "».");
-        acknowledge(p, "follow", actions -> "Буду держаться рядом.");
-        acknowledge(p, "come", actions -> "Попробую подойти.");
-        acknowledge(p, "enter_room", actions -> "Попробую зайти к тебе.");
-        acknowledge(p, "enter_portal", actions -> "Попробую зайти в портал.");
-        acknowledge(p, "walk_heading", actions -> "Веду " + dev.aicompanion.entity.CompanionCourse.where(actions.getFirst().item()) + ". Не отставай.");
-        acknowledge(p, "wait", actions -> "Ладно, жду здесь.");
-        acknowledge(p, "protect", actions -> CompanionPostSpeech.said(actions.getFirst().item(), "Держись рядом, я прикрою, если смогу добраться."));
         acknowledge(p, "hunt_mobs", actions -> "Окей, разберусь с монстрами поблизости.");
         acknowledge(p, "smelt_items", actions -> "Ага, растоплю печь.");
         acknowledge(p, "mine_ore", actions -> "Ага, возьму кирку и поищу руду.");
@@ -206,9 +190,49 @@ final class CompanionActionPresentation {
         acknowledge(p, "compost_items", actions -> "Ага, займусь компостером.");
         acknowledge(p, "brew_potions", actions -> "Ага, займусь зельем.");
         acknowledge(p, "fish", actions -> "Ага, пойду порыбачу.");
+
+        // Places: blocks, containers, home and buildings.
+        acknowledge(p, "store_items", actions -> actions.getFirst().location().startsWith(CompanionContainers.MARKER) || CompanionMoveCommands.moves(actions.getFirst())
+                ? "" : "Сейчас сложу " + CompanionContainers.into(actions.getFirst().location()) + ".");
+        acknowledge(p, "build_portal", actions -> "Окей, займусь порталом в Незер.");
+        acknowledge(p, "open_end_portal", actions -> "Окей, вставлю очи в портал Края.");
+        acknowledge(p, "build_cobble_gen", actions -> "Окей, сделаю генератор булыжника.");
+        acknowledge(p, "build_golem", actions -> "snow".equals(actions.getFirst().item()) ? "Окей, слеплю снеговика." : "Окей, сделаю железного голема.");
+        acknowledge(p, "place_block", actions -> "Поставлю вот тут.");
+        acknowledge(p, "break_block", actions -> "Ага, сейчас сломаю.");
+        acknowledge(p, "take_items", actions -> actions.size() == 1 ? "" : "Окей.");
+
+        // Movement: travel, portals, rest and company.
+        acknowledge(p, "survey_terrain", actions -> "Осмотрюсь.");
+        acknowledge(p, "recall_death", actions -> "");
+        acknowledge(p, "sleep", actions -> "Поищу кровать.");
+        acknowledge(p, "eat_food", actions -> actions.size() == 1 ? "" : "Окей.");
+        acknowledge(p, "drop_items", actions -> actions.size() == 1 ? "" : "Окей.");
+        acknowledge(p, "set_home", actions -> actions.size() == 1 ? "" : "Окей.");
+        acknowledge(p, "guide_landmark", actions -> "Проверю, смогу ли провести.");
+        acknowledge(p, "guide_death", actions -> "Проверю, смогу ли провести.");
+        acknowledge(p, "find_cave_exit", actions -> "Попробую вспомнить, как мы сюда спустились.");
+        acknowledge(p, "row_boat", actions -> "Ищу берег для переправы.");
+        acknowledge(p, "drink_potion", actions -> actions.size() == 1 ? "" : "Окей.");
+        acknowledge(p, "wander", actions -> "Ладно, прогуляюсь. Я недалеко.");
+        // The server answers at once, by what really happens: «сыграю» promised here came before «тут неспокойно» (stream С(47)), and
+        // «сыграю другую» over the same recording.
+        acknowledge(p, "campfire_song", actions -> "");
+        acknowledge(p, "remember_place", actions -> "Запомнил это место как «" + actions.getFirst().item() + "».");
+        acknowledge(p, "go_to_place", actions -> PlannedAction.LEAD.equals(actions.getFirst().slot()) ? "Пошли, провожу. Не отставай."
+                : "Ага, иду к метке «" + actions.getFirst().item() + "».");
+        acknowledge(p, "follow", actions -> "Буду держаться рядом.");
+        acknowledge(p, "come", actions -> "Попробую подойти.");
+        acknowledge(p, "enter_room", actions -> "Попробую зайти к тебе.");
+        acknowledge(p, "enter_portal", actions -> "Попробую зайти в портал.");
+        acknowledge(p, "walk_heading", actions -> "Веду " + dev.aicompanion.entity.CompanionCourse.where(actions.getFirst().item()) + ". Не отставай.");
+        acknowledge(p, "wait", actions -> "Ладно, жду здесь.");
+        acknowledge(p, "protect", actions -> CompanionPostSpeech.said(actions.getFirst().item(), "Держись рядом, я прикрою, если смогу добраться."));
+
+        // Goals: long goals, autonomy and stopping.
         acknowledge(p, "pursue_goal", actions -> "defeat_ender_dragon".equals(actions.getFirst().item()) ? "" : "Дело долгое. Прикину, докуда смогу дойти."); // the fight or the goal: the server's answer comes at once
-        return Map.copyOf(p);
     }
+
 
     private static void describe(Map<String, Presenter> p, String type, Function<PlannedAction, String> describe) {
         p.merge(type, new Presenter(describe), (old, added) -> new Presenter(added.describe(), old.acknowledge()));
