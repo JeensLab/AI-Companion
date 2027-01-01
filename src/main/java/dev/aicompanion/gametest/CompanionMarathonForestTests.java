@@ -48,7 +48,7 @@ public final class CompanionMarathonForestTests {
         a.oleg.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_AXE));
         var watch = a.watch;
         a.script
-                .ask("Олег, добудь дерева", "[{\"action\":\"gather_wood\",\"count\":16}]", 20 * 400)
+                .ask("Олег, добудь 16 дерева", null, 20 * 400)
                 .check("wood from the tall trees", () -> {
                     a.expect(a.countTag(ItemTags.LOGS) >= 16, "Wood: " + a.countTag(ItemTags.LOGS) + " || " + a.chat.history());
                     watch.assertNothingLeft();
