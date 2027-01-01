@@ -41,11 +41,17 @@ final class CompanionPickingSearch {
 
     /** Whether one of these blocks stands within his search radius where he may take it. */
     static boolean near(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources) {
+        return near(c, level, sources, false);
+    }
+
+    static boolean near(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, boolean own) {
         return CompanionMiningNavigation.oneLook(c, () -> {
             List<CompanionPickable.Source> here = CompanionPicking.allowed(level, sources);
             if (here.isEmpty()) return false;
-            Predicate<BlockPos> site = kept(c, level);
+            Predicate<BlockPos> site = own ? keptUnlessOwn(c, level, here.getFirst().block().asItem()) : kept(c, level);
             if (find(c, level, here, site, Set.of(), new HashSet<>(), false, false, false) != null) return true;
+            if (own && CompanionObsidian.nearest(c, level, depth(c), state -> gives(here, state) > 0,
+                    pos -> c.errand.within(pos) && takes(level, pos, site)) != null) return true;
             // A crown above every stand cell is still his when the soil for the column can be dug about him (the owner, 18.11).
             return find(c, level, here, site, Set.of(), new HashSet<>(), true, false, false) != null && soilAbout(c, level);
         });
