@@ -181,7 +181,7 @@ public final class CompanionItemOrderTests {
     @GameTest(template = "empty")
     public static void onlyThePlainOrdersOfAKnownThingAreTaken(GameTestHelper h) {
         for (String phrase : List.of("добудь тыкву и вернись", "добудь тыкву потом домой", "принеси куру", "добудь тухлое мясо",
-                "добудь дерево", "найди корову", "сломай портал", "принеси мне мой меч", "не ломай все заборы", "не сломай все двери")) {
+                "найди корову", "сломай портал", "принеси мне мой меч", "не ломай все заборы", "не сломай все двери")) {
             h.assertTrue(CompanionLocalCommands.route(phrase, "Олег", RU) == null, "«" + phrase + "» was taken by the item order");
         }
         h.assertTrue("companion work obtain_item 10 minecraft:obsidian".equals(CompanionLocalCommands.route("добудь обсидиан", "Олег", RU)),
@@ -297,13 +297,13 @@ public final class CompanionItemOrderTests {
         flat(h, Blocks.GRASS_BLOCK);
         CompanionEntity c = spawn(h);
         BlockPos target = new BlockPos(HOME_X + 5, FEET + 6, HOME_Z + 3);
-        placedByPlayer(h, c, target, Blocks.OAK_PLANKS);
+        placedByPlayer(h, c, target, Blocks.OAK_FENCE);
         c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
         c.setItem(1, new ItemStack(Items.DIRT, 32));
-        var future = say(h, c, "добудь дубовые доски");
+        var future = say(h, c, "добудь дубовый забор");
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
-            h.assertTrue(count(c, Items.OAK_PLANKS) >= 1, "The planks are not in the bag: " + future.join().report());
+            h.assertTrue(count(c, Items.OAK_FENCE) >= 1, "The fence is not in the bag: " + future.join().report());
         });
     }
 

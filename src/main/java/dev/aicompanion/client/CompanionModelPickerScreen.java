@@ -62,7 +62,7 @@ public final class CompanionModelPickerScreen extends CompanionMenuPage {
                 ? "Список — модели OpenRouter. Для своего сервера впиши ID вручную."
                 : live == null ? "Загружаю свежие модели OpenRouter…"
                 : live.isEmpty() ? "Свежий список не загрузился — показаны проверенные."
-                : "Ниже проверенных — свежие модели OpenRouter: мы их не проверяли, планы могут не работать.";
+                : "Остальные — новинки, мы их не проверяли.";
         graphics.drawCenteredString(font, font.plainSubstrByWidth(status, frame.cardsWidth()), frame.cardsX() + frame.cardsWidth() / 2, frame.y() + frame.height() - BOTTOM - 10, 0xB8C3D1);
     }
 
