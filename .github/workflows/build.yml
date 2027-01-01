@@ -105,20 +105,24 @@ jobs:
         timeout-minutes: 40
         run: |
           set -uo pipefail
-          log="gametest-endurance.log"
+          mkdir -p build/diagnostics
+          log="$RUNNER_TEMP/gametest-endurance.log"
+          report="build/diagnostics/gametest-endurance.log"
           run_long() {
-            local from=$(( $( [ -f "$log" ] && wc -l < "$log" || echo 0 ) + 1 ))
-            local rc=0
-            ./gradlew runGameTestServer -PgameTestMethods=twoHoursForestToolsStorageAndReturningPlayer,ninetyMinutesCaveFoodOreLightAndChangingPassage,hundredMinutesFullBagOrdersCancellationAndReloads --console=plain 2>&1 | tee -a "$log" || rc=$?
-            tail -n +"$from" "$log" | python3 scripts/check-gametest-attempt.py "$rc" 3
+            local rc=0 status=0
+            ./gradlew runGameTestServer -PgameTestMethods=twoHoursForestToolsStorageAndReturningPlayer,ninetyMinutesCaveFoodOreLightAndChangingPassage,hundredMinutesFullBagOrdersCancellationAndReloads --console=plain > "$log" 2>&1 || rc=$?
+            python3 scripts/check-gametest-attempt.py "$rc" 3 --report "$report" < "$log" || status=$?
+            cat "$report" 2>/dev/null || true
+            rm -f "$log"
+            return "$status"
           }
           run_long || { echo "::warning::the long scenarios failed once, retrying"; rm -rf run/world; run_long; }
-      - name: Upload endurance log
+      - name: Upload endurance report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gametest-log-endurance
-          path: gametest-endurance.log
+          path: build/diagnostics/gametest-endurance.log
           retention-days: 7
           if-no-files-found: ignore
 
@@ -148,20 +152,24 @@ jobs:
         timeout-minutes: 40
         run: |
           set -uo pipefail
-          log="gametest-shard-${{ matrix.shard }}.log"
+          mkdir -p build/diagnostics
+          log="$RUNNER_TEMP/gametest-shard-${{ matrix.shard }}.log"
+          report="build/diagnostics/gametest-shard-${{ matrix.shard }}.log"
           run_shard() {
-            local from=$(( $( [ -f "$log" ] && wc -l < "$log" || echo 0 ) + 1 ))
-            local rc=0
-            ./gradlew runGameTestShard${{ matrix.shard }} -PgameTestShards=${{ strategy.job-total }} --console=plain 2>&1 | tee -a "$log" || rc=$?
-            tail -n +"$from" "$log" | python3 scripts/check-gametest-attempt.py "$rc"
+            local rc=0 status=0
+            ./gradlew runGameTestShard${{ matrix.shard }} -PgameTestShards=${{ strategy.job-total }} --console=plain > "$log" 2>&1 || rc=$?
+            python3 scripts/check-gametest-attempt.py "$rc" --report "$report" < "$log" || status=$?
+            cat "$report" 2>/dev/null || true
+            rm -f "$log"
+            return "$status"
           }
           run_shard || { echo "::warning::GameTests shard ${{ matrix.shard }} failed once, retrying"; rm -rf "run/shard-${{ matrix.shard }}/world" "run/shard-${{ matrix.shard }}/logs/latest.log"; run_shard; }
-      - name: Upload shard log
+      - name: Upload shard report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gametest-log-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
-          path: gametest-shard-${{ matrix.shard }}.log
+          path: build/diagnostics/gametest-shard-${{ matrix.shard }}.log
           retention-days: 7
           if-no-files-found: ignore
 

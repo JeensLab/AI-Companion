@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Check one GameTest attempt from stdin, before CI decides whether to retry."""
 
+from pathlib import Path
 import re
 import sys
 
 
-def check(lines, exit_code, expected=None):
-    selected = complete = passed = None
-    failed = None
+def check(lines, exit_code, expected=None, report=None):
+    selected = complete = passed = failed = None
+    selection_text = None
     failures = {}
     for line in lines:
         if "Game test selection:" in line:
+            selection = re.search(r"Game test selection: pool=\d+ selected=\d+ pool-required=\d+ selected-required=\d+", line)
+            selection_text = selection.group(0) if selection else None
             match = re.search(r"selected-required=(\d+)", line)
             selected = int(match[1]) if match else None
             complete = passed = failed = None
@@ -30,8 +33,24 @@ def check(lines, exit_code, expected=None):
             match = re.search(r"All (\d+) required tests passed", line)
             passed = int(match[1]) if match else None
 
-    if (exit_code == 0 and selected and selected == complete == passed and not failures and failed is None
-            and (expected is None or selected == expected)):
+    if report:
+        # Only the selection line, the totals and the failed test names leave CI; the full game log never does.
+        kept = []
+        if selection_text:
+            kept.append(selection_text)
+        if complete is not None:
+            kept.append(f"Game tests completed: {complete}")
+        if passed is not None:
+            kept.append(f"All {passed} required tests passed")
+        if failed is not None:
+            kept.append(f"{failed} required tests failed")
+        for method in failures:
+            kept.append(f"failed {method}")
+        Path(report).write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
+
+    ok = (exit_code == 0 and selected and selected == complete == passed and not failures and failed is None
+          and (expected is None or selected == expected))
+    if ok:
         return True
 
     if failed is not None and complete is not None and failed <= complete:
@@ -48,5 +67,15 @@ def check(lines, exit_code, expected=None):
 
 
 if __name__ == "__main__":
-    expected_count = int(sys.argv[2]) if len(sys.argv) > 2 else None
-    sys.exit(0 if check(sys.stdin, int(sys.argv[1]), expected_count) else 1)
+    args = sys.argv[1:]
+    report = None
+    if "--report" in args:
+        index = args.index("--report")
+        if index + 1 >= len(args):
+            sys.exit("--report needs a path")
+        report = args[index + 1]
+        del args[index:index + 2]
+    if not args:
+        sys.exit("usage: check-gametest-attempt.py EXIT_CODE [EXPECTED] [--report PATH]")
+    expected_count = int(args[1]) if len(args) > 1 else None
+    sys.exit(0 if check(sys.stdin, int(args[0]), expected_count, report) else 1)
