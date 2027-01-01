@@ -14,6 +14,10 @@ import java.util.function.Consumer;
 final class CompanionNavigation {
     private CompanionNavigation() { }
     static void tabs(Screen parent, String selected, int x, int y, int width, Consumer<Button> add) {
+        tabs(parent, selected, x, y, width, 20, add);
+    }
+
+    static void tabs(Screen parent, String selected, int x, int y, int width, int height, Consumer<Button> add) {
         String[] labels = selected.equals("Инвентарь") ? new String[]{"Задачи", "Чат"}
                 : new String[]{"Задачи", "Чат", "Инвентарь", "Настройки"};
         int tabWidth = (width - (labels.length - 1) * 3) / labels.length;
@@ -26,7 +30,7 @@ final class CompanionNavigation {
                     case "Инвентарь" -> inventory();
                     case "Настройки" -> show(new CompanionSettingsScreen(parent instanceof CompanionInventoryScreen ? new CompanionTasksScreen() : parent));
                 }
-            }).bounds(x + i * (tabWidth + 3), y, tabWidth, 20).build();
+            }).bounds(x + i * (tabWidth + 3), y, i == labels.length - 1 ? width - i * (tabWidth + 3) : tabWidth, height).build();
             button.active = !label.equals(selected);
             if (label.equals("Инвентарь")) refreshInventoryTab(button);
             add.accept(button);
