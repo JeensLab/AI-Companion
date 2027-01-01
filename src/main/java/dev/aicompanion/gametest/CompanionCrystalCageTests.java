@@ -46,6 +46,8 @@ public final class CompanionCrystalCageTests {
     @AfterBatch(batch = "cage_bare") public static void afterBare(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_stranded") public static void afterStranded(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_one_side") public static void afterOneSide(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "cage_scratch") public static void afterScratch(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "cage_hungry") public static void afterHungry(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_stop") public static void afterStop(ServerLevel level) { clean(level); }
 
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "cage_open")
@@ -106,6 +108,31 @@ public final class CompanionCrystalCageTests {
             c.teleportTo(down.x, down.y, down.z);
         });
         h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && c.isAlive(), CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c)));
+    }
+
+    /** Live, 01.01: a scratch kept him from a high column, too small for a meal, and it does not heal on an empty stomach: nine minutes by the cage with a bag of food. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "cage_scratch")
+    public static void aScratchIsEatenAwayBeforeTheColumn(GameTestHelper h) {
+        EndCrystal crystal = caged(h);
+        CompanionEntity c = scratched(h);
+        c.setItem(4, new ItemStack(Items.COOKED_CHICKEN, 4));
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && c.isAlive(), "health " + c.getHealth() + "; " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c)));
+    }
+
+    /** The same with nothing to eat: he does not wait in silence, the cage is the player's. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "cage_hungry")
+    public static void scratchedWithNothingToEatHeSaysTheCageIsThePlayers(GameTestHelper h) {
+        EndCrystal crystal = caged(h);
+        CompanionEntity c = scratched(h);
+        h.succeedWhen(() -> h.assertTrue(crystal.isAlive() && CompanionEndCrystals.said(c).contains("Кристалл в клетке — его только ты: залезть и разбить."), "Said " + CompanionEndCrystals.said(c)));
+    }
+
+    /** One health short of whole, and whole is what the column asks for. */
+    private static CompanionEntity scratched(GameTestHelper h) {
+        CompanionEntity c = fighter(h, true);
+        c.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(13);
+        c.setHealth(12);
+        return c;
     }
 
     @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "cage_off")
