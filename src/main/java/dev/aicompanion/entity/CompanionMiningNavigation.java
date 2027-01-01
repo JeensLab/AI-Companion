@@ -213,6 +213,8 @@ final class CompanionMiningNavigation {
             Vec3 foot = Vec3.atBottomCenterOf(pos);
             Vec3 eye = foot.add(0, owner.getEyeHeight(), 0);
             if ((chopLogs ? eye : foot).distanceToSqr(block.getCenter()) > reach * reach || !standable(owner, pos)) continue;
+            // The hand's own swing gate: a cell beside the block at the very edge of its reach is no stand if the swing cannot touch it.
+            if (!swingReach(eye, foot, block)) continue;
             if (avoidStandingOnTarget && new AABB(pos.getX() + .2, pos.getY(), pos.getZ() + .2,
                     pos.getX() + .8, pos.getY() + owner.getBbHeight(), pos.getZ() + .8).intersects(new AABB(block.above()).inflate(0, .1, 0))) continue;
             if (!visible(owner, eye, block)) {

@@ -389,6 +389,8 @@ public final class CompanionRoute {
         // stood within a step of it).
         CompanionReach.How how = CompanionReach.how(owner, (ServerLevel) owner.level(), block, 3.5D, true, false, owner.temporaryPillar.waySpan());
         CompanionReach.decision(owner, block, how);
+        // An ore's way answered WAIT: the order keeps choosing, and the wait belongs to the ore's own count.
+        if (how.way() == CompanionReach.Way.WAIT && w.job == CompanionWork.Job.ORE) w.oreWaitAnswers++;
         if (how.bridge()) return tickBridge(block);
         if (how.up()) return tickWay(pillar, block);
         if (how.way() == CompanionReach.Way.WALK || how.way() == CompanionReach.Way.ACROSS) {
