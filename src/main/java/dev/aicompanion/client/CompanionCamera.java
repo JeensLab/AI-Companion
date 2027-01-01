@@ -1,6 +1,5 @@
 package dev.aicompanion.client;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.math.Axis;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
@@ -29,14 +28,12 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
-import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import org.lwjgl.glfw.GLFW;
 
 /** A view through the owned companion's eyes. Neither entity changes position, orders or game mode. */
 @EventBusSubscriber(modid = AICompanionMod.MOD_ID, value = Dist.CLIENT)
 public final class CompanionCamera {
-    static final KeyMapping KEY = new KeyMapping("key.aicompanion." + CompanionAbilities.CAMERA_ACTION,
-            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y, AICompanionClient.KEY_CATEGORY);
+    static final KeyMapping KEY = new CompanionKey("key.aicompanion." + CompanionAbilities.CAMERA_ACTION, GLFW.GLFW_KEY_Y);
     private static CompanionEntity target;
     private static CameraType perspective;
     private static HitResult playerHit;

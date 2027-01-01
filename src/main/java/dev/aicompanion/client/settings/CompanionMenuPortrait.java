@@ -5,6 +5,7 @@ import com.mojang.math.Axis;
 import dev.aicompanion.CompanionExpression;
 import dev.aicompanion.client.CompanionOutfit;
 import dev.aicompanion.client.CompanionRenderer;
+import dev.aicompanion.client.CompanionSantaHatLayer;
 import dev.aicompanion.client.CompanionSkin;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -37,8 +38,10 @@ final class CompanionMenuPortrait {
         g.blit(CompanionMenuPage.VALLEY, x, y + 1, w, h - 1, 28, 0, 310, 256, 512, 256);
         g.fillGradient(x, y + 1, x + w, y + h, 0x7a17251f, 0xe1111c19);
         // Render the same mesh and atlas as the companion, including before a level exists.
-        float scale = frame.portraitScale();
-        float centerX = x + w / 2F, centerY = y + h / 2F;
+        boolean hat = CompanionSantaHatLayer.inSeason();
+        // With the hat he is a sixth taller: smaller and lower, so that it stays inside the frame.
+        float scale = frame.portraitScale() * (hat ? .85F : 1F);
+        float centerX = x + w / 2F, centerY = y + h / 2F + (hat ? .17F * scale : 0F);
         lookAtCursor(mx, my, centerX + .07F * scale, centerY - .78F * scale, scale);
         g.flush();
         var pose = g.pose();
@@ -61,6 +64,7 @@ final class CompanionMenuPortrait {
             var clothes = g.bufferSource().getBuffer(RenderType.entityTranslucent(CompanionOutfit.TEXTURE));
             portrait.renderOutfit(pose, clothes, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, -1);
         }
+        if (hat) CompanionSantaHatLayer.draw(pose, g.bufferSource(), LightTexture.FULL_BRIGHT, portrait.root().getChild("head"));
         g.flush();
         Lighting.setupFor3DItems();
         pose.popPose();

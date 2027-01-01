@@ -86,7 +86,7 @@ final class CompanionMenuButton extends Button {
             // The action hint is redundant on narrow buttons. Keep the label aligned with its neighbours.
             room = x + w - tx - 4;
         } else if (!value.isEmpty()) {
-            String display = font.plainSubstrByWidth(value, Math.min(130, room / 3));
+            String display = font.plainSubstrByWidth(value, Math.max(Math.min(130, room / 3), room - 12 - font.width(getMessage())));
             int valueWidth = font.width(display);
             g.drawString(font, display, x + w - 7 - valueWidth, y + (h - 8) / 2, active ? valueColor : MUTED, false);
             room -= valueWidth + 12;
