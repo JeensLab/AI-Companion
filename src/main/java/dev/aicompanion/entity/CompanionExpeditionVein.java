@@ -37,6 +37,9 @@ final class CompanionExpeditionVein {
     private final Set<BlockPos> opened = new LinkedHashSet<>();
     private final List<BlockPos> mined = new ArrayList<>();
     private int rock;
+    /** Where he stood, and how many blocks were broken, when no face left could be worked: it is not asked again every tick. */
+    private BlockPos waitedAt;
+    private int waitedBroken;
 
     CompanionExpeditionVein(CompanionWork w, CompanionExpeditionDig dig) {
         this.w = w;
@@ -54,6 +57,7 @@ final class CompanionExpeditionVein {
             opened.clear();
             rock = 0;
         }
+        waitedAt = null;
         mined.add(pos.immutable());
         w.mine.ownAir(pos);
         for (Direction side : Direction.values()) faces.add(pos.relative(side));
@@ -100,6 +104,7 @@ final class CompanionExpeditionVein {
 
     /** The next rock to open, or null; what may never be opened is dropped, what is out of sight now waits. The last pickaxe is not worn by it. */
     BlockPos face(ServerLevel level) {
+        if (!faces.isEmpty() && owner.blockPosition().equals(waitedAt) && dig.broken == waitedBroken) return null;
         if (rock >= MAX_ROCK || dig.pickaxesLeft() <= 1) faces.clear();
         if (faces.isEmpty()) return null;
         // A new order forgets the holes of the step before: they are no cave to shut.
@@ -118,6 +123,8 @@ final class CompanionExpeditionVein {
                     || CompanionShaftPlan.classify(level, feet, pos, air, avoid, null).kind() != CompanionShaftPlan.Kind.OK) { each.remove(); continue; }
             if (spot(level, pos, false) != null) { each.remove(); return pos; }
         }
+        waitedAt = feet.immutable();
+        waitedBroken = dig.broken;
         return null;
     }
 
