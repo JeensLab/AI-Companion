@@ -41,7 +41,7 @@ import java.util.Set;
 /**
  * The player sets a village building down before the companion builds it: nothing is placed or gathered until the placement is
  * confirmed, the server trusts nothing of what comes with the confirmation, and the building stands at the confirmed corner turned
- * the way the game's own placement of the template turns it. The ghost and the keys are client code and have no test here.
+ * the way the game's own placement of the template turns it. The ghost and the keys are client code: their pure placement state is checked in CompanionPlacementStateTests.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)

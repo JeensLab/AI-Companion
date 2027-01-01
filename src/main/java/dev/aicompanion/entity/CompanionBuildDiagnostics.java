@@ -30,8 +30,8 @@ final class CompanionBuildDiagnostics {
     private final CompanionHouse house;
     private final ServerLevel level;
     private final CompanionEntity owner;
-    private int routeChecks;
-    private int columnChecks;
+    private final CompanionBuildReasons.Budget routeBudget = new CompanionBuildReasons.Budget(ROUTE_CHECKS);
+    private final CompanionBuildReasons.Budget columnBudget = new CompanionBuildReasons.Budget(COLUMN_CHECKS);
     private Set<BlockPos> cells;
 
     private CompanionBuildDiagnostics(CompanionHouse house, ServerLevel level, CompanionEntity owner) { this.house = house; this.level = level; this.owner = owner; }
@@ -56,10 +56,10 @@ final class CompanionBuildDiagnostics {
         for (int index = 0; index < steps.size(); index++) if (!house.placed.get(index)) left.add(index);
         left.sort(Comparator.<Integer>comparingInt(index -> steps.get(index).stage()).thenComparingDouble(index -> owner.distanceToSqr(steps.get(index).pos().getCenter())));
         List<String> rows = new ArrayList<>();
-        for (int index : left.subList(0, Math.min(MAX_STEPS, left.size()))) rows.add(row(index, gate, loopStage));
+        for (int index : CompanionBuildReasons.upTo(left, MAX_STEPS)) rows.add(row(index, gate, loopStage));
         List<String> queued = new ArrayList<>();
         var queue = house.clearing.queued();
-        for (BlockPos pos : queue.subList(0, Math.min(MAX_QUEUE, queue.size()))) queued.add(queueRow(pos));
+        for (BlockPos pos : CompanionBuildReasons.upTo(queue, MAX_QUEUE)) queued.add(queueRow(pos));
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "build_blocked",
                 "entity", owner.getUUID(), "where", where, "message", message, "building", house.building.name(), "base", house.base.toShortString(),
                 "rotation", house.rotation.name(), "placed", house.placed.cardinality(), "total", house.total, "position", owner.blockPosition().toShortString(),
@@ -91,35 +91,35 @@ final class CompanionBuildDiagnostics {
      */
     private String reason(int index, CompanionHouse.Step step, int gate) {
         var steps = house.steps;
-        if (!house.order.affordable(step)) return "no_material" + (house.materials.cannotGet(step.item()) ? "(cannot_get)" : "");
-        if (step.stage() > gate) return "held_by_gate(gate=" + gate + ")";
-        if (!house.order.buildable(index, gate)) return "held_by_door";
+        if (!house.order.affordable(step)) return CompanionBuildReasons.noMaterial(house.materials.cannotGet(step.item()));
+        if (step.stage() > gate) return CompanionBuildReasons.heldByGate(gate);
+        if (!house.order.buildable(index, gate)) return CompanionBuildReasons.heldByDoor();
         if (house.room.skips(index, steps)) {
             Entity who = house.room.occupant(level, step);
-            return "occupied(" + (who == null ? "above_an_occupied_cell" : BuiltInRegistries.ENTITY_TYPE.getKey(who.getType()) + "@" + rel(who.blockPosition())) + ")";
+            return CompanionBuildReasons.occupied(who == null ? null : BuiltInRegistries.ENTITY_TYPE.getKey(who.getType()) + "@" + rel(who.blockPosition()));
         }
         if (!house.site.free(level, step)) return notFree(step);
-        if (!house.site.supported(level, step)) return "unsupported";
-        if (house.canPlaceFromHere(level, step)) return "placeable_now";
+        if (!house.site.supported(level, step)) return CompanionBuildReasons.unsupported();
+        if (house.canPlaceFromHere(level, step)) return CompanionBuildReasons.placeableNow();
         var stand = stand(step.pos(), step.second());
-        if (stand.feet.isEmpty()) return "no_stand_cell(rejected=" + stand.rejected + ")";
+        if (stand.feet.isEmpty()) return CompanionBuildReasons.noStandCell(stand.rejected);
         String route = route(stand.feet);
-        if (route.equals("ok")) return "route_ok(feet=" + stand.feet.size() + ")";
-        String head = "route_" + route + "(feet=" + stand.feet.size() + ")";
-        if (house.scaffolds >= CompanionHouse.MAX_SCAFFOLDS) return head + " scaffold_limit";
-        if (columnChecks++ >= COLUMN_CHECKS) return head + " column_unchecked";
+        if (CompanionBuildReasons.routeIsOk(route)) return CompanionBuildReasons.routeOk(stand.feet.size());
+        String head = CompanionBuildReasons.route(route, stand.feet.size());
+        if (house.scaffolds >= CompanionHouse.MAX_SCAFFOLDS) return CompanionBuildReasons.withScaffoldLimit(head);
+        if (!columnBudget.take()) return CompanionBuildReasons.withColumnUnchecked(head);
         return head + " " + column(step.pos(), step.second());
     }
 
     private String notFree(CompanionHouse.Step step) {
-        StringBuilder out = new StringBuilder("not_free(");
+        StringBuilder out = new StringBuilder();
         for (BlockPos cell : step.second() == null ? new BlockPos[]{step.pos()} : new BlockPos[]{step.pos(), step.second()}) {
             if (house.site.vacant(level, cell)) continue;
             BlockState state = level.getBlockState(cell);
             String why = house.clearing.obstruction(level, cell) == null ? "diggable" : "not_his";
             out.append(rel(cell)).append(' ').append(id(state)).append(' ').append(why).append(" in_sight=").append(house.visible(level, owner.getEyePosition(), cell)).append(' ');
         }
-        return out.toString().stripTrailing() + ")";
+        return CompanionBuildReasons.notFree(out.toString().stripTrailing());
     }
 
     // ---- where he could stand
@@ -147,9 +147,10 @@ final class CompanionBuildDiagnostics {
 
     /** ok / partial (a path that stops short) / none / busy (this tick's cells are spent) / unchecked (the checks of this event are used up). */
     private String route(Set<BlockPos> goals) {
-        if (routeChecks++ >= ROUTE_CHECKS || !(owner.getNavigation() instanceof CompanionNavigation nav)) return "unchecked";
+        if (!routeBudget.take() || !(owner.getNavigation() instanceof CompanionNavigation nav)) return CompanionBuildReasons.ROUTE_UNCHECKED;
         Path path = nav.search(goals, 0);
-        return path == CompanionNavigation.BUSY ? "busy" : path == null ? "none" : path.canReach() ? "ok" : "partial";
+        return path == CompanionNavigation.BUSY ? CompanionBuildReasons.ROUTE_BUSY : path == null ? CompanionBuildReasons.ROUTE_NONE
+                : path.canReach() ? CompanionBuildReasons.ROUTE_FOUND : CompanionBuildReasons.ROUTE_PARTIAL;
     }
 
     // ---- the dirt column
@@ -171,42 +172,42 @@ final class CompanionBuildDiagnostics {
         }
         grounds.sort(Comparator.<Ground>comparingInt(g -> -g.progress).thenComparingInt(Ground::levels).thenComparingDouble(g -> owner.distanceToSqr(g.pos.getCenter())));
         List<Ground> top = grounds.subList(0, Math.min(3, grounds.size()));
-        StringBuilder out = new StringBuilder();
-        if (!grounds.isEmpty() && grounds.get(0).progress == 5) {
+        List<String> best = new ArrayList<>();
+        for (Ground g : top) best.add(rel(g.pos) + " " + g.why);
+        String head;
+        if (!grounds.isEmpty() && grounds.get(0).progress == CompanionBuildReasons.GROUND_READY) {
             Ground ok = grounds.get(0);
             // The loop asks the way to the foot of the first five options; one is enough here.
             String foot = route(Set.of(ok.pos));
-            out.append(foot.equals("ok") ? "column_available" : "column_none(foot_route_" + foot + ")");
-        } else out.append("column_none");
-        out.append("(counts=").append(counts).append(" best=[");
-        for (Ground g : top) out.append(rel(g.pos)).append(' ').append(g.why).append("; ");
-        return out.toString().stripTrailing() + "])";
+            head = CompanionBuildReasons.routeIsOk(foot) ? CompanionBuildReasons.columnAvailable() : CompanionBuildReasons.columnNoneFoot(foot);
+        } else head = CompanionBuildReasons.columnNone();
+        return CompanionBuildReasons.column(head, counts, best);
     }
 
     /** How far a ground cell gets in the column search (progress 5: it would be an option); the reason where it stops. */
     private Ground ground(BlockPos ground, BlockPos pos, BlockPos second) {
-        if (!level.hasChunkAt(ground)) return new Ground(ground, 0, "unloaded", 0);
-        if (cells.contains(ground)) return new Ground(ground, 0, "ground_in_building", 0);
-        if (house.scaffoldTried.contains(ground)) return new Ground(ground, 0, "ground_tried", 0);
-        if (!level.getBlockState(ground.below()).isFaceSturdy(level, ground.below(), Direction.UP)) return new Ground(ground, 0, "no_floor", 0);
-        Ground best = new Ground(ground, 1, "cell_taken", 0);
+        if (!level.hasChunkAt(ground)) return new Ground(ground, CompanionBuildReasons.GROUND_UNLOADED, "unloaded", 0);
+        if (cells.contains(ground)) return new Ground(ground, CompanionBuildReasons.GROUND_UNLOADED, "ground_in_building", 0);
+        if (house.scaffoldTried.contains(ground)) return new Ground(ground, CompanionBuildReasons.GROUND_UNLOADED, "ground_tried", 0);
+        if (!level.getBlockState(ground.below()).isFaceSturdy(level, ground.below(), Direction.UP)) return new Ground(ground, CompanionBuildReasons.GROUND_UNLOADED, "no_floor", 0);
+        Ground best = new Ground(ground, CompanionBuildReasons.GROUND_TAKEN, "cell_taken", 0);
         for (int levels = 1; levels <= CompanionScaffold.MAX_HEIGHT; levels++) {
             BlockPos block = ground.above(levels - 1);
             BlockState state = level.getBlockState(block);
             if (cells.contains(block) || !level.getFluidState(block).isEmpty() || !state.canBeReplaced() || !state.getCollisionShape(level, block).isEmpty()) {
                 // The column cannot go higher: what the best level reached stays.
-                return levels == 1 ? new Ground(ground, 1, "cell_taken:" + id(state) + "@" + rel(block), 1) : best;
+                return levels == 1 ? new Ground(ground, CompanionBuildReasons.GROUND_TAKEN, "cell_taken:" + id(state) + "@" + rel(block), 1) : best;
             }
             BlockPos feet = ground.above(levels);
             Ground here;
-            if (cells.contains(feet) || cells.contains(feet.above())) here = new Ground(ground, 2, "feet_in_building@" + rel(feet), levels);
-            else if (!level.hasChunkAt(feet.above())) here = new Ground(ground, 2, "unloaded_above", levels);
-            else if (!level.noCollision(new AABB(feet.getX(), feet.getY(), feet.getZ(), feet.getX() + 1, feet.getY() + 2, feet.getZ() + 1))) here = new Ground(ground, 2, "no_headroom:" + blocking(feet), levels);
+            if (cells.contains(feet) || cells.contains(feet.above())) here = new Ground(ground, CompanionBuildReasons.GROUND_BLOCKED, "feet_in_building@" + rel(feet), levels);
+            else if (!level.hasChunkAt(feet.above())) here = new Ground(ground, CompanionBuildReasons.GROUND_BLOCKED, "unloaded_above", levels);
+            else if (!level.noCollision(new AABB(feet.getX(), feet.getY(), feet.getZ(), feet.getX() + 1, feet.getY() + 2, feet.getZ() + 1))) here = new Ground(ground, CompanionBuildReasons.GROUND_BLOCKED, "no_headroom:" + blocking(feet), levels);
             else {
                 AABB body = new AABB(ground.getX() + .2, feet.getY(), ground.getZ() + .2, ground.getX() + .8, feet.getY() + owner.getBbHeight(), ground.getZ() + .8);
-                if (body.intersects(new AABB(pos)) || second != null && body.intersects(new AABB(second))) here = new Ground(ground, 3, "body_in_block", levels);
-                else if (!house.visible(level, Vec3.atBottomCenterOf(feet).add(0, owner.getEyeHeight(), 0), pos)) here = new Ground(ground, 4, "not_visible", levels);
-                else return new Ground(ground, 5, "option(levels=" + levels + ")", levels);
+                if (body.intersects(new AABB(pos)) || second != null && body.intersects(new AABB(second))) here = new Ground(ground, CompanionBuildReasons.GROUND_BODY, "body_in_block", levels);
+                else if (!house.visible(level, Vec3.atBottomCenterOf(feet).add(0, owner.getEyeHeight(), 0), pos)) here = new Ground(ground, CompanionBuildReasons.GROUND_NOT_VISIBLE, "not_visible", levels);
+                else return new Ground(ground, CompanionBuildReasons.GROUND_READY, "option(levels=" + levels + ")", levels);
             }
             if (here.progress > best.progress || best.levels == 0) best = here;
         }
