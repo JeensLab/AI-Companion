@@ -13,10 +13,11 @@ final class DogSpecies extends PetSpecies {
             "А наш пёс чем плох? Я бы его ни на кого не променял.",
             "Есть у нас собака. Отличный напарник для прогулок!"
     };
-    private static final CompanionPet.Words WORDS = new CompanionPet.Words(
-            "(?:пес|песик|щенок|волк)", "(?:собака|собачка)", "(?:пса|песика|щенка|волка)", "(?:собаку|собачку)",
+    private static final CompanionPet.PetNames PET_NAMES = new CompanionPet.PetNames(
+            "(?:пес|песик|щенок|волк)", "(?:собака|собачка)", "(?:пса|песика|щенка|волка)", "(?:собаку|собачку)");
+    private static final CompanionPet.BaitWords BAIT_WORDS = new CompanionPet.BaitWords(
             "кости|кость|косточка|косточки", "костей|кости|кость|косточки|косточек",
-            "кость|кости|костями|косточку", "кости|кость|за костями", "", false, false);
+            "кость|кости|костями|косточку", "кости|кость|за костями");
 
     @Override String id() { return "dog"; }
     @Override String habitat() { return "village"; }
@@ -41,7 +42,7 @@ final class DogSpecies extends PetSpecies {
 
     @Override String disabledLine() { return "«Своя собака» выключена в настройках поведения."; }
 
-    @Override String noStrayLine(boolean onlyPets, int turn) {
+    @Override String noStrayLine(boolean onlyPets) {
         return onlyPets ? "Тут есть собаки, но все уже с хозяевами." : "Рядом не нашёл дикого волка, которого можно приручить.";
     }
 
@@ -66,12 +67,11 @@ final class DogSpecies extends PetSpecies {
     }
 
     @Override String answerCancelled() { return "Ладно, займёмся собакой в другой раз."; }
-    @Override String habitatPlace() { return "деревня"; }
-    @Override String habitatPhrase() { return "в деревне"; }
     @Override String giftLine() { return "Кинь мне пару костей или положи их в мою сумку."; }
     @Override String tamedLine() { return "Получилось! Теперь у нас своя собака."; }
     @Override String foundPetLine(boolean onShoulder) { return "Вот наша собака, я её нашёл!"; }
-    @Override CompanionPet.Words words() { return WORDS; }
+    @Override CompanionPet.PetNames petNames() { return PET_NAMES; }
+    @Override CompanionPet.BaitWords baitWords() { return BAIT_WORDS; }
 
     @Override void setSitting(CompanionEntity owner, TamableAnimal animal, boolean sit) {
         animal.setOrderedToSit(sit);

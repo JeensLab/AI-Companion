@@ -11,10 +11,25 @@ public enum CompanionPet {
 
     public enum Question { BAIT, BAIT_PERMISSION, HABITAT_PERMISSION, HABITAT_SEARCH }
 
-    /** The words the player calls this pet by, and how the bait is named in an answer. */
-    public record Words(String male, String female, String maleObject, String femaleObject,
-                        String bait, String unavailable, String supplies, String search,
-                        String catExtra, boolean cat, boolean parrot) { }
+    /**
+     * Words the player calls this pet by, as regular-expression alternatives.
+     *
+     * @param male masculine nominative form, e.g. «кот»
+     * @param female feminine nominative form, e.g. «кошка»
+     * @param maleObject masculine object form used after a verb, e.g. «кота»
+     * @param femaleObject feminine object form used after a verb, e.g. «кошку»
+     */
+    public record PetNames(String male, String female, String maleObject, String femaleObject) { }
+
+    /**
+     * Words a reply uses for this pet's bait, as regular-expression alternatives.
+     *
+     * @param bait the bait offered or given, e.g. «кости|кость»
+     * @param unavailable genitive forms after «нет» or «не осталось», e.g. «костей»
+     * @param supplies forms the player can hand over, e.g. «кость|кости»
+     * @param search forms after «поискать» or «посмотреть», e.g. «кости|за костями»
+     */
+    public record BaitWords(String bait, String unavailable, String supplies, String search) { }
 
     public static final int MIN_SEARCH_RADIUS = 32, DEFAULT_SEARCH_RADIUS = 64, MAX_SEARCH_RADIUS = 128;
 
@@ -67,8 +82,47 @@ public enum CompanionPet {
         return species.bait(items);
     }
 
-    public Words words() {
-        return species.words();
+    public PetNames petNames() {
+        return species.petNames();
+    }
+
+    public BaitWords baitWords() {
+        return species.baitWords();
+    }
+
+    /** Extra regex alternative after the name forms when the player reports seeing the animal. */
+    public String sightingExtra() {
+        return species.sightingExtra();
+    }
+
+    /** The animal regex accepted in a search request. */
+    public String searchAnimal(String animal) {
+        return species.searchAnimal(animal);
+    }
+
+    /** Whether the reply says the whole bait was eaten. */
+    public boolean saysBaitEaten(String reply) {
+        return species.saysBaitEaten(reply);
+    }
+
+    /** Whether the text asks to look for this pet in the jungle. */
+    public boolean asksJungleSearch(String text, String animal) {
+        return species.asksJungleSearch(text, animal);
+    }
+
+    /** Whether the text cancels adoption without naming the animal. */
+    public boolean cancelsWithoutNoun(String text) {
+        return species.cancelsWithoutNoun(text);
+    }
+
+    /** Whether the text asks to carry this pet on the shoulder. */
+    public boolean asksShoulderRide(String text, String animal) {
+        return species.asksShoulderRide(text, animal);
+    }
+
+    /** Whether «хочу завести …» is understood for this pet. */
+    public boolean acceptsWishToAdopt() {
+        return species.acceptsWishToAdopt();
     }
 
     boolean isStray(TamableAnimal pet) {

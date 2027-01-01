@@ -32,6 +32,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionCatTests {
+    private static final String NO_CAT_NEARBY = "Рядом не вижу бездомной кошки. Если встретишь одну, позови меня.";
+    private static final String NO_CAT_QUIET = "Тут тихо, даже мяуканья не слышно. Бездомных кошек рядом не нашёл.";
+
     @GameTest(template = "large_search", timeoutTicks = 600, attempts = 2)
     public static void luresRealCatAndItFollowsCompanionAwayFromPlayer(GameTestHelper h) {
         var companion = fixture(h, false, false);
@@ -288,6 +291,32 @@ public final class CompanionCatTests {
         });
     }
 
+    @GameTest(template = "large_search", timeoutTicks = 120, batch = "cat_no_stray_rotation")
+    public static void noStrayRotationSkipsOnlyPetsAnswers(GameTestHelper h) {
+        var companion = fixture(h, false, false);
+        var player = player(h, companion);
+        String first = CompanionEvents.executeAction(player, "tame_cat", "", 1).message();
+        h.assertTrue(isNoCatLine(first), "Did not report a missing cat: " + first);
+        Cat cat = stray(h);
+        cat.tame(player);
+        cat.setOrderedToSit(true);
+        String onlyPets = CompanionEvents.executeAction(player, "tame_cat", "", 1).message();
+        h.assertTrue(onlyPets.contains("у каждого уже есть дом"), "Did not report a tamed cat: " + onlyPets);
+        cat.discard();
+        String second = CompanionEvents.executeAction(player, "tame_cat", "", 1).message();
+        h.assertTrue(second.equals(otherNoCatLine(first)),
+                "Only-pets refusal advanced the no-cat rotation: «" + first + "» then «" + second + "»");
+        h.succeed();
+    }
+
+    private static String otherNoCatLine(String line) {
+        return line.equals(NO_CAT_NEARBY) ? NO_CAT_QUIET : NO_CAT_NEARBY;
+    }
+
+    private static boolean isNoCatLine(String line) {
+        return line.equals(NO_CAT_NEARBY) || line.equals(NO_CAT_QUIET);
+    }
+
     @GameTest(template = "empty")
     public static void missingCatReportKeepsTheVillageSuggestion(GameTestHelper h) {
         String reason = "Что-то ни одного усатого не видно. Может, в деревне посмотрим?";
@@ -361,7 +390,7 @@ public final class CompanionCatTests {
     public static void missingCatEndsTheOrderWithoutStartingATrip(GameTestHelper h) {
         var companion = fixture(h, true, true);
         var reply = CompanionEvents.executeAction(player(h, companion), action("Найди кошку"), "", 1);
-        h.assertTrue(!reply.success() && reply.message().contains("Рядом не вижу бездомной кошки"),
+        h.assertTrue(!reply.success() && isNoCatLine(reply.message()),
                 "Did not report the local search result: " + reply.message());
         h.runAfterDelay(30, () -> {
             h.assertTrue(!companion.hasActiveWorkOrder() && !hasBobber(h, companion)

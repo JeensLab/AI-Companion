@@ -6,8 +6,11 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-/** The cat: raw fish, a village search and the three-step grumble of its own. */
+/** The cat: raw fish, a village search and its own praise and refusal lines. */
 final class CatSpecies extends PetSpecies {
+    private static final String CAT_ALIAS = "ката";
+    private static final String BAIT_EATEN = "(?:я )?(?:всю съел|все съел|рыбу съел)";
+    private static final String DEFERRED_ADOPTION = "(?:ладно |давай )?потом заведем";
     private static final String[] PRAISE = {
             "Так у нас уже есть кот. Ты посмотри, какие у него усы!",
             "У нас свой есть, домашний. Я бы нашего мурлыку ни на кого не променял.",
@@ -18,10 +21,13 @@ final class CatSpecies extends PetSpecies {
             "Рядом не вижу бездомной кошки. Если встретишь одну, позови меня.",
             "Тут тихо, даже мяуканья не слышно. Бездомных кошек рядом не нашёл."
     };
-    private static final CompanionPet.Words WORDS = new CompanionPet.Words(
-            "(?:кот|котик|котенок)", "(?:кошка|кошечка)", "(?:кота|котика|котенка)", "(?:кошку|кошечку)",
+    private static final CompanionPet.PetNames PET_NAMES = new CompanionPet.PetNames(
+            "(?:кот|котик|котенок)", "(?:кошка|кошечка)", "(?:кота|котика|котенка)", "(?:кошку|кошечку)");
+    private static final CompanionPet.BaitWords BAIT_WORDS = new CompanionPet.BaitWords(
             "рыба|треска|лосось", "рыбы|рыба|трески|треска|лосося|лосось",
-            "рыбу|рыбой|треску|треской|лосося|лососем", "рыбу|треску|лосося|за рыбой", "|ката", true, false);
+            "рыбу|рыбой|треску|треской|лосося|лососем", "рыбу|треску|лосося|за рыбой");
+
+    private int emptyLine;
 
     @Override String id() { return "cat"; }
     @Override String habitat() { return "village"; }
@@ -51,11 +57,11 @@ final class CatSpecies extends PetSpecies {
 
     @Override String disabledLine() { return "«Свой кот» выключен в настройках поведения."; }
 
-    @Override String noStrayLine(boolean onlyPets, int turn) {
-        return onlyPets ? "Тут усатые есть, но у каждого уже есть дом." : NO_CAT[Math.floorMod(turn, NO_CAT.length)];
+    @Override String noStrayLine(boolean onlyPets) {
+        if (onlyPets) return "Тут усатые есть, но у каждого уже есть дом.";
+        return NO_CAT[Math.floorMod(emptyLine++, NO_CAT.length)];
     }
 
-    @Override String missingPetNoun() { return whom(); }
     @Override String habitatSearchText() { return "Ищу бездомную кошку в деревне."; }
     @Override String luringText() { return "Подманиваю кота рыбой."; }
     @Override String habitatTimeout() { return "В деревне бездомной кошки пока не нашёл."; }
@@ -75,10 +81,15 @@ final class CatSpecies extends PetSpecies {
     }
 
     @Override String answerCancelled() { return "Ладно, займёмся котом в другой раз."; }
-    @Override String habitatPlace() { return "деревня"; }
-    @Override String habitatPhrase() { return "в деревне"; }
     @Override String giftLine() { return "Кинь мне пару сырых рыбок или положи их в мою сумку."; }
     @Override String tamedLine() { return "Получилось! Теперь у нас свой кот."; }
     @Override String foundPetLine(boolean onShoulder) { return "Вот наш мурлыка, я его нашёл!"; }
-    @Override CompanionPet.Words words() { return WORDS; }
+    @Override CompanionPet.PetNames petNames() { return PET_NAMES; }
+    @Override CompanionPet.BaitWords baitWords() { return BAIT_WORDS; }
+
+    @Override String sightingExtra() { return "|" + CAT_ALIAS; }
+    @Override String searchAnimal(String animal) { return "(?:" + animal + "|" + CAT_ALIAS + ")"; }
+    @Override boolean saysBaitEaten(String reply) { return reply.matches(BAIT_EATEN); }
+    @Override boolean cancelsWithoutNoun(String text) { return text.matches(DEFERRED_ADOPTION); }
+    @Override boolean acceptsWishToAdopt() { return true; }
 }

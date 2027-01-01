@@ -7,6 +7,7 @@ import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.animal.Parrot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -14,19 +15,24 @@ import net.minecraft.world.item.Items;
 /** The parrot: seeds, a jungle search and a bird that flies down to the hand. */
 final class ParrotSpecies extends PetSpecies {
     private static final int LURE_RADIUS = 12;
+    private static final int LURE_GOAL_PRIORITY = 1;
+    private static final int TAME_ROLL_BOUND = 10;
+    private static final double HAND_DROP = .45;
+    private static final double FLY_SPEED = .8;
     private static final String[] PRAISE = {
             "У нас уже есть свой попугай. Видел, какое у него оперение?",
             "Наш пернатый уже с нами. И слух у него получше моего!",
             "Есть у нас попугай. Отличный попутчик, особенно когда дорога длинная."
     };
-    private static final CompanionPet.Words WORDS = new CompanionPet.Words(
-            "(?:попугай|попугайчик)", "(?:птица|птичка)", "(?:попугая|попугайчика)", "(?:птицу|птичку)",
+    private static final CompanionPet.PetNames PET_NAMES = new CompanionPet.PetNames(
+            "(?:попугай|попугайчик)", "(?:птица|птичка)", "(?:попугая|попугайчика)", "(?:птицу|птичку)");
+    private static final CompanionPet.BaitWords BAIT_WORDS = new CompanionPet.BaitWords(
             "семена|семечки", "семян|семена|семечек|семечки",
-            "семена|семенами|семечки|семечками", "семена|семечки|за семенами|за семечками", "", false, true);
+            "семена|семенами|семечки|семечками", "семена|семечки|за семенами|за семечками");
 
     @Override String id() { return "parrot"; }
     @Override String habitat() { return "jungle"; }
-    @Override Class<? extends TamableAnimal> animal() { return net.minecraft.world.entity.animal.Parrot.class; }
+    @Override Class<? extends TamableAnimal> animal() { return Parrot.class; }
     @Override String about() { return "попугае"; }
     @Override String whom() { return "попугая"; }
 
@@ -55,11 +61,10 @@ final class ParrotSpecies extends PetSpecies {
 
     @Override String disabledLine() { return "«Свой попугай» выключен в настройках поведения."; }
 
-    @Override String noStrayLine(boolean onlyPets, int turn) {
+    @Override String noStrayLine(boolean onlyPets) {
         return onlyPets ? "Все попугаи поблизости уже ручные." : "Диких попугаев рядом не вижу. Они водятся в джунглях.";
     }
 
-    @Override String missingPetNoun() { return whom(); }
     @Override String destination() { return "джунгли"; }
     @Override String habitatSearchText() { return "Ищу дикого попугая в джунглях."; }
     @Override String luringText() { return "Подманиваю попугая семенами."; }
@@ -89,7 +94,19 @@ final class ParrotSpecies extends PetSpecies {
         return onShoulder ? "Наш попугай у меня на плече!" : "А вот и наш попугай!";
     }
 
-    @Override CompanionPet.Words words() { return WORDS; }
+    @Override CompanionPet.PetNames petNames() { return PET_NAMES; }
+    @Override CompanionPet.BaitWords baitWords() { return BAIT_WORDS; }
+
+    @Override boolean asksJungleSearch(String text, String animal) {
+        return text.matches("(?:пошли|пойдем|давай) (?:в джунгли (?:искать|поискать) " + animal
+                + "|(?:искать|поискать) " + animal + " в джунглях)|(?:найди|поищи) " + animal + " в джунглях");
+    }
+
+    @Override boolean asksShoulderRide(String text, String animal) {
+        return text.matches("(?:позови|возьми|посади) " + animal + " (?:себе )?на плечо");
+    }
+
+    @Override boolean acceptsWishToAdopt() { return true; }
 
     @Override boolean atHabitat(ServerLevel level, CompanionEntity owner) {
         return level.getBiome(owner.blockPosition()).is(BiomeTags.IS_JUNGLE);
@@ -97,24 +114,22 @@ final class ParrotSpecies extends PetSpecies {
 
     @Override int lureRadius() { return LURE_RADIUS; }
     @Override double feedReach() { return LURE_RADIUS; }
-    @Override int lureGoalPriority() { return 1; }
+    @Override int lureGoalPriority() { return LURE_GOAL_PRIORITY; }
     @Override EnumSet<Goal.Flag> lureFlags() { return EnumSet.of(Goal.Flag.MOVE); }
     @Override int lureCanUseRadius() { return LURE_RADIUS; }
     @Override boolean requiresUpdateEveryTick() { return true; }
 
-    @Override void lureTick(TamableAnimal animal, CompanionEntity owner) {
-        animal.getLookControl().setLookAt(owner, 30, 30);
-        if (animal.distanceToSqr(owner) <= 1.5 * 1.5) { animal.getNavigation().stop(); return; }
+    @Override void lureMove(TamableAnimal animal, CompanionEntity owner) {
         // Flying paths may end in a treetop. Fly toward the visible food with the bird's own movement controller.
-        var hand = owner.getEyePosition().subtract(0, .45, 0);
+        var hand = owner.getEyePosition().subtract(0, HAND_DROP, 0);
         if (animal.level().noBlockCollision(animal, animal.getBoundingBox().move(hand.subtract(animal.position())))) {
             animal.getNavigation().stop();
-            animal.getMoveControl().setWantedPosition(hand.x, hand.y, hand.z, .8);
+            animal.getMoveControl().setWantedPosition(hand.x, hand.y, hand.z, FLY_SPEED);
         }
     }
 
     @Override void lureSound(TamableAnimal animal) { animal.playSound(SoundEvents.PARROT_EAT, 1, 1); }
-    @Override int tameRollBound() { return 10; }
+    @Override int tameRollBound() { return TAME_ROLL_BOUND; }
 
     @Override void setSitting(CompanionEntity owner, TamableAnimal animal, boolean sit) {
         if (sit && animal.getVehicle() == owner) animal.stopRiding();

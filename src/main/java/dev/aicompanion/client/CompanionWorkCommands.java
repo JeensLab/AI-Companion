@@ -563,9 +563,9 @@ public final class CompanionWorkCommands {
 
     public static String petSighting(String text, CompanionPet kind, String name) {
         String value = petReplyWords(text, name);
-        var words = kind.words();
-        String mentioned = "(?:его|ее|он|она|" + words.male() + "|" + words.female() + "|" + words.maleObject() + "|" + words.femaleObject()
-                + words.catExtra() + ")";
+        var names = kind.petNames();
+        String mentioned = "(?:его|ее|он|она|" + names.male() + "|" + names.female() + "|" + names.maleObject() + "|" + names.femaleObject()
+                + kind.sightingExtra() + ")";
         String seen = "(?:нашел|нашла|вижу|заметил|заметила)";
         if (value.matches("(?:я )?(?:" + seen + "(?: " + mentioned + ")?|" + mentioned + " " + seen
                 + ")|(?:вот|вон) " + mentioned)) return "found";
@@ -576,7 +576,7 @@ public final class CompanionWorkCommands {
         String value = petReplyWords(text, name);
         String refusalPrefix = "(?:да )?(?:(?:неа?|нету?) )*";
         if (value.matches(refusalPrefix + "(?:не надо|давай потом|передумал|потом заведем|ладно потом заведем)")) return "cancel";
-        var words = kind.words();
+        var words = kind.baitWords();
         if (searchPermission) {
             if (value.matches(refusalPrefix + "(?:не ходи|не ищи|не надо (?:искать|ходить))")) return "cancel";
             if (petSearchApproved(value, words.search())) return "search";
@@ -589,13 +589,13 @@ public final class CompanionWorkCommands {
         String noBeforeItem = "(?:" + owner + " )?" + absence + "(?: " + owner + ")?(?: " + item + ")?";
         String noAfterItem = "(?:" + owner + " )?" + item + "(?: " + owner + ")? (?:" + absence + "|(?:за)?кончил(?:ась|ся|ись))";
         if (value.matches("неа?|(?:да )?(?:(?:неа?|нету?) )?(?:" + noBeforeItem + "|" + noAfterItem + ")")
-                || words.cat() && value.matches("(?:я )?(?:всю съел|все съел|рыбу съел)")) return searchPermission ? "cancel" : "no";
+                || kind.saysBaitEaten(value)) return searchPermission ? "cancel" : "no";
         if (value.matches("держи|на|дал|передал|вот (?:тебе )?(?:" + bait + ")")) return "gift";
         if (value.matches("да|ага|угу|(?:да )?(?:у меня )?есть(?: (?:" + bait + "))?")) return searchPermission ? "search" : "yes";
         return "";
     }
 
-    private static boolean petBaitWithheld(String value, CompanionPet.Words words) {
+    private static boolean petBaitWithheld(String value, CompanionPet.BaitWords words) {
         String item = "(?:" + words.bait() + ")";
         String have = "(?:(?:у меня )?есть(?: " + item + ")?|" + item + " (?:у меня )?есть)";
         String transferObject = "(?:тебе|их|ее|его|ей|ею|ими|" + words.supplies() + ")";
@@ -616,25 +616,23 @@ public final class CompanionWorkCommands {
     }
 
     private static PlannedAction pet(String text, CompanionPet kind) {
-        var words = kind.words();
-        boolean cat = words.cat(), parrot = words.parrot();
-        String male = words.male(), female = words.female();
-        String maleObject = words.maleObject(), femaleObject = words.femaleObject();
+        var names = kind.petNames();
+        String male = names.male(), female = names.female();
+        String maleObject = names.maleObject(), femaleObject = names.femaleObject();
         String animal = "(?:" + maleObject + "|" + femaleObject + ")";
         String ourPet = "(?:(?:наш )?" + male + "|(?:наша )?" + female + ")";
         String ourAnimal = "(?:(?:нашего|нашу|своего|свою) )?" + animal;
-        String searchAnimal = words.catExtra().isEmpty() ? animal : "(?:" + animal + words.catExtra() + ")";
+        String searchAnimal = kind.searchAnimal(animal);
         if (text.matches("(?:давай(?: (?:пошли|пойдем|погнали))?|пошли|пойдем|погнали) "
                 + "(?:(?:искать|поискать) " + searchAnimal + "|" + searchAnimal + " (?:искать|поискать))"))
             return new PlannedAction("tame_" + kind.id, 0, 1, kind.habitat);
-        if (parrot && text.matches("(?:пошли|пойдем|давай) (?:в джунгли (?:искать|поискать) " + animal
-                + "|(?:искать|поискать) " + animal + " в джунглях)|(?:найди|поищи) " + animal + " в джунглях"))
+        if (kind.asksJungleSearch(text, animal))
             return new PlannedAction("tame_parrot", 0, 1, kind.habitat);
         if (text.matches("где " + ourPet)) return new PlannedAction("pet_location", 0, 1, kind.id);
         if (text.matches("(?:у тебя|у нас) (?:уже )?есть (?:(?:свой )?" + male + "|(?:своя )?" + female + ")|как там " + ourPet))
             return new PlannedAction(kind.id + "_status", 0, 1);
         if (text.matches("(?:не приручай|не заводи|забудь про|хватит искать) " + animal + "|(?:ладно |давай )?потом заведем " + animal)
-                || cat && text.matches("(?:ладно |давай )?потом заведем"))
+                || kind.cancelsWithoutNoun(text))
             return new PlannedAction(kind.id + "_cancel", 0, 1);
         if (text.matches("(?:найди|поищи|проверь где) (?:(?:нашего|своего) " + maleObject + "|(?:нашу|свою) " + femaleObject + ")"))
             return new PlannedAction("find_" + kind.id, 0, 1);
@@ -642,13 +640,13 @@ public final class CompanionWorkCommands {
             return new PlannedAction("sit_" + kind.id, 0, 1, "home");
         if (text.matches("(?:оставь|посади) " + ourAnimal + "(?: сидеть| здесь)?"))
             return new PlannedAction("sit_" + kind.id, 0, 1);
-        if (parrot && text.matches("(?:позови|возьми|посади) " + ourAnimal + " (?:себе )?на плечо"))
+        if (kind.asksShoulderRide(text, ourAnimal))
             return new PlannedAction("follow_parrot", 0, 1);
         if (text.matches("(?:позови|возьми с собой) " + ourAnimal + "|возьми " + ourAnimal + " с собой|пусть " + ourPet + " идет за тобой"))
             return new PlannedAction("follow_" + kind.id, 0, 1);
         if (text.matches("(?:(?:давай )?(?:заведем|приручим|найдем|возьмем)|(?:приручи|заведи|найди|поищи))(?: (?:себе|нам|бездомного|дикого|бездомную|дикую)){0,2} " + animal
                 + "(?: (?:рядом|поблизости))?|хочу чтобы у тебя (?:был " + male + "|была " + female + ")")
-                || (cat || parrot) && text.matches("(?:(?:я )?хочу|надо|нужно) (?:(?:завести|приручить) " + animal + "|" + animal + " (?:завести|приручить))"))
+                || kind.acceptsWishToAdopt() && text.matches("(?:(?:я )?хочу|надо|нужно) (?:(?:завести|приручить) " + animal + "|" + animal + " (?:завести|приручить))"))
             return new PlannedAction("tame_" + kind.id, 0, 1);
         return null;
     }

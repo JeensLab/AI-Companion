@@ -39,7 +39,7 @@ final class CompanionPetWork {
     private BlockPos searchOrigin, lastSeen, home;
     private Lure lure;
     private long stageUntil, nextFeed, nextBaitScan, nextHabitatScan, nextTry, noWayUntil;
-    private int fed, wrongBaitBefore, praiseLine, emptyLine;
+    private int fed, wrongBaitBefore, praiseLine;
     private boolean enabled = true;
     private boolean canFindOwnBait;
 
@@ -133,7 +133,7 @@ final class CompanionPetWork {
             }
             boolean onlyPets = !level.getEntitiesOfClass(kind.animal, new AABB(owner.blockPosition()).inflate(searchRadius),
                     other -> other.isAlive() && other.isTame() && other.distanceToSqr(owner) <= searchRadius * searchRadius).isEmpty();
-            return CompanionActionResult.failed(species.noStrayLine(onlyPets, emptyLine++));
+            return CompanionActionResult.failed(species.noStrayLine(onlyPets));
         }
         beginTaming(level, animal, owner.blockPosition());
         return null;
