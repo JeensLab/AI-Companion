@@ -21,6 +21,7 @@ final class CompanionObtainExpander {
     private CompanionObtainExpander() { }
 
     static CompanionPlanRunner.Expansion expand(CompanionEntity companion, PlannedAction action, boolean newOnly, boolean ownBuilds, Set<String> barren) {
+        companion.breaksPlanks(PlannedAction.STANDING.equals(action.slot()));
         if ("obtain_item".equals(action.type()) && action.count() == CompanionWork.ALL_VISIBLE) return visible(companion, action);
 
         ServerLevel level = (ServerLevel) companion.level();
@@ -51,11 +52,13 @@ final class CompanionObtainExpander {
     private static CompanionPlanRunner.Expansion visible(CompanionEntity companion, PlannedAction action) {
         var counts = CompanionGroupLookup.visibleCounts(companion, action.item());
         counts.entrySet().removeIf(entry -> entry.getValue() <= 0);
-        if (counts.isEmpty()) return new CompanionPlanRunner.Expansion(List.of(), "Не нашёл рядом подходящих блоков.");
+        if (counts.isEmpty()) return new CompanionPlanRunner.Expansion(List.of(), CompanionGroupLookup.noneVisible(companion));
 
         List<PlannedAction> all = new ArrayList<>();
         for (var entry : counts.entrySet()) {
-            all.add(new PlannedAction("gather_block", 0, entry.getValue(), entry.getKey()));
+            // A step gathers at most a stack: more that stands is taken in several.
+            for (int left = entry.getValue(); left > 0; left -= 64)
+                all.add(new PlannedAction("gather_block", 0, Math.min(64, left), entry.getKey()));
             all.add(new PlannedAction("verify_item", 0, entry.getValue(), entry.getKey()));
         }
         return new CompanionPlanRunner.Expansion(List.copyOf(all), null);

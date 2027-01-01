@@ -648,9 +648,9 @@ public final class CompanionObtainTests {
         });
     }
 
-    /** Planks lying about him are gathered as planks: the chain plans the block and the picking knows its own blocks. */
+    /** Standing planks are somebody's build, on record or not: an order for planks leaves them (432). */
     @GameTest(template = "empty", timeoutTicks = 1200)
-    public static void planksBlocksAboutHimAreGathered(GameTestHelper h) {
+    public static void planksBlocksAboutHimAreLeft(GameTestHelper h) {
         ground(h);
         CompanionEntity companion = spawn(h);
         h.setBlock(new BlockPos(15, GROUND + 1, 16), Blocks.OAK_PLANKS);
@@ -659,7 +659,8 @@ public final class CompanionObtainTests {
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             String report = future.join().report();
-            h.assertTrue(count(companion, Items.OAK_PLANKS) == 2, "Not two planks gathered: " + count(companion, Items.OAK_PLANKS) + ", " + report);
+            h.assertTrue(h.getBlockState(new BlockPos(15, GROUND + 1, 16)).is(Blocks.OAK_PLANKS)
+                    && h.getBlockState(new BlockPos(16, GROUND + 1, 16)).is(Blocks.OAK_PLANKS), "Standing planks were broken: " + report);
         });
     }
 
@@ -754,9 +755,9 @@ public final class CompanionObtainTests {
         });
     }
 
-    /** Review 6481785237 (2): a block of the ordered item itself is taken by plan and picking alike, even on the player's site. */
+    /** No tree about: the player's plank wall still stands, and he says the planks are only in builds (432). */
     @GameTest(template = "empty", timeoutTicks = 2000)
-    public static void planksOfAPlayersWallAreTakenWhenNoTreeIsAbout(GameTestHelper h) {
+    public static void planksOfAPlayersWallStandWhenNoTreeIsAbout(GameTestHelper h) {
         ground(h);
         CompanionEntity companion = spawn(h);
         placedByPlayer(h, companion, new BlockPos(13, GROUND + 1, 15), Blocks.CHEST);
@@ -766,8 +767,9 @@ public final class CompanionObtainTests {
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             String report = future.join().report();
-            h.assertTrue(count(companion, Items.OAK_PLANKS) == 2, "Not two planks: " + count(companion, Items.OAK_PLANKS) + ", " + report);
-            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+            h.assertTrue(h.getBlockState(new BlockPos(17, GROUND + 1, 14)).is(Blocks.OAK_PLANKS)
+                    && h.getBlockState(new BlockPos(18, GROUND + 1, 14)).is(Blocks.OAK_PLANKS), "The wall was broken: " + report);
+            h.assertTrue(report.contains("постройк"), "The build is not named: " + report);
         });
     }
 

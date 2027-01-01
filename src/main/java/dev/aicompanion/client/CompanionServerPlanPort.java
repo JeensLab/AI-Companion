@@ -423,6 +423,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return newOnly;
+            companion.breaksPlanks(PlannedAction.STANDING.equals(action.slot()));
             // A resumed order keeps the starting bag and counting mode of the interrupted one: the baseline is still in the bag.
             String item = action.item();
             if (item != null && item.startsWith("#")) {
