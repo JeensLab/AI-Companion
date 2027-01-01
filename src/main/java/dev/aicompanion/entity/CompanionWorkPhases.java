@@ -57,7 +57,7 @@ final class CompanionWorkPhases {
             String answer = w.survey.tick(w.owner);
             if (answer != null) w.finish(true, answer);
         });
-        map.put(CompanionWork.Phase.COURSE, (w, level) -> w.course.tick(level));
+        map.put(CompanionWork.Phase.COURSE, (w, level) -> { CompanionLootRubble.leads(w.owner, level); w.course.tick(level); });
         map.put(CompanionWork.Phase.GUIDE, (w, level) -> w.guide.tick(level));
         map.put(CompanionWork.Phase.CAVE_EXIT, (w, level) -> w.caveExit.tick(level));
         map.put(CompanionWork.Phase.ROW, (w, level) -> w.rowing.tick(level));

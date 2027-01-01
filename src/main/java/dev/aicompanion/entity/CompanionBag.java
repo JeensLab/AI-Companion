@@ -237,6 +237,8 @@ final class CompanionBag {
      * is no answer for the gold block still standing on his staircase).
      */
     private final java.util.Map<String, Integer> obtainBaselines = new java.util.HashMap<>();
+    /** The order being planned said the breaking («сломай 5 досок»): the planks that stand are taken, and only those. Set anew with every plan. */
+    boolean breaksPlanks;
 
     /**
      * A new order for this item begins — obtain_item, an ore order, any chain of them: the bag as it is now is that item's
@@ -251,7 +253,7 @@ final class CompanionBag {
     }
 
     /** The obtain order for this item is over: its starting count is no longer kept. */
-    public void endObtain(String item) { obtainBaselines.remove(item == null ? "" : item.trim()); }
+    public void endObtain(String item) { breaksPlanks = false; obtainBaselines.remove(item == null ? "" : item.trim()); }
 
     /**
      * What the running order for this item itself brought: the bag now, less what it held when the order began. A member of a
@@ -313,7 +315,18 @@ final class CompanionBag {
         java.util.function.Predicate<net.minecraft.world.item.Item> roams = wanted -> CompanionMobDrops.near(c, serverLevel, wanted);
         CompanionObtain.Trip trip = new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null,
                 c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel));
+        boolean planks = wanted0 != null && new ItemStack(wanted0).is(net.minecraft.tags.ItemTags.PLANKS);
+        if (planks && breaksPlanks) {
+            // None stands any more: no tree is sawed for a breaking, the count at the end says how many there were.
+            var stands = available(serverLevel, wanted0, true);
+            return stands == null || !stands.some() && !stands.pending() ? new CompanionObtain.Plan(List.of(), null)
+                    : planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, true, barren);
+        }
         var natural = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, false, barren);
+        // Planks that stand only in builds, and no tree to saw new ones of: said so, not as a missing tree alone (432).
+        if (planks && natural.steps().stream().anyMatch(step -> "gather_wood".equals(step.type()) && !woodAvailable(serverLevel, step.item()))
+                && !CompanionGroupLookup.visibleCounts(c, "#minecraft:planks").isEmpty())
+            return new CompanionObtain.Plan(List.of(), "Доски рядом есть только в постройках — ради заказа их не ломаю, а подходящего дерева для новых не вижу.");
         if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows))) return c.places.withLava(natural);
         var fallback = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, true, barren);
         return c.places.withLava(fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback);
@@ -337,7 +350,7 @@ final class CompanionBag {
                         : new CompanionReach.Available(0, 0),
                 wanted -> whyNot(serverLevel, wanted, targetOwn.test(wanted)),
                 wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel)
-                        : CompanionObsidian.loose(c, serverLevel, wanted),
+                        : new ItemStack(wanted).is(net.minecraft.tags.ItemTags.PLANKS) ? breaksPlanks || !c.pickUpNearby() ? CompanionObsidian.Loose.NONE : CompanionPickUp.only(c, serverLevel, wanted) : CompanionObsidian.loose(c, serverLevel, wanted),
                 newOnly, barren));
     }
 
@@ -481,6 +494,8 @@ final class CompanionBag {
             CompanionWaySearch.skipped(c.diagnosticTrace(), wanted, "листва — своё дело листвы (CompanionLeaves)");
             return null;
         }
+        // A standing plank block is somebody's build, the player's or a village's: only an order that says the breaking does (432).
+        if (!breaksPlanks && new ItemStack(wanted).is(net.minecraft.tags.ItemTags.PLANKS)) return new CompanionReach.Available(0, 0);
         return CompanionWaySearch.available(c, level, wanted, CompanionPickingSearch.requested(c, level, wanted, own));
     }
 
