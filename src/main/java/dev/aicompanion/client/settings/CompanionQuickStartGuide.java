@@ -15,8 +15,8 @@ import net.minecraft.network.chat.Style;
 import static dev.aicompanion.client.settings.CompanionMenuStyle.*;
 
 final class CompanionQuickStartGuide {
-    private static final String KEYS = "https://platform.openai.com/api-keys";
-    private static final String BILLING = "https://platform.openai.com/settings/organization/billing/overview";
+    private static final String KEYS = "https://openrouter.ai/settings/keys";
+    private static final String BILLING = "https://openrouter.ai/settings/credits";
 
     private final Font font;
     private final int x, width;
@@ -30,13 +30,13 @@ final class CompanionQuickStartGuide {
 
     static List<AbstractWidget> lines(Font font, int x, int width, Component chatKey, Consumer<String> openLink) {
         var guide = new CompanionQuickStartGuide(font, x, width);
-        guide.text(Component.literal("Первый разговор с Олегом через OpenAI").withStyle(ChatFormatting.BOLD).withColor(INK & 0xffffff));
+        guide.text(Component.literal("Первый разговор с Олегом через OpenRouter").withStyle(ChatFormatting.BOLD).withColor(INK & 0xffffff));
         guide.text(Component.literal("API-ключ даёт Олегу доступ к модели. Храни его как пароль."));
-        guide.text(Component.literal("1. Войди в OpenAI, нажми «Create new secret key» и скопируй ключ."));
+        guide.text(Component.literal("1. Войди в OpenRouter, создай новый ключ и скопируй его."));
         guide.link("Открыть страницу ключей", KEYS, openLink);
         guide.text(Component.literal("2. Проверь баланс API. Если он пуст, пополни его для оплаты ответов."));
         guide.link("Проверить баланс", BILLING, openLink);
-        guide.text(Component.literal("3. Укажи адрес https://api.openai.com/v1 и модель gpt-6-luna."));
+        guide.text(Component.literal("3. Адрес сервера оставь пустым, модель — " + dev.aicompanion.OpenRouterConfig.MODEL.getDefault() + "."));
         guide.text(Component.literal("Вставь ключ в «Ключ API модели» и нажми «Сохранить»."));
         guide.text(Component.literal("4. В мире открой чат Олега (").append(chatKey).append(") и напиши «Привет, Олег!»."));
         guide.text(Component.literal("Хочешь общаться голосом? Открой «Голос и микрофон»."));
