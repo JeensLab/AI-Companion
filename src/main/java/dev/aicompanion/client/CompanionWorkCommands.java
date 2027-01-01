@@ -266,6 +266,8 @@ public final class CompanionWorkCommands {
      */
     public static String itemOrder(String text, String name, java.util.function.Function<net.minecraft.world.item.Item, String> names) {
         String value = plain(text, name).replace("-ка", "ка").replaceAll("\\s+", " ").trim();
+        // «Все/всю» is no plain order of one item: the model decides how many and what lies about the player's build.
+        if (value.matches("(?sU).*\\b(все|всё|всю)\\b.*")) return null;
         var said = CompanionNumbers.parse(value);
         if (said.count() == CompanionNumbers.UNCLEAR) return null;
         var order = ANY_ORDER.matcher(said.rest());

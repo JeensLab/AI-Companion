@@ -234,7 +234,7 @@ public final class CompanionPlanRequirements {
             String withoutPoliteness = text.replaceAll("\\bне (забудь|забывай|стесняйся|бойся)\\b", " ");
             if (withoutPoliteness.matches("(?sU).*\\b(не|нельзя|нет)\\b.*")) return;
         }
-        if (!text.matches("(?sU).*\\b((?:до|да)будь|накопай|выкопай|сорви|нарви|принеси|набери|достань|собери|скрафти|сделай|поставь|возьми|сложи|переплавь|построй|подбери|убери)\\b.*")) return;
+        if (!text.matches("(?sU).*\\b((?:до|да)будь|накопай|выкопай|сорви|нарви|принеси|скрафти|сделай|поставь|возьми|сложи|переплавь|построй|подбери|убери)\\b.*")) return;
         // A question that only asks something keeps its words: «Как думаешь, что лучше построить?» is no failed order.
         if (text.contains("?") && !text.matches("(?s).*(можешь|сможешь|давай|пожалуйста).*")) return;
         String item = dev.aicompanion.entity.CompanionItemLookup.itemFor(request, names);
@@ -260,7 +260,7 @@ public final class CompanionPlanRequirements {
             String withoutPoliteness = text.replaceAll("\\bне (забудь|забывай|стесняйся|бойся)\\b", " ");
             if (withoutPoliteness.matches("(?sU).*\\b(не|нельзя|нет)\\b.*")) return decoded;
         }
-        if (!text.matches("(?sU).*\\b((?:до|да)будь|раздобудь|сломай|сорви|нарви|накопай|выкопай|набери|достань|собери|принеси|притащи)\\b.*")) return decoded;
+        if (!text.matches("(?sU).*\\b((?:до|да)будь|раздобудь|сломай|сорви|нарви|накопай|выкопай|принеси|притащи)\\b.*")) return decoded;
         // A question that only asks something keeps its words, as for the line above.
         if (text.contains("?") && !text.matches("(?s).*(можешь|сможешь|давай|пожалуйста).*")) return decoded;
         // A plain order of one thing is the router's own answer, with its hand-over for «принеси»; the phrase the router

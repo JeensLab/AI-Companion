@@ -418,7 +418,9 @@ public final class CompanionOrderWorldFirstTests {
         h.assertTrue(first != null, "«добудь забор» went to the model");
         for (String phrase : List.of("собери всё это", "сломай всё это", "достань всё это",
                 "собери все доски", "собери все брёвна", "достань все доски", "собери все доски с земли", "собери доски",
-                "добудь все камни")) {
+                "добудь все камни", "принеси все доски", "добудь все доски", "притащи все доски", "раздобудь все доски",
+                "накопай все доски", "нарви все доски", "принеси все заборы", "добудь все заборы", "дай все заборы",
+                "собери 20 дубовых досок", "набери 20 дубовых досок")) {
             String route = CompanionLocalCommands.route(phrase, "Олег", RU);
             h.assertTrue(route == null, "«" + phrase + "» was parsed locally instead of the model: " + route);
         }
