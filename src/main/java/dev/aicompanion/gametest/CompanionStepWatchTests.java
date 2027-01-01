@@ -82,7 +82,10 @@ public final class CompanionStepWatchTests {
             java.util.function.Function<int[], BlockPos> at = cell -> new BlockPos(MIDDLE, FEET, MIDDLE).relative(off, 8 + cell[1]).relative(way, cell[0] - 2);
             for (int[] cell : cells) for (int up = 0; up < 2; up++) h.setBlock(at.apply(cell).above(up), Blocks.AIR);
             h.setBlock(at.apply(source), Blocks.WATER);
-            walkers.add(spawn(h, at.apply(from).getBottomCenter()));
+            CompanionEntity walker = spawn(h, at.apply(from).getBottomCenter());
+            // At work he does not follow: following, the one there first walks back to the owner at the start before the other has come.
+            walker.setFollowing(false);
+            walkers.add(walker);
             goals.add(h.absolutePos(at.apply(to)));
         }
         h.onEachTick(() -> {

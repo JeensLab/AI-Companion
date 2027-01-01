@@ -61,6 +61,8 @@ public final class CompanionWaySearch {
     public interface Mine {
         /** A cell on a site of the player's, or a block he set down himself: taken anyway when the order named the item. */
         String OWN = "свой дом", STONE = "свой камень", PORTAL = "портал", LAVA = "лава", OTHER = "прочее";
+        /** A log of a building, asked about only as its turn comes ({@link #timber}). */
+        String BUILT = "постройка";
 
         String why(BlockPos pos);
 
@@ -69,6 +71,12 @@ public final class CompanionWaySearch {
          * player's build» governs the soil a way lays, never the block the order names — and the line says how many were his.
          */
         default boolean own(BlockPos pos) { return false; }
+
+        /**
+         * Whether the cell is a log of a building. Asked of the nearest first and only as far as the search goes, not of every
+         * cell {@link #why} is: each answer reads a whole group of logs.
+         */
+        default boolean timber(BlockPos pos) { return false; }
     }
 
     /**
@@ -86,7 +94,7 @@ public final class CompanionWaySearch {
     /** The stages of one scan: the kinds of block that give the item, the cells holding one, his own among them, and the refusals. */
     private static final class Tally {
         final int kinds;
-        int cells, own, errand, site, stone, portal, lava, other, hidden;
+        int cells, own, errand, site, stone, portal, lava, other, hidden, built;
 
         Tally(int kinds) { this.kinds = kinds; }
 
@@ -109,6 +117,7 @@ public final class CompanionWaySearch {
             append(text, Mine.STONE, stone);
             append(text, Mine.PORTAL, portal);
             append(text, Mine.LAVA, lava);
+            append(text, Mine.BUILT, built);
             append(text, Mine.OTHER, other);
             append(text, "не видно", hidden);
             return text.isEmpty() ? "нет" : text.toString();
@@ -179,10 +188,12 @@ public final class CompanionWaySearch {
         List<Examined> examined = new ArrayList<>();
         int count = 0, soil = 0, looked = 0;
         boolean pending = false;
-        for (int index = 0; index < found.size() && looked < ASK_LIMIT; index++) {
+        int index = 0;
+        for (; index < found.size() && looked < ASK_LIMIT; index++) {
             // The nearest with a way is what an order takes: past LOOK the asks go on only while none has answered at all.
             if (looked >= LOOK && !reached.isEmpty()) break;
             BlockPos pos = found.get(index);
+            if (mine.timber(pos)) { tally.built++; continue; }
             CompanionReach.How how = answer(c, level, pos);
             looked++;
             if (examined.size() < SHOWN) examined.add(new Examined(pos, how));
@@ -198,8 +209,8 @@ public final class CompanionWaySearch {
         if (soil > 0 && !CompanionReach.soilAbout(c, level)) soil = 0;
         // Nothing in the box: a block of the item farther out is said as its own line — the block exists, it is just not seen.
         List<BlockPos> beyond = found.isEmpty() ? beyond(c, level, gives, mine) : List.of();
-        boolean more = looked < found.size();
-        return journal(c, level, item, reached, examined, tally, found.size(), looked, count, soil, pending, more, beyond);
+        boolean more = index < found.size();
+        return journal(c, level, item, reached, examined, tally, found.size() - tally.built, looked, count, soil, pending, more, beyond);
     }
 
     /**
@@ -214,7 +225,7 @@ public final class CompanionWaySearch {
         List<BlockPos> found = scan(c, level, gives, mine, span, span, new Tally(gives.size()));
         found.sort(Comparator.comparingDouble(pos -> c.distanceToSqr(pos.getCenter())));
         for (BlockPos pos : found)
-            if (CompanionMiningNavigation.visible(c, c.getEyePosition(), pos)) return pos;
+            if (CompanionMiningNavigation.visible(c, c.getEyePosition(), pos) && !mine.timber(pos)) return pos;
         // Nothing among the blocks that face the open is in sight from here: name none, never a walled-in block (the review, 409).
         return null;
     }
@@ -292,7 +303,7 @@ public final class CompanionWaySearch {
             return dx * dx + dz * dz <= (long) span * span && Math.abs(pos.getY() - center.getY()) <= span;
         });
         outside.sort(Comparator.comparingDouble(pos -> c.distanceToSqr(pos.getCenter())));
-        return outside.size() > SHOWN ? List.copyOf(outside.subList(0, SHOWN)) : List.copyOf(outside);
+        return outside.stream().filter(pos -> !mine.timber(pos)).limit(SHOWN).toList();
     }
 
     /**
@@ -336,7 +347,7 @@ public final class CompanionWaySearch {
         Object[] fields = {"entity", c.getUUID(), "item", id, "radius", span, "depth", span,
                 "kinds", tally.kinds, "cells", tally.cells, "own", tally.own,
                 "refusedErrand", tally.errand, "refusedSite", tally.site, "refusedStone", tally.stone,
-                "refusedPortal", tally.portal, "refusedLava", tally.lava, "refusedOther", tally.other,
+                "refusedPortal", tally.portal, "refusedLava", tally.lava, "refusedOther", tally.other, "refusedBuilt", tally.built,
                 "hidden", tally.hidden,
                 "candidates", candidates, "looked", looked, "count", count, "soil", soil,
                 "pending", pending, "unlooked", candidates - looked,
