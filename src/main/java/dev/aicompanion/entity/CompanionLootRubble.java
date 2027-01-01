@@ -37,6 +37,8 @@ final class CompanionLootRubble {
     }
 
     private static final int LEFT_LYING = 20 * 300;
+    /** On a drop left so: the game time it is left till, kept over a reload of the world. */
+    static final String LEFT_UNTIL = "aicompanion:left_leading_until";
 
     /**
      * Leading the player he lays no stair down to a drop (game 1.01: thirty steps, over a minute away from the player), nor turns back for it
@@ -45,8 +47,13 @@ final class CompanionLootRubble {
     static boolean leftWhileLeading(CompanionEntity c, ItemEntity item, long seenAt) {
         long now = c.level().getGameTime(), ledAt = c.loot.patience.ledAt;
         // Seen on the walk, asked about after it: the drop has to come to rest first.
-        if (ledAt == 0 || seenAt > ledAt || now - ledAt >= LEFT_LYING || ofDeath(item) || !farBelow(item, c.getY())) return false;
-        c.loot.shun(item.getUUID(), now + LEFT_LYING);
+        if (ofDeath(item) || !farBelow(item, c.getY())) return false;
+        long until = item.getPersistentData().getLong(LEFT_UNTIL);
+        if (until <= now) {
+            if (ledAt == 0 || seenAt > ledAt || now - ledAt >= LEFT_LYING) return false;
+            item.getPersistentData().putLong(LEFT_UNTIL, until = now + LEFT_LYING);
+        }
+        c.loot.shun(item.getUUID(), until);
         return true;
     }
 

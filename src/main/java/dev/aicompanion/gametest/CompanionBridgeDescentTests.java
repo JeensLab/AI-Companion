@@ -274,6 +274,38 @@ public final class CompanionBridgeDescentTests {
         h.runAtTickTime(400, () -> h.succeedIf(() -> h.assertTrue(drop[0].isAlive() && !c.hasActiveWorkOrder() && done(c, walk[0]), "Still at something: " + report(c))));
     }
 
+    /** Left lying on the walk, it is left over a reload of the world too (review #861), till he is told to pick it up. */
+    @GameTest(template = "way_high", timeoutTicks = 2400, skyAccess = true)
+    public static void reloadedHeStillLeavesTheDropOfTheWalk(GameTestHelper h) {
+        ItemEntity[] drop = {null};
+        long[] walk = {0}, order = {0};
+        CompanionEntity[] active = {led(h, 2, 3, drop, walk)};
+        h.onEachTick(() -> h.assertTrue(order[0] != 0 || active[0].getTemporaryDescentCount() == 0, "A stair at tick " + h.getTick() + ": " + report(active[0])));
+        h.runAtTickTime(140, () -> {
+            h.assertTrue(done(active[0], walk[0]) && !active[0].hasActiveWorkOrder(), "SETUP: the walk is not over: " + report(active[0]));
+            active[0] = reloaded(h, active[0]);
+            active[0].setPickUpNearby(true, 32); // the client sends it again
+        });
+        h.runAtTickTime(500, () -> {
+            CompanionActionResult told = CompanionEvents.executeAction(ownerOf(h, active[0]), "pick_up", "minecraft:oak_leaves", 1);
+            h.assertTrue(told.success(), "Not told to pick it up: " + told.message());
+            order[0] = active[0].activeWorkId();
+        });
+        h.succeedWhen(() -> h.assertTrue(order[0] != 0 && count(active[0], Items.OAK_LEAVES) == 1 && done(active[0], order[0]), "Did not fetch it when told: " + report(active[0])));
+    }
+
+    private static CompanionEntity reloaded(GameTestHelper h, CompanionEntity c) {
+        CompoundTag saved = new CompoundTag();
+        c.saveWithoutId(saved);
+        c.discard();
+        CompanionEntity replacement = AICompanionMod.COMPANION.get().create(h.getLevel());
+        h.assertTrue(replacement != null, "Could not restore the companion");
+        replacement.load(saved);
+        replacement.setPos(c.getX(), c.getY(), c.getZ());
+        h.assertTrue(h.getLevel().addFreshEntity(replacement) && !replacement.isRemoved(), "Reloaded companion was rejected");
+        return replacement;
+    }
+
     /** He leads that many blocks along the platform away from a leaf lying 26 below its edge, his to pick up from that tick of the walk. */
     private static CompanionEntity led(GameTestHelper h, int blocks, int seenAt, ItemEntity[] drop, long[] walk) {
         CompanionEntity c = platform(h, true);

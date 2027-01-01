@@ -100,7 +100,7 @@ final class CompanionLoot {
         for (ItemEntity item : items) {
             item.getPersistentData().putUUID(HARVESTER, owner.getUUID());
             item.getPersistentData().remove(CompanionPickUp.LEFT); // an order for it ends «leave it lying»
-            item.getPersistentData().remove(GIVEN_UP);
+            item.getPersistentData().remove(GIVEN_UP); item.getPersistentData().remove(CompanionLootRubble.LEFT_UNTIL);
             patience.restart(); patience.forget(item.getUUID());
             pending.add(item.getUUID()); born.put(item.getUUID(), level.getGameTime());
             leftToFoes.remove(item.getUUID()); if (shunned.remove(item.getUUID()) != null) retry(item.getUUID()); // asked for: let lie no longer
