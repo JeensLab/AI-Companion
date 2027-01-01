@@ -34,6 +34,8 @@ import java.util.function.Function;
 public final class CompanionNotTheHouseTests {
     private static final int SIDE = 48, TOP = 24, GROUND = 5, FEET = GROUND + 1;
     private static final int HOME_X = 20, HOME_Z = 16;
+    /** «Сломай 5 досок», as the model's plan for it comes to the server: no kind said. */
+    private static final List<PlannedAction> BREAK_FIVE = List.of(new PlannedAction("obtain_item", 0, 5, "#minecraft:planks", PlannedAction.STANDING));
     private static final Function<Item, String> RU = item -> item == Items.OAK_PLANKS ? "Дубовые доски"
             : item == Items.OAK_FENCE ? "Дубовый забор" : new ItemStack(item).getHoverName().getString();
 
@@ -110,6 +112,33 @@ public final class CompanionNotTheHouseTests {
     @GameTest(template = "way_wide", timeoutTicks = 12000)
     public static void toldToBreakOakPlanksHeBreaksOne(GameTestHelper h) { breaks(h, "сломай дубовые доски", 1); }
 
+    /** In the player's home (a chest of theirs in it) with no kind said: the home's planks are the ones to break, whatever other planks he carries. */
+    @GameTest(template = "way_wide", timeoutTicks = 12000)
+    public static void toldToBreakPlanksInAHomeHeBreaksItsPlanks(GameTestHelper h) {
+        flat(h);
+        CompanionEntity c = spawn(h);
+        List<BlockPos> house = home(h, c);
+        c.setItem(1, new ItemStack(Items.BIRCH_PLANKS, 8));
+        var future = run(h, c, BREAK_FIVE);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            h.assertTrue(gone(h, house) == 5 && count(c, Items.OAK_PLANKS) == 5, gone(h, house) + " blocks are broken: " + future.join().report());
+        });
+    }
+
+    /** The same home and no number: one, as «сломай дубовые доски». */
+    @GameTest(template = "way_wide", timeoutTicks = 12000)
+    public static void toldToBreakPlanksInAHomeWithNoNumberHeBreaksOne(GameTestHelper h) {
+        flat(h);
+        CompanionEntity c = spawn(h);
+        List<BlockPos> house = home(h, c);
+        var future = say(h, c, "сломай доски");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            h.assertTrue(gone(h, house) == 1, gone(h, house) + " blocks are broken: " + future.join().report());
+        });
+    }
+
     /** The model's plan for a breaking order takes the standing planks only when the planks are what is to be broken. */
     @GameTest(template = "empty")
     public static void theModelsPlanKeepsTheBreakingSaid(GameTestHelper h) {
@@ -133,11 +162,18 @@ public final class CompanionNotTheHouseTests {
     /** Stopped on the way and told to go on, he breaks the rest of the five, not five more. */
     @GameTest(template = "way_wide", timeoutTicks = 12000)
     public static void stoppedAndToldToGoOnHeBreaksTheRestOnly(GameTestHelper h) {
+        stoppedAndOn(h, CompanionLocalCommands.actions(CompanionLocalCommands.route("сломай 5 дубовых досок", "Олег", RU)), false);
+    }
+
+    /** The same in a home, with no kind said. */
+    @GameTest(template = "way_wide", timeoutTicks = 12000)
+    public static void stoppedInAHomeAndToldToGoOnHeBreaksTheRestOnly(GameTestHelper h) { stoppedAndOn(h, BREAK_FIVE, true); }
+
+    private static void stoppedAndOn(GameTestHelper h, List<PlannedAction> steps, boolean home) {
         flat(h);
         CompanionEntity c = spawn(h);
-        List<BlockPos> house = house(h, c);
+        List<BlockPos> house = home ? home(h, c) : house(h, c);
         var stop = new java.util.concurrent.atomic.AtomicBoolean();
-        var steps = CompanionLocalCommands.actions(CompanionLocalCommands.route("сломай 5 дубовых досок", "Олег", RU));
         var first = CompanionPlanRunner.run(steps, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-not-the-house", stop::get));
         List<CompletableFuture<CompanionPlanRunner.Outcome>> then = new ArrayList<>();
         h.onEachTick(() -> {
@@ -207,6 +243,13 @@ public final class CompanionNotTheHouseTests {
                 placedByPlayer(h, c, pos, Blocks.OAK_PLANKS);
                 walls.add(pos);
             }
+        return walls;
+    }
+
+    /** The house with the player's chest by it: a home, whose blocks he keeps unless they are what is asked. */
+    private static List<BlockPos> home(GameTestHelper h, CompanionEntity c) {
+        List<BlockPos> walls = house(h, c);
+        placedByPlayer(h, c, new BlockPos(HOME_X + 6, FEET, HOME_Z + 4), Blocks.CHEST);
         return walls;
     }
 
