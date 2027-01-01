@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.CompanionFishingInvitation;
 import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.CompanionChat;
 import dev.aicompanion.client.CompanionChatScreen;
 import dev.aicompanion.client.CompanionVoiceAudio;
 import dev.aicompanion.entity.CompanionBobber;
@@ -124,9 +125,8 @@ public final class CompanionFishingTogetherClientProbe {
         return field.get(null);
     }
 
-    private static boolean historyContains(String text) throws ReflectiveOperationException {
-        return ((List<?>) field(CompanionChatScreen.class, "conversation")).stream().map(Component.class::cast)
-                .anyMatch(line -> line.getString().contains(text));
+    private static boolean historyContains(String text) {
+        return CompanionChat.lines().stream().anyMatch(line -> line.getString().contains(text));
     }
 
     private static void say(Minecraft mc, String text) {

@@ -4,7 +4,10 @@ import com.google.gson.JsonObject;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionActionExecutor;
+import dev.aicompanion.client.CompanionChat;
+import dev.aicompanion.client.CompanionChatController;
 import dev.aicompanion.client.CompanionChatScreen;
+import dev.aicompanion.client.CompanionChatSession;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionTaskQueue;
@@ -111,9 +114,9 @@ public final class CompanionDeathDialogClientProbe {
                 case 6 -> {
                     if (chatCount("Какой раз тебя интересует?") < 2) return;
                     previousTask = lastTask();
-                    var voice = CompanionChatScreen.class.getDeclaredMethod("processVoiceInBackground", CompletableFuture.class, long.class);
+                    var voice = CompanionChat.class.getDeclaredMethod("processVoiceInBackground", CompletableFuture.class, long.class, long.class);
                     voice.setAccessible(true);
-                    voice.invoke(null, CompletableFuture.completedFuture("gjcktlybq"), 0L);
+                    voice.invoke(null, CompletableFuture.completedFuture("gjcktlybq"), 0L, 0L);
                     stage++;
                 }
                 case 7 -> {
@@ -151,12 +154,15 @@ public final class CompanionDeathDialogClientProbe {
                     check(chatCount(GUIDE_OFFER) == 2, "A direct guide request asked for confirmation");
                     var mockResponse = new JsonObject();
                     mockResponse.addProperty("content", "{\"reply\":\"Я не запомнил место\",\"steps\":[{\"action\":\"recall_death\"}]}");
-                    var turn = CompanionChatScreen.class.getDeclaredField("deathConversationTurn");
+                    var turn = CompanionChatSession.class.getDeclaredField("deathConversationTurn");
                     turn.setAccessible(true);
-                    var modelAction = CompanionChatScreen.class.getDeclaredMethod("runDeathModelAction",
+                    var actionsField = CompanionChatController.class.getDeclaredField("actions");
+                    actionsField.setAccessible(true);
+                    var modelAction = Class.forName("dev.aicompanion.client.CompanionChatActions").getDeclaredMethod("runDeathModelAction",
                             CompanionReply.class, String.class, long.class);
                     modelAction.setAccessible(true);
-                    check((Boolean) modelAction.invoke(null, CompanionPlanCodec.decode(mockResponse), "death-model-stub", turn.getLong(null)),
+                    check((Boolean) modelAction.invoke(actionsField.get(CompanionChat.controller()), CompanionPlanCodec.decode(mockResponse), "death-model-stub",
+                            turn.getLong(CompanionChat.controller().session())),
                             "The model fallback did not use death history");
                     stage++;
                 }
@@ -275,9 +281,7 @@ public final class CompanionDeathDialogClientProbe {
     }
 
     private static long chatCount(String text) throws ReflectiveOperationException {
-        var field = CompanionChatScreen.class.getDeclaredField("conversation");
-        field.setAccessible(true);
-        return ((List<?>) field.get(null)).stream().filter(line -> ((Component) line).getString().contains(text)).count();
+        return CompanionChat.lines().stream().filter(line -> line.getString().contains(text)).count();
     }
 
     private static void check(boolean condition, String message) {

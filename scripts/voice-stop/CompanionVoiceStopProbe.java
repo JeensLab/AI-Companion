@@ -145,12 +145,12 @@ public final class CompanionVoiceStopProbe {
     }
 
     private static void receive(CompletableFuture<String> transcript, long recordedAt) {
-        CompanionChatScreen.processVoiceInBackground(transcript, CompanionActivityClient.question(), recordedAt);
+        CompanionChat.processVoiceInBackground(transcript, CompanionActivityClient.question(), recordedAt);
     }
 
     private static void stop() {
         long before = CompanionActionExecutor.currentPlanGeneration();
-        CompanionChatScreen.fromNormalChat("стоп");
+        CompanionChat.fromNormalChat("стоп");
         if (CompanionActionExecutor.currentPlanGeneration() == before)
             throw new IllegalStateException("The stop did not reach the plan queue");
     }

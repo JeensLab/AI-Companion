@@ -29,11 +29,11 @@ final class CompanionWhereGoingClient {
                 if (client.level != world) return;
                 // The server has no data for the question about the road: the model answers, nothing is made up.
                 if (CompanionRoad.ASK_MODEL.equals(result.message())) {
-                    CompanionChatScreen.askModel(text, trace, CompanionActionExecutor.askedNow(), CompanionChatScreen.deathTurn());
+                    CompanionChat.askModel(text, trace, CompanionActionExecutor.askedNow(), CompanionChat.deathTurn());
                     return;
                 }
                 OpenRouterClient.recordLocalExchange(text, result.message());
-                CompanionChatScreen.addVoiceReply(result.message(), trace, "local_where_going", !action.equals(here));
+                CompanionChat.addVoiceReply(result.message(), trace, "local_where_going", !action.equals(here));
                 // «Где ты?»: the coordinates are for the eyes, the voice stops before them.
                 if (action.equals(here)) CompanionSpeech.speak(CompanionDialogue.speakable(result.message()), trace);
             });

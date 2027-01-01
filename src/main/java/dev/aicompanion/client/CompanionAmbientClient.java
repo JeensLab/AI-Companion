@@ -79,10 +79,10 @@ public final class CompanionAmbientClient {
         if (text.isBlank() || client.level.getGameTime() - speaker.autonomyLineTime() > 200) return;
         if (speaker.isPetLine()) {
             // A question about the pet's bait can arrive while the acknowledgement is still playing.
-            CompanionChatScreen.petReport(text, !client.isPaused() && CompanionVoiceAudio.audible(speaker));
+            CompanionChat.petReport(text, !client.isPaused() && CompanionVoiceAudio.audible(speaker));
         } else if (speaker.sampleCraftQuestion() != 0)
-            CompanionChatScreen.autonomousReply(text, dev.aicompanion.CompanionDiagnostics.newTrace(), !client.isPaused() && CompanionVoiceAudio.audible(speaker));
-        else CompanionChatScreen.autonomyLine(text);
+            CompanionChat.autonomousReply(text, dev.aicompanion.CompanionDiagnostics.newTrace(), !client.isPaused() && CompanionVoiceAudio.audible(speaker));
+        else CompanionChat.autonomyLine(text);
     }
     private static net.minecraft.world.phys.Vec3 lastSpot;
     private static long sampledAt, travelUntil, idleSince;
@@ -130,7 +130,7 @@ public final class CompanionAmbientClient {
                 }
                 conversation.talked(now(), jitter());
                 dev.aicompanion.CompanionDiagnostics.event(trace, "soul_topic", "scene", scene.name(), "topic", topic.key());
-                CompanionChatScreen.ownTopic(murmur, trace, delivery == Delivery.VOICE);
+                CompanionChat.ownTopic(murmur, trace, delivery == Delivery.VOICE);
             });
         });
     }
@@ -162,7 +162,7 @@ public final class CompanionAmbientClient {
                         context.surroundings(), context.recent(), java.util.concurrent.ThreadLocalRandom.current());
                 if (joke == null) return;
                 server.execute(() -> teller.campfire().holdForStory(joke));
-                CompanionChatScreen.jokeReply(joke, dev.aicompanion.CompanionDiagnostics.newTrace());
+                CompanionChat.jokeReply(joke, dev.aicompanion.CompanionDiagnostics.newTrace());
             });
         });
         return true;
@@ -207,7 +207,7 @@ public final class CompanionAmbientClient {
     static boolean offerFishing(String text) {
         var speaker = CompanionVoiceAudio.speaker();
         if (speaker == null || Minecraft.getInstance().level != world) return false;
-        CompanionChatScreen.autonomousReply(text, dev.aicompanion.CompanionDiagnostics.newTrace(), CompanionVoiceAudio.audible(speaker));
+        CompanionChat.autonomousReply(text, dev.aicompanion.CompanionDiagnostics.newTrace(), CompanionVoiceAudio.audible(speaker));
         fishing.offered(now(), OpenRouterConfig.FISHING_INVITE_MINUTES.get(), java.util.concurrent.ThreadLocalRandom.current().nextInt());
         fishingSpeaker = speaker.getUUID();
         fishingGeneration = CompanionActionExecutor.currentPlanGeneration();
@@ -258,7 +258,7 @@ public final class CompanionAmbientClient {
         // His proposal to leave is kept for the player's yes whatever he said after it, and with his own talk switched off it is still shown and voiced.
         boolean proposal = speaker != null && CompanionDangerAnswer.spoken(speaker.socialObservation(), speaker.socialTime());
         if (!talk) {
-            if (proposal && CompanionVoiceAudio.audible(speaker)) CompanionChatScreen.warning(CompanionConversation.stripLine(speaker.socialObservation()), dev.aicompanion.CompanionDiagnostics.newTrace());
+            if (proposal && CompanionVoiceAudio.audible(speaker)) CompanionChat.warning(CompanionConversation.stripLine(speaker.socialObservation()), dev.aicompanion.CompanionDiagnostics.newTrace());
             return;
         }
         if (speaker != null && speaker.getUUID().equals(companion) && conversation.newObservation(speaker.socialSequence())) {
@@ -352,7 +352,7 @@ public final class CompanionAmbientClient {
             // Urgent (HIGH) remarks are exempt from the murmur cap on purpose: a warning must not be cut or dropped.
             String murmur = wasUrgent ? text : CompanionConversation.fitMurmur(text, shortMurmurs);
             if (murmur == null) { discarded(trace, "too_long", text, false); return; }
-            CompanionChatScreen.autonomousReply(murmur, trace, delivery == Delivery.VOICE);
+            CompanionChat.autonomousReply(murmur, trace, delivery == Delivery.VOICE);
         }));
     }
     /** A warning in his voice at once, over a fight, a model request and an open question; stale or out of earshot it is lost. */
@@ -361,7 +361,7 @@ public final class CompanionAmbientClient {
         if (!conversation.takeWarning(serial, now() - speaker.socialTime()) || !CompanionVoiceAudio.audible(speaker)) {
             dev.aicompanion.CompanionDiagnostics.event(trace, "ambient_discarded", "reason", "warning_late", "text", text); return;
         }
-        CompanionChatScreen.warning(text, trace);
+        CompanionChat.warning(text, trace);
     }
     /** His ready remark, taken like any remark on an event, said as it is: no model request. */
     private static void sayLine(dev.aicompanion.entity.CompanionEntity speaker, String text, int serial, boolean shortMurmurs) {
@@ -372,7 +372,7 @@ public final class CompanionAmbientClient {
         var delivery = CompanionConversation.decide(safe(speaker), CompanionVoiceAudio.audible(speaker), client.screen != null, client.isPaused(), shortMurmurs);
         String murmur = delivery == Delivery.DROP ? null : CompanionConversation.fitMurmur(text, shortMurmurs);
         if (murmur == null) { discarded(trace, delivery == Delivery.DROP ? "not_heard" : "too_long", text, false); return; }
-        CompanionChatScreen.instantLine(murmur, trace, delivery == Delivery.VOICE);
+        CompanionChat.instantLine(murmur, trace, delivery == Delivery.VOICE);
         // A line the server counts as said only from here (a building first seen).
         var server = client.getSingleplayerServer();
         if (server == null) return;

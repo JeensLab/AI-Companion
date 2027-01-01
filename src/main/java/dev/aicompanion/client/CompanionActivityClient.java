@@ -101,7 +101,7 @@ public final class CompanionActivityClient {
                 if (offer.kind() != CompanionActivityOffers.Kind.LEAD_HOME) last = offer.kind(); // the errands take turns among themselves
                 generation = plan;
                 session.offered(level.getGameTime());
-                CompanionChatScreen.activityOffer(offer.question(), CompanionVoiceAudio.audible(current));
+                CompanionChat.activityOffer(offer.question(), CompanionVoiceAudio.audible(current));
             });
         });
         return true;
@@ -114,7 +114,7 @@ public final class CompanionActivityClient {
         ClientLevel level = offeredWorld;
         if (offer != null && !samePlayer()) { superseded(); return false; }
         forgetQuestion();
-        var answer = session.answer(CompanionActivityOfferSession.withoutName(text, CompanionChatScreen.companionName()), client.level.getGameTime(),
+        var answer = session.answer(CompanionActivityOfferSession.withoutName(text, CompanionChat.companionName()), client.level.getGameTime(),
                 offer != null && offer.kind() == CompanionActivityOffers.Kind.LEAD_HOME);
         if (offer == null || answer == CompanionActivityOfferSession.Answer.UNRELATED) return false;
         var speaker = CompanionVoiceAudio.speaker();
@@ -122,8 +122,8 @@ public final class CompanionActivityClient {
                 || !client.level.dimension().equals(offer.dimension()) || generation != CompanionActionExecutor.currentPlanGeneration()) return false;
         String command = answer == CompanionActivityOfferSession.Answer.AGREED ? offer.steps().getFirst().type() : null;
         CompanionMemoryFlow.playerSaid(text, command);
-        if (answer == CompanionActivityOfferSession.Answer.AGREED) CompanionChatScreen.runActivity(offer, trace);
-        else CompanionChatScreen.declineActivity(trace);
+        if (answer == CompanionActivityOfferSession.Answer.AGREED) CompanionChat.runActivity(offer, trace);
+        else CompanionChat.declineActivity(trace);
         return true;
     }
 }

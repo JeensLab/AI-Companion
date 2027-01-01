@@ -11,7 +11,7 @@ import java.util.Set;
 /**
  * «Да» after his «Опасно» (CompanionDanger): the attack order he held is asked again by a bare yes within five seconds of his line, as if the
  * player had said it twice. Pure helper with the game time as a parameter; the plan port notes the refused step
- * (CompanionServerPlanPort.dispatchStep: an obtain_item chain's drop step too) and the yes is taken in CompanionChatScreen.companionAction. Not a new command: the order is the old one.
+ * (CompanionServerPlanPort.dispatchStep: an obtain_item chain's drop step too) and the yes is taken in CompanionChat.companionAction. Not a new command: the order is the old one.
  * The other yes: guarding, he proposed to leave (his FLEE_ASK line, a standing guard is not held); a yes within the window ends the guard and
  * has him follow ("companion flee": stop_protect, follow; he backs off behind the player), anything else the player says leaves him guarding.
  */

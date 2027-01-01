@@ -301,7 +301,7 @@ final class CompanionBuildSites {
         placed.confirmUntil = 0;
         placed.busyUntil = world.getGameTime() + 8;
         if (pointed.button == CompanionBuildBoard.Button.RESUME) {
-            CompanionChatScreen.resumeBuild(site.item(), true);
+            CompanionChat.resumeBuild(site.item(), true);
         } else if (cancel) {
             CompanionActionExecutor.stopBuild(site, true);
             remove(site);

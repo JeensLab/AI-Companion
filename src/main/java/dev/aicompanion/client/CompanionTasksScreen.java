@@ -84,7 +84,7 @@ public final class CompanionTasksScreen extends Screen {
                     List.of("Площадка сохранена. Материалы указаны на табличке у дома.",
                             "Место: " + site.corner().toShortString() + " · поворот " + site.rotation() * 90 + "°",
                             "Продолжить — поставить в очередь. Отменить — убрать призрак и табличку. Поставленные блоки останутся."),
-                    0, -1, () -> CompanionBuildSites.remove(site), () -> CompanionChatScreen.resumeBuild(site.item(), true), null));
+                    0, -1, () -> CompanionBuildSites.remove(site), () -> CompanionChat.resumeBuild(site.item(), true), null));
         }
         for (var task : CompanionActionExecutor.tasks()) {
             List<String> details = new ArrayList<>();

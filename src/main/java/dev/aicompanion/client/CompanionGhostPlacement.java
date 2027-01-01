@@ -492,7 +492,7 @@ final class CompanionGhostPlacement {
     }
 
     static void order(CompanionBuildPlacement.Site site) {
-        CompanionChatScreen.runLocalCommand("companion work build_house 1 " + site.item().replace(' ', '_'), CompanionDiagnostics.newTrace());
+        CompanionChat.runLocalCommand("companion work build_house 1 " + site.item().replace(' ', '_'), CompanionDiagnostics.newTrace());
     }
 
     static void render(RenderLevelStageEvent event) {

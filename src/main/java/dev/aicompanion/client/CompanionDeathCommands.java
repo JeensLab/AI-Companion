@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 
 /** Local questions and orders about the player's own saved death positions. */
 final class CompanionDeathCommands {
-    static final Set<String> ACTIONS = Set.of("recall_death", "guide_death");
+    static final Set<String> ACTIONS = Set.of("recall_death", "guide_death", "offer_death_guide");
     static final String GUIDE_STATUS = "companion work death_guide_status 1";
     private static final String SINGLE_DEATH = "(?:умер(?:ла)?|погиб(?:ла)?|(?:с|по)дох(?:ла)?|помер(?:ла)?|утонул[а]?|разбил(?:ся|ась))";
     private static final String MEMORY_VERB = "(?:помнишь|вспомнишь|знаешь|запоминаешь|запомнил[а]?|записываешь|записал[а]?|пометил[а]?|сохранил[а]?|можешь вспомнить)";

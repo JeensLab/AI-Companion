@@ -2,6 +2,7 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionContainers;
 import dev.aicompanion.entity.CompanionMarkerNames;
+import dev.aicompanion.entity.CompanionPet;
 import net.minecraft.core.GlobalPos;
 
 import java.util.List;
@@ -46,6 +47,19 @@ public final class CompanionLocalCommands {
     /** "companion place ask <kind> <question>": the phrase reached the place grammar with a name to ask about, not to walk to. */
     public static final String PLACE_QUESTION = "companion place ask ";
     public static final String GUITAR_MOOD_HELP = "companion guitar_mood_help";
+    /** The non-work orders the chat builds and names again on its way to an answer. */
+    public static final String FISHING_ASK = "companion fishing_ask";
+    public static final String FISHING_DECLINE = "companion fishing_decline";
+    public static final String PET_REPLY_PREFIX = "companion pet_reply ";
+    public static final String PLACE_POINT_PREFIX = "companion place point ";
+
+    /** A pet's answer to its question: the companion, the kind, the work and the answer, as one command. */
+    public static String petReply(java.util.UUID companionId, CompanionPet kind, long workId, String answer) {
+        return PET_REPLY_PREFIX + companionId + " " + kind.name() + " " + workId + " " + answer;
+    }
+
+    /** «Запомни … по прицелу»: a marker at the point the player looked at. */
+    public static String placePoint(String name) { return PLACE_POINT_PREFIX + name; }
     /** Token positions of "companion work <type> <count> [item] [location [cell]]"; the item, the location and the cell are optional. */
     private static final int WORK_COUNT = 3;
     private static final int WORK_ITEM = 4;
@@ -817,9 +831,9 @@ public final class CompanionLocalCommands {
         if (GUITAR_MOOD_HELP.equals(command)) return false;
         // Refused on the server while he is at work (CompanionNewYear), so no plan of the player's is dropped for it.
         if (command.startsWith(CompanionNewYearCommands.PREFIX) || command.startsWith(CompanionGestureCommands.PREFIX)) return false;
-        if (command.equals("companion fishing_ask") || command.equals("companion fishing_decline")) return false;
+        if (command.equals(FISHING_ASK) || command.equals(FISHING_DECLINE)) return false;
         if (command.startsWith(CompanionBreathBetClient.COMMAND)) return false;
-        if (command.startsWith("companion pet_reply ")) return false;
+        if (command.startsWith(PET_REPLY_PREFIX)) return false;
         // The mode of his own deeds is no order to drop the plans the player gave.
         if (command.equals("companion goal status") || command.equals("companion goal cancel") || command.equals("companion goal defer")) return false;
         if (command.startsWith("companion memory ")) return false;
@@ -831,7 +845,7 @@ public final class CompanionLocalCommands {
         // «Продолжай работу и добудь угля»: both wait their turn, the work he is on is not broken off.
         if (RESUME_PAIR.matcher(command).matches()) return false;
         // Naming a place is a word, not an order: whatever he is busy with goes on, as with the home.
-        if (command.startsWith("companion place remember ") || command.startsWith("companion place point ")) return false;
+        if (command.startsWith("companion place remember ") || command.startsWith(PLACE_POINT_PREFIX)) return false;
         // Forgetting a marker is a word about the player's list too: the walk he is on goes on.
         if (command.startsWith("companion place forget")) return false;
         // «Куда идёшь?» is a question: whatever he is busy with goes on.

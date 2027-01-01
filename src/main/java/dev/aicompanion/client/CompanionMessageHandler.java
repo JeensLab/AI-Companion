@@ -11,13 +11,13 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import static dev.aicompanion.client.CompanionChatScreen.addVoiceReply;
-import static dev.aicompanion.client.CompanionChatScreen.companionAction;
-import static dev.aicompanion.client.CompanionChatScreen.companionName;
-import static dev.aicompanion.client.CompanionChatScreen.pickupByMeaning;
-import static dev.aicompanion.client.CompanionChatScreen.refusedAway;
-import static dev.aicompanion.client.CompanionChatScreen.runLocalCommand;
-import static dev.aicompanion.client.CompanionChatScreen.trySampleOrder;
+import static dev.aicompanion.client.CompanionChat.addVoiceReply;
+import static dev.aicompanion.client.CompanionChat.companionAction;
+import static dev.aicompanion.client.CompanionChat.companionName;
+import static dev.aicompanion.client.CompanionChat.pickupByMeaning;
+import static dev.aicompanion.client.CompanionChat.refusedAway;
+import static dev.aicompanion.client.CompanionChat.runLocalCommand;
+import static dev.aicompanion.client.CompanionChat.trySampleOrder;
 
 /** The same local replies and orders apply to chat and to a recognised phrase. */
 final class CompanionMessageHandler {

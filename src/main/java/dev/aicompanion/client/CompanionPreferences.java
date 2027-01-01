@@ -98,7 +98,7 @@ public final class CompanionPreferences {
                     String order = CompanionBuildPlans.takeInterrupted(companion);
                     if (order != null) client.execute(() -> {
                         if (client.level == clientWorld && generation == CompanionActionExecutor.currentPlanGeneration()
-                                && !CompanionActionExecutor.hasPendingRequests()) CompanionChatScreen.resumeBuild(order, false);
+                                && !CompanionActionExecutor.hasPendingRequests()) CompanionChat.resumeBuild(order, false);
                     });
                 }
                 companion.setUrgentOrder(OpenRouterConfig.URGENT_ORDER.get());
