@@ -189,8 +189,7 @@ public final class CompanionCourse {
     }
 
     static boolean atPetHabitat(ServerLevel level, CompanionEntity owner, CompanionPet kind) {
-        return kind == CompanionPet.PARROT ? level.getBiome(owner.blockPosition()).is(BiomeTags.IS_JUNGLE)
-                : atVillage(level, owner);
+        return kind.species.atHabitat(level, owner);
     }
 
     static net.minecraft.world.phys.Vec3 compassVector(String item) {

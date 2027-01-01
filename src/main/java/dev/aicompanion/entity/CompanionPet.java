@@ -1,20 +1,20 @@
 package dev.aicompanion.entity;
 
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.TamableAnimal;
-import net.minecraft.world.entity.animal.Cat;
-import net.minecraft.world.entity.animal.Parrot;
-import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 public enum CompanionPet {
-    CAT("cat", Cat.class, "village", "коте", "кота"),
-    DOG("dog", Wolf.class, "village", "собаке", "собаку"),
-    PARROT("parrot", Parrot.class, "jungle", "попугае", "попугая");
+    CAT(new CatSpecies()),
+    DOG(new DogSpecies()),
+    PARROT(new ParrotSpecies());
 
     public enum Question { BAIT, BAIT_PERMISSION, HABITAT_PERMISSION, HABITAT_SEARCH }
+
+    /** The words the player calls this pet by, and how the bait is named in an answer. */
+    public record Words(String male, String female, String maleObject, String femaleObject,
+                        String bait, String unavailable, String supplies, String search,
+                        String catExtra, boolean cat, boolean parrot) { }
 
     public static final int MIN_SEARCH_RADIUS = 32, DEFAULT_SEARCH_RADIUS = 64, MAX_SEARCH_RADIUS = 128;
 
@@ -23,13 +23,15 @@ public enum CompanionPet {
     final Class<? extends TamableAnimal> animal;
     final String about;
     final String whom;
+    final PetSpecies species;
 
-    CompanionPet(String id, Class<? extends TamableAnimal> animal, String habitat, String about, String whom) {
-        this.id = id;
-        this.habitat = habitat;
-        this.animal = animal;
-        this.about = about;
-        this.whom = whom;
+    CompanionPet(PetSpecies species) {
+        this.species = species;
+        this.id = species.id();
+        this.habitat = species.habitat();
+        this.animal = species.animal();
+        this.about = species.about();
+        this.whom = species.whom();
     }
 
     public static CompanionPet byId(String id) {
@@ -58,24 +60,18 @@ public enum CompanionPet {
     }
 
     boolean accepts(ItemStack stack) {
-        return switch (this) {
-            case CAT -> stack.is(Items.COD) || stack.is(Items.SALMON);
-            case DOG -> stack.is(Items.BONE);
-            case PARROT -> stack.is(ItemTags.PARROT_FOOD);
-        };
+        return species.accepts(stack);
     }
 
     Item bait(CompanionWorkItems items) {
-        return switch (this) {
-            case CAT -> items.countCarried(Items.COD) > 0 ? Items.COD : Items.SALMON;
-            case DOG -> Items.BONE;
-            case PARROT -> items.carriedItems().stream().filter(this::accepts)
-                    .map(ItemStack::getItem).findFirst().orElse(Items.AIR);
-        };
+        return species.bait(items);
+    }
+
+    public Words words() {
+        return species.words();
     }
 
     boolean isStray(TamableAnimal pet) {
-        return animal.isInstance(pet) && pet.isAlive() && !pet.isTame() && pet.getOwnerUUID() == null
-                && (!(pet instanceof Wolf wolf) || !wolf.isAngry());
+        return species.isStray(pet);
     }
 }

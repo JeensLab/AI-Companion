@@ -26,6 +26,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
@@ -33,10 +34,12 @@ import java.util.UUID;
 
 /** World-level ownership survives unloading either entity and the companion returning with a new UUID. */
 public final class CompanionPetBonds extends SavedData {
-    private static final Factory<CompanionPetBonds> CATS = factory(CompanionPet.CAT);
-    private static final Factory<CompanionPetBonds> DOGS = factory(CompanionPet.DOG);
-    private static final Factory<CompanionPetBonds> PARROTS = factory(CompanionPet.PARROT);
+    private static final Map<CompanionPet, Factory<CompanionPetBonds>> FACTORIES = new EnumMap<>(CompanionPet.class);
     record Pet(UUID id, GlobalPos lastSeen, long fedAt) { }
+
+    static {
+        for (CompanionPet kind : CompanionPet.values()) FACTORIES.put(kind, factory(kind));
+    }
 
     private final CompanionPet kind;
     private final Map<UUID, Pet> pets = new HashMap<>();
@@ -48,12 +51,7 @@ public final class CompanionPetBonds extends SavedData {
     }
 
     static CompanionPetBonds get(MinecraftServer server, CompanionPet kind) {
-        var factory = switch (kind) {
-            case CAT -> CATS;
-            case DOG -> DOGS;
-            case PARROT -> PARROTS;
-        };
-        return server.overworld().getDataStorage().computeIfAbsent(factory, "aicompanion_" + kind.id + "s");
+        return server.overworld().getDataStorage().computeIfAbsent(FACTORIES.get(kind), "aicompanion_" + kind.id + "s");
     }
 
     private static String keeperKey(CompanionPet kind) { return "aicompanion:" + kind.id + "_keeper"; }
@@ -264,11 +262,7 @@ public final class CompanionPetBonds extends SavedData {
     }
 
     private String animalKey() {
-        return switch (kind) {
-            case CAT -> "Cat";
-            case DOG -> "Dog";
-            case PARROT -> "Parrot";
-        };
+        return kind.species.saveKey();
     }
 
     @Override public CompoundTag save(CompoundTag root, HolderLookup.Provider registries) {
