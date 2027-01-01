@@ -19,6 +19,12 @@ public final class CompanionFailureMessages {
             "(?iu)\\s+(?:Домой дойти не смог|До места на -?\\d+, -?\\d+, -?\\d+ дойти не смог): нет пути\\.$");
     /** «Всё» cut short says how far it got: a count, not a reason (its «порций мяса» would read as a failed hunt). */
     private static final java.util.regex.Pattern TALLY = java.util.regex.Pattern.compile("Переплавил всего \\d+ из \\d+[^.]*\\.");
+    /** The hand cannot take the named tool or thing because the bag has no room for it. */
+    public static String noRoomInHand(String item) { return "Не могу взять " + item + " в руку: в сумке нет места."; }
+
+    /** Digging stops when the bag has no room for the drops. */
+    public static final String NO_ROOM_FOR_DIGGING = "В сумке нет места для добычи. Освободи место или попроси сложить ресурсы в сундук.";
+
     private CompanionFailureMessages() { }
     public static String primary(String report) {
         int stopped = report.lastIndexOf("План остановлен:");

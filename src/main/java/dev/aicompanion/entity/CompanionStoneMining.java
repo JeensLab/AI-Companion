@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailureMessages;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
@@ -364,7 +366,7 @@ final class CompanionStoneMining {
                 : soil ? "Убираю землю для спуска к камню." : "Добываю камень: " + w.gathered + " из " + w.wantedStone + ".");
         if (!w.breaking.tick(level, w.target)) return;
         var drops = CompanionTools.drops(state, level, w.target, level.getBlockEntity(w.target), w.owner, pickaxe);
-        if (drops.isEmpty() || !w.owner.freeCell.forDrops(drops)) { w.finish(false, "В сумке нет места для добычи. Освободи место или попроси сложить ресурсы в сундук."); return; }
+        if (drops.isEmpty() || !w.owner.freeCell.forDrops(drops)) { w.finish(false, CompanionFailureMessages.NO_ROOM_FOR_DIGGING); return; }
         w.lastHarvestStand = w.owner.blockPosition();
         if (!autonomousReturnAllows(w.target)) { if (soil) otherStairs("Дальнейшая добыча разрушит обратные ступеньки. Остановился, вещи сохранил."); else w.rejectTarget(); return; }
         if (!safeToMine(level, w.target) || !level.destroyBlock(w.target, false, w.owner, 512)) { w.rejectTarget(); return; }
@@ -454,7 +456,7 @@ final class CompanionStoneMining {
         w.owner.workStatus("Копаю генератор булыжника: " + w.gathered + " из " + w.wantedStone + ".");
         if (!w.breaking.tick(level, generator)) return true;
         var drops = CompanionTools.drops(state, level, generator, null, w.owner, pickaxe);
-        if (drops.isEmpty() || !w.owner.freeCell.forDrops(drops)) { w.finish(false, "В сумке нет места для добычи. Освободи место или попроси сложить ресурсы в сундук."); return true; }
+        if (drops.isEmpty() || !w.owner.freeCell.forDrops(drops)) { w.finish(false, CompanionFailureMessages.NO_ROOM_FOR_DIGGING); return true; }
         if (!level.destroyBlock(generator, false, w.owner, 512)) { w.resetTarget(); generator = null; return false; }
         CompanionTools.wearOnBreak(pickaxe, level, state, generator, w.owner);
         w.owner.dropHarvest(generator, drops);

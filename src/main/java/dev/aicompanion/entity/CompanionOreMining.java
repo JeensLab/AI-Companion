@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailureMessages;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -56,7 +58,7 @@ final class CompanionOreMining {
      * or with the room in the bag. Each block of it mined gives the order its ten minutes anew.
      */
     static final int ALL = Integer.MAX_VALUE;
-    private static final String BAG_FULL = "В сумке нет места для добычи. Освободи место или попроси сложить ресурсы в сундук.";
+    private static final String BAG_FULL = CompanionFailureMessages.NO_ROOM_FOR_DIGGING;
 
     static int wanted(int count) { return count == CompanionWork.ALL_CARRIED ? ALL : count; }
 

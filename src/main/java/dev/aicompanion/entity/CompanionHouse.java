@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionTime;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -306,7 +308,7 @@ final class CompanionHouse {
     private Result step(ServerLevel level) {
         if (awaiting()) {
             if (level.getGameTime() < awaitUntil) { owner.workStatus(awaitText); return Result.working(); }
-            String said = "Место для «" + building.name() + "» не выбрано за " + CompanionBuildPlacement.TIMEOUT_TICKS / 1200 + " минуты, " + CompanionBuildPlacement.TIMED_OUT
+            String said = "Место для «" + building.name() + "» не выбрано за " + CompanionBuildPlacement.TIMEOUT_TICKS / CompanionTime.TICKS_PER_MINUTE + " минуты, " + CompanionBuildPlacement.TIMED_OUT
                     + (stash == null || stashName.isEmpty() ? "" : " Недостроенная «" + stashName + "» осталась: скажи «дострой», чтобы продолжить её.");
             awaitUntil = -1; unplaced = false;
             if (stash != null) restoreDropped();
