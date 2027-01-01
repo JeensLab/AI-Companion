@@ -15,80 +15,15 @@ public final class CompanionLocalAnswers {
      * The reply a routed action carries, or null when the action is not a local answer. The player's phrase and his
      * answer become the model's history, so the next request sees what the player was told.
      */
-    public static String answer(String action, String text, String trace, boolean caveExitEnabled) {
-        return answer(action, text, trace, caveExitEnabled, true, true, true, true, true, true, true);
-    }
-
-    public static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
-                         boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled) {
-        return answer(action, text, trace, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled, horseEnabled, boatCrossingEnabled, true, true);
-    }
-
-    public static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
-                                boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled, boolean roomEntryEnabled) {
-        return answer(action, text, trace, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
-                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, true, true);
-    }
-
-    public static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled,
-                                boolean breakTargetEnabled, boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled,
-                                boolean activityOffersEnabled, boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled) {
-        return answer(action, text, trace, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
-                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled, true);
-    }
-
-    public static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled,
-                                boolean breakTargetEnabled, boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled,
-                                boolean activityOffersEnabled, boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled,
-                                boolean foundationEnabled) {
-        return answer(action, text, trace, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
-                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
-                foundationEnabled, true, true);
-    }
-
-    public static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled,
-                                boolean breakTargetEnabled, boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled,
-                                boolean activityOffersEnabled, boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled,
-                                boolean foundationEnabled, boolean chopHelpEnabled, boolean buildWayEnabled) {
-        return answer(action, text, trace, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
-                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
-                foundationEnabled, chopHelpEnabled, buildWayEnabled, true);
-    }
-
-    public static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled,
-                                boolean breakTargetEnabled, boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled,
-                                boolean activityOffersEnabled, boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled,
-                                boolean foundationEnabled, boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled) {
-        return answer(action, text, trace, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
-                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
-                foundationEnabled, chopHelpEnabled, buildWayEnabled, ironDoorsEnabled, true);
-    }
-
-    public static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled,
-                                boolean breakTargetEnabled, boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled,
-                                boolean activityOffersEnabled, boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled,
-                                boolean foundationEnabled, boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled,
-                                boolean cameraEnabled) {
-        return answer(action, text, trace, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
-                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
-                foundationEnabled, chopHelpEnabled, buildWayEnabled, ironDoorsEnabled, cameraEnabled, true);
-    }
-
-    public static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled,
-                                boolean breakTargetEnabled, boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled,
-                                boolean activityOffersEnabled, boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled,
-                                boolean foundationEnabled, boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled,
-                                boolean cameraEnabled, boolean dangerSenseEnabled) {
+    public static String answer(String action, String text, String trace, AbilitySettings settings) {
         if (action == null || !action.startsWith("companion abilities")) return null;
-        return record(text, trace, CompanionAbilities.answer(action, java.util.concurrent.ThreadLocalRandom.current(), caveExitEnabled, sampleOrderEnabled,
-                breakTargetEnabled, deathPlacesEnabled, horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled,
-                playerBlocksEnabled, siteChestEnabled, foundationEnabled, chopHelpEnabled, buildWayEnabled, ironDoorsEnabled, cameraEnabled, dangerSenseEnabled));
+        return record(text, trace, CompanionAbilities.answer(action, java.util.concurrent.ThreadLocalRandom.current(), settings));
     }
 
     /** The same reply from a given source, so a test can hold the draw still. */
-    public static String answer(String action, String text, String trace, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean boatCrossingEnabled) {
+    public static String answer(String action, String text, String trace, Random random, AbilitySettings settings) {
         if (action == null || !action.startsWith("companion abilities")) return null;
-        return record(text, trace, CompanionAbilities.answer(action, random, caveExitEnabled, sampleOrderEnabled, true, true, true, boatCrossingEnabled, true, true));
+        return record(text, trace, CompanionAbilities.answer(action, random, settings));
     }
 
     private static String record(String text, String trace, String answer) {

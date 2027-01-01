@@ -4,6 +4,7 @@ import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionWhereGoing;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
@@ -86,19 +87,22 @@ public final class CompanionBuildingCommands {
     private static final Pattern ANSWER = Pattern.compile("(?U)" + POLITE + "(?:(?:" + GO + "|" + FIND + ")" + US + "\\s+)?(?:(?:в|во|к|ко|на|под) )?"
             + "(?<word>.+?)[\\s,.!]*");
 
-    private static String asked, askedPrefix;
-    private static long askedAt, walkedAt;
+    private final BooleanSupplier on;
+    private String asked, askedPrefix;
+    private long askedAt, walkedAt;
 
-    /** The switch «Водить к постройкам»; a GameTest, whose server loads no settings of the client, puts its own. */
-    public static java.util.function.BooleanSupplier on = () -> !OpenRouterConfig.SPEC.isLoaded() || OpenRouterConfig.LEAD_TO_BUILDINGS.get();
+    public CompanionBuildingCommands(BooleanSupplier on) { this.on = on; }
 
-    private CompanionBuildingCommands() { }
+    /** The client's own: the switch «Водить к постройкам»; a GameTest, whose server loads no settings of the client, passes its own. */
+    public static CompanionBuildingCommands client() {
+        return new CompanionBuildingCommands(() -> !OpenRouterConfig.SPEC.isLoaded() || OpenRouterConfig.LEAD_TO_BUILDINGS.get());
+    }
 
     /** A GameTest starts with no walk ordered and nothing asked. */
-    public static void forget() { asked = null; walkedAt = 0; }
+    public void forget() { asked = null; walkedAt = 0; }
 
     /** The command for the phrase, or null. {@code rest}: lower case, ё as е, without his name; {@code markers}: names the player gave. */
-    static String parse(String rest, List<String> markers) {
+    public String parse(String rest, List<String> markers) {
         // Switched off, the phrases are the model's, as before there was such a walk.
         if (!on.getAsBoolean()) return null;
         String command = match(rest, markers);
@@ -106,7 +110,7 @@ public final class CompanionBuildingCommands {
         return command;
     }
 
-    private static String match(String rest, List<String> markers) {
+    private String match(String rest, List<String> markers) {
         String pending = asked;
         boolean walked = System.currentTimeMillis() - walkedAt <= WALKED_FOR;
         asked = null;
@@ -143,7 +147,7 @@ public final class CompanionBuildingCommands {
     }
 
     /** The command a bare answer to the pending question gives, or null. */
-    private static String answerTo(String pending, String rest) {
+    private String answerTo(String pending, String rest) {
         if (pending == null || System.currentTimeMillis() - askedAt > ASKED_FOR) return null;
         var answer = ANSWER.matcher(rest);
         String item = answer.matches() ? answered(pending, answer.group("word")) : null;

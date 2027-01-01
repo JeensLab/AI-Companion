@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionDiagnostics;
+import dev.aicompanion.client.AbilitySettings;
 import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionBlockOrder;
 import dev.aicompanion.client.CompanionLocalAnswers;
@@ -52,7 +53,7 @@ public final class CompanionAbilitiesTests {
         h.assertTrue("companion abilities 5".equals(command), "«" + phrase + "» -> " + command);
         Set<List<String>> answers = new HashSet<>();
         for (int draw = 0; draw < 20; draw++) {
-            String answer = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true);
+            String answer = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT);
             h.assertTrue(answer != null, "the local answer path skipped «" + phrase + "»");
             List<String> items = items(answer);
             h.assertTrue(items.size() == 5, "the answer names " + items.size() + " abilities: " + answer);
@@ -100,10 +101,8 @@ public final class CompanionAbilitiesTests {
     @GameTest(template = "empty")
     public static void theIronDoorsAreNamedOnlyWithTheirSwitchOn(GameTestHelper h) {
         String phrase = "расскажи все умения", command = CompanionLocalCommands.route(phrase, "Олег");
-        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
-                true, true, true, true, true, true, true, true, true, true, true, true, true, true)));
-        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
-                true, true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT.with(AbilitySettings.Switch.IRON_DOORS, false))));
         var gone = new HashSet<>(enabled);
         gone.removeAll(disabled);
         h.assertTrue(gone.size() == 1 && gone.iterator().next().contains("железные двери"), "the switch takes out: " + gone);
@@ -176,14 +175,9 @@ public final class CompanionAbilitiesTests {
     public static void theSwordAtTheDragonIsListedOnlyWhileEnabled(GameTestHelper h) {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
-        Set<String> enabled, disabled;
-        try {
-            enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true)));
-            CompanionAbilities.swordAtDragon(false);
-            disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true)));
-        } finally {
-            CompanionAbilities.swordAtDragon(true);
-        }
+        Set<String> enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT)));
+        Set<String> disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                AbilitySettings.DEFAULT.with(AbilitySettings.Switch.SWORD_AT_DRAGON, false))));
         h.assertTrue(enabled.remove("рублю севшего на портал дракона, когда все кристаллы разбиты") && enabled.equals(disabled),
                 "The switch must hide only the sword at the dragon: " + disabled);
         h.succeed();
@@ -249,7 +243,7 @@ public final class CompanionAbilitiesTests {
         String phrase = "расскажи 3 умения";
         String action = CompanionLocalCommands.route(phrase, "Олег");
         h.assertTrue(action != null, "«" + phrase + "» was not routed locally");
-        String answer = CompanionLocalAnswers.answer(action, phrase, CompanionDiagnostics.newTrace(), new java.util.Random(7), true, true, true);
+        String answer = CompanionLocalAnswers.answer(action, phrase, CompanionDiagnostics.newTrace(), new java.util.Random(7), AbilitySettings.DEFAULT);
         h.assertTrue(answer != null, "the local answer path skipped «" + phrase + "»");
         h.assertTrue(answer.equals(CompanionAbilities.answer(action, new java.util.Random(7))), "the chat path answers «" + answer + "», not the registry");
         List<com.google.gson.JsonObject> history = OpenRouterClient.historySnapshot();
@@ -269,9 +263,9 @@ public final class CompanionAbilitiesTests {
     public static void theAimedBlockIsListedOnlyWhileEnabled(GameTestHelper h) {
         String command = CompanionLocalCommands.route("расскажи все умения", "Олег");
         String aimed = abilityWithAction(CompanionBlockOrder.ACTION).phrase();
-        String disabled = CompanionAbilities.answer(command, true, true, false);
+        String disabled = CompanionAbilities.answer(command, AbilitySettings.DEFAULT.with(AbilitySettings.Switch.BREAK_TARGET, false));
         List<String> expected = CompanionAbilities.phrases().stream().filter(item -> !item.equals(aimed)).toList();
-        h.assertTrue(items(CompanionAbilities.answer(command, true, true, true)).contains(aimed), "Enabled aimed block is missing");
+        h.assertTrue(items(CompanionAbilities.answer(command)).contains(aimed), "Enabled aimed block is missing");
         h.assertTrue(new HashSet<>(items(disabled)).equals(new HashSet<>(expected)), "Switched off, the aimed block is still offered: " + disabled);
         h.succeed();
     }
@@ -283,15 +277,14 @@ public final class CompanionAbilitiesTests {
     public static void theCrystalsAreOfferedOnlyTheWaysSwitchedOn(GameTestHelper h) {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
-        try {
-            for (int bits = 0; bits < 8; bits++) {
-                boolean way = (bits & 1) != 0, cages = (bits & 2) != 0, byHand = (bits & 4) != 0;
-                CompanionAbilities.crystals(cages, byHand);
-                String answer = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, way);
-                h.assertTrue(answer.contains("сбиваю кристаллы Края стрелами") && answer.contains(CRYSTALS_FROM_A_COLUMN.get(0)) == (way && cages)
-                        && answer.contains(CRYSTALS_FROM_A_COLUMN.get(1)) == (way && byHand), "way=" + way + " cages=" + cages + " byHand=" + byHand + ": " + answer);
-            }
-        } finally { CompanionAbilities.crystals(true, true); }
+        for (int bits = 0; bits < 8; bits++) {
+            boolean way = (bits & 1) != 0, cages = (bits & 2) != 0, byHand = (bits & 4) != 0;
+            AbilitySettings settings = AbilitySettings.DEFAULT.with(AbilitySettings.Switch.BUILD_WAY, way)
+                    .with(AbilitySettings.Switch.CRYSTAL_CAGES, cages).with(AbilitySettings.Switch.CRYSTALS_BY_HAND, byHand);
+            String answer = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), settings);
+            h.assertTrue(answer.contains("сбиваю кристаллы Края стрелами") && answer.contains(CRYSTALS_FROM_A_COLUMN.get(0)) == (way && cages)
+                    && answer.contains(CRYSTALS_FROM_A_COLUMN.get(1)) == (way && byHand), "way=" + way + " cages=" + cages + " byHand=" + byHand + ": " + answer);
+        }
         h.succeed();
     }
 
@@ -300,10 +293,8 @@ public final class CompanionAbilitiesTests {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
         String buildWay = "строю себе столб к недоступному блоку";
-        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
-                true, true, true, true, true, true, true, true, true, true, true, true, true)));
-        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
-                true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT.with(AbilitySettings.Switch.BUILD_WAY, false))));
         h.assertTrue(enabled.remove(buildWay) && enabled.removeAll(CRYSTALS_FROM_A_COLUMN) && enabled.equals(disabled),
                 "The switch must remove only what he does from a column: " + disabled);
         h.succeed();
@@ -313,8 +304,8 @@ public final class CompanionAbilitiesTests {
     public static void onlyTheActivityOfferDisappearsWhenErrandsAreOff(GameTestHelper h) {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
-        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true)));
-        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, false, true)));
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT.with(AbilitySettings.Switch.ACTIVITY_OFFERS, false))));
         h.assertTrue(enabled.remove("предлагаю подходящие дела и берусь за них после твоего согласия") && enabled.equals(disabled),
                 "The switch must remove only the offer of errands");
         h.succeed();
@@ -325,8 +316,8 @@ public final class CompanionAbilitiesTests {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
         String caveGuide = abilityWithAction("find_cave_exit").phrase();
-        String enabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true);
-        String disabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), false, true, true, true, true, true);
+        String enabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT);
+        String disabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT.with(AbilitySettings.Switch.CAVE_EXIT, false));
         List<String> expected = CompanionAbilities.phrases().stream().filter(item -> !item.equals(caveGuide)).toList();
         h.assertTrue(items(enabled).contains(caveGuide), "Enabled cave guide is missing from the chat reply");
         h.assertTrue(items(disabled).size() == expected.size() && new HashSet<>(items(disabled)).equals(new HashSet<>(expected)),
@@ -339,14 +330,9 @@ public final class CompanionAbilitiesTests {
     public static void dreamSwitchHidesOnlyTheDreamQuestion(GameTestHelper h) {
         String command = CompanionLocalCommands.route("расскажи все умения", "Олег");
         var enabled = new HashSet<>(items(CompanionAbilities.answer(command)));
-        try {
-            CompanionAbilities.dreams(false);
-            var disabled = new HashSet<>(items(CompanionAbilities.answer(command)));
-            h.assertTrue(enabled.remove(abilityWithAction(dev.aicompanion.dream.Dreams.QUESTION).phrase())
-                    && enabled.equals(disabled), "Disabling dreams must hide exactly the question");
-        } finally {
-            CompanionAbilities.dreams(true);
-        }
+        var disabled = new HashSet<>(items(CompanionAbilities.answer(command, AbilitySettings.DEFAULT.with(AbilitySettings.Switch.DREAMS, false))));
+        h.assertTrue(enabled.remove(abilityWithAction(dev.aicompanion.dream.Dreams.QUESTION).phrase())
+                && enabled.equals(disabled), "Disabling dreams must hide exactly the question");
         h.succeed();
     }
 
@@ -354,10 +340,8 @@ public final class CompanionAbilitiesTests {
     public static void cameraSwitchOnlyHidesTheLocalCameraAbility(GameTestHelper h) {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
-        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
-                true, true, true, true, true, true, true, true, true, true, true, true, true, true, true)));
-        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
-                true, true, true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT.with(AbilitySettings.Switch.CAMERA, false))));
         h.assertTrue(enabled.remove(abilityWithAction(CompanionAbilities.CAMERA_ACTION).phrase()) && enabled.equals(disabled),
                 "Disabling the camera must hide exactly its own ability");
         h.assertTrue(!CompanionPlanCodec.ACTIONS.contains(CompanionAbilities.CAMERA_ACTION), "A model cannot switch the player's camera");
@@ -492,8 +476,8 @@ public final class CompanionAbilitiesTests {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
         String help = CompanionAbilities.all().stream().filter(ability -> ability.deeds().contains("HELP_CHOP")).findFirst().orElseThrow().phrase();
-        String enabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, true);
-        String disabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, false, true);
+        String enabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT);
+        String disabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT.with(AbilitySettings.Switch.CHOP_HELP, false));
         List<String> expected = CompanionAbilities.phrases().stream().filter(item -> !item.equals(help)).toList();
         h.assertTrue(items(enabled).contains(help) && enabled.contains("из " + CompanionAbilities.size()), "Enabled help is missing: " + enabled);
         h.assertTrue(items(disabled).size() == expected.size() && new HashSet<>(items(disabled)).equals(new HashSet<>(expected)),
@@ -509,8 +493,7 @@ public final class CompanionAbilitiesTests {
         String help = CompanionAbilities.all().stream().filter(ability -> ability.deeds().contains("HELP_CHOP")).findFirst().orElseThrow().phrase();
         String buildWay = "строю себе столб к недоступному блоку";
         for (boolean chop : new boolean[]{false, true}) for (boolean way : new boolean[]{false, true}) {
-            String answer = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
-                    true, true, true, true, true, true, true, true, true, true, true, chop, way);
+            String answer = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT.with(AbilitySettings.Switch.CHOP_HELP, chop).with(AbilitySettings.Switch.BUILD_WAY, way));
             Set<String> expected = new HashSet<>(CompanionAbilities.phrases());
             if (!chop) expected.remove(help);
             if (!way) { expected.remove(buildWay); expected.removeAll(CRYSTALS_FROM_A_COLUMN); }
@@ -526,10 +509,10 @@ public final class CompanionAbilitiesTests {
     public static void activityAndBuildingSwitchesOnlyHideTheirOwnAbilities(GameTestHelper h) {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
-        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true)));
-        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, false, true, true, true)));
-        var strict = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, false, true)));
-        var noChest = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, false)));
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT.with(AbilitySettings.Switch.ACTIVITY_OFFERS, false))));
+        var strict = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT.with(AbilitySettings.Switch.PLAYER_BLOCKS, false))));
+        var noChest = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT.with(AbilitySettings.Switch.SITE_CHEST, false))));
         var withChest = new HashSet<>(enabled);
         h.assertTrue(withChest.remove("беру материалы из сундуков на стройке и рядом с ней") && withChest.equals(noChest),
                 "Disabling the site chest must only hide its own ability");
@@ -546,8 +529,8 @@ public final class CompanionAbilitiesTests {
     public static void theDangerSenseIsListedOnlyWhileEnabled(GameTestHelper h) {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
-        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true)));
-        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT.with(AbilitySettings.Switch.DANGER_SENSE, false))));
         h.assertTrue(enabled.remove("перед боем оцениваю силы: от толпы, которая мне не по силам, отхожу") && enabled.equals(disabled),
                 "The switch must hide only the weighing of strength: " + disabled);
         h.succeed();

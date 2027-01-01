@@ -251,7 +251,7 @@ public final class CompanionBuildingWalkTests {
     /** Words that say nothing of buildings by themselves, the player's own mine, the villagers by here, the switch off. */
     @GameTest(template = "empty")
     public static void onlyAWalkJustOrderedIsTalkedAbout(GameTestHelper h) {
-        CompanionBuildingCommands.forget();
+        CompanionLocalCommands.forgetBuildingWalk();
         for (String bare : new String[]{"веди в другой", "к другому", "в следующий", "передумал"}) {
             String routed = CompanionLocalCommands.route(bare, "Олег");
             h.assertTrue(routed == null || !routed.contains(" to_") && !routed.equals("companion stop"), "«" + bare + "» with no walk: " + routed);
@@ -267,14 +267,11 @@ public final class CompanionBuildingWalkTests {
         h.assertTrue((ASK + "stronghold").equals(where), "The question of the stronghold: " + where);
         String walk = CompanionLocalCommands.route("веди к крепости Края", "Олег");
         h.assertTrue((WALK + "stronghold").equals(walk), "The walk to the stronghold stays by the eye: " + walk);
-        var before = CompanionBuildingCommands.on;
-        try {
-            CompanionBuildingCommands.on = () -> false;
-            for (String said : new String[]{"веди в деревню", "где ближайшая деревня?", "веди в храм", "в другую"}) {
-                String routed = CompanionLocalCommands.route(said, "Олег");
-                h.assertTrue(routed == null || !routed.contains(" to_") && !routed.contains("building"), "Switched off «" + said + "»: " + routed);
-            }
-        } finally { CompanionBuildingCommands.on = before; }
+        var off = new CompanionBuildingCommands(() -> false);
+        for (String said : new String[]{"веди в деревню", "где ближайшая деревня?", "веди в храм", "в другую"}) {
+            String routed = off.parse(said, List.of());
+            h.assertTrue(routed == null, "Switched off «" + said + "»: " + routed);
+        }
         h.succeed();
     }
 

@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.AbilitySettings;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionFoundationOrder;
 import dev.aicompanion.client.CompanionLocalAnswers;
@@ -118,8 +119,9 @@ public final class CompanionFoundationTests {
         var invalidHouse = CompanionBuildPlacement.settle(setup.player(), HOUSE, 1, h.absolutePos(BASE));
         h.assertTrue(invalidHouse.why() != null && invalidHouse.foundation() == null, "Disabled foundation was offered");
         String all = "companion abilities 1000";
-        var abilities = CompanionLocalAnswers.answer(all, "умения", "foundation-on", true, true, true, true, true, true, true, true, true, true, true);
-        var without = CompanionLocalAnswers.answer(all, "умения", "foundation-off", true, true, true, true, true, true, true, true, true, true, false);
+        var abilities = CompanionLocalAnswers.answer(all, "умения", "foundation-on", AbilitySettings.DEFAULT);
+        var without = CompanionLocalAnswers.answer(all, "умения", "foundation-off",
+                AbilitySettings.DEFAULT.with(AbilitySettings.Switch.FOUNDATION, false));
         h.assertTrue(abilities.contains("кладу фундаменты") && !without.contains("кладу фундаменты") && without.contains("строю дом"), "Wrong abilities with foundations disabled");
         CompanionBuildPlacement.setFoundationEnabled(setup.companion(), true);
         h.setBlock(HOLE.above(), Blocks.CHEST);

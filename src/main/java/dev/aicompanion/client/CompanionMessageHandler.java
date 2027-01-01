@@ -255,17 +255,30 @@ final class CompanionMessageHandler {
 
     /** «Что ты умеешь», «расскажи 10 умений»: his real abilities from the code's registry, answered without the model. */
     private static boolean answerAbilities(String action, String text, String trace) {
-        CompanionAbilities.leadsToBuildings(OpenRouterConfig.LEAD_TO_BUILDINGS.get());
-        CompanionAbilities.swordAtDragon(OpenRouterConfig.DRAGON_BLADE.get());
-        CompanionAbilities.crystals(OpenRouterConfig.CRYSTAL_CAGES.get(), OpenRouterConfig.CRYSTAL_BY_HAND.get());
-        CompanionAbilities.dreams(OpenRouterConfig.DREAMS.get());
-        CompanionAbilities.findsBuildings(OpenRouterConfig.FIND_BUILDINGS.get());
-        String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(),
-                OpenRouterConfig.BREAK_TARGET.get(), OpenRouterConfig.PLAYER_DEATH_PLACES.get(),
-                OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled(), OpenRouterConfig.ROOM_ENTRY.get(),
-                OpenRouterConfig.BUILD_PLAYER_BLOCKS.get(), OpenRouterConfig.BUILD_SITE_CHEST.get(), OpenRouterConfig.BUILD_FOUNDATION.get(),
-                OpenRouterConfig.CHOP_HELP.get(), OpenRouterConfig.BUILD_WAY.get(), OpenRouterConfig.IRON_DOORS.get(),
-                OpenRouterConfig.COMPANION_CAMERA.get(), OpenRouterConfig.DANGER_SENSE.get());
+        AbilitySettings settings = AbilitySettings.DEFAULT
+                .with(AbilitySettings.Switch.CAVE_EXIT, OpenRouterConfig.CAVE_EXIT.get())
+                .with(AbilitySettings.Switch.SAMPLE_ORDER, OpenRouterConfig.SAMPLE_ORDER.get())
+                .with(AbilitySettings.Switch.BREAK_TARGET, OpenRouterConfig.BREAK_TARGET.get())
+                .with(AbilitySettings.Switch.DEATH_PLACES, OpenRouterConfig.PLAYER_DEATH_PLACES.get())
+                .with(AbilitySettings.Switch.HORSE, OpenRouterConfig.PET_HORSE.get())
+                .with(AbilitySettings.Switch.BOAT_CROSSING, OpenRouterConfig.BOAT_CROSSING.get())
+                .with(AbilitySettings.Switch.ACTIVITY_OFFERS, CompanionActivityClient.enabled())
+                .with(AbilitySettings.Switch.ROOM_ENTRY, OpenRouterConfig.ROOM_ENTRY.get())
+                .with(AbilitySettings.Switch.PLAYER_BLOCKS, OpenRouterConfig.BUILD_PLAYER_BLOCKS.get())
+                .with(AbilitySettings.Switch.SITE_CHEST, OpenRouterConfig.BUILD_SITE_CHEST.get())
+                .with(AbilitySettings.Switch.FOUNDATION, OpenRouterConfig.BUILD_FOUNDATION.get())
+                .with(AbilitySettings.Switch.CHOP_HELP, OpenRouterConfig.CHOP_HELP.get())
+                .with(AbilitySettings.Switch.BUILD_WAY, OpenRouterConfig.BUILD_WAY.get())
+                .with(AbilitySettings.Switch.IRON_DOORS, OpenRouterConfig.IRON_DOORS.get())
+                .with(AbilitySettings.Switch.CAMERA, OpenRouterConfig.COMPANION_CAMERA.get())
+                .with(AbilitySettings.Switch.DANGER_SENSE, OpenRouterConfig.DANGER_SENSE.get())
+                .with(AbilitySettings.Switch.DREAMS, OpenRouterConfig.DREAMS.get())
+                .with(AbilitySettings.Switch.FINDS_BUILDINGS, OpenRouterConfig.FIND_BUILDINGS.get())
+                .with(AbilitySettings.Switch.LEADS_TO_BUILDINGS, OpenRouterConfig.LEAD_TO_BUILDINGS.get())
+                .with(AbilitySettings.Switch.SWORD_AT_DRAGON, OpenRouterConfig.DRAGON_BLADE.get())
+                .with(AbilitySettings.Switch.CRYSTAL_CAGES, OpenRouterConfig.CRYSTAL_CAGES.get())
+                .with(AbilitySettings.Switch.CRYSTALS_BY_HAND, OpenRouterConfig.CRYSTAL_BY_HAND.get());
+        String answer = CompanionLocalAnswers.answer(action, text, trace, settings);
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;
