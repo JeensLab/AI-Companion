@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionMemoryFlow;
 import dev.aicompanion.client.CompanionRoadSpeech;
+import dev.aicompanion.client.RoadSpeechState;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionBonds;
@@ -140,12 +141,9 @@ public final class CompanionRoadGuideTests {
     /** A bare «что дальше?» with a plan in the queue, or right after the model's words, is about them; the place named is always the road's. */
     @GameTest(template = "empty")
     public static void whatNextInTheMiddleOfAnotherMatterIsTheModels(GameTestHelper h) {
-        var idle = CompanionRoadSpeech.idle;
-        try {
-            CompanionRoadSpeech.idle = () -> false;
-            h.assertTrue(route("что дальше?", List.of()) == null && (ROAD + " end").equals(route("что нужно для Края?", List.of())), "With a plan in the queue: " + route("что дальше?", List.of()));
-        } finally { CompanionRoadSpeech.idle = idle; }
-        h.assertTrue(ROAD.equals(CompanionRoadSpeech.parse("что дальше?", 60)) && CompanionRoadSpeech.parse("что дальше?", 59) == null, "The minute after the model's words is not kept");
+        var state = new RoadSpeechState(() -> false, () -> 0L);
+        h.assertTrue(CompanionRoadSpeech.parse("что дальше?", state) == null && (ROAD + " end").equals(route("что нужно для Края?", List.of())), "With a plan in the queue: " + route("что дальше?", List.of()));
+        h.assertTrue(ROAD.equals(CompanionRoadSpeech.parse("что дальше?", true, 60)) && CompanionRoadSpeech.parse("что дальше?", true, 59) == null, "The minute after the model's words is not kept");
         h.succeed();
     }
 
@@ -251,11 +249,11 @@ public final class CompanionRoadGuideTests {
     public static void whatNextAfterHisOwnTalkIsTheModels(GameTestHelper h) {
         try {
             for (String source : List.of("topic", "joke", "autonomous", "activity_offer")) {
-                CompanionRoadSpeech.forgetTalk();
+                CompanionRoadSpeech.shared().forgetTalk();
                 CompanionMemoryFlow.companionSaid(source, "Слушай, что было.");
                 h.assertTrue(route("и что дальше?", List.of()) == null, "After «" + source + "»: " + route("и что дальше?", List.of()));
             }
-        } finally { CompanionRoadSpeech.forgetTalk(); }
+        } finally { CompanionRoadSpeech.shared().forgetTalk(); }
         h.succeed();
     }
 

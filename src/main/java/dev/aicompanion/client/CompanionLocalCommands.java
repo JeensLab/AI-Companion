@@ -173,7 +173,7 @@ public final class CompanionLocalCommands {
         if (whereAreYou(normalized, companionName)) return "companion where_going here";
         String gesture = CompanionGestureCommands.route(text, companionName);
         if (gesture != null) return gesture;
-        String road = CompanionRoadSpeech.parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName));
+        String road = CompanionRoadSpeech.shared().parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName));
         if (road != null) return road;
         if (dev.aicompanion.entity.CompanionBreathBet.asked(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)))
             return CompanionBreathBetClient.COMMAND;
