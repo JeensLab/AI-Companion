@@ -42,8 +42,8 @@ public final class CompanionLootWatches {
     static boolean stillLies(CompanionLoot loot, Collection<Item> items) {
         if (!(loot.owner.level() instanceof ServerLevel level)) return false;
         for (UUID id : loot.pending) {
-            if (loot.unreachable.contains(id) || loot.shunned.getOrDefault(id, 0L) > level.getGameTime()) continue;
-            if (!(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive() || !items.contains(item.getItem().getItem())) continue;
+            if (loot.unreachable.contains(id) || loot.shunned.getOrDefault(id, 0L) > level.getGameTime() || took(id)) continue;
+            if (!(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive() || item.isRemoved() || !items.contains(item.getItem().getItem())) continue;
             if (loot.owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)))) return true;
         }
         return false;

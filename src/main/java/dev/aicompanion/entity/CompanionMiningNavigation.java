@@ -125,6 +125,25 @@ final class CompanionMiningNavigation {
     }
 
     /**
+     * Whether the drop of this block can be taken after breaking it from this stand: it rests beside or up to a jump over the
+     * stand, or the stand walks to a cell where it is. A drop on a portal frame is seen from a cell two blocks off while its
+     * pickup is a step to the frame's foot; a drop across a gap is no pickup from the near bank until a floor is laid.
+     */
+    static boolean dropTaken(CompanionEntity owner, BlockPos block, BlockPos stand) {
+        ServerLevel level = (ServerLevel) owner.level();
+        if (dropCollectable(level, block, stand)) return true;
+        if (!dropWalkable(level, block)) return false;
+        BlockPos rest = dropRest(level, block);
+        if (rest == null) return false;
+        Set<BlockPos> spots = new HashSet<>();
+        for (int dy = 0; dy <= 3; dy++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+            BlockPos spot = new BlockPos(rest.getX() + dx, rest.getY() - dy, rest.getZ() + dz);
+            if ((spot.equals(stand) || spot.equals(block) || standable(owner, spot)) && dropCollectable(level, block, spot)) spots.add(spot);
+        }
+        return !spots.isEmpty() && canWalkToDrop(owner, stand, spots, block);
+    }
+
+    /**
      * Like a player who mines for the drop (marathon 23.10: at the bottom of the ravine of game log 05cdd3a7 he mined twenty
      * stones from one spot and picked up none — they fell into crevices and shafts). From this stand the drop is touched where
      * it rests (a column aside, from his feet to two blocks over them), or it rests in a free cell beside him, level with his
@@ -138,7 +157,8 @@ final class CompanionMiningNavigation {
         if (rest == null) return false;
         int dy = rest.getY() - stand.getY();
         if (Math.abs(rest.getX() - stand.getX()) > 1 || Math.abs(rest.getZ() - stand.getZ()) > 1) return false;
-        if (dy >= 0 && dy <= 2) return true;
+        // A drop up to three over the feet is taken with a jump (a portal's top corner on the frame, three above the ground).
+        if (dy >= 0 && dy <= 3) return true;
         if (dy != -1) return false;
         // A step down into the cell the drop lies in: room for a body there once the block is gone, and for the head on the way
         // in (walking in at his own level and then dropping a block).

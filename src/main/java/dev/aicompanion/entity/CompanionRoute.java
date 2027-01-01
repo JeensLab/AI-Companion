@@ -86,7 +86,7 @@ public final class CompanionRoute {
         if (!same) for (BlockPos block : blocks) for (BlockPos stand : CompanionMiningNavigation.standCells(owner, block, need.reach(), need.chopLogs(), need.avoidStandingOnTarget())) {
             // A drop resting above him is no obstacle: a player swings at what the hand reaches and jumps for the drop afterwards
             // (the owner, 1.12). A drop below him still decides the cell, so a hole he cannot enter keeps the block.
-            if (need.forTheDrop() && !CompanionMiningNavigation.dropCollectable(owner.level(), block, stand)) continue;
+            if (need.forTheDrop() && !CompanionMiningNavigation.dropTaken(owner, block, stand)) continue;
             BlockPos other = blockAt.get(stand);
             if (other == null || stand.distSqr(block) < stand.distSqr(other)) blockAt.put(stand, block.immutable());
         }
@@ -308,7 +308,7 @@ public final class CompanionRoute {
         // he moves and as the blocks about him go, and a reach that flips every other tick reset the swing he had begun (the
         // owner's portal corners, 30.11: «бьёт по блоку прерываясь»). The drop is walked to or jumped for afterwards.
         boolean inReach = CompanionMiningNavigation.swingReach(eye, w.owner.position(), block);
-        boolean dropHere = !forTheDrop || CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition());
+        boolean dropHere = !forTheDrop || CompanionMiningNavigation.dropTaken(w.owner, block, w.owner.blockPosition());
         if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block) && dropHere) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
         // The way's own column stands where the block is in a swing: the swing goes on from it even where the drop lies below —
         // the walk to the drop comes after the block is broken, never between two swings (PATH7, #105: an ore in the air was
@@ -414,7 +414,7 @@ public final class CompanionRoute {
     }
 
     private int tickWay(CompanionPillar pillar, BlockPos block) {
-        CompanionPillar.Outcome outcome = pillar.tickToward(block, false, pillar.waySpan());
+        CompanionPillar.Outcome outcome = pillar.tickTowardWay(block, pillar.waySpan());
         if (outcome == CompanionPillar.Outcome.FAILED) {
             String why = pillar.failureReason();
             // A column that stood but cannot serve this block comes down (its foot was planned for another block): the block is

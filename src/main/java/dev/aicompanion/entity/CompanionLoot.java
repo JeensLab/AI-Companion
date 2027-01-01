@@ -417,7 +417,7 @@ public final class CompanionLoot {
         if (owner.level() instanceof ServerLevel level) leaveToFoes(level);
         // A cave guide stays on the way he is showing, and so does he on the climb to a portal. Nearby drops still go into the bag on contact.
         if (owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null || owner.work.course.sites.climb.on()) return false;
-        if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding()
+        if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding() && !owner.temporaryPillar.onTop()
                 || owner.isSwingingAtBlock() || foeOnHim() || owner.combat.waitsForDrops() || owner.creeperGuard.nearby(CREEPER_NEAR)
                 // The back-off has the pickup's priority and cannot take his legs from it: he walked on to a drop at the feet of the crowd.
                 || !owner.combat.unarmedOnTask() && owner.combat.danger.retreats(false)) return false;

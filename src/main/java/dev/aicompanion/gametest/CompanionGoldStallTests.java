@@ -212,6 +212,8 @@ public final class CompanionGoldStallTests {
                 last[0] = outcome + "/" + c.temporaryPillar().failureReason() + "/" + c.temporaryPillar().isActive() + "/" + c.getTemporarySupportCount();
                 if (c.getTemporarySupportCount() == 4) {
                     climbed[0] = true;
+                    // The order has taken the first ore; the column to the next one grows over its own blocks.
+                    h.setBlock(first, Blocks.AIR);
                     steps[0] = c.temporaryPillar().columnSteps(nextAt);
                     var answer = CompanionReach.how(c, h.getLevel(), nextAt, 3.5D, true, false, c.temporaryPillar().waySpan());
                     how[0] = answer.way() + "/" + answer.steps() + "/" + answer.why();
@@ -256,6 +258,11 @@ public final class CompanionGoldStallTests {
         c.setItem(1, new ItemStack(Items.COBBLESTONE, 16));
         // Every search of this test is cut short: a miss that did not see the whole region for its cells proves nothing.
         if (c.getNavigation() instanceof dev.aicompanion.entity.CompanionNavigation nav) nav.limitSearch(5);
+        int[] laid = {0}, bagWhileLaid = {0};
+        h.onEachTick(() -> {
+            int count = c.getTemporaryBridgeCount();
+            if (count > laid[0]) { laid[0] = count; bagWhileLaid[0] = count(c, Items.COBBLESTONE); }
+        });
         var future = say(h, c, "добудь золота");
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
@@ -263,18 +270,17 @@ public final class CompanionGoldStallTests {
                     "The close ore was refused as not proven: " + journal(c, "way_refused"));
             h.assertTrue(count(c, Items.RAW_GOLD) >= 1, "The close ore is not in the bag: " + future.join().report());
             // The floor over the trench was laid from his own cobblestone, cell for cell: nothing appeared for it.
-            int laid = 0;
-            for (int x = HOME_X + 2; x <= HOME_X + 4; x++) if (h.getBlockState(new BlockPos(x, GROUND, HOME_Z)).is(Blocks.COBBLESTONE)) laid++;
-            h.assertTrue(laid >= 1, "No floor was laid over the trench: " + laid);
-            h.assertTrue(count(c, Items.COBBLESTONE) == 16 - laid, "The floor was not his own cobblestone, cell for cell: "
-                    + count(c, Items.COBBLESTONE) + " left over " + laid + " laid");
+            h.assertTrue(laid[0] >= 1, "No floor was laid over the trench: " + laid[0]);
+            h.assertTrue(bagWhileLaid[0] == 16 - laid[0], "The floor was not his own cobblestone, cell for cell: "
+                    + bagWhileLaid[0] + " in the bag with " + laid[0] + " laid");
             h.assertBlockPresent(Blocks.AIR, ore);
         });
     }
 
     /**
-     * «Добудь золота» without a number is sixteen on the plan, and ten ore blocks stand about him: the task line (what the tasks window
-     * says of the first step), the promise the work holds and the report all say ten — one honest number, never sixteen over ten.
+     * «Добудь золота» without a number is four on the plan (the default of #414), and ten ore blocks stand about him: the task
+     * line (what the tasks window says of the first step), the promise the work holds and the report all say four — one honest
+     * number, never the old sixteen over ten.
      */
     @GameTest(template = "way_wide", timeoutTicks = 2400)
     public static void anOreOrderSaysOneNumberEverywhere(GameTestHelper h) {
@@ -296,10 +302,9 @@ public final class CompanionGoldStallTests {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
             h.assertTrue(!plans.isEmpty() && !plans.getLast().isEmpty(), "No step was ever started: " + plans);
             String line = CompanionDialogue.describe(plans.getLast().getFirst());
-            h.assertTrue(line.contains("(10 бл. руды)"), "The task line does not say ten: " + line + " " + journal(c, "ore_promise"));
-            h.assertTrue(c.getLastTaskResult().contains("из 10") || future.join().report().contains("из 10")
-                    || future.join().report().contains("10 блоков"), "The promise and the report do not say ten: "
-                    + c.getLastTaskResult() + " | " + future.join().report());
+            h.assertTrue(line.contains("(4 бл. руды)"), "The task line does not say four: " + line + " " + journal(c, "ore_promise"));
+            h.assertTrue(c.getLastTaskResult().contains("4 блок") || future.join().report().contains("4 блок"),
+                    "The promise and the report do not say four: " + c.getLastTaskResult() + " | " + future.join().report());
             h.assertTrue(!line.contains("16") && !future.join().report().contains("из 16"), "Sixteen is still said somewhere: "
                     + line + " | " + future.join().report());
         });
