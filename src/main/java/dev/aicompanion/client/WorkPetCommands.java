@@ -18,7 +18,6 @@ final class WorkPetCommands {
                 .replaceFirst("(?: (?:" + interjection + "))+$", "");
     }
 
-
     public static String petTripAnswer(String text, String name) {
         String value = petReplyWords(text, name);
         String refusal = "неа?|нету?|не надо(?: идти)?|не (?:пойдем|идем|ходи|хочу)(?: туда| идти)?|давай потом|останемся(?: здесь| тут)?|передумал[а]?";
@@ -156,5 +155,4 @@ final class WorkPetCommands {
             return new PlannedAction("tame_" + kind.id, 0, 1);
         return null;
     }
-
 }

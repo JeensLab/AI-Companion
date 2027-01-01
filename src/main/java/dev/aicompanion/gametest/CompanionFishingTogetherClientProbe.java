@@ -4,8 +4,13 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.CompanionFishingInvitation;
 import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.CompanionActionExecutor;
 import dev.aicompanion.client.CompanionChatScreen;
+import dev.aicompanion.client.CompanionClientSession;
+import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.CompanionPlanGenerations;
 import dev.aicompanion.client.CompanionVoiceAudio;
+import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.entity.CompanionBobber;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.client.Minecraft;
@@ -33,6 +38,9 @@ import java.util.List;
 /** Offline client check of a real ambient invite, typed consent and a real cast that is removed by «стоп». */
 @EventBusSubscriber(modid = AICompanionMod.MOD_ID, value = Dist.CLIENT)
 public final class CompanionFishingTogetherClientProbe {
+    private static final CompanionClientSession CLIENT = new CompanionClientSession(
+            new CompanionActionExecutor(new CompanionParkLink(), new CompanionPlanGenerations(), Minecraft::getInstance),
+            WorkContext.defaults());
     private static boolean started;
     private static int ticks, phase;
     private static volatile boolean pondReady;
@@ -130,7 +138,7 @@ public final class CompanionFishingTogetherClientProbe {
     }
 
     private static void say(Minecraft mc, String text) {
-        var screen = new CompanionChatScreen();
+        var screen = new CompanionChatScreen(CLIENT);
         mc.setScreen(screen);
         screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast)
                 .findFirst().orElseThrow().setValue(text);

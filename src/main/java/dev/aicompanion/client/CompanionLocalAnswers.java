@@ -79,10 +79,20 @@ public final class CompanionLocalAnswers {
                                 boolean activityOffersEnabled, boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled,
                                 boolean foundationEnabled, boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled,
                                 boolean cameraEnabled, boolean dangerSenseEnabled) {
+        return answer(action, text, trace, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
+                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
+                foundationEnabled, chopHelpEnabled, buildWayEnabled, ironDoorsEnabled, cameraEnabled, dangerSenseEnabled, WorkContext.defaults());
+    }
+
+    public static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled,
+                                boolean breakTargetEnabled, boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled,
+                                boolean activityOffersEnabled, boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled,
+                                boolean foundationEnabled, boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled,
+                                boolean cameraEnabled, boolean dangerSenseEnabled, WorkContext context) {
         if (action == null || !action.startsWith("companion abilities")) return null;
         return record(text, trace, CompanionAbilities.answer(action, java.util.concurrent.ThreadLocalRandom.current(), caveExitEnabled, sampleOrderEnabled,
                 breakTargetEnabled, deathPlacesEnabled, horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled,
-                playerBlocksEnabled, siteChestEnabled, foundationEnabled, chopHelpEnabled, buildWayEnabled, ironDoorsEnabled, cameraEnabled, dangerSenseEnabled));
+                playerBlocksEnabled, siteChestEnabled, foundationEnabled, chopHelpEnabled, buildWayEnabled, ironDoorsEnabled, cameraEnabled, dangerSenseEnabled, context));
     }
 
     /** The same reply from a given source, so a test can hold the draw still. */
@@ -100,7 +110,7 @@ public final class CompanionLocalAnswers {
     private CompanionLocalAnswers() { }
 
     /** Notes the command the local parser read; true when it is answered here and nothing more is to be run. */
-    static boolean parsed(String command, String trace) {
+    static boolean parsed(String command, String trace, CompanionActionExecutor actions) {
         CompanionDiagnostics.event(trace, "message_route", "route", "local_parser", "command", command);
         if (command.startsWith(CompanionNewYearCommands.PREFIX) || command.startsWith(CompanionGestureCommands.PREFIX)) {
             newYear(command, trace);
@@ -109,7 +119,7 @@ public final class CompanionLocalAnswers {
         if (CompanionCallPhrases.COMMAND.equals(command)) {
             var player = net.minecraft.client.Minecraft.getInstance().player;
             // As «ко мне»: the queue's work stops and the rest of its plan waits for «продолжай». No step of its own, so no dimension refuses it.
-            CompanionActionExecutor.instance().interrupt(java.util.List.of(), trace, CompanionLocalCommands.URGENT_ORDER, 0);
+            actions.interrupt(java.util.List.of(), trace, CompanionLocalCommands.URGENT_ORDER, 0);
             if (player != null) player.connection.sendCommand("companion summon");
             return true;
         }

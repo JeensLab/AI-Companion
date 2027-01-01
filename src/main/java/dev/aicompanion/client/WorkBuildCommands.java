@@ -51,14 +51,12 @@ final class WorkBuildCommands {
         if (HOME_HERE.matcher(value).matches()) return new PlannedAction("set_home", 0, 1);
         // Sorting the chests by group: «разложи сундуки», not «сложи вещи в сундук» (that one is store_items).
         if (SORT_CHESTS.matcher(value).matches()) return new PlannedAction("sort_chests", 0, 1);
-        // «Построй портал (в Незер)» (decided 08.11): the frame without its corners near the player, lit; more said is the model's.
-        // «Новый», «не хочу идти» (decided 09.11): built though a portal stands near; «здесь», «возле меня»: built here, not led to one.
+        // «Построй портал (в Незер)»: the frame without its corners near the player, lit; more said is the model's.
+        // «Новый», «не хочу идти»: built though a portal stands near; «здесь», «возле меня»: built here, not led to one.
         if (BUILD_PORTAL.matcher(value).matches()) {
-            String mode = value.matches(".*(?:новый|другой|еще один|не хочу|не пойду|не надо).*") ? "new"
-                    : value.matches(".*(?:здесь|тут|возле меня|рядом со мной).*") ? "here" : "";
-            return new PlannedAction("build_portal", 0, 1, mode);
+            return new PlannedAction("build_portal", 0, 1, portalMode(value));
         }
-        // «Открой портал Края», «вставь очи» (decided 24.11): his eyes of ender into the empty frames near him.
+        // «Открой портал Края», «вставь очи»: his eyes of ender into the empty frames near him.
         if (OPEN_END_PORTAL.matcher(value).matches()) return new PlannedAction("open_end_portal", 0, 1);
         // «Сбей кристаллы», «бей дракона» in the fight itself: the server takes the dragon's goal for the fight there (CompanionEndCrystals.ordered). Elsewhere the model's.
         if (FIGHT_DRAGON.matcher(value).matches() && context.dragonFight().getAsBoolean())
@@ -67,15 +65,27 @@ final class WorkBuildCommands {
         // One that stands is taken up again by it («продолжай, победи дракона» went to the model, and that to hunting what was near).
         if (DEFEAT_DRAGON.matcher(value).matches()) return new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon");
         if (PREPARE_NETHER.matcher(value).matches()) return new PlannedAction("pursue_goal", 0, 1, "prepare_nether");
-        // A bare «активируй портал» by a frame of the End near the player is the same (stream 29.11: the model saw no frames and refused);
+        // A bare «активируй портал» by a frame of the End near the player is the same: the model saw no frames and refused;
         // with none near it is the Nether's: the frame that stands here is lit, and none is begun for it.
         if (BARE_PORTAL.matcher(value).matches() && context.endFrameNear().getAsBoolean())
             return new PlannedAction("open_end_portal", 0, 1);
         if (LIGHT_PORTAL.matcher(value).matches()) return new PlannedAction("build_portal", 0, 1, "light");
         // «Сделай генератор булыжника»: lava, stone and water set in a dug channel from his buckets; the buckets are not got by it.
         if (COBBLE_GEN.matcher(value).matches()) return new PlannedAction("build_cobble_gen", 0, 1);
-        // «Сделай железного голема», «слепи снеговика» (decisions 9–12): one golem, iron unless snow is said; a number is the model's.
-        if (GOLEM.matcher(value).matches()) return new PlannedAction("build_golem", 0, 1, value.matches(".*(?:снежного|снеговика).*") ? "snow" : "iron");
+        // «Сделай железного голема», «слепи снеговика»: one golem, iron unless snow is said; a number is the model's.
+        if (GOLEM.matcher(value).matches()) return new PlannedAction("build_golem", 0, 1, golemMaterial(value));
         return null;
+    }
+
+    /** Where a «построй портал» goes: a new one, one here, or the usual portal near the player. */
+    private static String portalMode(String value) {
+        if (value.matches(".*(?:новый|другой|еще один|не хочу|не пойду|не надо).*")) return "new";
+        if (value.matches(".*(?:здесь|тут|возле меня|рядом со мной).*")) return "here";
+        return "";
+    }
+
+    /** The golem's material: snow when the phrase names a snowman, iron otherwise. */
+    private static String golemMaterial(String value) {
+        return value.matches(".*(?:снежного|снеговика).*") ? "snow" : "iron";
     }
 }

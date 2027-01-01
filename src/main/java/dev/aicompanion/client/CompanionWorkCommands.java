@@ -8,12 +8,6 @@ import java.util.regex.Pattern;
 public final class CompanionWorkCommands {
     private CompanionWorkCommands() { }
 
-    private static volatile WorkContext context = WorkContext.defaults();
-
-    /** The lookups the work phrases ask about; the client makes one and tests hand in their own. */
-    public static WorkContext workContext() { return context; }
-    public static void useWorkContext(WorkContext value) { context = value; }
-
     /** The look itself, the client's supplier and a GameTest alike. */
     public static boolean guards(net.minecraft.world.level.Level level, net.minecraft.world.phys.Vec3 player) {
         return !level.getEntitiesOfClass(dev.aicompanion.entity.CompanionEntity.class, net.minecraft.world.phys.AABB.ofSize(player, 128, 128, 128),
@@ -83,10 +77,10 @@ public final class CompanionWorkCommands {
     }
 
     public static PlannedAction parse(String text, String name) {
-        return new WorkCommandParser(workContext()).parse(text, name);
+        return parse(text, name, WorkContext.defaults());
     }
 
-    /** The same with the lookups handed in, for a caller that keeps its own context. */
+    /** The same with the lookups handed in: the client's router passes its own context, tests hand in theirs. */
     public static PlannedAction parse(String text, String name, WorkContext context) {
         return new WorkCommandParser(context).parse(text, name);
     }

@@ -32,7 +32,7 @@ final class WorkCraftCommands {
             return said.count() <= 64 ? new PlannedAction("smelt_items", 0, said.count(), raw) : null;
         }
         if (STONE_PICKAXE.matcher(value).matches()) return new PlannedAction("craft_item", 0, 1, "minecraft:stone_pickaxe");
-        // «Сделай кровать» (BEDCR): got by the chain from the bag, of the colour of the bag's wool (CompanionBeds).
+        // «Сделай кровать»: got by the chain from the bag, of the colour of the bag's wool (CompanionBeds).
         if (BED.matcher(value).matches()) return new PlannedAction("obtain_item", 0, 1, dev.aicompanion.entity.CompanionBeds.ANY);
         var iron = IRON_TOOL.matcher(value);
         if (iron.matches()) return new PlannedAction("craft_item", 0, 1, switch (iron.group(1)) {
@@ -51,7 +51,7 @@ final class WorkCraftCommands {
                 return count >= 1 && count <= 64 ? new PlannedAction("place_block", 0, count, "minecraft:chest") : null;
             } catch (NumberFormatException ignored) { return null; }
         }
-        // «Отдай мне все свои вещи» (issue 128): the whole bag to the player's feet; the model took it for a chest. A bare «дай мне всё»
+        // «Отдай мне все свои вещи»: the whole bag to the player's feet; the model took it for a chest. A bare «дай мне всё»
         // after «сколько у тебя железа?» is all of the iron, and «ресурсы» are without the tools: the model reads those with the talk.
         if (GIVE_ALL.matcher(value).matches()) return new PlannedAction("give_items", 0, 1, "all");
         // Store and take orders, with the container they name («в бочку», «из печи»; «в сундук» as it always was).

@@ -7,7 +7,6 @@ import java.util.regex.Pattern;
 final class WorkGrindCommands {
     private WorkGrindCommands() { }
 
-/** Lower case, ё as е, without his name in front and the full stop or «!» at the end. */
     private static final Pattern REPAIR = Pattern.compile("^(?:почини|почини-ка|подлатай)(?: свою| свои| твою| твои)? (.+)$");
     private static final Pattern DISENCHANT = Pattern.compile("^(?:сними|снимай|убери|счисти)(?: все)? чары (?:с|со) (всех )?(.+)$");
     private static final String[][] KINDS = {{"кирк", "pickaxe"}, {"топор", "axe"}, {"меч", "sword"}, {"лопат", "shovel"}, {"мотыг", "hoe"},
@@ -21,7 +20,7 @@ final class WorkGrindCommands {
     /**
      * «Почини кирку» folds two alike, «сними чары с меча» takes it to a grindstone, «со всех луков» every one (CompanionGrinding).
      * Only a thing's name is read here: a material and a word of the kind, nothing more. Anything else («мой», «мне», a number,
-     * a comma, «а не …», «потом») is left to the model: a wrong local guess grinds off what the player wanted kept (review 10.11).
+     * a comma, «а не …», «потом») is left to the model: a wrong local guess would grind off what the player wanted kept.
      */
     public static String grind(String text, String name) {
         String value = WorkPhrases.plain(text, name).replaceAll("\\s+", " ");

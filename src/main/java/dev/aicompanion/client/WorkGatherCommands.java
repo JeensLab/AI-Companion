@@ -34,7 +34,7 @@ final class WorkGatherCommands {
             return new PlannedAction("fish", 0, PlannedAction.ALL_CARRIED, dev.aicompanion.entity.CompanionFishing.ANY);
         var fishing = FISH_ORDER.matcher(bare);
         if (fishing.matches() && said.count() <= 64 && said.count() != CompanionNumbers.MORE)
-            return new PlannedAction("fish", 0, said.count() > 0 ? said.count() : said.count() == CompanionNumbers.AS_MANY || "налови".equals(fishing.group(1)) ? PlannedAction.ALL_CARRIED : 1,
+            return new PlannedAction("fish", 0, fishCount(fishing.group(1), said.count()),
                     dev.aicompanion.entity.CompanionFishing.ANY);
         if (STONE.matcher(bare).matches()) {
             int count = WorkPhrases.amount(said.count(), 8, 64, 32);
@@ -43,8 +43,7 @@ final class WorkGatherCommands {
         // Loose blocks: the amount comes from said.count(); the anchors leave negations and compound phrases to the model.
         var loose = LOOSE.matcher(bare);
         if (loose.matches()) {
-            String word = loose.group(1);
-            String item = word.startsWith("красн") ? "minecraft:red_sand" : word.startsWith("грави") ? "minecraft:gravel" : "minecraft:sand";
+            String item = looseItem(loose.group(1));
             int count = WorkPhrases.amount(said.count(), 8, 64, 32);
             return count >= 1 && count <= 64 ? new PlannedAction("gather_loose", 0, count, item) : null;
         }
@@ -56,11 +55,10 @@ final class WorkGatherCommands {
         if (DIAMONDS.matcher(bare).matches()) {
             // «Алмаз» in the singular, with no number said, is one.
             boolean single = ONE_DIAMOND.matcher(bare).matches();
-            int count = single && said.count() == 0 ? 1
-                    : WorkPhrases.amount(said.count(), dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_DEFAULT, dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX, 8);
+            int count = diamondCount(said, single);
             return count >= 1 && count <= dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX ? new PlannedAction("pursue_goal", 0, count, "find_diamonds") : null;
         }
-        // «Добудь листву», «собери листву», «набери листья», «добудь листья» (decided 17.11): the leaves of the tree nearest him,
+        // «Добудь листву», «собери листву», «набери листья», «добудь листья»: the leaves of the tree nearest him,
         // whatever species grows there, never its trunk. The species is resolved where the world is known (CompanionLeaves).
         if (LEAVES.matcher(bare).matches()) {
             // «Два стака» is 128, «добудь 500 листвы» is a few stacks: the plan takes the order in steps of a stack each, and the
@@ -71,20 +69,56 @@ final class WorkGatherCommands {
         }
         // «Сруби дерево», «наруби дров»: the trunk, any species — the wood order the model used to plan, now without it.
         if (WOOD.matcher(bare).matches()) {
-            int count = said.trees(value) ? Math.min(CompanionPlanCodec.WOOD_STEP, said.count() * CompanionNumbers.LOGS_A_TREE) : WorkPhrases.amount(said.count(), 8, 16, 16);
+            int count = woodCount(said, value);
             return count >= 1 && count <= 16 ? new PlannedAction("gather_wood", 0, count, "") : null;
         }
         var ore = ORE.matcher(bare);
         if (ore.matches()) {
-            String word = ore.group(1);
-            String kind = word.startsWith("угл") || word.equals("уголь") ? "coal" : word.startsWith("желез") ? "iron" : word.startsWith("мед") ? "copper"
-                    : word.startsWith("золот") ? "gold" : word.startsWith("алмаз") ? "diamond" : word.startsWith("изумруд") ? "emerald"
-                    : word.startsWith("лазурит") ? "lapis" : "redstone";
+            String kind = oreKind(ore.group(1));
             int max = dev.aicompanion.entity.CompanionWork.MAX_ORE;
             int count = WorkPhrases.amount(said.count(), CompanionPlanRequirements.DEFAULT_ORE, max, 8);
             // More than one order holds goes to the model, which splits it into several steps.
             return count >= 1 && count <= max ? new PlannedAction("mine_ore", 0, count, "minecraft:" + kind + "_ore") : null;
         }
         return null;
+    }
+
+    /** A fish order's count: the number said, all the bag for «налови» or «сколько сможешь», one for «поймай рыбу». */
+    private static int fishCount(String verb, int said) {
+        if (said > 0) return said;
+        if (said == CompanionNumbers.AS_MANY || "налови".equals(verb)) return PlannedAction.ALL_CARRIED;
+        return 1;
+    }
+
+    /** The loose block named: red sand, gravel or plain sand. */
+    private static String looseItem(String word) {
+        if (word.startsWith("красн")) return "minecraft:red_sand";
+        if (word.startsWith("грави")) return "minecraft:gravel";
+        return "minecraft:sand";
+    }
+
+    /** A diamond order's count: one for a singular «алмаз» with no number, the playbook's default otherwise. */
+    private static int diamondCount(CompanionNumbers.Said said, boolean single) {
+        if (single && said.count() == 0) return 1;
+        return WorkPhrases.amount(said.count(), dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_DEFAULT,
+                dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX, 8);
+    }
+
+    /** A wood order's count: trees turned into logs, or the usual amount for the words said. */
+    private static int woodCount(CompanionNumbers.Said said, String value) {
+        if (said.trees(value)) return Math.min(CompanionPlanCodec.WOOD_STEP, said.count() * CompanionNumbers.LOGS_A_TREE);
+        return WorkPhrases.amount(said.count(), 8, 16, 16);
+    }
+
+    /** The ore kind named by the word of the ore order. */
+    private static String oreKind(String word) {
+        if (word.startsWith("угл") || word.equals("уголь")) return "coal";
+        if (word.startsWith("желез")) return "iron";
+        if (word.startsWith("мед")) return "copper";
+        if (word.startsWith("золот")) return "gold";
+        if (word.startsWith("алмаз")) return "diamond";
+        if (word.startsWith("изумруд")) return "emerald";
+        if (word.startsWith("лазурит")) return "lapis";
+        return "redstone";
     }
 }

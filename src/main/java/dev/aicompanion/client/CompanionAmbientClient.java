@@ -87,7 +87,7 @@ public final class CompanionAmbientClient {
     private static net.minecraft.world.phys.Vec3 lastSpot;
     private static long sampledAt, travelUntil, idleSince;
     /** What is going on, as the client sees it: a fight, a mine, the road together, a long idle spell or work. */
-    private static CompanionConversation.Scene scene(dev.aicompanion.entity.CompanionEntity speaker) {
+    private static CompanionConversation.Scene scene(dev.aicompanion.entity.CompanionEntity speaker, WorkContext context) {
         var client = Minecraft.getInstance(); var player = client.player; long now = now();
         if (lastSpot == null || now - sampledAt >= 100 || now < sampledAt) {
             // Eight blocks in five seconds: walking or riding somewhere, not pottering about one spot.
@@ -97,7 +97,7 @@ public final class CompanionAmbientClient {
         boolean travelling = now < travelUntil, working = speaker.isGatheringTask();
         if (travelling || working || idleSince > now) idleSince = now;
         boolean underground = player.getY() < client.level.getSeaLevel() - 4 && !client.level.canSeeSky(player.blockPosition());
-        return CompanionConversation.scene(speaker.fighting() || CompanionWorkCommands.workContext().dragonFight().getAsBoolean(), underground, travelling, working, now - idleSince);
+        return CompanionConversation.scene(speaker.fighting() || context.dragonFight().getAsBoolean(), underground, travelling, working, now - idleSince);
     }
     /**
      * His own topic, word for word, no model request to start talking. The topics are his memory of the player, kept in the world:
@@ -168,9 +168,9 @@ public final class CompanionAmbientClient {
         return true;
     }
     /** Sampled by the ordinary preference sync. The server only gets the identity, never a story to play later. */
-    static UUID approachForJoke() {
+    static UUID approachForJoke(CompanionActionExecutor actions) {
         if (!OpenRouterConfig.JOKES.get() || !jokes.available(now(), OpenRouterConfig.JOKE_INTERVAL_MINUTES.get())
-                || conversation.urgentPending(now()) != 0 || CompanionActionExecutor.instance().hasPendingRequests()) return null;
+                || conversation.urgentPending(now()) != 0 || actions.hasPendingRequests()) return null;
         var speaker = CompanionVoiceAudio.speaker();
         if (speaker == null || !speaker.getUUID().equals(companion) || CompanionVoiceAudio.audible(speaker)
                 || !speaker.isRoaming() && !speaker.isFollowing() || !quietForJoke(speaker)) return null;
@@ -195,26 +195,26 @@ public final class CompanionAmbientClient {
 
     public static void resetFishingInvitations() { fishing.reset(); fishingSpeaker = null; }
 
-    static CompanionFishingInvitation.Answer fishingAnswer(String text) {
+    static CompanionFishingInvitation.Answer fishingAnswer(String text, CompanionActionExecutor actions) {
         var client = Minecraft.getInstance();
         var speaker = CompanionVoiceAudio.speaker();
         if (client.level != world || speaker == null || !speaker.getUUID().equals(fishingSpeaker)
-                || fishingGeneration != CompanionActionExecutor.instance().currentPlanGeneration()) fishing.cancel();
+                || fishingGeneration != actions.currentPlanGeneration()) fishing.cancel();
         fishingSpeaker = null;
         return fishing.answer(text, now());
     }
 
-    static boolean offerFishing(String text) {
+    static boolean offerFishing(String text, CompanionActionExecutor actions) {
         var speaker = CompanionVoiceAudio.speaker();
         if (speaker == null || Minecraft.getInstance().level != world) return false;
         CompanionChatScreen.autonomousReply(text, dev.aicompanion.CompanionDiagnostics.newTrace(), CompanionVoiceAudio.audible(speaker));
         fishing.offered(now(), OpenRouterConfig.FISHING_INVITE_MINUTES.get(), java.util.concurrent.ThreadLocalRandom.current().nextInt());
         fishingSpeaker = speaker.getUUID();
-        fishingGeneration = CompanionActionExecutor.instance().currentPlanGeneration();
+        fishingGeneration = actions.currentPlanGeneration();
         return true;
     }
 
-    private static boolean inviteFishing(dev.aicompanion.entity.CompanionEntity speaker) {
+    private static boolean inviteFishing(dev.aicompanion.entity.CompanionEntity speaker, CompanionActionExecutor actions) {
         if (!OpenRouterConfig.FISHING_INVITATIONS.get() || now() % 20 != 0
                 || !fishing.due(now(), OpenRouterConfig.FISHING_INVITE_MINUTES.get(), java.util.concurrent.ThreadLocalRandom.current().nextInt())
                 || !conversation.ready(now()) || !conversation.canAskQuestion() || busy() || CompanionSpeech.isSpeaking()
@@ -222,22 +222,22 @@ public final class CompanionAmbientClient {
                 || speaker.isVisiblyBusy() || speaker.isGatheringTask() || speaker.fighting()) return false;
         fishing.checked(now());
         return CompanionFishing.hasRod(speaker) && CompanionFishing.waterNearby(speaker.level(), speaker.blockPosition())
-                && offerFishing("Эх, сейчас бы порыбачить. Составишь компанию?");
+                && offerFishing("Эх, сейчас бы порыбачить. Составишь компанию?", actions);
     }
 
-    static boolean activityAllowed(dev.aicompanion.entity.CompanionEntity speaker, long revision) {
+    static boolean activityAllowed(dev.aicompanion.entity.CompanionEntity speaker, long revision, CompanionClientSession clientSession) {
         var client = Minecraft.getInstance();
         int range = CompanionActivityOffers.PLAYER_RANGE;
         return client.level == world && client.player != null && client.screen == null && !client.isPaused()
                 && now() >= travelUntil
                 && conversation.revision() == revision && conversation.ready(now()) && conversation.canAskQuestion()
                 && conversation.urgentPending(now()) == 0 && !conversation.newObservation(speaker.socialSequence())
-                && !busy() && !CompanionSpeech.isSpeaking() && !CompanionActionExecutor.instance().hasPendingRequests()
+                && !busy() && !CompanionSpeech.isSpeaking() && !clientSession.actions().hasPendingRequests()
                 && speaker.distanceToSqr(client.player) <= range * range && !speaker.isGatheringTask()
                 && !speaker.isVisiblyBusy() && !speaker.fighting() && safe(speaker);
     }
 
-    static void tick() {
+    static void tick(CompanionClientSession clientSession) {
         var client = Minecraft.getInstance();
         if (client.level != world) {
             world = client.level; companion = null; pending = false; lastSpot = null; travelUntil = 0; idleSince = now();
@@ -291,7 +291,7 @@ public final class CompanionAmbientClient {
         }
         // Track him even with short murmurs off so he can approach, without speaking from afar.
         if (!shortMurmurs && !CompanionVoiceAudio.audible(speaker)) return;
-        var scene = scene(speaker);
+        var scene = scene(speaker, clientSession.work());
         int current = speaker.socialSequence();
         boolean fresh = conversation.newObservation(current);
         // An urgent remark waits until the player can hear it; only idle murmurs go on in chat out of earshot.
@@ -299,10 +299,10 @@ public final class CompanionAmbientClient {
         if (!urgentNow && CompanionActivityClient.waiting(now())) return;
         if (urgentNow && !CompanionVoiceAudio.audible(speaker)) return;
         if (!fresh && conversation.urgentPending() == 0) {
-            if (CompanionActivityClient.poll(speaker, conversation.revision())) return;
-            if (inviteFishing(speaker)) return;
+            if (CompanionActivityClient.poll(speaker, conversation.revision(), clientSession)) return;
+            if (inviteFishing(speaker, clientSession.actions())) return;
             if (CompanionBreathBetClient.invite(speaker, () -> conversation.ready(now()) && conversation.canAskQuestion() && !busy()
-                    && !CompanionSpeech.isSpeaking() && safe(speaker))) return;
+                    && !CompanionSpeech.isSpeaking() && safe(speaker), clientSession)) return;
             if (tellJoke(speaker, scene)) return;
             if (CompanionFactClient.tell(speaker, () -> conversation.ready(now()) && !busy() && !CompanionSpeech.isSpeaking() && safe(speaker))) return;
             // A topic needs the model to go on talking, and the memory of the player to know which topics he has raised.

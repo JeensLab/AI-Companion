@@ -5,6 +5,7 @@ import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionActivityClient;
 import dev.aicompanion.client.CompanionAmbientClient;
 import dev.aicompanion.client.CompanionBreathBetClient;
+import dev.aicompanion.client.CompanionClientSession;
 import dev.aicompanion.client.CompanionDeathRecoveryScreen;
 import dev.aicompanion.client.CompanionJokeScreen;
 import dev.aicompanion.client.CompanionMarkersScreen;
@@ -38,6 +39,7 @@ final class CompanionSettingsPage extends CompanionMenuPage {
     private final View view;
     private final Section section;
     private final Group group;
+    private final CompanionClientSession session;
     private CompanionSettingsList list;
     private boolean refreshRows;
     private boolean revealSearchTarget;
@@ -45,24 +47,25 @@ final class CompanionSettingsPage extends CompanionMenuPage {
     private CompanionMenuButton autonomyButton;
     private Entry searchTarget;
 
-    private CompanionSettingsPage(Screen parent, View view, String title, Section section, Group group) {
+    private CompanionSettingsPage(Screen parent, View view, String title, Section section, Group group, CompanionClientSession session) {
         super(parent, title);
         this.view = view;
         this.section = section;
         this.group = group;
+        this.session = session;
     }
 
-    static CompanionSettingsPage section(Screen parent, Section section) {
-        return new CompanionSettingsPage(parent, View.SECTION, section.title(), section, null);
+    static CompanionSettingsPage section(Screen parent, Section section, CompanionClientSession session) {
+        return new CompanionSettingsPage(parent, View.SECTION, section.title(), section, null, session);
     }
-    static CompanionSettingsPage quickStart(Screen parent) {
-        return new CompanionSettingsPage(parent, View.QUICK_START, CompanionStartCard.Mode.QUICK_START.title, null, null);
+    static CompanionSettingsPage quickStart(Screen parent, CompanionClientSession session) {
+        return new CompanionSettingsPage(parent, View.QUICK_START, CompanionStartCard.Mode.QUICK_START.title, null, null, session);
     }
-    static CompanionSettingsPage search(Screen parent) {
-        return new CompanionSettingsPage(parent, View.SEARCH, "Найти настройку", null, null);
+    static CompanionSettingsPage search(Screen parent, CompanionClientSession session) {
+        return new CompanionSettingsPage(parent, View.SEARCH, "Найти настройку", null, null, session);
     }
-    static CompanionSettingsPage guide(Screen parent) {
-        return new CompanionSettingsPage(parent, View.GUIDE, "Умения и игровые экраны", null, null);
+    static CompanionSettingsPage guide(Screen parent, CompanionClientSession session) {
+        return new CompanionSettingsPage(parent, View.GUIDE, "Умения и игровые экраны", null, null, session);
     }
 
     @Override protected void init() {
@@ -124,8 +127,8 @@ final class CompanionSettingsPage extends CompanionMenuPage {
             minecraft.getReportingContext().draftReportHandled(minecraft, this, () -> {
                 minecraft.level.disconnect();
                 minecraft.disconnect();
-                var hub = new CompanionSettingsScreen(new TitleScreen());
-                minecraft.setScreen(new SelectWorldScreen(quickStart(hub)));
+                var hub = new CompanionSettingsScreen(new TitleScreen(), session);
+                minecraft.setScreen(new SelectWorldScreen(quickStart(hub, session)));
             }, true);
         }, Component.literal("Выйти из текущего мира?"),
                 Component.literal("После выхода откроется одиночная игра."),
@@ -200,10 +203,10 @@ final class CompanionSettingsPage extends CompanionMenuPage {
         list.addRow(line);
     }
     private void library(View next, String title) {
-        minecraft.setScreen(new CompanionSettingsPage(this, next, title, null, null));
+        minecraft.setScreen(new CompanionSettingsPage(this, next, title, null, null, session));
     }
     private void openGroup(Group g, Entry target) {
-        var next = new CompanionSettingsPage(this, View.GROUP, g.title(), null, g);
+        var next = new CompanionSettingsPage(this, View.GROUP, g.title(), null, g, session);
         next.searchTarget = target;
         next.revealSearchTarget = target != null;
         minecraft.setScreen(next);
@@ -244,7 +247,7 @@ final class CompanionSettingsPage extends CompanionMenuPage {
                 String value = t.secret() ? (t.setting().get().isBlank() ? "Пусто" : "Задан") : t.setting().get();
                 if (value.isBlank()) value = t == SERVER_ADDRESS ? "OpenRouter" : "Изменить";
                 control(t.label(), t.hint(), value,
-                        () -> minecraft.setScreen(new CompanionSettingTextScreen(this, t)));
+                        () -> minecraft.setScreen(new CompanionSettingTextScreen(this, t, session)));
             }
             case Link l -> actionRow(l);
         }
@@ -257,14 +260,14 @@ final class CompanionSettingsPage extends CompanionMenuPage {
         return row;
     }
 
-    private static void changed(ModConfigSpec.ConfigValue<?> setting) {
+    private void changed(ModConfigSpec.ConfigValue<?> setting) {
         if (setting == FISHING_INVITATIONS || setting == FISHING_INVITE_MINUTES)
             CompanionAmbientClient.resetFishingInvitations();
         else {
             // A changed switch or pause of the offers starts their timing afresh, as the old behaviour screen did.
             if (setting == ACTIVITY_OFFERS || setting == ACTIVITY_OFFER_MINUTES || setting == AUTONOMOUS_SPEECH) CompanionActivityClient.reset();
             if (setting == UNDERWATER_BET || setting == UNDERWATER_BET_MINUTES) CompanionBreathBetClient.reset();
-            CompanionPreferences.sync();
+            CompanionPreferences.sync(session);
         }
     }
 
@@ -283,7 +286,7 @@ final class CompanionSettingsPage extends CompanionMenuPage {
             case SAMPLING -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionModelScreen(this)));
             case PICK_MODEL -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionModelPickerScreen(this)));
             case JOKES_FILE -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionJokeScreen(this)));
-            case MARKER_LIST -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionMarkersScreen(this)));
+            case MARKER_LIST -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionMarkersScreen(this, session)));
             case DEATH_LIST -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionDeathRecoveryScreen(this)));
             case MICROPHONE_KEY -> control(link.label(), link.hint(), AICompanionClient.microphoneKeyName().getString(),
                     () -> minecraft.setScreen(new KeyBindsScreen(this, minecraft.options)));

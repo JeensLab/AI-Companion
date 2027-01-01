@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionArrowFlight;
 import dev.aicompanion.entity.CompanionEndCrystals;
@@ -526,29 +527,26 @@ public final class CompanionEndCrystalTests {
     /** In the fight its orders are taken at once, with no model to wait for; away from it they are the model's, as is anything more than the order. */
     @GameTest(template = "empty")
     public static void theOrdersOfTheFightNeedNoModel(GameTestHelper h) {
-        var previous = CompanionWorkCommands.workContext();
-        try {
-            for (boolean fight : new boolean[] {true, false}) {
-                CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withDragonFight(() -> fight));
-                for (String phrase : new String[] {"Олег, сбивай кристаллы", "сбей кристаллы", "стреляй по кристаллам", "сбей остальные кристаллы на колоннах",
-                        "давай убьём дракона", "бей дракона, пожалуйста", "Стреляй в дракона!", "ну давай, атакуй дракона Края"}) {
-                    String routed = CompanionLocalCommands.route(phrase, "Олег");
-                    // «Давай убьём дракона» is «убей дракона» away from the fight too.
-                    boolean goal = fight || phrase.startsWith("давай убьём");
-                    h.assertTrue(java.util.Objects.equals(routed, goal ? "companion work pursue_goal 1 defeat_ender_dragon" : null), "«" + phrase + "», fight " + fight + " → " + routed);
-                }
-                for (String phrase : new String[] {"не бей дракона", "не трогай кристаллы", "убей дракона и собери опыт", "как убить дракона", "сбей кристаллы, кроме крайнего", "убей дракона?", "добудь кристаллы"}) {
-                    String routed = CompanionLocalCommands.route(phrase, "Олег");
-                    h.assertTrue(routed == null, "«" + phrase + "» → " + routed);
-                }
-                // «Убей дракона» is the order he names himself (CompanionRoad): taken at once in the fight and away from it.
-                h.assertTrue("companion work pursue_goal 1 defeat_ender_dragon".equals(CompanionLocalCommands.route("убей дракона", "Олег")), "«убей дракона», fight " + fight);
-                h.assertTrue(CompanionLocalCommands.cancelsPlans("companion work pursue_goal 1 defeat_ender_dragon") == fight, "The plans in the queue, fight " + fight);
-                // Not after the wood he is on: the plans in the queue give way, to the model's order too.
-                h.assertTrue(CompanionLocalCommands.priorityOrder(java.util.List.of(new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon"))) == fight, "The model's order, fight " + fight);
+        for (boolean fight : new boolean[] {true, false}) {
+            var context = WorkContext.defaults().withDragonFight(() -> fight);
+            for (String phrase : new String[] {"Олег, сбивай кристаллы", "сбей кристаллы", "стреляй по кристаллам", "сбей остальные кристаллы на колоннах",
+                    "давай убьём дракона", "бей дракона, пожалуйста", "Стреляй в дракона!", "ну давай, атакуй дракона Края"}) {
+                String routed = CompanionLocalCommands.route(phrase, "Олег", context);
+                // «Давай убьём дракона» is «убей дракона» away from the fight too.
+                boolean goal = fight || phrase.startsWith("давай убьём");
+                h.assertTrue(java.util.Objects.equals(routed, goal ? "companion work pursue_goal 1 defeat_ender_dragon" : null), "«" + phrase + "», fight " + fight + " → " + routed);
             }
-            h.assertTrue(!CompanionLocalCommands.cancelsPlans("companion work pursue_goal 3 find_diamonds"), "The diamonds drop the plans in the queue");
-        } finally { CompanionWorkCommands.useWorkContext(previous); }
+            for (String phrase : new String[] {"не бей дракона", "не трогай кристаллы", "убей дракона и собери опыт", "как убить дракона", "сбей кристаллы, кроме крайнего", "убей дракона?", "добудь кристаллы"}) {
+                String routed = CompanionLocalCommands.route(phrase, "Олег", context);
+                h.assertTrue(routed == null, "«" + phrase + "» → " + routed);
+            }
+            // «Убей дракона» is the order he names himself (CompanionRoad): taken at once in the fight and away from it.
+            h.assertTrue("companion work pursue_goal 1 defeat_ender_dragon".equals(CompanionLocalCommands.route("убей дракона", "Олег", context)), "«убей дракона», fight " + fight);
+            h.assertTrue(CompanionLocalCommands.cancelsPlans("companion work pursue_goal 1 defeat_ender_dragon", context) == fight, "The plans in the queue, fight " + fight);
+            // Not after the wood he is on: the plans in the queue give way, to the model's order too.
+            h.assertTrue(CompanionLocalCommands.priorityOrder(java.util.List.of(new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon")), context) == fight, "The model's order, fight " + fight);
+        }
+        h.assertTrue(!CompanionLocalCommands.cancelsPlans("companion work pursue_goal 3 find_diamonds", WorkContext.defaults()), "The diamonds drop the plans in the queue");
         h.succeed();
     }
 

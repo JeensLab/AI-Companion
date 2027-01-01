@@ -4,9 +4,14 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.CompanionJokes;
 import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.CompanionActionExecutor;
+import dev.aicompanion.client.CompanionClientSession;
+import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.CompanionPlanGenerations;
 import dev.aicompanion.client.CompanionVoiceAudio;
 import dev.aicompanion.client.CompanionSpeech;
 import dev.aicompanion.client.OpenRouterClient;
+import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.entity.CompanionEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
@@ -36,6 +41,9 @@ import java.util.stream.Stream;
 /** Opt-in real-client integration probe in its own offline world. Excluded from the release JAR with gametest/. */
 @EventBusSubscriber(modid = AICompanionMod.MOD_ID, value = Dist.CLIENT)
 public final class CompanionJokeClientProbe {
+    private static final CompanionClientSession CLIENT = new CompanionClientSession(
+            new CompanionActionExecutor(new CompanionParkLink(), new CompanionPlanGenerations(), Minecraft::getInstance),
+            WorkContext.defaults());
     private static boolean started, finished, soundStarted;
     private static int phase, checks, loggedPhase = -1;
     private static long deadline;
@@ -104,7 +112,7 @@ public final class CompanionJokeClientProbe {
                 OpenRouterConfig.VOICE_DISTANCE.set(8);
                 check(!CompanionVoiceAudio.audible(speaker), "Expected a distant walker");
                 deliveryStarted = mc.level.getGameTime();
-                dev.aicompanion.client.CompanionPreferences.sync();
+                dev.aicompanion.client.CompanionPreferences.sync(CLIENT);
                 phase = 2;
             } else if (phase == 2 && historyContainsJoke()) {
                 check(CompanionVoiceAudio.audible(speaker) && speaker.isRoaming(), "Joke told too far away or roaming was cancelled");
@@ -225,7 +233,7 @@ public final class CompanionJokeClientProbe {
         check(field(ambient(), "pending").getBoolean(null) == pending, "Joke request was started despite " + label);
     }
     private static void checkSettings(Minecraft mc) throws Exception {
-        mc.setScreen(new dev.aicompanion.client.settings.CompanionSettingsScreen(null));
+        mc.setScreen(new dev.aicompanion.client.settings.CompanionSettingsScreen(null, CLIENT));
         press(mc, "Все настройки");
         press(mc, "Общение");
         press(mc, "Реплики и анекдоты");
@@ -245,7 +253,7 @@ public final class CompanionJokeClientProbe {
     private static Field field(Class<?> type, String name) throws Exception { var f = type.getDeclaredField(name); f.setAccessible(true); return f; }
     private static CompanionConversation conversation() throws Exception { return (CompanionConversation) field(ambient(), "conversation").get(null); }
     private static long lastJoke() throws Exception { return field(CompanionJokes.class, "lastJoke").getLong(field(ambient(), "jokes").get(null)); }
-    private static void invokeTick() throws Exception { var method = ambient().getDeclaredMethod("tick"); method.setAccessible(true); method.invoke(null); }
+    private static void invokeTick() throws Exception { var method = ambient().getDeclaredMethod("tick", CompanionClientSession.class); method.setAccessible(true); method.invoke(null, CLIENT); }
     private static boolean historyContainsJoke() throws Exception {
         String history = field(OpenRouterClient.class, "HISTORY").get(null).toString();
         return CompanionJokes.ALL.stream().anyMatch(joke -> history.contains(CompanionSpeech.JOKE_INTRO + joke));

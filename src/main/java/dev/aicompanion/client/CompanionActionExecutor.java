@@ -12,32 +12,15 @@ import java.util.concurrent.CompletableFuture;
 
 /** Observable request queue; the server owns physical actions and results. */
 public final class CompanionActionExecutor {
-    private static volatile CompanionActionExecutor installed;
     private final CompanionParkLink link;
     private final CompanionPlanGenerations planGeneration;
     private final Supplier<Minecraft> client;
 
-    /** The lookups the queue and the plan generations run with; the client installs one, tests may install their own. */
+    /** The lookups the queue and the plan generations run with; the client makes one at startup and passes it to its callers. */
     public CompanionActionExecutor(CompanionParkLink link, CompanionPlanGenerations planGeneration, Supplier<Minecraft> client) {
         this.link = link;
         this.planGeneration = planGeneration;
         this.client = client;
-    }
-
-    /** The executor with the client's own link, generations and client lookup; AICompanionClient installs it at start. */
-    public static CompanionActionExecutor createDefault() {
-        return new CompanionActionExecutor(new CompanionParkLink(), new CompanionPlanGenerations(), Minecraft::getInstance);
-    }
-
-    /** The executor of this client: installed by the mod at start, made lazily for a caller without one (tests). */
-    public static CompanionActionExecutor instance() {
-        CompanionActionExecutor current = installed;
-        return current != null ? current : install(createDefault());
-    }
-
-    public static synchronized CompanionActionExecutor install(CompanionActionExecutor executor) {
-        installed = executor;
-        return executor;
     }
 
     public long currentPlanGeneration() { return planGeneration.get(); }
@@ -45,8 +28,8 @@ public final class CompanionActionExecutor {
     boolean stands(long sent) { return planGeneration.stands(sent); }
     String dropped(long sent, boolean promised, String text) { return planGeneration.dropped(sent, promised, text); }
     /** The moment a message to the model is sent at (CompanionPlanGenerations). */
-    long messageSent() { return planGeneration.sent(); }
-    long beginRecording() { return planGeneration.beginRecording(); }
+    public long messageSent() { return planGeneration.sent(); }
+    public long beginRecording() { return planGeneration.beginRecording(); }
     boolean acceptsRecording(long recording) { return planGeneration.acceptsRecording(recording); }
     public List<CompanionTaskQueue.View> tasks() { return link.tasks(); }
     CompanionGoOnMark goOnMark() { return CompanionGoOnMark.of(planGeneration.get(), link.newest()); }
@@ -66,7 +49,7 @@ public final class CompanionActionExecutor {
     void interruptTask(CompanionTaskQueue.View task) {
         if (task.site() == null) { cancelTask(task.id()); return; }
         CompanionGoOnMark.heard();
-        CompanionBuildSites.pause(task.site());
+        CompanionBuildSites.pause(task.site(), this);
     }
     /** A placed build has its own one-step request. A chat order without coordinates is stopped by the server. */
     void stopBuild(Site site, boolean cancel) {

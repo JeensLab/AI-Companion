@@ -29,8 +29,9 @@ public final class CompanionTasksScreen extends Screen {
     private boolean fullReport;
     private String notice = "";
     private Button cancel, resume, priority;
+    private final CompanionClientSession session;
 
-    public CompanionTasksScreen() { super(Component.literal("Задачи компаньона")); }
+    public CompanionTasksScreen(CompanionClientSession session) { super(Component.literal("Задачи компаньона")); this.session = session; }
     @Override protected void init() {
         panelWidth = Math.min(740, width - 24); left = (width - panelWidth) / 2;
         split = left + panelWidth * 43 / 100; bottom = height - 38;
@@ -84,9 +85,10 @@ public final class CompanionTasksScreen extends Screen {
                     List.of("Площадка сохранена. Материалы указаны на табличке у дома.",
                             "Место: " + site.corner().toShortString() + " · поворот " + site.rotation() * 90 + "°",
                             "Продолжить — поставить в очередь. Отменить — убрать призрак и табличку. Поставленные блоки останутся."),
-                    0, -1, () -> CompanionBuildSites.remove(site), () -> CompanionChatScreen.resumeBuild(site.item(), true), null));
+                    0, -1, () -> CompanionBuildSites.remove(site), () -> CompanionChatScreen.resumeBuild(site.item(), true, session), null));
         }
-        for (var task : CompanionActionExecutor.instance().tasks()) {
+        var executor = session.actions();
+        for (var task : executor.tasks()) {
             List<String> details = new ArrayList<>();
             boolean running = task.status() == CompanionTaskQueue.Status.RUNNING;
             boolean waiting = task.status() == CompanionTaskQueue.Status.WAITING;
@@ -124,7 +126,7 @@ public final class CompanionTasksScreen extends Screen {
             }
             result.add(new Row("queue:" + task.id(), title, state, color,
                     details, task.id(), queued || waiting ? task.priority() : -1,
-                    running || queued || waiting ? () -> { CompanionActionExecutor.instance().cancelTask(task.id()); rebuild(); } : null, null, null));
+                    running || queued || waiting ? () -> { executor.cancelTask(task.id()); rebuild(); } : null, null, null));
         }
         if (snapshot != null && snapshot.goalState() != null) {
             boolean outstanding = snapshot.goalState() != CompanionGoals.State.COMPLETED && snapshot.goalState() != CompanionGoals.State.CANCELLED;
@@ -191,7 +193,7 @@ public final class CompanionTasksScreen extends Screen {
     private static String priorityName(int p) { return p == 2 ? "высокий" : p == 0 ? "низкий" : "обычный"; }
     private Row selection() { return rows.stream().filter(r -> r.key().equals(selected)).findFirst().orElse(null); }
     private boolean hasReport(Row row) {
-        return row != null && row.queueId() > 0 && CompanionActionExecutor.instance().tasks().stream()
+        return row != null && row.queueId() > 0 && session.actions().tasks().stream()
                 .anyMatch(task -> task.id() == row.queueId() && !task.report().isBlank());
     }
     private int capacity() { return Math.max(1, (bottom - listTop - 6) / 36); }
@@ -203,16 +205,17 @@ public final class CompanionTasksScreen extends Screen {
         if (selection() == null && !rows.isEmpty()) { selected = rows.getFirst().key(); detailOffset = 0; fullReport = false; }
         listOffset = Math.clamp(listOffset, 0, Math.max(0, rows.size() - capacity()));
         clearWidgets();
-        CompanionNavigation.tabs(this, "Задачи", left, 31, panelWidth, this::addRenderableWidget);
+        CompanionNavigation.tabs(this, "Задачи", left, 31, panelWidth, this::addRenderableWidget, session);
         Button stop = addRenderableWidget(Button.builder(Component.literal("Прервать дело"), b -> {
-            var active = CompanionActionExecutor.instance().tasks().stream().filter(t -> t.status() == CompanionTaskQueue.Status.RUNNING).findFirst();
-            if (active.isPresent()) CompanionActionExecutor.instance().interruptTask(active.get());
+            var executor = session.actions();
+            var active = executor.tasks().stream().filter(t -> t.status() == CompanionTaskQueue.Status.RUNNING).findFirst();
+            if (active.isPresent()) executor.interruptTask(active.get());
             else if (snapshot != null && snapshot.work() > 0) control("cancel_work");
-            else CompanionActionExecutor.instance().tasks().stream().filter(t -> t.status() == CompanionTaskQueue.Status.WAITING).findFirst()
-                    .ifPresent(CompanionActionExecutor.instance()::interruptTask);
+            else executor.tasks().stream().filter(t -> t.status() == CompanionTaskQueue.Status.WAITING).findFirst()
+                    .ifPresent(executor::interruptTask);
             rebuild();
         }).bounds(left + panelWidth - 113, 65, 105, 20).build());
-        stop.active = snapshot != null && snapshot.work() > 0 || CompanionActionExecutor.instance().tasks().stream().anyMatch(t -> t.status() == CompanionTaskQueue.Status.RUNNING || t.status() == CompanionTaskQueue.Status.WAITING);
+        stop.active = snapshot != null && snapshot.work() > 0 || session.actions().tasks().stream().anyMatch(t -> t.status() == CompanionTaskQueue.Status.RUNNING || t.status() == CompanionTaskQueue.Status.WAITING);
         stop.setTooltip(Tooltip.create(Component.literal("Прерывает текущее поручение и его оставшиеся шаги. Стройка встаёт на паузу. Остальная очередь сохраняется.")));
         for (int i = listOffset; i < Math.min(rows.size(), listOffset + capacity()); i++) {
             Row row = rows.get(i); int y = listTop + (i - listOffset) * 36;
@@ -229,7 +232,7 @@ public final class CompanionTasksScreen extends Screen {
                 : hasReport(row) ? fullReport ? "Краткий итог" : "Полный отчёт" : "Приоритет очереди"), b -> {
             Row current = selection();
             if (current != null && current.isLongGoal()) { if (current.defer() != null) current.defer().run(); }
-            else if (current != null && current.priority() >= 0) CompanionActionExecutor.instance().setPriority(current.queueId(), (current.priority() + 1) % 3);
+            else if (current != null && current.priority() >= 0) session.actions().setPriority(current.queueId(), (current.priority() + 1) % 3);
             else if (hasReport(current)) { fullReport = !fullReport; detailOffset = 0; }
             rebuild();
         }).bounds(detailX, bottom - 47, detailWidth, 20).build());
@@ -244,7 +247,7 @@ public final class CompanionTasksScreen extends Screen {
             Row current = selection(); if (current != null && current.resume() != null) current.resume().run();
         }).bounds(detailX + buttonWidth + 6, bottom - 23, buttonWidth, 20).build());
         cancel.active = row != null && row.cancel() != null; resume.active = row != null && row.resume() != null;
-        Button buildings = addRenderableWidget(Button.builder(Component.literal("Постройки"), b -> CompanionGhostPlacement.show(null)).bounds(width / 2 + 51, height - 28, 105, 20).build());
+        Button buildings = addRenderableWidget(Button.builder(Component.literal("Постройки"), b -> CompanionGhostPlacement.show(null, session)).bounds(width / 2 + 51, height - 28, 105, 20).build());
         buildings.setTooltip(Tooltip.create(Component.literal("Выбери постройку, наведи призрак и нажми Enter. В каталоге видны размеры и нужные материалы.")));
         addRenderableWidget(Button.builder(Component.literal("Закрыть"), b -> onClose()).bounds(width / 2 - 45, height - 28, 90, 20).build());
     }
@@ -319,4 +322,6 @@ public final class CompanionTasksScreen extends Screen {
         return super.keyPressed(key, scan, modifiers);
     }
     @Override public boolean isPauseScreen() { return false; }
+    /** The executor this window drives; the probe takes it from the opened screen. */
+    public CompanionActionExecutor actions() { return session.actions(); }
 }

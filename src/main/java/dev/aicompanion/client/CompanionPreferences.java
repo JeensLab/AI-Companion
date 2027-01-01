@@ -22,12 +22,13 @@ public final class CompanionPreferences {
                     && playerId.equals(companion.getOwnerId())) companion.reactToSpeech(text);
         });
     }
-    public static void sync() {
+    public static void sync(CompanionClientSession clientSession) {
         Minecraft client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
         if (server == null || client.player == null) { CompanionMarkerView.clear(); return; }
         var playerId = client.player.getUUID();
         var clientWorld = client.level;
+        var actions = clientSession.actions();
         String name = CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get());
         int radius = OpenRouterConfig.SEARCH_RADIUS.get();
         boolean chunks = OpenRouterConfig.CHUNK_LOADING.get(), speech = OpenRouterConfig.AUTONOMOUS_SPEECH.get();
@@ -43,19 +44,19 @@ public final class CompanionPreferences {
         int chestRadius = OpenRouterConfig.BUILD_CHEST_RADIUS.get();
         int leisureFishing = OpenRouterConfig.FISHING_LEISURE_MINUTES.get();
         boolean conversationAvailable = CompanionAmbientClient.availableForObservation();
-        var jokeSpeaker = speech && conversationAvailable ? CompanionAmbientClient.approachForJoke() : null;
+        var jokeSpeaker = speech && conversationAvailable ? CompanionAmbientClient.approachForJoke(actions) : null;
         boolean longTerm = OpenRouterConfig.LONG_TERM_MEMORY.get();
         CompanionMemoryFlow.bind(server, playerId, longTerm);
         CompanionMemoryFlow.shortMurmurs(OpenRouterConfig.SHORT_MURMURS.get());
-        long session = OpenRouterClient.generation();
-        long generation = CompanionActionExecutor.instance().currentPlanGeneration();
+        long openRouterSession = OpenRouterClient.generation();
+        long generation = actions.currentPlanGeneration();
         long forgetEpoch = CompanionMemoryView.forgetEpoch();
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
             if (player == null) return;
             dev.aicompanion.entity.CompanionBuildPlacement.clientReady(player);
             CompanionMemoryView.pull(player, longTerm, digest -> client.execute(() -> {
-                if (client.level == clientWorld) CompanionMemoryView.deliver(session, forgetEpoch, digest, longTerm);
+                if (client.level == clientWorld) CompanionMemoryView.deliver(openRouterSession, forgetEpoch, digest, longTerm);
             }));
             var companion = CompanionEvents.getOwnedCompanion(player);
             player.getPersistentData().putBoolean(CompanionChunks.CHUNK_LOADING_ENABLED, chunks);
@@ -97,8 +98,8 @@ public final class CompanionPreferences {
                 if (companion.level() == player.level()) {
                     String order = CompanionBuildPlans.takeInterrupted(companion);
                     if (order != null) client.execute(() -> {
-                        if (client.level == clientWorld && generation == CompanionActionExecutor.instance().currentPlanGeneration()
-                                && !CompanionActionExecutor.instance().hasPendingRequests()) CompanionChatScreen.resumeBuild(order, false);
+                        if (client.level == clientWorld && generation == actions.currentPlanGeneration()
+                                && !actions.hasPendingRequests()) CompanionChatScreen.resumeBuild(order, false, clientSession);
                     });
                 }
                 companion.setUrgentOrder(OpenRouterConfig.URGENT_ORDER.get());

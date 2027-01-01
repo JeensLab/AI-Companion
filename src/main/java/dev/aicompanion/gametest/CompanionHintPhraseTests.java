@@ -76,17 +76,14 @@ public final class CompanionHintPhraseTests {
         List<String> wrong = new ArrayList<>();
         Set<String> hints = hints(wrong);
         h.assertTrue(hints.contains("стоп") && hints.contains("продолжай"), "the sources were not read: " + hints);
-        var fight = CompanionWorkCommands.workContext();
-        try {
-            CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withDragonFight(() -> false));
-            for (String hint : hints) if (!EXCEPTIONS.containsKey(hint) && routed(hint) == null) wrong.add("«" + hint + "»");
-            GOALS.forEach((phrase, goal) -> {
-                String routed = routed(phrase);
-                if (!("companion work pursue_goal 1 " + goal).equals(routed)) wrong.add("«" + phrase + "» → " + routed);
-                // Away from the fight a long goal waits for the plans in the queue, as the model's order of it does.
-                else if (CompanionLocalCommands.cancelsPlans(routed)) wrong.add("«" + phrase + "» drops the plans in the queue");
-            });
-        } finally { CompanionWorkCommands.useWorkContext(fight); }
+        var context = WorkContext.defaults().withDragonFight(() -> false);
+        for (String hint : hints) if (!EXCEPTIONS.containsKey(hint) && routed(hint, context) == null) wrong.add("«" + hint + "»");
+        GOALS.forEach((phrase, goal) -> {
+            String routed = routed(phrase, context);
+            if (!("companion work pursue_goal 1 " + goal).equals(routed)) wrong.add("«" + phrase + "» → " + routed);
+            // Away from the fight a long goal waits for the plans in the queue, as the model's order of it does.
+            else if (CompanionLocalCommands.cancelsPlans(routed, context)) wrong.add("«" + phrase + "» drops the plans in the queue");
+        });
         h.assertTrue(wrong.isEmpty(), "left to the model: " + wrong + ". Make the phrase a direct command, or name it in EXCEPTIONS with the reason");
         h.succeed();
     }
@@ -110,27 +107,22 @@ public final class CompanionHintPhraseTests {
     @GameTest(template = "empty")
     public static void onwardToTheDragonIsGoOn(GameTestHelper h) {
         List<String> wrong = new ArrayList<>();
-        var before = CompanionWorkCommands.workContext();
-        try {
-            for (String phrase : new String[] {"Давай дальше к дракону", "идём дальше к дракону", "дальше к дракону", "продолжаем поход к дракону",
-                    "Олег, давай дальше к дракону!", "пошли дальше к дракону, Олег", "ну, дальше к дракону.", "продолжай поход к дракону", "продолжай путь к дракону",
-                    "продолжим поход к дракону", "продолжим путь к дракону", "давай продолжим путь к дракону", "дальше к дракону…", "Олег… дальше к дракону, Олег…"}) {
-                CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withDragonGoal(() -> true));
-                String routed = routed(phrase);
-                if (routed == null || !"goal_resume".equals(CompanionLocalCommands.action(routed).type()) || !"long".equals(CompanionLocalCommands.action(routed).item())) wrong.add("«" + phrase + "» → " + routed);
-                CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withDragonGoal(() -> false));
-                if (String.valueOf(routed(phrase)).startsWith("companion goal resume")) wrong.add("«" + phrase + "» resumed with no dragon goal");
-            }
-            for (String phrase : new String[] {"не идём дальше к дракону", "что дальше с драконом?", "дальше к дракону?", "дальше к дракону, Олег?",
-                    "давай дальше ко мне", "дальше к деревне", "дальше к 2 драконам", "идём к дракону", "дальше к дракону и накопай угля",
-                    "если что, дальше к дракону", "Боря, дальше к дракону", "не продолжай путь к дракону", "продолжим путь к дракону?", "продолжим путь к дракону и накопай угля"}) {
-                CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withDragonGoal(() -> false));
-                String main = routed(phrase);
-                CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withDragonGoal(() -> true));
-                String routed = routed(phrase);
-                if (!java.util.Objects.equals(main, routed) || String.valueOf(routed).startsWith("companion goal resume")) wrong.add("«" + phrase + "» → " + routed);
-            }
-        } finally { CompanionWorkCommands.useWorkContext(before); }
+        var goal = WorkContext.defaults().withDragonGoal(() -> true);
+        var noGoal = WorkContext.defaults().withDragonGoal(() -> false);
+        for (String phrase : new String[] {"Давай дальше к дракону", "идём дальше к дракону", "дальше к дракону", "продолжаем поход к дракону",
+                "Олег, давай дальше к дракону!", "пошли дальше к дракону, Олег", "ну, дальше к дракону.", "продолжай поход к дракону", "продолжай путь к дракону",
+                "продолжим поход к дракону", "продолжим путь к дракону", "давай продолжим путь к дракону", "дальше к дракону…", "Олег… дальше к дракону, Олег…"}) {
+            String routed = routed(phrase, goal);
+            if (routed == null || !"goal_resume".equals(CompanionLocalCommands.action(routed).type()) || !"long".equals(CompanionLocalCommands.action(routed).item())) wrong.add("«" + phrase + "» → " + routed);
+            if (String.valueOf(routed(phrase, noGoal)).startsWith("companion goal resume")) wrong.add("«" + phrase + "» resumed with no dragon goal");
+        }
+        for (String phrase : new String[] {"не идём дальше к дракону", "что дальше с драконом?", "дальше к дракону?", "дальше к дракону, Олег?",
+                "давай дальше ко мне", "дальше к деревне", "дальше к 2 драконам", "идём к дракону", "дальше к дракону и накопай угля",
+                "если что, дальше к дракону", "Боря, дальше к дракону", "не продолжай путь к дракону", "продолжим путь к дракону?", "продолжим путь к дракону и накопай угля"}) {
+            String main = routed(phrase, noGoal);
+            String routed = routed(phrase, goal);
+            if (!java.util.Objects.equals(main, routed) || String.valueOf(routed).startsWith("companion goal resume")) wrong.add("«" + phrase + "» → " + routed);
+        }
         h.assertTrue(wrong.isEmpty(), "wrongly routed: " + wrong);
         h.succeed();
     }
@@ -171,11 +163,8 @@ public final class CompanionHintPhraseTests {
         CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1);
         CompanionEvents.executeAction(owner, "pursue_goal", "find_diamonds", 1);
         h.assertTrue(data.deferred(id) != null && "defeat_ender_dragon".equals(data.deferred(id).playbook()), "the dragon was not put aside");
-        var before = CompanionWorkCommands.workContext();
-        try {
-            CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withDragonGoal(() -> CompanionAgenda.dragonGoal(id)));
-            h.assertTrue(routed("дальше к дракону") == null, "taken with the diamonds under way: " + routed("дальше к дракону"));
-        } finally { CompanionWorkCommands.useWorkContext(before); }
+        var context = WorkContext.defaults().withDragonGoal(() -> CompanionAgenda.dragonGoal(id));
+        h.assertTrue(routed("дальше к дракону", context) == null, "taken with the diamonds under way: " + routed("дальше к дракону", context));
         CompanionEvents.executeAction(owner, "goal_cancel", "", 1);
         h.succeed();
     }
@@ -222,8 +211,32 @@ public final class CompanionHintPhraseTests {
         h.succeed();
     }
 
+    /** The recognizers run in their documented order through the public parser: pets and building before numbers, then gathering, animals, crafting and the field. */
+    @GameTest(template = "empty")
+    public static void theParserChainKeepsItsOrder(GameTestHelper h) {
+        var context = WorkContext.defaults();
+        h.assertTrue("tame_cat".equals(parsedType("пошли искать кота", context)), "The pet phrase before the numbers: " + parsedType("пошли искать кота", context));
+        h.assertTrue("build_house".equals(parsedType("построй дом 7×7", context)), "The building phrase with a size before the numbers: " + parsedType("построй дом 7×7", context));
+        h.assertTrue(CompanionWorkCommands.parse("добудь 0 камня", "Олег", context) == null, "An explicit zero passed the numbers gate");
+        h.assertTrue("gather_stone".equals(parsedType("добудь 5 камня", context)), "Gathering after the gates: " + parsedType("добудь 5 камня", context));
+        h.assertTrue("build_pen".equals(parsedType("построй загон для коров", context)), "Animals after gathering: " + parsedType("построй загон для коров", context));
+        h.assertTrue("craft_item".equals(parsedType("сделай каменную кирку", context)), "Crafting after animals: " + parsedType("сделай каменную кирку", context));
+        h.assertTrue("farm_crops".equals(parsedType("сделай огород", context)), "The field after crafting: " + parsedType("сделай огород", context));
+        var fight = context.withDragonFight(() -> true);
+        h.assertTrue("pursue_goal".equals(parsedType("сбей кристаллы", fight)), "The building goals before the numbers read the context");
+        h.assertTrue(CompanionWorkCommands.parse("сбей кристаллы", "Олег", context) == null, "The fight goal without its context");
+        h.succeed();
+    }
+
+    private static String parsedType(String text, WorkContext context) {
+        var action = CompanionWorkCommands.parse(text, "Олег", context);
+        return action == null ? null : action.type();
+    }
+
     /** With the markers on and none known: the client's copy of them is shared, and a scene beside this one switches it off. */
     private static String routed(String phrase) { return CompanionLocalCommands.route(phrase, "Олег", List.of(), true); }
+
+    private static String routed(String phrase, WorkContext context) { return CompanionLocalCommands.route(phrase, "Олег", List.of(), true, context); }
 
     private static Set<String> hints(List<String> wrong) {
         Path root = FMLPaths.GAMEDIR.get().toAbsolutePath();

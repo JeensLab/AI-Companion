@@ -1,14 +1,13 @@
 package dev.aicompanion.client;
 
 import java.util.Locale;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 /** «Сломай печку», «разбей бочку и дай мне»: the standing block by name and its hand-over. */
 final class WorkBreakCommands {
     private WorkBreakCommands() { }
 
-private static final Pattern BREAK = Pattern.compile("(?U)^(?:сломай|разбей|разломай)(?:-?ка)?\\s+(.+)$");
+    private static final Pattern BREAK = Pattern.compile("(?U)^(?:сломай|разбей|разломай)(?:-?ка)?\\s+(.+)$");
     private static final String AIMED_DIG = "(?:копай|покопай|капай|копни|добывай|добудь|пробивай|пробей)";
     private static final String AIMED_GAZE = "(?:я )?(?:показываю|смотрю)";
     private static final String AIMED_HERE = "(?:(?:вот )?(?:тут|здесь|в этом месте)"
@@ -35,10 +34,10 @@ private static final Pattern BREAK = Pattern.compile("(?U)^(?:сломай|ра�
     private static final java.util.Set<String> PREPOSITIONS = java.util.Set.of("в", "во", "из", "на", "с", "со", "к", "по", "для", "под", "за", "от", "до", "и");
 
     /**
-     * «Сломай печку», «разбей верстак и отдай мне», «разбей бочку и дай мне» (BRKBK): the block the name says (by the game's names, as
+     * «Сломай печку», «разбей верстак и отдай мне», «разбей бочку и дай мне»: the block the name says (by the game's names, as
      * «подбери»), broken where it stands: "companion work break_block 1 minecraft:furnace", with " give" when it is to be handed over.
      * Null for anything else, which is the model's: a number («две печки»), a place («в сундук»), a name no block answers to. The other
-     * phrases with these verbs («разбей огород», «убери вещи в сундук») are read before this, in {@link #parse}.
+     * phrases with these verbs («разбей огород», «убери вещи в сундук») are read before this, in the local command router.
      */
     public static String breakBlock(String text, String name, java.util.function.Function<net.minecraft.world.item.Item, String> names) {
         var verb = BREAK.matcher(WorkPhrases.plain(text, name).replaceAll("\\s+", " "));

@@ -30,31 +30,32 @@ public final class CompanionBreathBetClient {
     /** Another line of his took the place of the offer: «давай» after it is not about the bet. */
     static void cancel() { session.cancel(); }
 
-    static boolean invite(CompanionEntity speaker, BooleanSupplier quiet) {
+    static boolean invite(CompanionEntity speaker, BooleanSupplier quiet, CompanionClientSession clientSession) {
         var client = Minecraft.getInstance();
         var player = client.player;
         if (player == null || client.level == null || !OpenRouterConfig.UNDERWATER_BET.get()) return false;
         long now = client.level.getGameTime();
+        var actions = clientSession.actions();
         if (now % 20 != 0 || !session.due(now, OpenRouterConfig.UNDERWATER_BET_MINUTES.get()) || !quiet.getAsBoolean() || player.isInWater() || speaker.isInWater()
                 || speaker.distanceToSqr(player) > 12 * 12 || speaker.isVisiblyBusy() || speaker.isGatheringTask() || speaker.fighting()
                 || speaker.campfirePose() != dev.aicompanion.entity.CompanionCampfire.STANDING
-                || CompanionActionExecutor.instance().hasPendingRequests()) return false;
+                || actions.hasPendingRequests()) return false;
         session.checked(now);
         if (!CompanionFishing.waterNearby(client.level, player.blockPosition())) return false;
         CompanionChatScreen.autonomousReply(OFFERS.get(ThreadLocalRandom.current().nextInt(OFFERS.size())),
                 dev.aicompanion.CompanionDiagnostics.newTrace(), CompanionVoiceAudio.audible(speaker));
         session.offered(now);
         asker = speaker.getUUID();
-        generation = CompanionActionExecutor.instance().currentPlanGeneration();
+        generation = actions.currentPlanGeneration();
         return true;
     }
 
     /** The command an answer to his open offer gives, or null: no offer is open, or the words are about something else. */
-    static String answer(String text) {
+    static String answer(String text, CompanionActionExecutor actions) {
         var level = Minecraft.getInstance().level;
         if (level == null || !session.waiting(level.getGameTime())) return null;
         var speaker = CompanionVoiceAudio.speaker();
-        if (speaker == null || !speaker.getUUID().equals(asker) || generation != CompanionActionExecutor.instance().currentPlanGeneration()) {
+        if (speaker == null || !speaker.getUUID().equals(asker) || generation != actions.currentPlanGeneration()) {
             session.cancel();
             return null;
         }

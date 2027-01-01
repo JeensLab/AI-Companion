@@ -38,13 +38,15 @@ final class CompanionBuildingsScreen extends Screen {
     private final List<String> buildings;
     private final ListPane catalogue;
     private final ListPane materials = new ListPane("Материалы", List.of(), false);
+    private final CompanionClientSession session;
     private String chosen;
     private boolean requesting;
     private int summaryDelay, panelWidth, panelBottom, divider;
     private Button narrower, wider, shorter, longer, material;
 
-    CompanionBuildingsScreen(String name) {
+    CompanionBuildingsScreen(String name, CompanionClientSession session) {
         super(Component.literal("Стройка"));
+        this.session = session;
         entries = catalogueLines(OpenRouterConfig.BUILD_FOUNDATION.get(), name);
         buildings = entries.stream().map(Line::name).filter(Objects::nonNull).toList();
         catalogue = new ListPane("Постройки", entries, true);
@@ -130,7 +132,7 @@ final class CompanionBuildingsScreen extends Screen {
     }
 
     @Override public boolean mouseClicked(double x, double y, int button) {
-        if (x >= panelWidth && (button == 0 || button == 1) && CompanionBuildSites.clickButton()) return true;
+        if (x >= panelWidth && (button == 0 || button == 1) && CompanionBuildSites.clickButton(session)) return true;
         if (button != 0 || x < panelWidth) return super.mouseClicked(x, y, button);
         CompanionGhostPlacement.aim();
         return true;

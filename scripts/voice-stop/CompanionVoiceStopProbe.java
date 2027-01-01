@@ -21,6 +21,9 @@ import java.util.concurrent.CompletableFuture;
 /** Client-only regression test. The transcript future stands in for the speech service. */
 @EventBusSubscriber(modid = AICompanionMod.MOD_ID, value = Dist.CLIENT)
 public final class CompanionVoiceStopProbe {
+    private static final CompanionClientSession CLIENT = new CompanionClientSession(
+            new CompanionActionExecutor(new CompanionParkLink(), new CompanionPlanGenerations(), Minecraft::getInstance),
+            WorkContext.defaults());
     private static boolean started;
     private static int ticks;
     private static long beforeResume;
@@ -47,26 +50,26 @@ public final class CompanionVoiceStopProbe {
             }
             if (haltAfterResume == null) {
                 // Let the server finish the preceding stop before asking whether anything is paused.
-                if (CompanionActionExecutor.tasks().stream().anyMatch(CompanionTaskQueue.View::open)) {
+                if (CLIENT.actions().tasks().stream().anyMatch(CompanionTaskQueue.View::open)) {
                     if (ticks < 140) return;
                     throw new IllegalStateException("The earlier orders did not finish");
                 }
                 // The server checks for paused work before the local resume interrupts the queue.
-                beforeResume = CompanionActionExecutor.currentPlanGeneration();
+                beforeResume = CLIENT.actions().currentPlanGeneration();
                 var resume = new CompletableFuture<String>();
                 haltAfterResume = new CompletableFuture<>();
-                receive(resume, CompanionActionExecutor.beginRecording());
-                receive(haltAfterResume, CompanionActionExecutor.beginRecording());
+                receive(resume, CLIENT.actions().beginRecording());
+                receive(haltAfterResume, CLIENT.actions().beginRecording());
                 resume.complete("продолжай работу");
                 return;
             }
-            long resumed = CompanionActionExecutor.currentPlanGeneration();
+            long resumed = CLIENT.actions().currentPlanGeneration();
             if (resumed == beforeResume) {
                 if (ticks < 240) return;
                 throw new IllegalStateException("The voice resume never reached the plan queue");
             }
             haltAfterResume.complete("стоп");
-            if (CompanionActionExecutor.currentPlanGeneration() == resumed)
+            if (CLIENT.actions().currentPlanGeneration() == resumed)
                 throw new IllegalStateException("Resuming dropped the next spoken stop");
             AICompanionMod.LOGGER.info("VOICE_STOP_RESUME_PASSED");
             AICompanionMod.LOGGER.info("VOICE_STOP_PASSED");
@@ -79,7 +82,7 @@ public final class CompanionVoiceStopProbe {
     private static void checkDelayedTranscript() {
         String order = "добудь камень";
         var pending = new CompletableFuture<String>();
-        receive(pending, CompanionActionExecutor.beginRecording());
+        receive(pending, CLIENT.actions().beginRecording());
         stop();
         int afterStop = stoneOrders();
         pending.complete(order);
@@ -88,7 +91,7 @@ public final class CompanionVoiceStopProbe {
         int afterOld = stoneOrders();
 
         // The player can also stop while push-to-talk is still held, before transcription starts.
-        long recordedAt = CompanionActionExecutor.beginRecording();
+        long recordedAt = CLIENT.actions().beginRecording();
         stop();
         int beforeRelease = stoneOrders();
         receive(CompletableFuture.completedFuture(order), recordedAt);
@@ -97,7 +100,7 @@ public final class CompanionVoiceStopProbe {
         // Clear any leaked task so the queue's duplicate check cannot hide the positive control.
         stop();
         int beforeFresh = stoneOrders();
-        receive(CompletableFuture.completedFuture(order), CompanionActionExecutor.beginRecording());
+        receive(CompletableFuture.completedFuture(order), CLIENT.actions().beginRecording());
         int afterFresh = stoneOrders();
         AICompanionMod.LOGGER.info("VOICE_STOP_COUNTS old={} held={} fresh={}",
                 afterOld - afterStop, afterRelease - beforeRelease, afterFresh - beforeFresh);
@@ -113,18 +116,18 @@ public final class CompanionVoiceStopProbe {
         stop();
         var follow = new CompletableFuture<String>();
         var halt = new CompletableFuture<String>();
-        receive(follow, CompanionActionExecutor.beginRecording());
-        receive(halt, CompanionActionExecutor.beginRecording());
+        receive(follow, CLIENT.actions().beginRecording());
+        receive(halt, CLIENT.actions().beginRecording());
         follow.complete("за мной");
-        long following = CompanionActionExecutor.currentPlanGeneration();
+        long following = CLIENT.actions().currentPlanGeneration();
         halt.complete("стоп");
-        if (CompanionActionExecutor.currentPlanGeneration() == following)
+        if (CLIENT.actions().currentPlanGeneration() == following)
             throw new IllegalStateException("A second recording saying stop was dropped");
 
         var first = new CompletableFuture<String>();
         var second = new CompletableFuture<String>();
-        receive(first, CompanionActionExecutor.beginRecording());
-        receive(second, CompanionActionExecutor.beginRecording());
+        receive(first, CLIENT.actions().beginRecording());
+        receive(second, CLIENT.actions().beginRecording());
         first.complete("стоп");
         int before = stoneOrders();
         second.complete("добудь камень");
@@ -134,8 +137,8 @@ public final class CompanionVoiceStopProbe {
         stop();
         var older = new CompletableFuture<String>();
         var newer = new CompletableFuture<String>();
-        receive(older, CompanionActionExecutor.beginRecording());
-        receive(newer, CompanionActionExecutor.beginRecording());
+        receive(older, CLIENT.actions().beginRecording());
+        receive(newer, CLIENT.actions().beginRecording());
         newer.complete("стоп");
         before = stoneOrders();
         older.complete("добудь камень");
@@ -145,18 +148,18 @@ public final class CompanionVoiceStopProbe {
     }
 
     private static void receive(CompletableFuture<String> transcript, long recordedAt) {
-        CompanionChatScreen.processVoiceInBackground(transcript, CompanionActivityClient.question(), recordedAt);
+        CompanionChatScreen.processVoiceInBackground(transcript, CompanionActivityClient.question(CLIENT), recordedAt, CLIENT);
     }
 
     private static void stop() {
-        long before = CompanionActionExecutor.currentPlanGeneration();
-        CompanionChatScreen.fromNormalChat("стоп");
-        if (CompanionActionExecutor.currentPlanGeneration() == before)
+        long before = CLIENT.actions().currentPlanGeneration();
+        CompanionChatScreen.fromNormalChat("стоп", CLIENT);
+        if (CLIENT.actions().currentPlanGeneration() == before)
             throw new IllegalStateException("The stop did not reach the plan queue");
     }
 
     private static int stoneOrders() {
-        return (int) CompanionActionExecutor.tasks().stream()
+        return (int) CLIENT.actions().tasks().stream()
                 .filter(task -> task.steps().stream().anyMatch(step -> step.type().equals("gather_stone")))
                 .count();
     }

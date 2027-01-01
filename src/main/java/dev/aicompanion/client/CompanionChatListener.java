@@ -5,9 +5,6 @@ import dev.aicompanion.CompanionChatAddress;
 import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
 import net.minecraft.client.Minecraft;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
 
 /**
@@ -18,12 +15,11 @@ import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
  * Only the local player's own messages count: every client has its own companion conversation, so another player's
  * «Олег» would otherwise be sent to the model by each client in the world.
  */
-@EventBusSubscriber(modid = AICompanionMod.MOD_ID, value = Dist.CLIENT)
 public final class CompanionChatListener {
     private CompanionChatListener() { }
 
-    @SubscribeEvent
-    public static void received(ClientChatReceivedEvent event) {
+    /** Registered by the client with the same session its chat uses. */
+    public static void received(ClientChatReceivedEvent event, CompanionClientSession session) {
         if (!(event instanceof ClientChatReceivedEvent.Player chat)) return;
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || !chat.getSender().equals(minecraft.player.getUUID())) return;
@@ -34,6 +30,6 @@ public final class CompanionChatListener {
                 chat.getMessage().getString(), minecraft.player.getGameProfile().getName());
         String name = CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get());
         if (!CompanionChatAddress.shouldForward(text, name, OpenRouterConfig.LISTEN_NORMAL_CHAT.get())) return;
-        CompanionChatScreen.fromNormalChat(text);
+        CompanionChatScreen.fromNormalChat(text, session);
     }
 }

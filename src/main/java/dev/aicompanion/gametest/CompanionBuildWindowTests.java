@@ -232,7 +232,7 @@ public final class CompanionBuildWindowTests {
         h.succeed();
     }
 
-    /** «Прервать дело» in the tasks window does to the running request what is done here (CompanionActionExecutor.instance().interruptTask). */
+    /** «Прервать дело» in the tasks window does to the running request what is done here (CompanionActionExecutor.interruptTask). */
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void stoppingAPlacedHouseInTheTasksWindowKeepsItsSite(GameTestHelper h) {
         Setup s = setup(h);

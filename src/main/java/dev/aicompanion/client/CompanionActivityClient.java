@@ -48,10 +48,10 @@ public final class CompanionActivityClient {
         revision++;
     }
 
-    static long question() {
+    static long question(CompanionClientSession clientSession) {
         var level = Minecraft.getInstance().level;
         return level != null && level == offeredWorld && samePlayer() && enabled()
-                && generation == CompanionActionExecutor.instance().currentPlanGeneration() ? session.question(level.getGameTime()) : 0;
+                && generation == clientSession.actions().currentPlanGeneration() ? session.question(level.getGameTime()) : 0;
     }
 
     private static boolean samePlayer() {
@@ -61,7 +61,7 @@ public final class CompanionActivityClient {
 
     static boolean waiting(long now) { return enabled() && session.waiting(now); }
 
-    static boolean poll(CompanionEntity speaker, long conversationRevision) {
+    static boolean poll(CompanionEntity speaker, long conversationRevision, CompanionClientSession clientSession) {
         var client = Minecraft.getInstance();
         var level = client.level;
         var server = client.getSingleplayerServer();
@@ -70,14 +70,15 @@ public final class CompanionActivityClient {
         if (now % 20 != 0) return false;
         boolean errand = session.due(now, OpenRouterConfig.ACTIVITY_OFFER_MINUTES.get());
         boolean home = now >= nextHomeLook && CompanionHomeOffer.night(level);
-        if (!errand && !home || !CompanionAmbientClient.activityAllowed(speaker, conversationRevision)) return false;
+        if (!errand && !home || !CompanionAmbientClient.activityAllowed(speaker, conversationRevision, clientSession)) return false;
         if (errand) session.checked(now);
         if (home) nextHomeLook = now + 100;
         var owner = client.player.getUUID();
         var speakerId = speaker.getUUID();
         var dimension = level.dimension();
         var previous = last;
-        var plan = CompanionActionExecutor.instance().currentPlanGeneration();
+        var actions = clientSession.actions();
+        var plan = actions.currentPlanGeneration();
         int request = revision;
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(owner);
@@ -87,10 +88,10 @@ public final class CompanionActivityClient {
             if (offer == null) return;
             client.execute(() -> {
                 if (client.level != level || revision != request || !enabled()
-                        || plan != CompanionActionExecutor.instance().currentPlanGeneration()) return;
+                        || plan != actions.currentPlanGeneration()) return;
                 var current = CompanionVoiceAudio.speaker();
                 if (current == null || !speakerId.equals(current.getUUID())
-                        || !CompanionAmbientClient.activityAllowed(current, conversationRevision)) return;
+                        || !CompanionAmbientClient.activityAllowed(current, conversationRevision, clientSession)) return;
                 offered = offer;
                 offeredWorld = level;
                 asked = client.player;
@@ -107,7 +108,7 @@ public final class CompanionActivityClient {
         return true;
     }
 
-    static boolean answer(String text, String trace) {
+    static boolean answer(String text, String trace, CompanionClientSession clientSession) {
         var client = Minecraft.getInstance();
         if (client.level == null || !enabled()) return false;
         Offer offer = offered;
@@ -119,10 +120,10 @@ public final class CompanionActivityClient {
         if (offer == null || answer == CompanionActivityOfferSession.Answer.UNRELATED) return false;
         var speaker = CompanionVoiceAudio.speaker();
         if (client.level != level || speaker == null || !speaker.getUUID().equals(offer.companion())
-                || !client.level.dimension().equals(offer.dimension()) || generation != CompanionActionExecutor.instance().currentPlanGeneration()) return false;
+                || !client.level.dimension().equals(offer.dimension()) || generation != clientSession.actions().currentPlanGeneration()) return false;
         String command = answer == CompanionActivityOfferSession.Answer.AGREED ? offer.steps().getFirst().type() : null;
         CompanionMemoryFlow.playerSaid(text, command);
-        if (answer == CompanionActivityOfferSession.Answer.AGREED) CompanionChatScreen.runActivity(offer, trace);
+        if (answer == CompanionActivityOfferSession.Answer.AGREED) CompanionChatScreen.runActivity(offer, trace, clientSession);
         else CompanionChatScreen.declineActivity(trace);
         return true;
     }

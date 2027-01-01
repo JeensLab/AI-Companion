@@ -1,14 +1,12 @@
 package dev.aicompanion.client;
 
-import java.util.List;
-import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /** Orders for things by name: water, obsidian, item orders, all-visible blocks and the hand-over of what a step brings. */
 final class WorkItemCommands {
     private WorkItemCommands() { }
 
-/** Buckets of water fetched at most without the model: a stack of empty buckets. */
+    /** Buckets of water fetched at most without the model: a stack of empty buckets. */
     private static final int MAX_WATER = 16;
     private static final Pattern WATER = Pattern.compile("^(?:(принеси|дай|набери)( мне)?(?: (?:ведро|ведра|ведер))? воды(?: в (?:ведро|ведра))?( и (?:принеси|дай|отдай)(?: мне)?)?"
             + "|(сходи) за водой|наполни (?:ведро|ведра)(?: водой)?)$");
@@ -53,7 +51,7 @@ final class WorkItemCommands {
     }
 
     /**
-     * «Принеси воды», «набери мне ведро воды», «набери воды» (FWR29, decided 07.11): "companion work obtain_item N minecraft:water_bucket",
+     * «Принеси воды», «набери мне ведро воды», «набери воды»: "companion work obtain_item N minecraft:water_bucket",
      * with " give" when the water is for the player («принеси», «дай», «сходи за водой», «мне», «…и отдай»). Null for anything else,
      * which is the model's: «во все вёдра» (only the server knows his buckets), «сколько сможешь», more than {@link #MAX_WATER}.
      * «Набери всю воду» is "companion work fill_bucket 0": as many as his empty buckets, counted by the server.
@@ -79,7 +77,7 @@ final class WorkItemCommands {
     private static final Pattern OBSIDIAN_ORDER = Pattern.compile("^(?:добудь|накопай|выкопай|сделай|набери)(?: (?:блоков|блока|блок|штук|штуки))? обсидиана?$");
 
     /**
-     * «Добудь обсидиан», «накопай 5 обсидиана» (decided 08.11): "companion work obtain_item N minecraft:obsidian", ten when no number is
+     * «Добудь обсидиан», «накопай 5 обсидиана»: "companion work obtain_item N minecraft:obsidian", ten when no number is
      * said. Null for anything else, which is the model's: «принеси», «и …», «0», more than {@link #MAX_OBSIDIAN}.
      */
     public static String obsidian(String text, String name) {
@@ -109,7 +107,7 @@ final class WorkItemCommands {
     private static final java.util.Set<String> MAKING = java.util.Set.of("сделай", "скрафти", "смастери", "создай", "изготовь");
 
     /**
-     * «Добудь тыкву», «сорви блок тыквы», «принеси мне 2 тыквы», «сломай вишнёвый забор» (owner, 24.11, 26.11): the thing by
+     * «Добудь тыкву», «сорви блок тыквы», «принеси мне 2 тыквы», «сломай вишнёвый забор»: the thing by
      * the name the game shows, whatever it is — the registry answers ({@link dev.aicompanion.entity.CompanionItemLookup}),
      * never a list here, so a mod's own thing answers to its own name too. The order is the same obtain path obsidian and the
      * ore take (obtain_item), never a sentence of the model that leaves nothing done.
@@ -120,7 +118,7 @@ final class WorkItemCommands {
      * lapis) — and a bare kind («забор») names the whole group by the game's own tag, so any member of it that stands answers
      * the order. «Сломай» and «раздобудь» are mining orders like «добудь»: only «принеси» and «дай» add the hand-over after it.
      *
-     * «Сделай», «скрафти», «смастери» are the making, as the owner asked (27.11): the thing is crafted, never taken from the
+     * «Сделай», «скрафти», «смастери» are the making: the thing is crafted, never taken from the
      * world, and a bare kind is made as the member of it the chain can make of what he carries (CompanionEvents).
      *
      * Null when the verb is none of these or the registry cannot name the thing («кура», «тухлое мясо»): then the model
@@ -167,7 +165,7 @@ final class WorkItemCommands {
         if (member != null) return member;
         // A bare material word is the block of it: no item is named «аметист», and what a player means by the word is the
         // amethyst block that stands in the world — never the budding amethyst, which gives nothing when broken, nor a shard
-        // (the owner, 02.12: «добудь аметист» answered «С этим пока не справился» over the block that stood there).
+        // («добудь аметист» must not answer «С этим пока не справился» over the block that stood there).
         String block = dev.aicompanion.entity.CompanionItemLookup.blockOfWord(thing, names);
         if (block != null) return block;
         // Only the exact name the game shows (or its word forms): no approximate guess («дерево» is no
@@ -185,7 +183,7 @@ final class WorkItemCommands {
     private static String lastItem;
 
     /**
-     * «Все такие блоки добудь что видишь», «все заборы сломай», «добудь все заборы» (owner, 26.11): every block of the kind
+     * «Все такие блоки добудь что видишь», «все заборы сломай», «добудь все заборы»: every block of the kind
      * the phrase names — or of the last item order, when the words only say «такие» — that stands in his search box, as one
      * order. The count is {@link dev.aicompanion.entity.CompanionWork#ALL_VISIBLE}, which the server resolves against the
      * world, so no number is guessed here and none is invented. Null for anything else, which is the model's.

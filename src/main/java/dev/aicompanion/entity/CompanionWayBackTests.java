@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionWorkCommands;
+import dev.aicompanion.client.WorkContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -53,18 +54,10 @@ public final class CompanionWayBackTests {
     /** By a frame of the End «веди к порталу» is not this walk; outside the Nether «выведи из незера» is not. */
     @GameTest(template = "empty")
     public static void theWayBackIsNotHeardWhereItIsNotMeant(GameTestHelper h) {
-        var frame = CompanionWorkCommands.workContext();
-        var outside = CompanionWorkCommands.workContext();
-        try {
-            CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withEndFrameNear(() -> true));
-            CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withOutsideNether(() -> true));
-            for (String said : new String[]{"веди к порталу", "выведи из незера"}) {
-                String routed = CompanionLocalCommands.route(said, "Олег");
-                h.assertTrue(routed == null || !routed.contains("walk_heading"), "«" + said + "» routed as " + routed);
-            }
-        } finally {
-            CompanionWorkCommands.useWorkContext(frame);
-            CompanionWorkCommands.useWorkContext(outside);
+        var context = WorkContext.defaults().withEndFrameNear(() -> true).withOutsideNether(() -> true);
+        for (String said : new String[]{"веди к порталу", "вывези из незера", "выведи из незера"}) {
+            String routed = CompanionLocalCommands.route(said, "Олег", context);
+            h.assertTrue(routed == null || !routed.contains("walk_heading"), "«" + said + "» routed as " + routed);
         }
         h.succeed();
     }

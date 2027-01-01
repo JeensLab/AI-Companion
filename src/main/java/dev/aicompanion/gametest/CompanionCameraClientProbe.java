@@ -4,9 +4,14 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionAbilities;
+import dev.aicompanion.client.CompanionActionExecutor;
 import dev.aicompanion.client.CompanionCamera;
+import dev.aicompanion.client.CompanionClientSession;
+import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.CompanionPlanGenerations;
 import dev.aicompanion.client.CompanionVoiceAudio;
 import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.client.settings.CompanionSettingsScreen;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.client.CameraType;
@@ -46,6 +51,9 @@ import java.util.Arrays;
 @EventBusSubscriber(modid = AICompanionMod.MOD_ID, value = Dist.CLIENT)
 public final class CompanionCameraClientProbe {
     private static final boolean ENABLED = Boolean.getBoolean("aicompanion.cameraProbe");
+    private static final CompanionClientSession CLIENT = new CompanionClientSession(
+            new CompanionActionExecutor(new CompanionParkLink(), new CompanionPlanGenerations(), Minecraft::getInstance),
+            WorkContext.defaults());
     private static KeyMapping key;
     private static int ticks, stage, since, frames;
     private static Vec3 origin, start;
@@ -69,7 +77,7 @@ public final class CompanionCameraClientProbe {
             key = Arrays.stream(mc.options.keyMappings).filter(k -> k.getName().equals("key.aicompanion." + CompanionAbilities.CAMERA_ACTION))
                     .findFirst().orElseThrow();
             check(!key.isUnbound() && OpenRouterConfig.COMPANION_CAMERA.get(), "Missing default binding or switch");
-            mc.setScreen(new CompanionSettingsScreen(mc.screen));
+            mc.setScreen(new CompanionSettingsScreen(mc.screen, CLIENT));
             button(mc.screen, "Поиск").onPress();
             var search = mc.screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast)
                     .findFirst().orElseThrow();

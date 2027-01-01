@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.entity.CompanionDanger;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -355,9 +356,8 @@ public final class CompanionShieldCoverTests {
                 s.order(ORDER);
                 h.assertTrue(s.c.isProtecting(), "No guard after the order");
             } else if (h.getTick() % 40 == 21) {
-                CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withGuardingNear(() -> CompanionWorkCommands.guards(h.getLevel(), s.player.position())));
-                s.order(ends.get(turn));
-                CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withGuardingNear(() -> false));
+                var context = WorkContext.defaults().withGuardingNear(() -> CompanionWorkCommands.guards(h.getLevel(), s.player.position()));
+                s.order(ends.get(turn), context);
                 h.assertTrue(!s.c.isProtecting(), "Still guarding after " + ends.get(turn));
                 h.assertTrue(ends.get(turn).endsWith("стой") != s.c.isFollowing(), "Wrong mode after " + ends.get(turn));
             }
@@ -637,14 +637,14 @@ public final class CompanionShieldCoverTests {
     /** Only the whole request is the order. */
     @GameTest(template = "tall_tree", batch = "shield_cover")
     public static void onlyAWholeRequestIsTheOrder(GameTestHelper h) {
-        CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withGuardingNear(() -> false));
+        var context = WorkContext.defaults().withGuardingNear(() -> false);
         for (String yes : List.of("прикрой меня", "Олег, прикрой меня!", "прикрой щитом", "закрой меня щитом", "прикрывай меня", "ну прикрой меня щитом, пожалуйста",
                 "прикрой меня от скелетов", "прикрой меня, Олег"))
-            h.assertTrue("companion guard shield".equals(CompanionLocalCommands.route(yes, "Олег")), yes + " -> " + CompanionLocalCommands.route(yes, "Олег"));
+            h.assertTrue("companion guard shield".equals(CompanionLocalCommands.route(yes, "Олег", context)), yes + " -> " + CompanionLocalCommands.route(yes, "Олег", context));
         for (String no : List.of("прикрой дверь", "не прикрывай меня", "не надо меня прикрывать", "прикрой меня?", "ты прикроешь меня", "прикрой, пока я копаю",
                 "закрой меня", "закрой дверь", "прикрой меня и иди домой", "хватит"))
-            h.assertTrue(!"companion guard shield".equals(CompanionLocalCommands.route(no, "Олег")), no + " is taken as the order");
-        h.assertTrue(!"companion unguard".equals(CompanionLocalCommands.route("хватит", "Олег")), "A bare «хватит» with no guard");
+            h.assertTrue(!"companion guard shield".equals(CompanionLocalCommands.route(no, "Олег", context)), no + " is taken as the order");
+        h.assertTrue(!"companion unguard".equals(CompanionLocalCommands.route("хватит", "Олег", context)), "A bare «хватит» with no guard");
         h.succeed();
     }
 
@@ -742,7 +742,11 @@ public final class CompanionShieldCoverTests {
 
         /** As the chat does it: the local command of the phrase, its steps run by the server. */
         String order(String phrase) {
-            String command = CompanionLocalCommands.route(phrase, "Олег");
+            return order(phrase, WorkContext.defaults());
+        }
+
+        String order(String phrase, WorkContext context) {
+            String command = CompanionLocalCommands.route(phrase, "Олег", context);
             h.assertTrue(command != null, "No local command for: " + phrase);
             String said = "";
             for (PlannedAction a : CompanionLocalCommands.actions(command))

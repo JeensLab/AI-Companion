@@ -1,5 +1,6 @@
 package dev.aicompanion.client.settings;
 
+import dev.aicompanion.client.CompanionClientSession;
 import dev.aicompanion.client.CompanionPreferences;
 import dev.aicompanion.CompanionIdentity;
 import net.minecraft.client.gui.GuiGraphics;
@@ -16,12 +17,14 @@ import static dev.aicompanion.client.settings.CompanionMenuStyle.MUTED;
 
 final class CompanionSettingTextScreen extends CompanionMenuPage {
     private final CompanionSettingsCatalog.Text option;
+    private final CompanionClientSession session;
     private String draft;
     private boolean reveal;
 
-    CompanionSettingTextScreen(Screen parent, CompanionSettingsCatalog.Text option) {
+    CompanionSettingTextScreen(Screen parent, CompanionSettingsCatalog.Text option, CompanionClientSession session) {
         super(parent, option.label());
         this.option = option;
+        this.session = session;
         draft = option.setting().get();
     }
 
@@ -44,7 +47,7 @@ final class CompanionSettingTextScreen extends CompanionMenuPage {
         card(x + w - 86, frame.footerY(), 86, 19, "Сохранить", "", -1, () -> {
             option.setting().set(option.setting() == COMPANION_NAME ? CompanionIdentity.cleanName(draft) : draft.trim());
             option.setting().save();
-            if (option.setting() == COMPANION_NAME) CompanionPreferences.sync();
+            if (option.setting() == COMPANION_NAME) CompanionPreferences.sync(session);
             onClose();
         });
     }

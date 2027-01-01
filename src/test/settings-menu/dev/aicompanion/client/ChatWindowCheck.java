@@ -86,7 +86,10 @@ public final class ChatWindowCheck {
     }
 
     private static CompanionChatScreen open() {
-        var chat = new CompanionChatScreen();
+        var session = new CompanionClientSession(
+                new CompanionActionExecutor(new CompanionParkLink(), new CompanionPlanGenerations(), Minecraft::getInstance),
+                WorkContext.defaults());
+        var chat = new CompanionChatScreen(session);
         chat.init(game, 427, 240);
         return chat;
     }
