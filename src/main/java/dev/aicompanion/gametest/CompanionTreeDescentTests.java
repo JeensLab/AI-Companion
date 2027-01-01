@@ -140,9 +140,40 @@ public final class CompanionTreeDescentTests {
         });
     }
 
+    /** Issue #260: told to guard with the player on another column, higher: down to the foot, and no column up again from the dirt. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void guardOrderBringsHimDownWhenThePlayerIsOutOfReach(GameTestHelper h) {
+        CompanionEntity c = onPillars(h, true);
+        float health = c.getHealth();
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var order = CompanionEvents.executeAction(owner, "protect", "", 1);
+        h.assertTrue(order.success() && c.isProtecting(), order.message());
+        h.runAfterDelay(500, () -> {
+            h.assertTrue(c.isAlive() && c.getHealth() == health, "Took damage coming down");
+            h.assertTrue(h.relativePos(c.blockPosition()).getY() == FOOT.getY(), "Not guarding at the foot: " + c.watchDetail());
+            h.assertBlockPresent(Blocks.END_STONE, PLAYER.atY(TRUNK.getY() + 1));
+            h.succeed();
+        });
+    }
+
+    /** Told to stay, he stays on his column, however far out of reach the player is. */
+    @GameTest(template = "tall_tree", timeoutTicks = 260)
+    public static void toldToStayHeKeepsHisColumnWithThePlayerOutOfReach(GameTestHelper h) {
+        CompanionEntity c = onPillars(h, true);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var order = CompanionEvents.executeAction(owner, "wait", "", 1);
+        h.assertTrue(order.success(), order.message());
+        h.runAfterDelay(200, () -> {
+            h.assertTrue(c.getY() == h.absolutePos(TRUNK.above()).getY(), "Left the column told to stay");
+            h.assertBlockPresent(Blocks.DIRT, TRUNK);
+            h.succeed();
+        });
+    }
+
     private record GuardScene(CompanionEntity companion, EnderMan enderman) {}
 
-    private static GuardScene guardOnPillars(GameTestHelper h, boolean columnDescent) {
+    /** His dirt column, and the player two blocks over its top on an end stone one. */
+    private static CompanionEntity onPillars(GameTestHelper h, boolean columnDescent) {
         CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 16, 27, Blocks.AIR);
         CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.END_STONE);
         for (int y = FOOT.getY(); y <= TRUNK.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.DIRT);
@@ -155,6 +186,12 @@ public final class CompanionTreeDescentTests {
         c.setColumnDescent(columnDescent);
         c.setItem(0, new ItemStack(Items.IRON_SWORD));
         c.setItem(1, new ItemStack(Items.IRON_SHOVEL));
+        return c;
+    }
+
+    private static GuardScene guardOnPillars(GameTestHelper h, boolean columnDescent) {
+        CompanionEntity c = onPillars(h, columnDescent);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         var enderman = h.spawn(EntityType.ENDERMAN, PLAYER.east(2).south(8));
         enderman.setNoAi(true);
         enderman.setTarget(owner);

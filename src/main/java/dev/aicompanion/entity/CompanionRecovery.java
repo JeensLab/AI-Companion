@@ -115,7 +115,8 @@ final class CompanionRecovery {
         if (destination == null) destination = player.blockPosition();
         return findDigTarget(level) == null;
     }
-    private boolean leftHere() { return left != null && farOff(destination.getCenter()) && feet().atY(0).closerThan(left.atY(0), LEFT); }
+    /** Nor by a guard who came down to stay at its foot (CompanionTreeDescent). */
+    private boolean leftHere() { return left != null && (owner.protecting || farOff(destination.getCenter())) && feet().atY(0).closerThan(left.atY(0), LEFT); }
     /** A block of a column he raised, still the one he set. */
     boolean raised(BlockPos pos) { return raised.contains(pos.asLong()) && owner.placedByMe(pos); }
     void save(CompoundTag tag) { tag.putBoolean("PlayerFell", playerFell); tag.putLongArray("RaisedColumn", java.util.List.copyOf(raised)); }

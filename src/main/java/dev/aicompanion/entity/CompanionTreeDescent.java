@@ -46,6 +46,8 @@ final class CompanionTreeDescent extends Goal {
     private Path approach;
     private BlockPos floor;
     private LivingEntity guardThreat;
+    /** Coming down to guard at the foot: the player cannot be reached from the top. */
+    private boolean toFoot;
     private long approachUntil, retryAt;
     /** The side he steps off his column to, down into water at its foot or onto the ground with his bucket; null while he digs. */
     private Direction off;
@@ -89,6 +91,7 @@ final class CompanionTreeDescent extends Goal {
         if (now < retryAt) return false;
         if (floor != null && canUse()) return true;
         guardThreat = null;
+        toFoot = false;
         BlockPos feet = c.blockPosition();
         BlockPos underfoot = columnFloor(level, feet.below());
         if (underfoot != null) {
@@ -122,6 +125,7 @@ final class CompanionTreeDescent extends Goal {
 
     @Override public boolean canUse() {
         if (floor == null && canDescend() && c.getOwnerPlayer() != null) requestForGuard();
+        if (floor == null && canDescend() && c.getOwnerPlayer() != null) requestToFoot();
         return c.level().getGameTime() < approachUntil && canContinueToUse();
     }
 
@@ -144,10 +148,41 @@ final class CompanionTreeDescent extends Goal {
         approachUntil = level.getGameTime() + 80;
     }
 
+    /**
+     * Ordered to guard on a column of his, and the player is out of reach from it, his blocks too few to get there (the rescue
+     * builds and bridges with them): down, to guard at the foot (issue #260). Not off a column still standing as his support, nor
+     * to lava or to a crowd he has backed off from.
+     */
+    private void requestToFoot() {
+        ServerPlayer player = c.getOwnerPlayer();
+        if (!columnOn || !c.protecting || !c.onGround() || !(c.level() instanceof ServerLevel level) || level.getGameTime() < retryAt
+                || player.level() != level || player.fallDistance > 1 || player.isFallFlying() || player.getAbilities().flying || c.getY() - player.getY() > MAX_DROP || c.distanceToSqr(player) <= 16
+                || c.temporaryPillar.supportCount() > 0 || c.recovery.active()) return;
+        int blocks = c.recovery.blocksCarried();
+        if (blocks > 0 && player.getY() - c.getY() <= Math.min(blocks, 8)) return;
+        BlockPos support = c.blockPosition().below();
+        if (!post(level, support)) return;
+        BlockPos underfoot = columnFloor(level, support);
+        if (underfoot == null || CompanionWaterBucket.touchesLava(level, underfoot.above()) || c.combat.danger.guards(underfoot.above())) {
+            retryAt = level.getGameTime() + 100;
+            return;
+        }
+        Boolean none = c.work.route.provenNoWay(player.blockPosition());
+        if (none == null) return;
+        if (!none) {
+            retryAt = level.getGameTime() + 100;
+            return;
+        }
+        floor = underfoot;
+        toFoot = true;
+        approachUntil = level.getGameTime() + 80;
+    }
+
     @Override public boolean canContinueToUse() {
         if (floor == null || !canDescend()) return false;
         ServerPlayer player = c.getOwnerPlayer();
         if (player == null || !player.isAlive() || c.getY() <= floor.getY() + 1) return false;
+        if (toFoot) return columnOn && c.protecting;
         if (guardThreat == null) return c.getY() > player.getY() || c.recovery.farOff(player.position());
         return columnOn && c.protecting && guardThreat.isAlive() && c.getTarget() == guardThreat
                 && c.getY() > guardThreat.getY();
@@ -232,6 +267,7 @@ final class CompanionTreeDescent extends Goal {
         approach = null;
         floor = null;
         guardThreat = null;
+        toFoot = false;
         off = null;
         retryAt = c.level().getGameTime() + 40;
     }
