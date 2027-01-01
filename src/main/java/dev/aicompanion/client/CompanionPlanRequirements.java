@@ -159,8 +159,11 @@ public final class CompanionPlanRequirements {
             result.add(step);
         }
         String objects = placementObjects(text);
-        for (String[] block : new String[][]{{"сундук", "minecraft:chest"}, {"печ", "minecraft:furnace"}, {"верстак", "minecraft:crafting_table"}}) {
-            if (objects.contains(block[0]) && result.stream().noneMatch(step -> step.type().equals("place_block") && step.item().equals(block[1]))) {
+        for (String[] block : new String[][]{
+                {"сундук(?:и|ов|а)?", "minecraft:chest"},
+                {"печ(?:ь|и|ей|ку|ки|ек)", "minecraft:furnace"},
+                {"верстак(?:и|ов|а)?", "minecraft:crafting_table"}}) {
+            if (objects.matches("(?sU).*\\b" + block[0] + "\\b.*") && result.stream().noneMatch(step -> step.type().equals("place_block") && step.item().equals(block[1]))) {
                 int beforeStorage = 0, end = endOf(result);
                 while (beforeStorage < end && !result.get(beforeStorage).type().equals("store_items")) beforeStorage++;
                 result.add(beforeStorage, new PlannedAction("place_block", 0, 1, block[1], "auto", location));
@@ -526,6 +529,8 @@ public final class CompanionPlanRequirements {
             // requested block. Stop the object list at the next action or location.
             objects.append(tail.split("(?U)\\b(рядом|возле|около|на|под|за|перед|к|внутри|в|с|сложи|сложить|забери|сделай|скажи|потом)\\b", 2)[0]).append(' ');
         }
-        return objects.toString();
+        // Only plain blocks have a fallback. A blast furnace must not also order a regular furnace.
+        return objects.toString().replaceAll("(?U)\\b(?:(?:плавильн|доменн)\\p{L}*\\s+печ\\p{L}*|эндер[-\\s]*сундук\\p{L}*"
+                + "|сундук\\p{L}*[-\\s]+ловушк\\p{L}*|сундук\\p{L}*\\s+края)\\b", " ");
     }
 }
