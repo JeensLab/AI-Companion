@@ -159,7 +159,7 @@ final class CompanionTreeDescent extends Goal {
                 || player.level() != level || player.fallDistance > 1 || player.isFallFlying() || player.getAbilities().flying || c.getY() - player.getY() > MAX_DROP || c.distanceToSqr(player) <= 16
                 || c.temporaryPillar.supportCount() > 0 || c.recovery.active()) return;
         int blocks = c.recovery.blocksCarried();
-        if (blocks > 0 && player.getY() - c.getY() <= Math.min(blocks, 8)) return;
+        if (blocks > 0 && player.getY() - c.getY() <= blocks) return;
         BlockPos support = c.blockPosition().below();
         if (!post(level, support) || betterOnTop()) return;
         BlockPos underfoot = columnFloor(level, support);
@@ -189,7 +189,7 @@ final class CompanionTreeDescent extends Goal {
         if (floor == null || !canDescend()) return false;
         ServerPlayer player = c.getOwnerPlayer();
         if (player == null || !player.isAlive() || c.getY() <= floor.getY() + 1) return false;
-        if (outOfReach != null) return columnOn && c.protecting && !betterOnTop();
+        if (outOfReach != null) return columnOn && c.protecting && c.distanceToSqr(player) > 16 && !betterOnTop();
         if (guardThreat == null) return c.getY() > player.getY() || c.recovery.farOff(player.position());
         return columnOn && c.protecting && guardThreat.isAlive() && c.getTarget() == guardThreat
                 && c.getY() > guardThreat.getY();

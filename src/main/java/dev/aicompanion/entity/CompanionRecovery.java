@@ -105,7 +105,7 @@ final class CompanionRecovery {
     }
     /** Farther aside than this from the player no column of his ends by him (CompanionSpan bridges as far). */
     private static final int FAR = 24, LEFT = 8;
-    /** Where he took his column down last: none is raised there again to a player far off, nor by a guard who came down to stay at its foot (outOfReach: where the player stood then, else null). */
+    /** Where he took his column down last: none is raised there again to a player far off, nor by a guard who came down to stay at its foot (outOfReach: where the player stood then, else null) till he has the blocks to get to him. */
     private BlockPos left, outOfReach;
     void leftColumn(BlockPos pos, BlockPos outOfReach) { left = pos.immutable(); this.outOfReach = outOfReach; }
     boolean farOff(Vec3 to) { return to.subtract(owner.position()).horizontalDistance() > FAR; }
@@ -117,7 +117,8 @@ final class CompanionRecovery {
     }
     private boolean leftHere() {
         return left != null && feet().atY(0).closerThan(left.atY(0), LEFT) && (farOff(destination.getCenter())
-                || outOfReach != null && owner.protecting && owner.work.job != CompanionWork.Job.COME && destination.closerThan(outOfReach, LEFT));
+                || outOfReach != null && owner.protecting && owner.work.job != CompanionWork.Job.COME && destination.closerThan(outOfReach, LEFT)
+                && blocksCarried() < destination.getY() - feet().getY() + Math.max(Math.abs(destination.getX() - feet().getX()), Math.abs(destination.getZ() - feet().getZ())));
     }
     /** A block of a column he raised, still the one he set. */
     boolean raised(BlockPos pos) { return raised.contains(pos.asLong()) && owner.placedByMe(pos); }

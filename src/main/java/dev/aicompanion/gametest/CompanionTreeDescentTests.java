@@ -174,6 +174,23 @@ public final class CompanionTreeDescentTests {
         });
     }
 
+    /** The player far higher, more than one rescue climbs, and blocks enough for it: up to him, not down. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aGuardWithBlocksForTheClimbGoesUpNotDown(GameTestHelper h) {
+        CompanionEntity c = onPillars(h, true);
+        CompanionSingleRouteTests.box(h, 4, 17, 4, 27, 30, 27, Blocks.AIR);
+        for (int y = TRUNK.getY() + 2; y <= TRUNK.getY() + 12; y++) h.setBlock(PLAYER.atY(y), Blocks.END_STONE);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var higher = h.absolutePos(PLAYER.atY(TRUNK.getY() + 13)).getBottomCenter();
+        owner.teleportTo(higher.x, higher.y, higher.z);
+        c.setItem(2, new ItemStack(Items.COBBLESTONE, 64));
+        double top = c.getY();
+        var order = CompanionEvents.executeAction(owner, "protect", "", 1);
+        h.assertTrue(order.success() && c.isProtecting(), order.message());
+        h.onEachTick(() -> h.assertTrue(c.getY() > top - .5, "Went down with the blocks to go up: " + c.watchDetail()));
+        h.succeedWhen(() -> h.assertTrue(c.getY() >= top + 10, "Not past the first eight blocks: " + (c.getY() - top) + " | " + c.watchDetail()));
+    }
+
     /** Told to stay, he stays on his column, however far out of reach the player is. */
     @GameTest(template = "tall_tree", timeoutTicks = 260)
     public static void toldToStayHeKeepsHisColumnWithThePlayerOutOfReach(GameTestHelper h) {
