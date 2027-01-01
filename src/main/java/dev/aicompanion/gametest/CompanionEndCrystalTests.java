@@ -519,7 +519,7 @@ public final class CompanionEndCrystalTests {
         dev.aicompanion.entity.CompanionDragonArrows.setOn(companion, true);
         answers.accept("Кристалл в клетке — его только ты: залезть и разбить. Бить дракона нечем: дай лук и стрелы.");
         companion.setItem(0, bow);
-        answers.accept("Кристалл в клетке — его только ты: залезть и разбить. Потом возьмусь за дракона. Охрану пока снял.");
+        answers.accept("Кристалл в клетке — его только ты: залезть и разбить. Или дай кирку и блоки на столб: 14 — залезу сам. Потом возьмусь за дракона. Охрану пока снял.");
         h.succeed();
     }
 
