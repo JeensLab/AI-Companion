@@ -5,11 +5,6 @@ import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionActivityClient;
 import dev.aicompanion.client.CompanionAmbientClient;
 import dev.aicompanion.client.CompanionBreathBetClient;
-import dev.aicompanion.client.CompanionDeathRecoveryScreen;
-import dev.aicompanion.client.CompanionJokeScreen;
-import dev.aicompanion.client.CompanionMarkersScreen;
-import dev.aicompanion.client.CompanionModelPickerScreen;
-import dev.aicompanion.client.CompanionModelScreen;
 import dev.aicompanion.client.CompanionPreferences;
 import dev.aicompanion.client.CompanionVoiceAudio;
 import dev.aicompanion.client.MacOsVoice;
@@ -34,7 +29,71 @@ import static dev.aicompanion.OpenRouterConfig.*;
 import static dev.aicompanion.client.settings.CompanionSettingsCatalog.*;
 
 final class CompanionSettingsPage extends CompanionMenuPage {
-    private enum View { QUICK_START, SECTION, GROUP, SEARCH, GUIDE, ABILITIES, SCREENS }
+    /** Each view knows its row layout: a new view is one strategy, not another case of the page. */
+    private enum View {
+        QUICK_START(24) {
+            @Override void showRows(CompanionSettingsPage page) {
+                page.editRow(SERVER_ADDRESS);
+                page.editRow(MODEL_KEY);
+                page.editRow(MODEL_ID);
+                page.control("Клавиша чата", "Изменить клавишу чата с Олегом в настройках управления.",
+                        AICompanionClient.chatKeyName().getString(), page::openKeyBinds);
+                page.control(VOICE.title() + " (необязательно)", VOICE.hint(), "Настроить",
+                        () -> page.openGroup(VOICE, null)).prioritizeLabel();
+            }
+        },
+        SECTION(30) {
+            @Override void showRows(CompanionSettingsPage page) {
+                page.section.groups().forEach(g -> page.tile(g.title(), g.hint(), () -> page.openGroup(g, null)));
+            }
+        },
+        GROUP(24) {
+            @Override void showRows(CompanionSettingsPage page) {
+                page.group.entries().stream().filter(page::relevant).forEach(page::editRow);
+                if (page.group.entries().stream().anyMatch(Entry::showsKeyClashes)) page.showKeyClashes();
+            }
+        },
+        SEARCH(30) {
+            @Override void showRows(CompanionSettingsPage page) {
+                String term = page.query.strip().toLowerCase(Locale.ROOT);
+                if (!term.isEmpty()) for (Section s : SECTIONS) for (Group g : s.groups()) for (Entry e : g.entries()) {
+                    if (!e.supportedOnPlatform(page.macOs(), page.windows())) continue;
+                    String keywords = s.title() + " " + g.title() + " " + e.label() + " " + e.hint();
+                    if (keywords.toLowerCase(Locale.ROOT).contains(term))
+                        page.tile(e.label(), s.title() + " / " + g.title(), () -> page.openGroup(g, e));
+                }
+                if (page.list.children().isEmpty() && !term.isEmpty()) page.info("Ничего не найдено");
+            }
+        },
+        GUIDE(30) {
+            @Override void showRows(CompanionSettingsPage page) {
+                page.tile("Что умеет Олег", "Умения из игрового реестра", () -> page.library(View.ABILITIES, "Что умеет Олег"));
+                page.tile("Игровые экраны", "Чат, задачи, инвентарь и постройки", () -> page.library(View.SCREENS, "Игровые экраны"));
+            }
+        },
+        ABILITIES(24) {
+            @Override void showRows(CompanionSettingsPage page) {
+                CompanionAbilities.phrases().forEach(page::info);
+            }
+        },
+        SCREENS(24) {
+            @Override void showRows(CompanionSettingsPage page) {
+                page.info("Чат — разговор с Олегом и прямые команды.");
+                page.info("Задачи — очередь поручений, отмена и отчёты.");
+                page.info("Инвентарь — правый клик по Олегу рядом с вами.");
+                page.info("Постройки — выбор постройки из экрана задач.");
+            }
+        };
+
+        private final int step;
+
+        View(int step) { this.step = step; }
+        int step() { return step; }
+        boolean search() { return this == SEARCH; }
+        boolean quickStart() { return this == QUICK_START; }
+        abstract void showRows(CompanionSettingsPage page);
+    }
+
     private final View view;
     private final Section section;
     private final Group group;
@@ -68,9 +127,9 @@ final class CompanionSettingsPage extends CompanionMenuPage {
     @Override protected void init() {
         super.init();
         double scroll = list == null ? 0 : list.getScrollAmount();
-        int top = frame.listTop(view == View.SEARCH);
+        int top = frame.listTop(view.search());
         list = addRenderableWidget(new CompanionSettingsList(minecraft, left(), top, rowWidth(), frame.listBottom() - top, step()));
-        if (view == View.SEARCH) {
+        if (view.search()) {
             EditBox input = addRenderableWidget(new EditBox(font, left(), frame.cardsTop(), rowWidth(), 20,
                     Component.literal("Название настройки")));
             input.setHint(Component.literal("Например, микрофон или радиус"));
@@ -80,7 +139,7 @@ final class CompanionSettingsPage extends CompanionMenuPage {
         }
         addBackButton();
         showRows();
-        if (view == View.QUICK_START) {
+        if (view.quickStart()) {
             var guide = CompanionQuickStartGuide.lines(font, left() + 7, rowWidth() - 14,
                     AICompanionClient.chatKeyName(), this::confirmLink);
             list.addGuide(guide, frame.y() + frame.height(), this::addRenderableWidget);
@@ -134,63 +193,30 @@ final class CompanionSettingsPage extends CompanionMenuPage {
 
     private int left() { return frame.cardsX(); }
     private int rowWidth() { return frame.cardsWidth(); }
-    private int step() { return view == View.SECTION || view == View.SEARCH || view == View.GUIDE ? 30 : 24; }
+    private int step() { return view.step(); }
+    private boolean macOs() { return MacOsVoice.macos(); }
+    private boolean windows() { return net.minecraft.Util.getPlatform() == net.minecraft.Util.OS.WINDOWS; }
     private void showRows() {
         var focused = list.getFocused();
         String label = focused != null && focused.getFocused() instanceof CompanionMenuButton b ? b.getMessage().getString() : null;
         list.clearRows();
         autonomyButton = null;
-        switch (view) {
-            case QUICK_START -> {
-                editRow(SERVER_ADDRESS);
-                editRow(MODEL_KEY);
-                editRow(MODEL_ID);
-                control("Клавиша чата", "Изменить клавишу чата с Олегом в настройках управления.",
-                        AICompanionClient.chatKeyName().getString(),
-                        () -> minecraft.setScreen(new KeyBindsScreen(this, minecraft.options)));
-                control(VOICE.title() + " (необязательно)", VOICE.hint(), "Настроить",
-                        () -> openGroup(VOICE, null)).prioritizeLabel();
-            }
-            case SECTION -> section.groups().forEach(g -> tile(g.title(), g.hint(), () -> openGroup(g, null)));
-            case GROUP -> {
-                group.entries().stream().filter(this::relevant).forEach(this::editRow);
-                if (group.entries().stream().anyMatch(e -> e instanceof Link l && l.action() == Action.KEYS)) {
-                    for (KeyMapping key : minecraft.options.keyMappings) {
-                        if (key.getCategory().equals(AICompanionClient.KEY_CATEGORY)) {
-                            String clash = CompanionKeyClash.with(key, minecraft.options.keyMappings);
-                            info(Component.translatable(key.getName()).getString() + "  ·  " + key.getTranslatedKeyMessage().getString()
-                                    + (clash.isEmpty() ? "" : "  ·  занята и другим: " + clash));
-                        }
-                    }
-                }
-            }
-            case SEARCH -> {
-                String term = query.strip().toLowerCase(Locale.ROOT);
-                if (!term.isEmpty()) for (Section s : SECTIONS) for (Group g : s.groups()) for (Entry e : g.entries()) {
-                    if (!supportedOnPlatform(e)) continue;
-                    String keywords = s.title() + " " + g.title() + " " + e.label() + " " + e.hint();
-                    if (keywords.toLowerCase(Locale.ROOT).contains(term))
-                        tile(e.label(), s.title() + " / " + g.title(), () -> openGroup(g, e));
-                }
-                if (list.children().isEmpty() && !term.isEmpty()) info("Ничего не найдено");
-            }
-            case GUIDE -> {
-                tile("Что умеет Олег", "Умения из игрового реестра", () -> library(View.ABILITIES, "Что умеет Олег"));
-                tile("Игровые экраны", "Чат, задачи, инвентарь и постройки", () -> library(View.SCREENS, "Игровые экраны"));
-            }
-            case ABILITIES -> CompanionAbilities.phrases().forEach(this::info);
-            case SCREENS -> {
-                info("Чат — разговор с Олегом и прямые команды.");
-                info("Задачи — очередь поручений, отмена и отчёты.");
-                info("Инвентарь — правый клик по Олегу рядом с вами.");
-                info("Постройки — выбор постройки из экрана задач.");
-            }
-        }
+        view.showRows(this);
         list.clampScrollAmount();
         if (label != null) list.restoreButtonFocus(label);
     }
 
-    private void tile(String label, String hint, Runnable open) {
+    private void showKeyClashes() {
+        for (KeyMapping key : minecraft.options.keyMappings) {
+            if (key.getCategory().equals(AICompanionClient.KEY_CATEGORY)) {
+                String clash = CompanionKeyClash.with(key, minecraft.options.keyMappings);
+                info(Component.translatable(key.getName()).getString() + "  ·  " + key.getTranslatedKeyMessage().getString()
+                        + (clash.isEmpty() ? "" : "  ·  занята и другим: " + clash));
+            }
+        }
+    }
+
+    void tile(String label, String hint, Runnable open) {
         list.addRow(menuButton(left(), 0, rowWidth(), step() - 2, label, hint, -1, open));
     }
 
@@ -208,49 +234,39 @@ final class CompanionSettingsPage extends CompanionMenuPage {
         next.revealSearchTarget = target != null;
         minecraft.setScreen(next);
     }
+    void openScreen(Screen screen) { minecraft.setScreen(screen); }
+    void openKeyBinds() { minecraft.setScreen(new KeyBindsScreen(this, minecraft.options)); }
 
     private boolean relevant(Entry entry) {
-        if (entry instanceof Text t && entry != searchTarget) {
-            if (t.setting() == INWORLD_API_KEY || t.setting() == INWORLD_VOICE_ID)
-                return SPEECH_PROVIDER.get() == SpeechProvider.INWORLD;
-            if (t.setting() == ELEVENLABS_API_KEY || t.setting() == ELEVENLABS_VOICE_ID)
-                return SPEECH_PROVIDER.get() == SpeechProvider.ELEVENLABS;
-        }
-        return supportedOnPlatform(entry);
+        return entry.relevant(searchTarget, SPEECH_PROVIDER.get(), macOs(), windows());
     }
 
-    private static boolean supportedOnPlatform(Entry entry) {
-        if (entry instanceof Toggle t && t.setting() == MACOS_VOICE) return MacOsVoice.macos();
-        if (entry instanceof Toggle t && t.setting() == WINDOWS_VOICE) return net.minecraft.Util.getPlatform() == net.minecraft.Util.OS.WINDOWS;
-        return true;
-    }
-    private void editRow(Entry entry) {
-        switch (entry) {
-            case Toggle t -> {
-                var row = toggleButton(left(), 0, rowWidth(), 21, t.label(), t.hint(), t.setting(), () -> {
-                    changed(t.setting());
-                    refreshRows = true;
-                });
-                row.active = t.requires() == null || t.requires().get();
-                list.addRow(row);
-            }
-            case NumberOption n -> {
-                var row = new CompanionNumberRow(font, left(), rowWidth(), 20, n.label(), n.setting(), n.hint(),
-                        () -> changed(n.setting()));
-                row.field.active = n.requires() == null || n.requires().get();
-                list.addRow(row, row.field);
-            }
-            case Text t -> {
-                String value = t.secret() ? (t.setting().get().isBlank() ? "Пусто" : "Задан") : t.setting().get();
-                if (value.isBlank()) value = t == SERVER_ADDRESS ? "OpenRouter" : "Изменить";
-                control(t.label(), t.hint(), value,
-                        () -> minecraft.setScreen(new CompanionSettingTextScreen(this, t)));
-            }
-            case Link l -> actionRow(l);
-        }
+    private void editRow(Entry entry) { entry.render(this); }
+
+    void toggleRow(Toggle t) {
+        var row = toggleButton(left(), 0, rowWidth(), 21, t.label(), t.hint(), t.setting(), () -> {
+            changed(t.setting());
+            refreshRows = true;
+        });
+        row.active = t.requires() == null || t.requires().get();
+        list.addRow(row);
     }
 
-    private CompanionMenuButton control(String label, String hint, String value, Runnable run) {
+    void numberRow(NumberOption n) {
+        var row = new CompanionNumberRow(font, left(), rowWidth(), 20, n.label(), n.setting(), n.hint(),
+                () -> changed(n.setting()));
+        row.field.active = n.requires() == null || n.requires().get();
+        list.addRow(row, row.field);
+    }
+
+    void textRow(Text t) {
+        String value = t.secret() ? (t.setting().get().isBlank() ? "Пусто" : "Задан") : t.setting().get();
+        if (value.isBlank()) value = t == SERVER_ADDRESS ? "OpenRouter" : "Изменить";
+        control(t.label(), t.hint(), value,
+                () -> minecraft.setScreen(new CompanionSettingTextScreen(this, t)));
+    }
+
+    CompanionMenuButton control(String label, String hint, String value, Runnable run) {
         CompanionMenuButton row = menuButton(left(), 0, rowWidth(), 21, label, hint, -1, run);
         row.setValue(value);
         list.addRow(row);
@@ -268,28 +284,20 @@ final class CompanionSettingsPage extends CompanionMenuPage {
         }
     }
 
-    private void actionRow(Link link) {
-        switch (link.action()) {
-            case PROVIDER -> control(link.label(), link.hint(), SPEECH_PROVIDER.get().displayName(), () -> {
-                SPEECH_PROVIDER.set(SPEECH_PROVIDER.get() == SpeechProvider.INWORLD ? SpeechProvider.ELEVENLABS : SpeechProvider.INWORLD);
-                SPEECH_PROVIDER.save();
-                searchTarget = null;
-                refreshRows = true;
-            });
-            case AUTONOMY -> {
-                autonomyButton = control(link.label(), link.hint(), "", this::changeAutonomy);
-                refreshAutonomy();
-            }
-            case SAMPLING -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionModelScreen(this)));
-            case PICK_MODEL -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionModelPickerScreen(this)));
-            case JOKES_FILE -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionJokeScreen(this)));
-            case MARKER_LIST -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionMarkersScreen(this)));
-            case DEATH_LIST -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionDeathRecoveryScreen(this)));
-            case MICROPHONE_KEY -> control(link.label(), link.hint(), AICompanionClient.microphoneKeyName().getString(),
-                    () -> minecraft.setScreen(new KeyBindsScreen(this, minecraft.options)));
-            case KEYS -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new KeyBindsScreen(this, minecraft.options)));
-        }
+    void providerRow(Link link) {
+        control(link.label(), link.hint(), SPEECH_PROVIDER.get().displayName(), () -> {
+            SPEECH_PROVIDER.set(SPEECH_PROVIDER.get() == SpeechProvider.INWORLD ? SpeechProvider.ELEVENLABS : SpeechProvider.INWORLD);
+            SPEECH_PROVIDER.save();
+            searchTarget = null;
+            refreshRows = true;
+        });
     }
+
+    void autonomyRow(Link link) {
+        autonomyButton = control(link.label(), link.hint(), "", this::changeAutonomy);
+        refreshAutonomy();
+    }
+
     private void changeAutonomy() {
         var server = minecraft.getSingleplayerServer();
         if (server == null || minecraft.player == null) return;
