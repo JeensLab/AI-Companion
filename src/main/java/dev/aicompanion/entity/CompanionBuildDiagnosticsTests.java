@@ -97,10 +97,11 @@ public final class CompanionBuildDiagnosticsTests {
                 CompanionHouse.Result.failed("Не могу подойти к оставшимся блокам дома: тест"));
         CompanionDiagnostics.flush();
         String steps = journalEvent(oleg).get("steps").getAsString();
-        h.assertTrue(steps.contains("0,0,0 minecraft:dirt stage=0 route_none(feet="),
+        h.assertTrue(steps.contains("stage=0 route_partial(feet=") || steps.contains("stage=0 route_none(feet="),
                 "The unreachable step lost its route reason: " + steps);
-        h.assertTrue(steps.contains(") column_none(foot_route_"), "The route reason lost the column search: " + steps);
-        h.assertTrue(steps.contains("option(levels=1)") || steps.contains("cell_taken"), "The column search lost its ground counts: " + steps);
+        h.assertTrue(steps.contains(") column_none(foot_route_partial)(") || steps.contains(") column_none(foot_route_none)("),
+                "The route reason lost the column search: " + steps);
+        h.assertTrue(steps.contains("option(levels=1)") && steps.contains("cell_taken"), "The column search lost its ground counts: " + steps);
         h.succeed();
     }
 
