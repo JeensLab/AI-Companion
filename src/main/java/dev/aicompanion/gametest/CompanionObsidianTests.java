@@ -1296,8 +1296,6 @@ public final class CompanionObsidianTests {
         c.setOwnerId(owner.getUUID());
         owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
         CompanionEvents.getOwnedCompanion(owner);
-        // The least radius: the lava and obsidian of the tests beside this one, beyond its walls, would be out of his way.
-        c.setSearchRadius(16);
         return c;
     }
 

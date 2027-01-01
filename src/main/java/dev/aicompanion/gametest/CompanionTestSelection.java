@@ -13,7 +13,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestInfo;
+import net.minecraft.gametest.framework.GameTestListener;
 import net.minecraft.gametest.framework.GameTestRegistry;
+import net.minecraft.gametest.framework.GameTestRunner;
 import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.server.level.ServerLevel;
@@ -48,6 +51,7 @@ public final class CompanionTestSelection {
         if (selected.isEmpty()) throw new IllegalStateException("The game test selection is empty");
         int repeat = repeat();
         List<TestFunction> run = repeat(selected, repeat);
+        run = run.stream().map(CompanionTestSelection::withFixtureCleanup).toList();
         // Rebuild the list instead of retainAll: the copies are new TestFunctions the server has never seen.
         tests.clear();
         tests.addAll(run);
@@ -57,6 +61,20 @@ public final class CompanionTestSelection {
                 pool.size(), selected.size(), required(pool), required(run), repeat);
         // Raw System.out is the path ad-hoc diagnostics take; a garbled sentinel means the log encoding is broken, not the data.
         System.out.println("ENCODING_SENTINEL \u041E\u043B\u0435\u0433");
+    }
+
+    /** Finishes the test's own fixtures as it ends, without touching the arenas of the tests still running beside it. */
+    private static TestFunction withFixtureCleanup(TestFunction test) {
+        return new TestFunction(test.batchName(), test.testName(), test.structureName(), test.rotation(), test.maxTicks(), test.setupTicks(),
+                test.required(), test.manualOnly(), test.maxAttempts(), test.requiredSuccesses(), test.skyAccess(), helper -> {
+                    helper.testInfo.addListener(new GameTestListener() {
+                        @Override public void testStructureLoaded(GameTestInfo info) { }
+                        @Override public void testPassed(GameTestInfo info, GameTestRunner runner) { CompanionFixtureCleanup.cleanTest(helper); }
+                        @Override public void testFailed(GameTestInfo info, GameTestRunner runner) { CompanionFixtureCleanup.cleanTest(helper); }
+                        @Override public void testAddedForRerun(GameTestInfo oldTest, GameTestInfo newTest, GameTestRunner runner) { }
+                    });
+                    test.function().accept(helper);
+                });
     }
 
     // Batch order changes with the selection, so no batch may rely on what the previous one happened to leave.

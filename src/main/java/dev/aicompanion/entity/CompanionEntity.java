@@ -140,6 +140,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** The dig through a wall of natural ground on the way (main's own): a setting of the player's, not saved. */
     final CompanionBlockBreaking digBreaking = new CompanionBlockBreaking(this);
     boolean digThroughOn = true;
+    /** For GameTests: the outcome of a taming feed, or null to let the animal's own roll decide. */
+    private Boolean tamingFeed;
     final CompanionWork work = new CompanionWork(this);
     public CompanionMineSite mineSite() { return work.mine; }
     final CompanionHorse horse = new CompanionHorse(work);
@@ -859,6 +861,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean markersEnabled() { return markersEnabled; }
     public void setMarkersEnabled(boolean on) { markersEnabled = on; }
     public void setCritJump(boolean on) { combat.crit.on = on; }
+    /** For GameTests: a taming feed always tames or never tames, without the animal's random roll. */
+    public void setTamingFeed(boolean tames) { tamingFeed = tames; }
+    Boolean tamingFeed() { return tamingFeed; }
     public void setSwordSweep(boolean on) { combat.sweep = on; }
     public void setBowDistance(boolean on) { archery.distance.on = on; }
     public boolean diamondMine() { return diamondMine; }

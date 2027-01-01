@@ -41,26 +41,24 @@ public final class CompanionPetSearchTests {
         searchesAtConfiguredDistance(h, CompanionPet.PARROT);
     }
 
-    @GameTest(template = "large_search", timeoutTicks = 380, attempts = 2, batch = "pet_search_blocked_cat")
+    @GameTest(template = "large_search", timeoutTicks = 380, batch = "pet_search_blocked_cat")
     public static void triesAnotherCatIfNearestIsUnreachable(GameTestHelper h) {
         findsReachableAlternative(h, CompanionPet.CAT);
     }
 
-    @GameTest(template = "large_search", timeoutTicks = 380, attempts = 2, batch = "pet_search_blocked_dog")
+    @GameTest(template = "large_search", timeoutTicks = 380, batch = "pet_search_blocked_dog")
     public static void triesAnotherWolfIfNearestIsUnreachable(GameTestHelper h) {
         findsReachableAlternative(h, CompanionPet.DOG);
     }
 
-    @GameTest(template = "large_search", timeoutTicks = 650, attempts = 3, batch = "pet_search_last_location")
+    @GameTest(template = "large_search", timeoutTicks = 650, batch = "pet_search_last_location")
     public static void givesBothLastLocationsWithoutInterruptingAnOrder(GameTestHelper h) {
         var companion = nearbySearchFixture(h);
         var player = player(h, companion);
+        companion.setTamingFeed(true);
         h.assertTrue(say(h, player, "Где наш питомец?").contains("питомцев у меня пока нет"), "Invented a pet");
         var cat = h.spawn(EntityType.CAT, 10, 3, 8);
         var dog = h.spawn(EntityType.WOLF, 8, 3, 12);
-        // The taming roll is one in three a feed; a fixed seed keeps twelve feeds from missing it by luck.
-        // Reset each one right before its order so the AI's own random draws cannot shift the roll.
-        cat.getRandom().setSeed(0);
         companion.setItem(0, new ItemStack(Items.COD, 12));
         say(h, player, "Приручи кота");
         String[] catPlace = new String[1];
@@ -69,7 +67,6 @@ public final class CompanionPetSearchTests {
                 .thenWaitUntil(() -> h.assertTrue(cat.isTame() && !companion.hasActiveWorkOrder(), companion.getLastTaskResult()))
                 .thenExecute(() -> {
                     say(h, player, "Посади кота");
-                    dog.getRandom().setSeed(0);
                     say(h, player, "Приручи пса");
                 })
                 .thenWaitUntil(() -> h.assertTrue(companion.petQuestion(CompanionPet.DOG) > 0, "Did not ask for bones"))
@@ -152,6 +149,7 @@ public final class CompanionPetSearchTests {
     private static void findsReachableAlternative(GameTestHelper h, CompanionPet kind) {
         var companion = nearbySearchFixture(h);
         boolean cat = kind == CompanionPet.CAT;
+        companion.setTamingFeed(true);
         companion.setItem(0, new ItemStack(cat ? Items.COD : Items.BONE, 12));
         for (int x = 11; x <= 13; x++) for (int z = 7; z <= 9; z++) for (int y = 3; y <= 5; y++) {
             if (x != 12 || z != 8 || y == 5) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
@@ -159,8 +157,7 @@ public final class CompanionPetSearchTests {
         TamableAnimal blocked = cat ? h.spawn(EntityType.CAT, 12, 3, 8) : h.spawn(EntityType.WOLF, 12, 3, 8);
         blocked.setNoAi(true);
         TamableAnimal reachable = cat ? h.spawn(EntityType.CAT, 8, 3, 14) : h.spawn(EntityType.WOLF, 8, 3, 14);
-        // The taming roll is one in three a feed; a fixed seed keeps twelve feeds from missing it by luck.
-        reachable.getRandom().setSeed(0);
+        reachable.setNoAi(true);
         say(h, player(h, companion), cat ? "Приручи кота" : "Приручи пса");
         h.startSequence().thenWaitUntil(() -> h.assertTrue(!companion.hasActiveWorkOrder(), "Still trying to reach a pet"))
                 .thenExecute(() -> {

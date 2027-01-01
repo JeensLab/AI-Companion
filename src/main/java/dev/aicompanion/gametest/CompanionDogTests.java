@@ -56,11 +56,6 @@ public final class CompanionDogTests {
         h.succeed();
     }
 
-    /** A seed whose first roll of three is not a zero: the wolf is not tamed. */
-    private static final long UNTAMED_SEED = 3;
-    /** A seed whose first roll of three is a zero: the first bone tames. */
-    private static final long TAMED_SEED = 0;
-
     /** A wolf that sees the bone and cannot come for it (in a boat, in a pit): he does not stand with the bone in his hand until the time is out, he walks up to it. */
     @GameTest(template = "large_search", timeoutTicks = 700)
     public static void aWolfThatCannotComeIsFedWhereItStands(GameTestHelper h) {
@@ -80,12 +75,11 @@ public final class CompanionDogTests {
         var player = player(h, companion);
         var wolf = h.spawn(EntityType.WOLF, 12, 3, 8);
         wolf.setNoAi(true);
+        companion.setTamingFeed(false);
         companion.setItem(0, new ItemStack(Items.BONE, 12));
         order(h, player, "приручи собаку");
         int[] steps = {0};
         h.onEachTick(() -> {
-            // Never tamed: the first roll of three of this seed is not a zero.
-            wolf.getRandom().setSeed(UNTAMED_SEED);
             if (steps[0] == 2 || bonesCarried(companion) > 7 - 5 * steps[0]) return;
             var away = wolf.position().subtract(companion.position()).multiply(1, 0, 1).normalize().scale(2.4);
             wolf.setPos(companion.getX() + away.x, wolf.getY(), companion.getZ() + away.z);
@@ -102,12 +96,12 @@ public final class CompanionDogTests {
         var player = player(h, companion);
         var wolf = h.spawn(EntityType.WOLF, 12, 3, 8);
         wolf.setNoAi(true);
+        companion.setTamingFeed(false);
         companion.setItem(0, new ItemStack(Items.BONE, 12));
         order(h, player, "приручи собаку");
         long[] fedAt = {-1};
         Vec3[] stood = {null};
         h.onEachTick(() -> {
-            wolf.getRandom().setSeed(UNTAMED_SEED);
             if (fedAt[0] < 0) {
                 if (bonesCarried(companion) == 12) return;
                 fedAt[0] = h.getTick();
@@ -129,7 +123,7 @@ public final class CompanionDogTests {
         wall(h, Blocks.STONE);
         var wolf = h.spawn(EntityType.WOLF, 12, 3, 8);
         wolf.setNoAi(true);
-        h.onEachTick(() -> wolf.getRandom().setSeed(TAMED_SEED));
+        companion.setTamingFeed(true);
         companion.setItem(0, new ItemStack(Items.BONE, 12));
         order(h, player, "приручи собаку");
         h.startSequence().thenIdle(100).thenExecute(() -> {
@@ -187,7 +181,7 @@ public final class CompanionDogTests {
             if (x != 12 || z != 8 || y == 5) h.setBlock(new BlockPos(x, y, z), block);
     }
 
-    @GameTest(template = "large_search", timeoutTicks = 900, attempts = 2)
+    @GameTest(template = "large_search", timeoutTicks = 900)
     public static void dogFollowsOlegDefendsHimAndCanStayHome(GameTestHelper h) {
         var companion = CompanionPetSearchTests.fixture(h, false, false);
         var player = player(h, companion);
@@ -195,6 +189,7 @@ public final class CompanionDogTests {
         var playersWolf = h.spawn(EntityType.WOLF, 9, 3, 10);
         playersWolf.tame(player);
         playersWolf.setOrderedToSit(true);
+        companion.setTamingFeed(true);
         companion.setItem(0, new ItemStack(Items.BONE, 12));
         order(h, player, "Олег, давай заведём собаку");
         h.startSequence().thenWaitUntil(() -> h.assertTrue(wolf.isTame(), companion.getLastTaskResult()))
@@ -230,16 +225,16 @@ public final class CompanionDogTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = "large_search", timeoutTicks = 1100, attempts = 2)
+    @GameTest(template = "large_search", timeoutTicks = 1100)
     public static void catAndDogBondsAreIndependentAndDogReconnects(GameTestHelper h) {
         var companion = CompanionPetSearchTests.fixture(h, false, false);
         var player = player(h, companion);
         // This scenario checks bond persistence. Keep each animal in reach with a known taming roll.
         var wolf = h.spawn(EntityType.WOLF, 9, 3, 8);
         wolf.setNoAi(true);
-        wolf.getRandom().setSeed(0);
         var cat = h.spawn(EntityType.CAT, 6, 3, 8);
         cat.setNoAi(true);
+        companion.setTamingFeed(true);
         companion.setPetSearchRadius(CompanionPet.MIN_SEARCH_RADIUS);
         companion.setItem(0, new ItemStack(Items.BONE, 12));
         companion.setItem(1, new ItemStack(Items.COD, 12));
@@ -249,7 +244,6 @@ public final class CompanionDogTests {
                 .thenExecute(() -> {
                     wolf.setNoAi(false);
                     cat.teleportTo(companion.getX() + 0.5, companion.getY(), companion.getZ());
-                    cat.getRandom().setSeed(0);
                     order(h, player, "приручи кота");
                 }).thenWaitUntil(() -> h.assertTrue(cat.isTame() && companion.hasPet(CompanionPet.CAT)
                         && companion.hasPet(CompanionPet.DOG), "Both pets must coexist: cat tamed=" + cat.isTame()
@@ -281,11 +275,13 @@ public final class CompanionDogTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = "large_search", timeoutTicks = 600, attempts = 2)
+    @GameTest(template = "large_search", timeoutTicks = 600)
     public static void dogOrderCanPickUpRealBones(GameTestHelper h) {
         var companion = CompanionPetSearchTests.fixture(h, false, false);
         var player = player(h, companion);
         var wolf = h.spawn(EntityType.WOLF, 12, 3, 8);
+        wolf.setNoAi(true);
+        companion.setTamingFeed(true);
         var at = h.absolutePos(new BlockPos(16, 3, 11));
         var bones = new ItemEntity(h.getLevel(), at.getX() + .5, at.getY(), at.getZ() + .5, new ItemStack(Items.BONE, 12));
         h.assertTrue(h.getLevel().addFreshEntity(bones), "Could not drop bones in the test");
@@ -299,9 +295,6 @@ public final class CompanionDogTests {
                 }).thenIdle(30)
                 .thenExecute(() -> {
                     h.assertTrue(bones.isAlive() && bonesCarried(companion) == 0, "Collected bones without permission");
-                    // The taming roll is one in three a feed; a fixed seed keeps twelve feeds from missing it by luck.
-                    // Reset it right before the feed run so the AI's own random draws cannot shift the roll.
-                    wolf.getRandom().setSeed(0);
                     CompanionEvents.answerPetQuestion(player, companion.getUUID(), CompanionPet.DOG,
                             companion.petQuestion(CompanionPet.DOG), "search");
                 }).thenWaitUntil(() -> h.assertTrue(wolf.isTame(), companion.getLastTaskResult()))
@@ -343,11 +336,12 @@ public final class CompanionDogTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = "large_search", timeoutTicks = 700, attempts = 2)
+    @GameTest(template = "large_search", timeoutTicks = 700)
     public static void dogOrderAsksBeforeUsingOwnChestAndOnlyAcceptsRealBones(GameTestHelper h) {
         var companion = CompanionPetSearchTests.fixture(h, false, false);
         var player = player(h, companion);
         var wolf = h.spawn(EntityType.WOLF, 12, 3, 8);
+        companion.setTamingFeed(true);
         var unrelated = chest(h, new BlockPos(9, 3, 6));
         unrelated.setItem(0, new ItemStack(Items.BONE, 12));
         var pos = new BlockPos(10, 3, 6);
@@ -355,8 +349,6 @@ public final class CompanionDogTests {
         ownChest.setItem(0, new ItemStack(Items.BONE, 12));
         companion.rememberPlaced(h.absolutePos(pos));
         order(h, player, "приручи собаку");
-        // The roll of three is not what this test is about: the first bone tames.
-        h.onEachTick(() -> wolf.getRandom().setSeed(TAMED_SEED));
         h.startSequence().thenWaitUntil(() -> h.assertTrue(companion.petQuestion(CompanionPet.DOG) > 0, "Did not ask for bones"))
                 .thenExecute(() -> {
                     long question = companion.petQuestion(CompanionPet.DOG);
