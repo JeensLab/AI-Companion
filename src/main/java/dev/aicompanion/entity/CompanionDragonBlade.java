@@ -61,6 +61,8 @@ public final class CompanionDragonBlade {
     /** A stand keeps this far clear of the bite, and he steps back when he is within the second of it, now or as it will turn in {@link #TURNS} ticks. */
     private static final double CLEAR = .4, TOO_NEAR = .1, UNDER = .05;
     private static final int TURNS = 8;
+    /** How high a jump takes him. */
+    private static final double JUMP = 1.25;
     /** A stand keeps this far from the lane before its head. */
     private static final double LANE_SPARE = .5;
     /** Where the wings throw he walks round the dragon: on a circle this far from its middle (its wings' throw reaches 13), in steps of this many radians. */
@@ -399,10 +401,10 @@ public final class CompanionDragonBlade {
         walkTo(next.getX() + .5, next.getY(), next.getZ() + .5);
     }
 
-    /** Straight there, over a step in the ground: with no path, the steering itself jumps only right under its aim. */
+    /** Straight there, over a step in the ground: with no path, the steering itself jumps only right under its aim. Not up into the bite: under its head he passes by a hand. */
     private void walkTo(double x, double y, double z) {
         c.getMoveControl().setWantedPosition(x, y, z, 1);
-        if (c.horizontalCollision && c.onGround()) c.getJumpControl().jump();
+        if (c.horizontalCollision && c.onGround() && !bites(c.getBoundingBox().expandTowards(0, JUMP, 0), TOO_NEAR)) c.getJumpControl().jump();
     }
 
     private DamageSource source(ServerLevel level) {
