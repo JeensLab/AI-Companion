@@ -2,7 +2,6 @@ package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
-import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.WorkContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;

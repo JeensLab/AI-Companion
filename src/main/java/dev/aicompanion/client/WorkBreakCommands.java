@@ -25,6 +25,7 @@ final class WorkBreakCommands {
         if (!address.isEmpty() && words.endsWith(" " + address)) words = words.substring(0, words.length() - address.length() - 1);
         return BREAK_TARGET.matcher(words).matches();
     }
+
     /** «…и отдай мне», «, дай его мне»: the block is to be handed over after. */
     static final Pattern BREAK_GIVE = Pattern.compile("(?U)^(.*?)[,\\s]+(?:и\\s+)?(?:отдай|дай|передай|подай)(?:\\s+(?:мне|нам|его|ее|её|их|это|все|всё))*$");
     private static final Pattern BREAK_FILLER = Pattern.compile("(?U)\\b(?:вон|ту|тот|эту|этот|ближайш\\p{L}*|стоящ\\p{L}*|рядом|тут|здесь|пожалуйста|мне|нам|себе)\\b");

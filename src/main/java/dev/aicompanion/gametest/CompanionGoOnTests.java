@@ -5,7 +5,6 @@ import dev.aicompanion.client.CompanionGoOnMark;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionMemoryFlow;
 import dev.aicompanion.client.CompanionParkLink;
-import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.client.CompanionTaskQueue;
 import dev.aicompanion.client.PlannedAction;

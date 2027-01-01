@@ -4,7 +4,6 @@ import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
-import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.entity.CompanionChunks;
 import dev.aicompanion.entity.CompanionEntity;

@@ -5,7 +5,6 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
-import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.entity.CompanionBodyguard;

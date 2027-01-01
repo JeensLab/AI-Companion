@@ -4,7 +4,6 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionLocalCommands;
-import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;

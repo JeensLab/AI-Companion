@@ -1,6 +1,5 @@
 package dev.aicompanion.client;
 
-import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionChatAddress;
 import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
