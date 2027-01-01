@@ -281,7 +281,7 @@ public final class CompanionEndCrystals {
             return bow ? CompanionActionResult.ok((after.isEmpty() ? "Бью: сначала кристаллы, потом дракона." : "Сбиваю кристаллы.") + after + guard)
                     : CompanionActionResult.blocked(("Дай лук и стрелы: кристаллы сбивать нечем. " + need(level, standing, shut)).strip());
         }
-        if (caged > 0 && cage.can(level, shut)) { toldCage = true; return CompanionActionResult.ok("Остались в клетках: залезу, выломаю решётку и собью." + after + guard); }
+        if (caged > 0 && cage.can(level, shut)) { toldCage = true; toldCaged = false; return CompanionActionResult.ok("Остались в клетках: залезу, выломаю решётку и собью." + after + guard); }
         if (caged > 0) { toldCaged = true; return CompanionActionResult.blocked(cagedLine(caged) + (after.isEmpty() ? " Потом возьмусь за дракона." : after) + guard); }
         if (!off.isEmpty()) return CompanionActionResult.blocked(off.strip());
         if (dragon.on() && bow) return CompanionActionResult.ok("Бью дракона!" + guard);

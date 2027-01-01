@@ -49,6 +49,9 @@ final class CompanionHomeEscort {
 
     private boolean active() { return leading && work.job == CompanionWork.Job.PLACE; }
 
+    /** A walk he leads of any kind: a foe out of reach is left where it is on it. */
+    private boolean leads() { return active() || work.isActive() && (work.job == CompanionWork.Job.COURSE || work.job == CompanionWork.Job.GUIDE); }
+
     /** Each tick of the order, before its time is judged: what held the work off (a fight on the way) is not the order's time. */
     void keepTime(ServerLevel level) {
         if (!active()) return;
@@ -65,7 +68,7 @@ final class CompanionHomeEscort {
      * the guard order leaves one (CompanionGuardWatch.GIVE_UP_TICKS) or till it strikes the player or him again.
      */
     boolean passes(LivingEntity foe) {
-        if (foe == null || !active()) return false;
+        if (foe == null || !leads()) return false;
         var c = work.owner;
         var player = c.getOwnerPlayer();
         long now = c.level().getGameTime();
