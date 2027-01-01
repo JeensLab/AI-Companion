@@ -38,10 +38,10 @@ final class CompanionLootRubble {
 
     /**
      * Leading the player he lays no stair down to a drop (game 1.01: thirty steps, over a minute away from the player), nor turns back for it
-     * from where he has led them. What a death left he fetches all the same.
+     * from where he has led them, till he is asked for it. What a death left he fetches all the same.
      */
     static boolean leftWhileLeading(CompanionEntity c, ItemEntity item) {
-        if (c.work.job != CompanionWork.Job.COURSE || ofDeath(item)) return false;
+        if (c.work.job != CompanionWork.Job.COURSE || ofDeath(item) || !farBelow(item, c.getY())) return false;
         c.loot.shun(item.getUUID(), c.level().getGameTime() + 20 * 300);
         return true;
     }

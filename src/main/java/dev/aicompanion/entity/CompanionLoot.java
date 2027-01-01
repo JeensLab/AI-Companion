@@ -103,7 +103,7 @@ final class CompanionLoot {
             item.getPersistentData().remove(GIVEN_UP);
             patience.restart(); patience.forget(item.getUUID());
             pending.add(item.getUUID()); born.put(item.getUUID(), level.getGameTime());
-            leftToFoes.remove(item.getUUID()); // asked for: let lie no longer
+            leftToFoes.remove(item.getUUID()); shunned.remove(item.getUUID()); // asked for: let lie no longer
             sites.addLast(new Site(item.blockPosition(), List.of(item.getItem().copy()), level.getGameTime() + 20 * 300));
         }
         while (sites.size() > 256) sites.removeFirst();
