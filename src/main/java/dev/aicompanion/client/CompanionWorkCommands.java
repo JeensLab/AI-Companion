@@ -292,8 +292,15 @@ public final class CompanionWorkCommands {
         // «Сделай седло» names a thing the game has no recipe of: the model decides it, not a craft step that cannot run.
         if (making && !id.startsWith("#") && !dev.aicompanion.entity.CompanionCraftCosts.supportsCraft(id, count)) return null;
         lastItem = id;
+        // «Сломай доски»: the planks that stand, a build's too; «добудь доски» leaves the builds (CompanionBag.available).
+        if (ALL_VERBS.contains(order.group("verb")) && planks(id)) return "companion work obtain_item " + count + " " + id + " near_player " + PlannedAction.STANDING;
         return "companion work " + (making ? "craft_item" : "obtain_item") + " " + count + " " + id
                 + (!making && GIVING.contains(order.group("verb")) ? " give" : "");
+    }
+
+    static boolean planks(String id) {
+        if (id.startsWith("#")) return id.equals("#minecraft:planks");
+        return new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(id))).is(net.minecraft.tags.ItemTags.PLANKS);
     }
 
     /** The thing by its name: a group («забор» — every fence) when the game's own tag names exactly that group, else one item. */
