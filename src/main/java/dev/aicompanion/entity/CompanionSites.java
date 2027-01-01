@@ -392,11 +392,11 @@ public final class CompanionSites {
             owner.workStatus("Веду к порталу: " + CompanionWorkItems.blocks(far) + ", направление — " + course.side() + ".");
         }
         if (noWay || owner.social.fightHolds() || far(owner.getX(), owner.getZ()) > LAST_STEPS && !roundAbout(level)) return false;
+        // Near the portal and between two rescues too, the player left behind is waited for as on the rest of the walk, with nothing meant meanwhile.
+        var player = owner.getOwnerPlayer();
+        if (player != null && player.level() == level && course.lags(player.getX(), player.getZ(), course.along())) { owner.movementIntent(null); return false; }
+        if (course.waitingSince >= 0) { course.waitingSince = -1; said = false; }
         if (climb.on()) {
-            // Between two rescues the player left behind is waited for as on the rest of the walk, with nothing meant meanwhile.
-            var player = owner.getOwnerPlayer();
-            if (player != null && player.level() == level && course.lags(player.getX(), player.getZ(), course.along())) { owner.movementIntent(null); return false; }
-            course.waitingSince = -1;
             if (climb.arrived()) {
                 course.w.route.stop(); climb.stop(); course.w.finish(true, CompanionPortalBuild.LED); return true;
             }
