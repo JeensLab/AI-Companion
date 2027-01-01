@@ -105,9 +105,9 @@ final class CompanionRecovery {
     }
     /** Farther aside than this from the player no column of his ends by him (CompanionSpan bridges as far). */
     private static final int FAR = 24, LEFT = 8;
-    /** Where he took his column down last: none is raised there again to a player far off. */
-    private BlockPos left;
-    void leftColumn(BlockPos pos) { left = pos.immutable(); }
+    /** Where he took his column down last: none is raised there again to a player far off, nor by a guard who came down to stay at its foot (outOfReach: where the player stood then, else null). */
+    private BlockPos left, outOfReach;
+    void leftColumn(BlockPos pos, BlockPos outOfReach) { left = pos.immutable(); this.outOfReach = outOfReach; }
     boolean farOff(Vec3 to) { return to.subtract(owner.position()).horizontalDistance() > FAR; }
     /** On top of his column with the player far aside, and it goes no higher: the player no higher himself, something over it, or nothing to build of, and nothing to dig on through. */
     boolean endsShortOf(net.minecraft.server.level.ServerPlayer player) {
@@ -115,8 +115,10 @@ final class CompanionRecovery {
         if (destination == null) destination = player.blockPosition();
         return findDigTarget(level) == null;
     }
-    /** Nor by a guard who came down to stay at its foot (CompanionTreeDescent). */
-    private boolean leftHere() { return left != null && (owner.protecting || farOff(destination.getCenter())) && feet().atY(0).closerThan(left.atY(0), LEFT); }
+    private boolean leftHere() {
+        return left != null && feet().atY(0).closerThan(left.atY(0), LEFT) && (farOff(destination.getCenter())
+                || outOfReach != null && owner.protecting && owner.work.job != CompanionWork.Job.COME && destination.closerThan(outOfReach, LEFT));
+    }
     /** A block of a column he raised, still the one he set. */
     boolean raised(BlockPos pos) { return raised.contains(pos.asLong()) && owner.placedByMe(pos); }
     void save(CompoundTag tag) { tag.putBoolean("PlayerFell", playerFell); tag.putLongArray("RaisedColumn", java.util.List.copyOf(raised)); }

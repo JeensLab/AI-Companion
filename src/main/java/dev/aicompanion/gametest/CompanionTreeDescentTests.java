@@ -156,6 +156,24 @@ public final class CompanionTreeDescentTests {
         });
     }
 
+    /** The same order, but he is wounded and a husk stands at the foot: he stays on top, as he did before. */
+    @GameTest(template = "tall_tree", timeoutTicks = 260)
+    public static void aWoundedGuardDoesNotComeDownToTheFoeAtTheFoot(GameTestHelper h) {
+        CompanionEntity c = onPillars(h, true);
+        c.setHealth(4);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var husk = h.spawn(EntityType.HUSK, FOOT.east(2));
+        husk.setNoAi(true);
+        husk.setTarget(owner);
+        var order = CompanionEvents.executeAction(owner, "protect", "", 1);
+        h.assertTrue(order.success() && c.isProtecting(), order.message());
+        h.runAfterDelay(200, () -> {
+            h.assertTrue(c.getY() == h.absolutePos(TRUNK.above()).getY(), "Went down wounded to the husk: " + c.watchDetail());
+            h.assertBlockPresent(Blocks.DIRT, TRUNK);
+            h.succeed();
+        });
+    }
+
     /** Told to stay, he stays on his column, however far out of reach the player is. */
     @GameTest(template = "tall_tree", timeoutTicks = 260)
     public static void toldToStayHeKeepsHisColumnWithThePlayerOutOfReach(GameTestHelper h) {

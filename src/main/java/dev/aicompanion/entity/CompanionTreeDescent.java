@@ -46,9 +46,9 @@ final class CompanionTreeDescent extends Goal {
     private Path approach;
     private BlockPos floor;
     private LivingEntity guardThreat;
-    /** Coming down to guard at the foot: the player cannot be reached from the top. */
-    private boolean toFoot;
-    private long approachUntil, retryAt;
+    /** Coming down to guard at the foot: where the player stands, out of reach from the top; null on any other descent. */
+    private BlockPos outOfReach;
+    private long approachUntil, retryAt, footRetryAt;
     /** The side he steps off his column to, down into water at its foot or onto the ground with his bucket; null while he digs. */
     private Direction off;
     /** Where his feet were and when he set off to that side: down, or still up there after a while, the step is over. */
@@ -91,7 +91,7 @@ final class CompanionTreeDescent extends Goal {
         if (now < retryAt) return false;
         if (floor != null && canUse()) return true;
         guardThreat = null;
-        toFoot = false;
+        outOfReach = null;
         BlockPos feet = c.blockPosition();
         BlockPos underfoot = columnFloor(level, feet.below());
         if (underfoot != null) {
@@ -151,38 +151,45 @@ final class CompanionTreeDescent extends Goal {
     /**
      * Ordered to guard on a column of his, and the player is out of reach from it, his blocks too few to get there (the rescue
      * builds and bridges with them): down, to guard at the foot (issue #260). Not off a column still standing as his support, nor
-     * to lava or to a crowd he has backed off from.
+     * to lava or to a crowd he has backed off from, nor while the top serves him better ({@link #betterOnTop}).
      */
     private void requestToFoot() {
         ServerPlayer player = c.getOwnerPlayer();
-        if (!columnOn || !c.protecting || !c.onGround() || !(c.level() instanceof ServerLevel level) || level.getGameTime() < retryAt
+        if (!columnOn || !c.protecting || !c.onGround() || !(c.level() instanceof ServerLevel level) || level.getGameTime() < Math.max(retryAt, footRetryAt)
                 || player.level() != level || player.fallDistance > 1 || player.isFallFlying() || player.getAbilities().flying || c.getY() - player.getY() > MAX_DROP || c.distanceToSqr(player) <= 16
                 || c.temporaryPillar.supportCount() > 0 || c.recovery.active()) return;
         int blocks = c.recovery.blocksCarried();
         if (blocks > 0 && player.getY() - c.getY() <= Math.min(blocks, 8)) return;
         BlockPos support = c.blockPosition().below();
-        if (!post(level, support)) return;
+        if (!post(level, support) || betterOnTop()) return;
         BlockPos underfoot = columnFloor(level, support);
         if (underfoot == null || CompanionWaterBucket.touchesLava(level, underfoot.above()) || c.combat.danger.guards(underfoot.above())) {
-            retryAt = level.getGameTime() + 100;
+            footRetryAt = level.getGameTime() + 100;
             return;
         }
         Boolean none = c.work.route.provenNoWay(player.blockPosition());
         if (none == null) return;
         if (!none) {
-            retryAt = level.getGameTime() + 100;
+            footRetryAt = level.getGameTime() + 100;
             return;
         }
         floor = underfoot;
-        toFoot = true;
+        outOfReach = player.blockPosition();
         approachUntil = level.getGameTime() + 80;
+    }
+
+    /** Wounded, he does not go down to whoever is at the foot; the foe he strikes or shoots from here is fought from here, the dragon and the crystals too. */
+    private boolean betterOnTop() {
+        LivingEntity foe = c.getTarget();
+        return c.work.expedition.fight.wounded() || c.endCrystals.doing() != null
+                || foe != null && foe.isAlive() && (c.isWithinMeleeAttackRange(foe) || c.archery.takes(foe));
     }
 
     @Override public boolean canContinueToUse() {
         if (floor == null || !canDescend()) return false;
         ServerPlayer player = c.getOwnerPlayer();
         if (player == null || !player.isAlive() || c.getY() <= floor.getY() + 1) return false;
-        if (toFoot) return columnOn && c.protecting;
+        if (outOfReach != null) return columnOn && c.protecting && !betterOnTop();
         if (guardThreat == null) return c.getY() > player.getY() || c.recovery.farOff(player.position());
         return columnOn && c.protecting && guardThreat.isAlive() && c.getTarget() == guardThreat
                 && c.getY() > guardThreat.getY();
@@ -255,7 +262,7 @@ final class CompanionTreeDescent extends Goal {
         }
         if (breaking.tick(level, support)) {
             if (!mine(level, support)) floor = null;
-            else c.recovery.leftColumn(support);
+            else c.recovery.leftColumn(support, outOfReach);
             breaking.reset();
         }
     }
@@ -267,7 +274,7 @@ final class CompanionTreeDescent extends Goal {
         approach = null;
         floor = null;
         guardThreat = null;
-        toFoot = false;
+        outOfReach = null;
         off = null;
         retryAt = c.level().getGameTime() + 40;
     }
