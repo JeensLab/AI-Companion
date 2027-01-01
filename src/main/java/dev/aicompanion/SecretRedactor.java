@@ -19,12 +19,8 @@ public final class SecretRedactor {
     private static final String MASK = CompanionMemory.MASK;
     private static final Pattern URL_SECRET = Pattern.compile("(?i)([?&](?:api[_-]?key|access[_-]?token|token|secret|password|passwd|key|auth|signature|sig)=)[^&#\\s]+");
     private static final Pattern AUTH_HEADER = Pattern.compile("(?i)\\b(Bearer|Basic)\\s+[a-z0-9+/=_:.-]+");
-    private static final Pattern PROVIDER_TOKEN = Pattern.compile("\\b(?:sk-|ghp_|gho_|ghs_|github_pat_|xox[abp]-|AKIA|ASIA|AIza)[A-Za-z0-9_-]{8,}");
-    private static final String SECRET_WORDS = "(?:парол\\p{L}{0,3}|токен\\p{L}{0,3}|passwords?|passwd|pwd|tokens?|secrets?"
-            + "|passphrases?|passcodes?|pin|api[ _-]?(?:keys?|ключ)|ключ\\s+api)";
-    private static final String KEY_WORDS = "(?:ключ\\p{L}*|keys?)";
     private static final Pattern CREDENTIAL_ASSIGNMENT = Pattern.compile(
-            "(?iu)((?<![\\p{L}\\d])(?:" + SECRET_WORDS + "|" + KEY_WORDS + ")(?![\\p{L}\\d])\\s*(?:[:=]|[–—-]|-{1,2})\\s*)"
+            "(?iu)((?<![\\p{L}\\d])(?:" + SecretPatterns.SECRET_WORDS + "|" + SecretPatterns.KEY_WORDS + ")(?![\\p{L}\\d])\\s*(?:[:=]|[–—-]|-{1,2})\\s*)"
                     + "(?!\\[REDACTED\\]|\\[скрыто\\])[^\\s&]+");
     private final Set<String> secrets = new CopyOnWriteArraySet<>();
 
@@ -47,7 +43,7 @@ public final class SecretRedactor {
         for (String secret : secrets) if (!secret.isEmpty()) masked = masked.replace(secret, REDACTED);
         masked = AUTH_HEADER.matcher(masked).replaceAll("$1 " + REDACTED);
         masked = URL_SECRET.matcher(masked).replaceAll("$1" + REDACTED);
-        masked = PROVIDER_TOKEN.matcher(masked).replaceAll(MASK);
+        masked = SecretPatterns.TOKEN.matcher(masked).replaceAll(MASK);
         masked = CREDENTIAL_ASSIGNMENT.matcher(masked).replaceAll("$1" + MASK);
         return masked.length() <= MAX_FIELD ? masked : masked.substring(0, MAX_FIELD) + " [truncated]";
     }

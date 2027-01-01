@@ -55,7 +55,8 @@ public final class CompanionMemoryFlow {
     private static volatile Completer completer = OpenRouterClient::complete;
     // Pushed from the client settings by CompanionPreferences: the server side must not read the client config itself.
     private static volatile boolean shortMurmurs = true;
-    private static volatile ServerSaver saver = server -> server.saveEverything(true, false, false);
+    private static final ServerSaver DEFAULT_SAVER = server -> server.saveEverything(true, false, false);
+    private static volatile ServerSaver saver = DEFAULT_SAVER;
 
     private CompanionMemoryFlow() { }
 
@@ -65,7 +66,7 @@ public final class CompanionMemoryFlow {
 
     /** For GameTests: observes the save of a forget without waiting for the disk. */
     public static void useSaver(ServerSaver replacement) {
-        saver = replacement == null ? server -> server.saveEverything(true, false, false) : replacement;
+        saver = replacement == null ? DEFAULT_SAVER : replacement;
     }
 
     public static void bind(MinecraftServer server, UUID owner, boolean enabled) {
@@ -237,7 +238,7 @@ public final class CompanionMemoryFlow {
      * Server side of «Забудь всё»: the bonds are forgotten first, then the world is saved once through the autosave call.
      * A stopped or stopping server runs no task beside stopServer(); a crash before the autosave would bring the talk back.
      */
-    static void forgetOnServer(Target t, ServerSaver save) {
+    private static void forgetOnServer(Target t, ServerSaver save) {
         MinecraftServer server = t.server();
         // After a crash `running` can stay true, and execute() on a stopped server runs the task in the calling client thread, beside stopServer().
         if (!server.isRunning() || server.isStopped()) return;

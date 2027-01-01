@@ -24,7 +24,6 @@ public final class CompanionWhereGoing {
     public static final String BUILDING = "building ";
     /** Within this many blocks of the player he is «рядом»; farther, the answer says how far. */
     static final double NEAR = 8;
-    private static final String NOT_LOADED = CompanionFailures.COMPANION_NOT_LOADED;
 
     private CompanionWhereGoing() { }
 
@@ -33,7 +32,7 @@ public final class CompanionWhereGoing {
         // Dead and not back yet is not «not loaded»: the server knows he returns.
         if (c == null) {
             var memorial = CompanionMemorial.get(player.getServer());
-            return CompanionActionResult.failed(!HERE.equals(item) || !memorial.awaitsReturn(player.getUUID()) ? NOT_LOADED
+            return CompanionActionResult.failed(!HERE.equals(item) || !memorial.awaitsReturn(player.getUUID()) ? CompanionFailures.COMPANION_NOT_LOADED
                     : memorial.awaitsLost(player.getUUID()) ? "Я пропал из мира, скоро вернусь к тебе." : "Я погиб, скоро вернусь к тебе.");
         }
         if (item != null && item.startsWith(BUILDING)) return CompanionSites.ask(c, player, item.substring(BUILDING.length()));

@@ -50,7 +50,6 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     private static final Set<String> FOR_NOW = Set.of("come", "enter_room", "wait", "follow", "protect", "stop_protect", "stop", "goal_resume", "give_items");
 
     private final CompanionTaskQueue queue = new CompanionTaskQueue(this::held, this);
-    private final PortFactory ports = SERVER_PORTS;
     private volatile Binding binding = new Binding(null, null);
     /** Queued requests he has already said to wait with. */
     private final Set<Long> toldWaiting = new HashSet<>();
@@ -64,23 +63,11 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     /** How long a «стой» that did not cancel the request keeps its collection waiting. */
     private volatile int haltedCapTicks = MISSING_COMPANION_TICKS;
 
-    /** The request a second port is made for; the default factory builds the server port of the game. */
-    public record PortRequest(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
-                              BiConsumer<List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task,
-                              CompanionParkLink link, Offer offer) { }
-
-    @FunctionalInterface
-    public interface PortFactory {
-        CompanionServerPlanPort create(PortRequest request);
-    }
-
     private static final BiConsumer<List<PlannedAction>, Integer> NO_PROGRESS = (plan, index) -> { };
-    private static final PortFactory SERVER_PORTS = request -> new CompanionServerPlanPort(request.server(), request.playerId(),
-            request.trace(), request.cancelled(), request.progress(), request.task(), request.link(), request.offer());
 
     private CompanionServerPlanPort port(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
                                          BiConsumer<List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task, Offer offer) {
-        return ports.create(new PortRequest(server, playerId, trace, cancelled, progress, task, this, offer));
+        return new CompanionServerPlanPort(server, playerId, trace, cancelled, progress, task, this, offer);
     }
 
     /** A hand-over asked for alone, and whether he has promised it aloud. */

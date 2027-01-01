@@ -15,6 +15,4 @@ public final class MemoryDiagnosticSink extends DiagnosticSinkBase {
     @Override protected void append(String line) { lines.add(redactor.maskJsonLine(line)); }
 
     public List<String> lines() { return List.copyOf(lines); }
-
-    public void clear() { lines.clear(); }
 }

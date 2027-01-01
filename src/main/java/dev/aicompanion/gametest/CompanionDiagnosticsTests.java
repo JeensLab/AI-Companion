@@ -121,15 +121,10 @@ public final class CompanionDiagnosticsTests {
         }
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "diagnostics_game_log")
     public static void sayMasksSecretInTheGameLogAndJournal(GameTestHelper h) throws Exception {
-        var lines = new ConcurrentLinkedQueue<String>();
-        var log = ((LoggerContext) LogManager.getContext(LogUtils.class.getClassLoader(), false)).getRootLogger();
-        var ear = new AbstractAppender("aicompanion-diagnostics-test", null, null, true, Property.EMPTY_ARRAY) {
-            @Override public void append(LogEvent event) { lines.add(event.getMessage().getFormattedMessage()); }
-        };
-        ear.start();
-        log.addAppender(ear);
+        CapturedLog captured = captureLog("aicompanion-diagnostics-test");
+        var lines = captured.lines();
         Path directory = Files.createTempDirectory("aicompanion-diagnostics-");
         try {
             FileDiagnosticSink sink = new FileDiagnosticSink(directory, Runnable::run, Clock.systemUTC());
@@ -143,20 +138,15 @@ public final class CompanionDiagnosticsTests {
             h.assertTrue(lines.stream().anyMatch(line -> line.contains("[скрыто]")), "The game log was not masked: " + lines);
             h.succeed();
         } finally {
-            log.removeAppender(ear);
+            captured.close();
             delete(directory);
         }
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "diagnostics_disabled")
     public static void disabledDiagnosticsWritesAndLogsNothing(GameTestHelper h) throws Exception {
-        var lines = new ConcurrentLinkedQueue<String>();
-        var log = ((LoggerContext) LogManager.getContext(LogUtils.class.getClassLoader(), false)).getRootLogger();
-        var ear = new AbstractAppender("aicompanion-diagnostics-off-test", null, null, true, Property.EMPTY_ARRAY) {
-            @Override public void append(LogEvent event) { lines.add(event.getMessage().getFormattedMessage()); }
-        };
-        ear.start();
-        log.addAppender(ear);
+        CapturedLog captured = captureLog("aicompanion-diagnostics-off-test");
+        var lines = captured.lines();
         Path directory = Files.createTempDirectory("aicompanion-diagnostics-");
         try {
             FileDiagnosticSink sink = new FileDiagnosticSink(directory, Runnable::run, Clock.systemUTC());
@@ -170,12 +160,12 @@ public final class CompanionDiagnosticsTests {
                     "Disabled diagnostics reached the game log: " + lines);
             h.succeed();
         } finally {
-            log.removeAppender(ear);
+            captured.close();
             delete(directory);
         }
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "diagnostics_facade")
     public static void facadeUsesInstalledSinkAndMasksItsFields(GameTestHelper h) throws Exception {
         MemoryDiagnosticSink memory = new MemoryDiagnosticSink();
         DiagnosticSink previous = CompanionDiagnostics.install(memory);
@@ -190,6 +180,22 @@ public final class CompanionDiagnosticsTests {
         } finally {
             CompanionDiagnostics.install(previous);
         }
+    }
+
+    private record CapturedLog(ConcurrentLinkedQueue<String> lines, Runnable detach) {
+        void close() { detach.run(); }
+    }
+
+    /** Captures the root logger for one test and detaches the appender when the test is done. */
+    private static CapturedLog captureLog(String appenderName) {
+        var lines = new ConcurrentLinkedQueue<String>();
+        var log = ((LoggerContext) LogManager.getContext(LogUtils.class.getClassLoader(), false)).getRootLogger();
+        var ear = new AbstractAppender(appenderName, null, null, true, Property.EMPTY_ARRAY) {
+            @Override public void append(LogEvent event) { lines.add(event.getMessage().getFormattedMessage()); }
+        };
+        ear.start();
+        log.addAppender(ear);
+        return new CapturedLog(lines, () -> log.removeAppender(ear));
     }
 
     private static void delete(Path directory) {

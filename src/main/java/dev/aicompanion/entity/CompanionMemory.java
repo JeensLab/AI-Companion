@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.SecretPatterns;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -49,10 +50,9 @@ public final class CompanionMemory {
     // The first one is the secret keyword followed by anything (a separator, «это», «is» or nothing at all): the value is
     // not known to be one word, so everything up to the end of the clause goes. The second needs a separator, because
     // «ключ»/«key» alone are ordinary words.
-    private static final Pattern SECRET_WORD = Pattern.compile("(?imu)(?<![\\p{L}\\d])(?:парол\\p{L}{0,3}|токен\\p{L}{0,3}|passwords?|passwd|pwd|tokens?|secrets?|passphrases?|passcodes?|pin|api[ _-]?(?:keys?|ключ)|ключ\\s+api)(?![\\p{L}\\d])"
+    private static final Pattern SECRET_WORD = Pattern.compile("(?imu)(?<![\\p{L}\\d])" + SecretPatterns.SECRET_WORDS + "(?![\\p{L}\\d])"
             + "[\\s:=–—-]*(?:(?:это|есть|is|was|are)\\s+)?[^\\s.!?;].*?(?=[.!?;]+(?:\\s|$)|$)");
-    private static final Pattern KEY_WORD = Pattern.compile("(?iu)(?<![\\p{L}\\d])(?:ключ\\p{L}*|key)\\s*(?:[:=]|[–—]|-{1,2})\\s*\\S+");
-    private static final Pattern TOKEN = Pattern.compile("\\b(?:sk-|ghp_|gho_|ghs_|github_pat_|xox[abp]-|AKIA|ASIA|AIza)[A-Za-z0-9_-]{8,}");
+    private static final Pattern KEY_WORD = Pattern.compile("(?iu)(?<![\\p{L}\\d])" + SecretPatterns.KEY_WORDS + "\\s*(?:[:=]|[–—]|-{1,2})\\s*\\S+");
     private static final Pattern BEARER = Pattern.compile("(?i)\\bbearer\\s+[A-Za-z0-9._~+/=-]{8,}");
     private static final Pattern LONG_TOKEN = Pattern.compile("[A-Za-z0-9+/_=-]{24,}");
     private static final Pattern HEX_TOKEN = Pattern.compile("\\b[0-9a-fA-F]{16,}\\b");
@@ -60,7 +60,7 @@ public final class CompanionMemory {
     private static final Pattern COORDINATES_WORD = Pattern.compile("(?iu)координат\\p{L}*");
     private static final Pattern COORDINATES = Pattern.compile("-?\\d+(?:\\.\\d+)?[\\s,;]+-?\\d+(?:\\.\\d+)?[\\s,;]+-?\\d+(?:\\.\\d+)?");
     private static final Pattern REGISTRY_ID = Pattern.compile("(?i)\\b[a-z][a-z0-9_]*:[a-z0-9_][a-z0-9_./-]*");
-    private static final List<Pattern> SENSITIVE = List.of(SECRET_WORD, KEY_WORD, TOKEN, BEARER, LONG_TOKEN, HEX_TOKEN,
+    private static final List<Pattern> SENSITIVE = List.of(SECRET_WORD, KEY_WORD, SecretPatterns.TOKEN, BEARER, LONG_TOKEN, HEX_TOKEN,
             AXIS, COORDINATES_WORD, COORDINATES, REGISTRY_ID);
     private static final Pattern INVISIBLE = Pattern.compile("\\p{Cf}");
     private static final int MASK_INPUT = TALK_TEXT * 4;
