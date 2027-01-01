@@ -10,7 +10,7 @@ import java.util.Map;
 /** Persona, system prompt sections and ambient directions sent to the model. */
 final class OpenRouterPrompts {
     /** One wording of the pet rule, used by both the cat/dog and parrot orders. */
-    private static final String NO_WALK_HEADING = " Не добавляй walk_heading";
+    private static final String NO_WALK_HEADING = "Не добавляй walk_heading";
     /** The part of the system prompt that lets the model name a container for a store or take step. */
     private static final String CONTAINER_LOCATIONS_HINT =
             "Для store_items и take_items: если игрок назвал не сундук, а бочку, печь, варочную стойку, воронку, раздатчик, "
@@ -73,7 +73,7 @@ final class OpenRouterPrompts {
     }
 
     private static String styleSection(String persona) {
-        return "\nОбычно 1–2 короткие фразы. "
+        return persona + "\nОбычно 1–2 короткие фразы. "
                 + "Например: «Окей, я за деревом», «Ага, сейчас сделаю», «Слушай, тут прохода нет». "
                 + "«Иду», «сделаю», «отхожу» говори только вместе с планом в том же ответе; если делать нечего или нечем — скажи это прямо, без «сейчас». "
                 + "Не озвучивай планы, номера шагов, списки инвентаря и технические записи. Не говори «план принят», «выполняю задачу», «результат сообщу после действий». "

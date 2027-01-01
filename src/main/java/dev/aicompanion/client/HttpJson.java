@@ -11,8 +11,13 @@ final class HttpJson {
 
     private HttpJson() { }
 
+    /** One shared client for the model and cloud voice calls; its threads start at the first request. */
     static HttpClient client() {
-        return HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
+        return Holder.CLIENT;
+    }
+
+    private static final class Holder {
+        static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
     }
 
     static HttpRequest.Builder json(HttpRequest.Builder builder) {

@@ -12,7 +12,7 @@ import java.util.concurrent.CompletableFuture;
 /** Sends captured LINEAR16 audio to Inworld speech-to-text. */
 final class InworldSttClient implements VoiceTranscriber {
     private static final URI TRANSCRIBE = URI.create("https://api.inworld.ai/stt/v1/transcribe");
-    static final InworldSttClient DEFAULT = new InworldSttClient(HttpTransport.of(HttpJson.client()), TRANSCRIBE);
+    static final InworldSttClient DEFAULT = new InworldSttClient(HttpTransport.shared(), TRANSCRIBE);
 
     private final HttpTransport transport;
     private final URI transcribeUri;

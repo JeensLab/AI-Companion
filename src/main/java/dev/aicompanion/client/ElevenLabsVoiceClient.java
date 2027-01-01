@@ -18,8 +18,7 @@ import java.util.concurrent.CompletableFuture;
 final class ElevenLabsVoiceClient implements VoiceTranscriber, VoiceSynthesizer {
     private static final String API = "https://api.elevenlabs.io/v1/";
     private static final AudioFormat VOICE_FORMAT = new AudioFormat(24_000, 16, 1, true, false);
-    static final ElevenLabsVoiceClient DEFAULT = new ElevenLabsVoiceClient(
-            HttpTransport.of(HttpJson.client()), API);
+    static final ElevenLabsVoiceClient DEFAULT = new ElevenLabsVoiceClient(HttpTransport.shared(), API);
 
     private static final String MODEL = "eleven_flash_v2_5", LANGUAGE = "ru", OUTPUT = "pcm_24000";
 

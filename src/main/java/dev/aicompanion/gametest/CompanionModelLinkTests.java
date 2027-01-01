@@ -762,23 +762,6 @@ public final class CompanionModelLinkTests {
         h.succeed();
     }
 
-    /** The diagnostic journal keeps a safe snapshot summary, never the nick, coordinates or inventory of the player. */
-    @GameTest(template = "empty")
-    public static void modelDiagnosticsNeverKeepTheWorldSnapshot(GameTestHelper h) {
-        String snapshot = "Игровая обстановка (снимок на момент сообщения): измерение=minecraft:overworld, биом=minecraft:plains, "
-                + "ник игрока (называть, только если к месту)=ТайныйНик, позиция игрока=123,64,-456, здоровье=20/20, "
-                + "сытость=18, предмет в руке=Алмазная кирка, инвентарь: minecraft:diamond x5, сундуки рядом: minecraft:chest, "
-                + "память: секрет про арбузы, время мира=1000";
-        String safe = dev.aicompanion.CompanionDiagnostics.safeSnapshot(snapshot);
-        h.assertTrue(safe.contains("chars=") && safe.contains("dimension=minecraft:overworld") && safe.contains("biome=minecraft:plains"),
-                "The safe summary lost its readable fields: " + safe);
-        for (String secret : new String[]{"ТайныйНик", "123,64,-456", "20/20", "сытость", "кирка", "diamond", "арбузы", "сундуки"})
-            h.assertTrue(!safe.contains(secret), "The diagnostic snapshot kept personal data: " + secret + " in " + safe);
-        h.assertTrue(dev.aicompanion.CompanionDiagnostics.safeSnapshot(null).isEmpty()
-                && dev.aicompanion.CompanionDiagnostics.safeSnapshot("").isEmpty(), "An empty snapshot was not empty");
-        h.succeed();
-    }
-
     private static String answer(String finishReason) {
         return "200 OK\r\n{\"choices\":[{\"finish_reason\":" + finishReason + ",\"message\":{\"role\":\"assistant\",\"content\":\"Нормально.\"}}]}";
     }

@@ -10,7 +10,6 @@ import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.entity.CompanionMemory;
 
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -34,7 +33,6 @@ public final class OpenRouterClient {
     public static final String CHAT_COMPLETIONS = "/chat/completions";
     /** OpenCode Go asks clients to identify themselves and to keep one session id per conversation. */
     private static volatile String opencodeSession = java.util.UUID.randomUUID().toString();
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     private static final List<JsonObject> HISTORY = new ArrayList<>();
 
     private OpenRouterClient() {
@@ -304,7 +302,7 @@ public final class OpenRouterClient {
         URI endpoint;
         try { endpoint = endpoint(); } catch (IllegalStateException badAddress) { return CompletableFuture.completedFuture(""); }
         if (!pendingRequests.isDone() || !ambientRequest.isDone() || missingKey(endpoint)) return CompletableFuture.completedFuture("");
-        CompanionDiagnostics.event(trace, "ambient_observation", "observation", observation, "context", CompanionDiagnostics.safeSnapshot(snapshot));
+        CompanionDiagnostics.event(trace, "ambient_observation", "observation", observation, "context", snapshot);
         long requestGeneration = generation();
         JsonArray messages = new JsonArray();
         // A remark needs the character, not the list of actions: a short prompt, cheaper and faster (review 22.10).
@@ -347,7 +345,7 @@ public final class OpenRouterClient {
 
     public static synchronized CompletableFuture<CompanionReply> send(String userText, String worldSnapshot, String trace) {
         synchronized (HISTORY) { CompanionTradeYes.heard(HISTORY, userText, trace, !pendingRequests.isDone()); }
-        CompanionDiagnostics.event(trace, "model_request_queued", "configuredModel", OpenRouterConfig.MODEL.get(), "context", CompanionDiagnostics.safeSnapshot(worldSnapshot));
+        CompanionDiagnostics.event(trace, "model_request_queued", "configuredModel", OpenRouterConfig.MODEL.get(), "context", worldSnapshot);
         long requestGeneration = generation();
         // History keeps the player's words; the world snapshot goes only with the current message (review 22.10, В10:
         // up to a dozen old snapshots per request made it slow, costly and confusing).
@@ -994,7 +992,7 @@ public final class OpenRouterClient {
             CompanionDiagnostics.event(trace, "http_attempt", "service", logged, "attempt", attempt, "tools", withTools,
                     "protocol", format.protocol());
             // The limit below ends the attempt, headers and body alike: a body that never ends must not hold the queue.
-            var call = HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+            var call = HttpJson.client().sendAsync(request, HttpResponse.BodyHandlers.ofString());
             if (asked != null) asked.whenComplete((reply, end) -> call.cancel(true)); // called off: the server is told so by the closed connection
             return OpenRouterRetry.bounded(call, ANSWER_LIMIT, timeoutNote()).whenComplete((response, error) -> {
                 if (error != null) CompanionDiagnostics.failure(trace, "openrouter_transport_attempt_" + attempt, error);

@@ -14,7 +14,7 @@ import java.util.concurrent.CompletableFuture;
 
 final class InworldTtsClient implements VoiceSynthesizer {
     private static final URI SYNTHESIZE = URI.create("https://api.inworld.ai/tts/v1/voice");
-    static final InworldTtsClient DEFAULT = new InworldTtsClient(HttpTransport.of(HttpJson.client()), SYNTHESIZE);
+    static final InworldTtsClient DEFAULT = new InworldTtsClient(HttpTransport.shared(), SYNTHESIZE);
 
     private static final String MODEL = "inworld-tts-2", LANGUAGE = "ru-RU", ENCODING = "LINEAR16";
 

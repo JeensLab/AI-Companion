@@ -20,7 +20,7 @@ final class OpenRouterSttClient implements VoiceTranscriber {
      */
     static final String MODEL = "google/gemini-2.5-flash-lite";
     private static final URI CHAT = OpenRouterClient.endpoint("");
-    static final OpenRouterSttClient DEFAULT = new OpenRouterSttClient(HttpTransport.of(HttpJson.client()), CHAT);
+    static final OpenRouterSttClient DEFAULT = new OpenRouterSttClient(HttpTransport.shared(), CHAT);
 
     private final HttpTransport transport;
     private final URI chat;

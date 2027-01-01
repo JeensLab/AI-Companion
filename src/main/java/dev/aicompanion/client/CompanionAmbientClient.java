@@ -223,6 +223,7 @@ public final class CompanionAmbientClient {
         long now = now();
         boolean due = fishing.due(now, OpenRouterConfig.FISHING_INVITE_MINUTES.get(),
                 java.util.concurrent.ThreadLocalRandom.current().nextInt());
+        if (!due) return false;
         if (!dev.aicompanion.CompanionFishingInvite.allowed(due, conversation.ready(now), conversation.canAskQuestion(), busy(),
                 CompanionSpeech.isSpeaking(), speaker.distanceToSqr(Minecraft.getInstance().player), safe(speaker),
                 speaker.isVisiblyBusy(), speaker.isGatheringTask(), speaker.fighting())) return false;

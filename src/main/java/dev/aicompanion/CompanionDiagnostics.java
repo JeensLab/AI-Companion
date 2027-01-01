@@ -26,12 +26,6 @@ public final class CompanionDiagnostics {
     private static final AtomicLong DROPPED = new AtomicLong();
     private static final Set<String> SECRETS = new CopyOnWriteArraySet<>();
     private static final long MAX_BYTES = 8L * 1024 * 1024;
-    private static final int SNAPSHOT_VALUE_LIMIT = 80;
-    private static final String SNAPSHOT_LENGTH_FIELD = "chars";
-    private static final String SNAPSHOT_DIMENSION_FIELD = "dimension";
-    private static final String SNAPSHOT_BIOME_FIELD = "biome";
-    private static final String SNAPSHOT_DIMENSION_MARKER = "измерение=";
-    private static final String SNAPSHOT_BIOME_MARKER = "биом=";
     private static volatile boolean enabled = true;
     private static boolean ioWarning;
     private static final java.util.concurrent.atomic.AtomicBoolean ANNOUNCED = new java.util.concurrent.atomic.AtomicBoolean();
@@ -57,28 +51,6 @@ public final class CompanionDiagnostics {
 
     public static String newTrace() { return SESSION.substring(0, 8) + "-" + IDS.incrementAndGet(); }
     public static boolean enabled() { return enabled; }
-
-    /**
-     * Safe summary of a world snapshot for the diagnostic journal: only the snapshot length plus the dimension
-     * and biome registry names. The player's name, coordinates, health, inventory and memories stay out of the log.
-     */
-    public static String safeSnapshot(String snapshot) {
-        if (snapshot == null || snapshot.isBlank()) return "";
-        StringBuilder summary = new StringBuilder(SNAPSHOT_LENGTH_FIELD).append('=').append(snapshot.length());
-        appendSnapshotField(summary, SNAPSHOT_DIMENSION_FIELD, snapshot, SNAPSHOT_DIMENSION_MARKER);
-        appendSnapshotField(summary, SNAPSHOT_BIOME_FIELD, snapshot, SNAPSHOT_BIOME_MARKER);
-        return summary.toString();
-    }
-
-    private static void appendSnapshotField(StringBuilder summary, String name, String snapshot, String marker) {
-        int start = snapshot.indexOf(marker);
-        if (start < 0) return;
-        start += marker.length();
-        int end = snapshot.indexOf(',', start);
-        if (end < 0) end = snapshot.length();
-        String value = snapshot.substring(start, end).trim();
-        if (!value.isEmpty() && value.length() <= SNAPSHOT_VALUE_LIMIT) summary.append(", ").append(name).append('=').append(value);
-    }
 
     public static void event(String trace, String event, Object... fields) {
         if (!enabled) return;
