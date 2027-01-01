@@ -218,7 +218,7 @@ public final class CompanionAbilities {
         return List.of(
                 new Rule(a -> a.actions().contains(dev.aicompanion.dream.Dreams.QUESTION), settings.enabled(AbilitySettings.Switch.DREAMS)),
                 new Rule(a -> a.actions().contains(CAMERA_ACTION), settings.enabled(AbilitySettings.Switch.CAMERA)),
-                new Rule(a -> Collections.disjoint(a.actions(), List.of(CompanionNewYear.SNOWBALLS, CompanionNewYear.FIREWORKS)),
+                new Rule(a -> !Collections.disjoint(a.actions(), List.of(CompanionNewYear.SNOWBALLS, CompanionNewYear.FIREWORKS)),
                         !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.NEW_YEAR.get()),
                 new Rule(a -> a.actions().contains(dev.aicompanion.entity.CompanionGestures.ACTION), CompanionGestureCommands.on.getAsBoolean()),
                 new Rule(a -> a.phrase().equals(CLOCK_PHRASE), CompanionClockCommands.on()),
@@ -241,7 +241,7 @@ public final class CompanionAbilities {
                 new Rule(a -> a.phrase().equals(FACTS_PHRASE), CompanionFactCommands.on.getAsBoolean()),
                 new Rule(a -> a.actions().contains(CompanionBlockOrder.ACTION), settings.enabled(AbilitySettings.Switch.BREAK_TARGET)),
                 new Rule(a -> a.actions().contains("find_cave_exit"), settings.enabled(AbilitySettings.Switch.CAVE_EXIT)),
-                new Rule(a -> Collections.disjoint(a.actions(), CompanionDeathCommands.ACTIONS), settings.enabled(AbilitySettings.Switch.DEATH_PLACES)),
+                new Rule(a -> !Collections.disjoint(a.actions(), CompanionDeathCommands.ACTIONS), settings.enabled(AbilitySettings.Switch.DEATH_PLACES)),
                 new Rule(a -> a.phrase().equals(PORTAL_ROAD_PHRASE),
                         !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.PORTAL_ROAD.get()),
                 new Rule(a -> a.actions().contains(BREATH_BET_ACTION),

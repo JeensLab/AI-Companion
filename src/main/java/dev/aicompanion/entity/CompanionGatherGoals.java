@@ -124,7 +124,7 @@ final class CompanionGatherGoals {
             unreachableLogs.clear(); builtLogs.clear(); walkTried.clear();
             currentTreeLogs.clear();
             treeRefusedNoRoute = treeSearching = false;
-            c.gathering.noTreeFound = c.gathering.treesHeld = false;
+            c.gathering.noTreeFound = c.gathering.treesHeld = c.gathering.builtLeft = false;
             heldByFoes.clear(); drivenOff = false; lookedForBackOff = c.tickCount;
             c.replant.reset();
             searchOrigin = c.autonomy.supplySearchOrigin();
@@ -241,7 +241,8 @@ final class CompanionGatherGoals {
         /** No tree found within the search: the report says which species, or the radius, and why. */
         private void finishNoTree() {
             c.gathering.noTreeFound = gathered == 0;
-            finish(finishedMessage() + c.gathering.farNote());
+            c.gathering.builtLeft = unreachableLogs.isEmpty() && !builtLogs.isEmpty();
+            finish(finishedMessage() + c.gathering.builtNote() + c.gathering.farNote());
         }
 
         private String finishedMessage() {

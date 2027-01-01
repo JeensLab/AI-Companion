@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionDiagnostics;
+import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.AbilitySettings;
 import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionBlockOrder;
@@ -12,12 +13,15 @@ import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.entity.CompanionAutonomy;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.fml.config.ConfigTracker;
+import net.neoforged.fml.config.ModConfigs;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -533,6 +537,80 @@ public final class CompanionAbilitiesTests {
         var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT.with(AbilitySettings.Switch.DANGER_SENSE, false))));
         h.assertTrue(enabled.remove("перед боем оцениваю силы: от толпы, которая мне не по силам, отхожу") && enabled.equals(disabled),
                 "The switch must hide only the weighing of strength: " + disabled);
+        h.succeed();
+    }
+
+    /** Every switch off in turn: only the abilities of that switch leave the list, all the others stay. */
+    @GameTest(template = "empty")
+    public static void everySwitchHidesOnlyItsOwnAbilities(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        Set<String> all = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT)));
+        h.assertTrue(all.equals(new HashSet<>(CompanionAbilities.phrases())), "The list with every switch on is not the registry: " + all);
+        Map<AbilitySettings.Switch, Set<String>> hidden = Map.ofEntries(
+                Map.entry(AbilitySettings.Switch.CAVE_EXIT, Set.of("помню наш спуск и вывожу из пещеры")),
+                Map.entry(AbilitySettings.Switch.SAMPLE_ORDER, Set.of("приношу предметы по образцу из твоей руки")),
+                Map.entry(AbilitySettings.Switch.BREAK_TARGET, Set.of("ломаю один блок под твоим прицелом и подбираю добычу")),
+                Map.entry(AbilitySettings.Switch.DEATH_PLACES, Set.of("помню твои смерти и что там выпало, вожу к ним")),
+                Map.entry(AbilitySettings.Switch.HORSE, Set.of("приручаю лошадь, осла, мула или верблюда и еду за тобой, ламу веду")),
+                Map.entry(AbilitySettings.Switch.BOAT_CROSSING, Set.of("сажусь за вёсла, везу тебя по заданному курсу и причаливаю по команде")),
+                Map.entry(AbilitySettings.Switch.ACTIVITY_OFFERS, Set.of("предлагаю подходящие дела и берусь за них после твоего согласия")),
+                Map.entry(AbilitySettings.Switch.ROOM_ENTRY, Set.of("захожу к тебе в помещение и закрываю за собой дверь")),
+                Map.entry(AbilitySettings.Switch.PLAYER_BLOCKS, Set.of("достраиваю дом с учётом твоих замен в чертеже")),
+                Map.entry(AbilitySettings.Switch.SITE_CHEST, Set.of("беру материалы из сундуков на стройке и рядом с ней")),
+                Map.entry(AbilitySettings.Switch.FOUNDATION, Set.of("расчищаю площадки и кладу фундаменты через меню стройки")),
+                Map.entry(AbilitySettings.Switch.CHOP_HELP, Set.of("помогаю тебе рубить: валю соседнее дерево и отдаю брёвна")),
+                Map.entry(AbilitySettings.Switch.BUILD_WAY, Set.of("строю себе столб к недоступному блоку",
+                        "выламываю решётку вокруг кристалла Края", "без лука разбиваю кристаллы Края мечом со столба")),
+                Map.entry(AbilitySettings.Switch.IRON_DOORS, Set.of("прохожу железные двери по кнопке, рычагу или плите")),
+                Map.entry(AbilitySettings.Switch.CAMERA, Set.of("могу показать тебе мир своими глазами по клавише камеры")),
+                Map.entry(AbilitySettings.Switch.DANGER_SENSE, Set.of("перед боем оцениваю силы: от толпы, которая мне не по силам, отхожу")),
+                Map.entry(AbilitySettings.Switch.DREAMS, Set.of("рассказываю о мечте, сам собираю материалы и строю")),
+                Map.entry(AbilitySettings.Switch.FINDS_BUILDINGS, Set.of("нахожу в Незере адскую крепость и веду к ней")),
+                Map.entry(AbilitySettings.Switch.LEADS_TO_BUILDINGS, Set.of("веду к деревне или особняку, в пустыню или джунгли, говорю, где они")),
+                Map.entry(AbilitySettings.Switch.SWORD_AT_DRAGON, Set.of("рублю севшего на портал дракона, когда все кристаллы разбиты")),
+                Map.entry(AbilitySettings.Switch.CRYSTAL_CAGES, Set.of("выламываю решётку вокруг кристалла Края")),
+                Map.entry(AbilitySettings.Switch.CRYSTALS_BY_HAND, Set.of("без лука разбиваю кристаллы Края мечом со столба")));
+        for (AbilitySettings.Switch sw : AbilitySettings.Switch.values()) {
+            Set<String> expectedHidden = hidden.get(sw);
+            h.assertTrue(expectedHidden != null && !expectedHidden.isEmpty(), "No expected phrases for " + sw);
+            String disabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), AbilitySettings.DEFAULT.with(sw, false));
+            Set<String> actual = new HashSet<>(items(disabled));
+            Set<String> gone = new HashSet<>(all);
+            gone.removeAll(actual);
+            Set<String> expected = new HashSet<>(all);
+            expected.removeAll(expectedHidden);
+            h.assertTrue(actual.equals(expected) && gone.equals(expectedHidden),
+                    "Switch " + sw + " hides " + gone + ", expected only " + expectedHidden + ": " + disabled);
+            h.assertTrue(disabled.contains("из " + expected.size()), "Switch " + sw + " gives a wrong count: " + disabled);
+        }
+        h.succeed();
+    }
+
+    /**
+     * «Новогодний Олег» off: only the snowballs and the salute leave the list. The client's settings are loaded for this
+     * one synchronous call, in a batch of its own.
+     */
+    @GameTest(template = "empty", batch = "abilities_new_year")
+    public static void theNewYearAbilitiesLeaveOnlyWithTheirSwitchOff(GameTestHelper h) {
+        boolean loaded = OpenRouterConfig.SPEC.isLoaded();
+        if (!loaded) ConfigTracker.acceptSyncedConfig(ModConfigs.getModConfigs(AICompanionMod.MOD_ID).getFirst(), new byte[0]);
+        boolean before = OpenRouterConfig.NEW_YEAR.get();
+        try {
+            String phrase = "расскажи все умения";
+            String command = CompanionLocalCommands.route(phrase, "Олег");
+            OpenRouterConfig.NEW_YEAR.set(true);
+            Set<String> on = new HashSet<>(items(CompanionAbilities.answer(command)));
+            OpenRouterConfig.NEW_YEAR.set(false);
+            Set<String> off = new HashSet<>(items(CompanionAbilities.answer(command)));
+            Set<String> gone = new HashSet<>(on);
+            gone.removeAll(off);
+            h.assertTrue(on.containsAll(off) && gone.equals(Set.of("играю с тобой в снежки настоящими снежками",
+                            "запускаю салют настоящими ракетами и сам их делаю")), "The switch takes out: " + gone);
+        } finally {
+            OpenRouterConfig.NEW_YEAR.set(before);
+            if (!loaded) OpenRouterConfig.SPEC.acceptConfig(null);
+        }
         h.succeed();
     }
 }
