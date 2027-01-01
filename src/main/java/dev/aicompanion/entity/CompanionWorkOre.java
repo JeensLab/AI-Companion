@@ -14,7 +14,8 @@ final class CompanionWorkOre {
     private CompanionWorkOre() { }
 
     static void beginOrder(CompanionWork w) {
-        w.oreBatch = CompanionEvents.autonomousDispatch();
+        // The autonomy's deed, a chain step and the rest of a split ore order count only what they bring (CompanionWork#oreBatch).
+        w.oreBatch = CompanionEvents.autonomousDispatch() || CompanionEvents.planOreGaining();
         w.orePromised = false;
     }
 
@@ -32,8 +33,14 @@ final class CompanionWorkOre {
 
     static int orePromise(CompanionWork w, int count, int held, int onGround, int available) {
         // Nothing in the bag, on the ground or in the box: keep the count asked, so the refusal names it honestly.
-        if (held + onGround + available == 0) return Math.max(1, count);
-        return Math.max(1, Math.min(count, held + onGround + available));
+        return promise(count, held + onGround + available);
+    }
+    /** The same promise over what is already known to be available, ground drops counted in: bag stock, blocks mined, visible ore. */
+    static int orePromise(CompanionWork w, int count, int known, int available) {
+        return promise(count, known + available);
+    }
+    private static int promise(int count, int total) {
+        return total == 0 ? Math.max(1, count) : Math.max(1, Math.min(count, total));
     }
     private static int held(CompanionWork w, ServerLevel level, Item drop) {
         int held = w.items.countCarried(drop);
@@ -48,6 +55,15 @@ final class CompanionWorkOre {
     /** What this order itself brought of its drop: the bag now less what it held at the order's start. */
     static int oreGained(CompanionWork w) {
         return w.ore == null ? 0 : Math.max(0, w.items.countCarried(w.ore.drop) - w.oreDropsBefore);
+    }
+    /**
+     * What this order's own ore blocks have delivered, counted in ore units: the raw drop that came of them (a fortune or a
+     * multi-drop ore can give more than one per block) or, where the drop is another item (Silk Touch, nether gold), the blocks
+     * mined themselves. One block is one unit; nuggets and ore blocks are no second count of the same block.
+     */
+    static int oreDelivered(CompanionWork w) {
+        if (w.ore == null) return 0;
+        return Math.max(w.oreMined, oreGained(w));
     }
     static String dropId(CompanionWork w) { return w.ore == null ? "" : BuiltInRegistries.ITEM.getKey(w.ore.drop).toString(); }
     static boolean orePromiseMet(CompanionWork w) {

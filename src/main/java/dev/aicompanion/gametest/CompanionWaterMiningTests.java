@@ -536,7 +536,63 @@ public final class CompanionWaterMiningTests {
     }
 
     /**
-     * Game 30.10: iron in the stone at the edge of an underground lake (the lake is shut in, no way into it on foot), both irons in sight
+     * Silk Touch over an order of four: five irons in sight, the nearest one at a closed spring with nothing to plug with. The
+     * spring ore is left alone and the four dry blocks meet the order, so it ends as done — a hazard left is no refusal once the
+     * asked number is met — and the answer names the four blocks, not zero raw iron.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void silkTouchOrderFinishedWithASpringOreLeftIsDone(GameTestHelper h) {
+        clear(h);
+        box(h, 0, 0, 0, 31, 0, 31, Blocks.BEDROCK);
+        box(h, 20, 1, 10, 23, 3, 22, Blocks.STONE);
+        BlockPos spring = new BlockPos(20, 1, 16), water = new BlockPos(21, 1, 16);
+        h.setBlock(spring, Blocks.IRON_ORE); h.setBlock(spring.above(), Blocks.AIR); h.setBlock(water, Blocks.WATER);
+        for (int z = 11; z <= 14; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.IRON_ORE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        bind(h, c, 13, 1, 13);
+        c.setLifestyle(false, false);
+        c.setItemSlot(EquipmentSlot.MAINHAND, silk(h, Items.STONE_PICKAXE));
+        h.runAfterDelay(10, () -> h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 4).success(), "Ore order not accepted"));
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 12 && !c.isGatheringTask() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
+            h.assertTrue(c.didLastTaskSucceed() && count(c, Items.IRON_ORE) == 4 && count(c, Items.RAW_IRON) == 0,
+                    "The four dry blocks did not finish the order: " + report(c) + " | " + c.getLastTaskResult());
+            h.assertTrue(h.getBlockState(spring).is(Blocks.IRON_ORE) && h.getBlockState(water).is(Blocks.WATER),
+                    "The spring's ore was opened: " + h.getBlockState(spring));
+            String said = c.getLastTaskResult();
+            h.assertTrue(said.startsWith("Добыл 4 блока «") && !said.contains("0 шт.") && !said.contains("родник"), "Wrong answer with the spring left: " + said);
+        });
+    }
+
+    /**
+     * The same order of four with the nearest iron beside lava and nothing to plug it with: the lava ore stays, the four dry
+     * blocks meet the order and it ends as done, naming the blocks taken.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void silkTouchOrderFinishedWithALavaOreLeftIsDone(GameTestHelper h) {
+        clear(h);
+        box(h, 0, 0, 0, 31, 0, 31, Blocks.BEDROCK);
+        box(h, 20, 1, 10, 23, 3, 22, Blocks.STONE);
+        BlockPos lavaOre = new BlockPos(20, 1, 16), lava = new BlockPos(21, 1, 16);
+        h.setBlock(lavaOre, Blocks.IRON_ORE); h.setBlock(lavaOre.above(), Blocks.AIR); h.setBlock(lava, Blocks.LAVA);
+        for (int z = 11; z <= 14; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.IRON_ORE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        bind(h, c, 13, 1, 13);
+        c.setLifestyle(false, false);
+        c.setItemSlot(EquipmentSlot.MAINHAND, silk(h, Items.STONE_PICKAXE));
+        h.runAfterDelay(10, () -> h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 4).success(), "Ore order not accepted"));
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 12 && !c.isGatheringTask() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
+            h.assertTrue(c.didLastTaskSucceed() && count(c, Items.IRON_ORE) == 4 && count(c, Items.RAW_IRON) == 0,
+                    "The four dry blocks did not finish the order: " + report(c) + " | " + c.getLastTaskResult());
+            h.assertTrue(h.getBlockState(lavaOre).is(Blocks.IRON_ORE) && h.getBlockState(lava).is(Blocks.LAVA),
+                    "The lava ore was opened: " + h.getBlockState(lavaOre));
+            String said = c.getLastTaskResult();
+            h.assertTrue(said.startsWith("Добыл 4 блока «") && !said.contains("0 шт.") && !said.contains("лава"), "Wrong answer with the lava ore left: " + said);
+        });
+    }
+
+    /** Game 30.10: iron in the stone at the edge of an underground lake (the lake is shut in, no way into it on foot), both irons in sight
      * over thin peepholes. The one way to the wet one (the cell beside it on the dry side is bedrock) runs along the water: a cell dug there
      * would let the lake in. The way is not dug, the lake stays, the iron stands, the dry iron far from the lake is taken and the reason is
      * «не нашёл безопасного хода».
@@ -795,6 +851,12 @@ public final class CompanionWaterMiningTests {
     private static String report(CompanionEntity c) { return c.getDeedsForAi() + " | bag: " + c.getStoredItemsSummary(); }
     private static void idle(GameTestHelper h, CompanionEntity c) {
         h.assertTrue(!c.isGatheringTask() && !c.isWorking(), "Work still active: " + c.getLastTaskResult());
+    }
+    /** A tool with Silk Touch: it brings the block itself instead of the drop. */
+    private static ItemStack silk(GameTestHelper h, Item tool) {
+        ItemStack stack = new ItemStack(tool);
+        stack.enchant(h.getLevel().registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.SILK_TOUCH), 1);
+        return stack;
     }
     private static int count(CompanionEntity c, Item item) {
         int count = 0;

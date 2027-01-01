@@ -200,6 +200,8 @@ public final class CompanionWork {
     net.minecraft.world.phys.Vec3 dryAnchor;
     /** mine_ore: one kind, counted in ore blocks broken; the drop gained is reported from the bag. */
     public static final int MAX_ORE = 16;
+    /** The number an ore order without one carries: four, the amount the player expects when none is named. */
+    public static final int DEFAULT_ORE = 4;
     /** An order for every block of the kind that stands in the search box (the server resolves the count). */
     public static final int ALL_VISIBLE = -1;
     CompanionOre.Kind ore;
@@ -212,7 +214,7 @@ public final class CompanionWork {
     static final int DROP_ANSWER_TICKS = 20;
     final java.util.Map<DropSpot, Boolean> dropAnswers = new java.util.HashMap<>();
     long dropAnswersAt = Long.MIN_VALUE, dropAnswersChanges = Long.MIN_VALUE;
-    /** The autonomy's own ore deed: a batch to add, not the player's total. */
+    /** An ore deed counted by what it brings, not against the player's whole stock: autonomy's own deed, a chain step, the rest of a split order. */
     boolean oreBatch;
     /** The promise was said once from the world at the order's start; a re-look keeps it. */
     boolean orePromised;
@@ -1155,4 +1157,5 @@ public final class CompanionWork {
     String dropId() { return CompanionWorkOre.dropId(this); }
     boolean orePromiseMet() { return CompanionWorkOre.orePromiseMet(this); }
     public static int orePromise(int count, int held, int onGround, int available) { return CompanionWorkOre.orePromise(null, count, held, onGround, available); }
+    public static int orePromise(int count, int known, int available) { return CompanionWorkOre.orePromise(null, count, known, available); }
 }

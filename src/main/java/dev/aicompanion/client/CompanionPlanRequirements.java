@@ -442,7 +442,7 @@ public final class CompanionPlanRequirements {
     /** «Сходи один за углём»: who goes, not how much. */
     private static final Pattern ALONE = Pattern.compile("(?U)\\b(?:сходи|иди|пойди|сбегай|сам|ты|я)\\s+(?:за\\s+\\p{L}+\\s+)?(?:один|одна)\\b");
     /** The number an ore order without one carries: four, the amount the player expects when none is named. */
-    static final int DEFAULT_ORE = 4;
+    static final int DEFAULT_ORE = dev.aicompanion.entity.CompanionWork.DEFAULT_ORE;
     static final int DEFAULT_GAME = 3;
     /** Unnumbered food/hunting requests make a larger, bounded food run. */
     static final int FOOD_RUN = 8;

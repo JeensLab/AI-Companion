@@ -80,7 +80,7 @@ final class CompanionShortOrder {
             CompanionOre.Kind kind = entry.getKey();
             int got = oreInBag(report, kind);
             if (got <= 0 || got >= entry.getValue()) continue;
-            if (!gives && oneItemPerBlock(kind) && actions.stream().filter(action -> "mine_ore".equals(action.type())).count() >= 2) continue;
+            if (!gives && oneItemPerBlock(kind)) continue;
             if (!out.isEmpty()) out.append(' ');
             out.append("Добыл ").append(got).append(" из ").append(entry.getValue()).append(' ').append(kind.genitive).append('.');
         }
@@ -95,10 +95,12 @@ final class CompanionShortOrder {
         };
     }
 
-    /** What the report says the ore order brought into the bag, in the items of its drop: gained, held or in the bag's final summary. */
+    /** What the report says the ore order brought into the bag, in the items of its drop: gained, held, in the bag's final summary or the blocks mined. */
     private static int oreInBag(String report, CompanionOre.Kind kind) {
         String drop = CompanionDialogue.itemName(BuiltInRegistries.ITEM.getKey(kind.drop).toString());
-        int gained = 0, held = 0, stored = 0;
+        int blocks = 0, gained = 0, held = 0, stored = 0;
+        var dug = Pattern.compile("Добыл (\\d+)(?: из \\d+)? блок\\p{L}* «" + Pattern.quote(kind.oreName) + "»").matcher(report);
+        while (dug.find()) blocks += Integer.parseInt(dug.group(1));
         var add = Pattern.compile("в сумке прибавилось (\\d+) «" + Pattern.quote(drop) + "»").matcher(report);
         while (add.find()) gained += Integer.parseInt(add.group(1));
         var have = Pattern.compile("«" + Pattern.quote(drop) + "» у меня: (\\d+) шт\\.").matcher(report);
@@ -110,6 +112,6 @@ final class CompanionShortOrder {
             try { stored = Math.max(stored, Integer.parseInt(part.substring(0, at).trim())); }
             catch (NumberFormatException ignored) { }
         }
-        return Math.max(gained, Math.max(held, stored));
+        return Math.max(blocks, Math.max(gained, Math.max(held, stored)));
     }
 }

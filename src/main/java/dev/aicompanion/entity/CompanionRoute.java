@@ -323,9 +323,12 @@ public final class CompanionRoute {
         // he moves and as the blocks about him go, and a reach that flips every other tick reset the swing he had begun (the
         // owner's portal corners, 30.11: «бьёт по блоку прерываясь»). The drop is walked to or jumped for afterwards.
         boolean inReach = CompanionMiningNavigation.swingReach(eye, w.owner.position(), block);
-        boolean dropHere = !forTheDrop || (need.walkToDrop() ? CompanionMiningNavigation.dropTakenForOre(w.owner, block, w.owner.blockPosition())
-                : CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition()));
-        if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block) && dropHere) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
+        // The hand's reach first: the drop is asked about only with the block already in the hand, not on every step of a far walk.
+        if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block)
+                && (!forTheDrop || (need.walkToDrop() ? CompanionMiningNavigation.dropTakenForOre(w.owner, block, w.owner.blockPosition())
+                        : CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition())))) {
+            w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1;
+        }
         // The way's own column stands where the block is in a swing: the swing goes on from it even where the drop lies below —
         // the walk to the drop comes after the block is broken, never between two swings (PATH7, #105: an ore in the air was
         // swung at one tick and reset the next, until the watchdog).

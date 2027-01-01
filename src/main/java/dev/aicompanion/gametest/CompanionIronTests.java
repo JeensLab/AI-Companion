@@ -66,6 +66,25 @@ public final class CompanionIronTests {
         });
     }
 
+    /** A raw iron block in the bag is no raw iron for the furnace: the iron pickaxe order still mines its three ores. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void aRawIronBlockInTheBagDoesNotFinishTheIronPreparation(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int x = 20; x <= 22; x++) h.setBlock(new BlockPos(x, 1, 16), Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(14, 1, 16), Blocks.CRAFTING_TABLE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.STICK, 2)); companion.setItem(1, new ItemStack(Items.OAK_PLANKS, 2));
+        companion.setItem(2, new ItemStack(Items.COBBLESTONE, 6)); companion.setItem(3, new ItemStack(Items.RAW_IRON_BLOCK, 1));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "craft_item", "minecraft:iron_pickaxe", 1).success(), "Craft order not accepted");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.IRON_PICKAXE) == 1 && count(companion, Items.RAW_IRON_BLOCK) == 1,
+                    "The raw iron block finished the iron prep: " + report(companion) + " | " + companion.getLastTaskResult());
+            for (int x = 20; x <= 22; x++) h.assertTrue(h.getBlockState(new BlockPos(x, 1, 16)).isAir(), "Iron left in the wall at x=" + x);
+        });
+    }
+
     /**
      * Review 22.10, В8: the same order with no cobblestone at all. His escape pillars used to eat the stone dug for the furnace
      * (one run in three ended «Для печи не хватает камня»). Supports now come from soil or spare stone only.

@@ -71,6 +71,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** The plan as the runner has it now: the class of the whole request decides how it interrupts a long goal. */
     private volatile List<PlannedAction> plan = List.of();
     private volatile int step;
+    /** An obtain_item chain is running: its mine_ore steps ask for the shortage only and count by what they bring. Server thread only. */
+    private boolean obtainActive;
     /** Where the player stood when he asked (taken on the client thread by the caller), or null. Fixed before the first step. */
     private volatile CompanionAskedPoint asked;
 
@@ -368,10 +370,12 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 dev.aicompanion.entity.CompanionDanger.sentAt(asked == null ? -1 : asked.tick());
                 if (action.equals(weighed)) dev.aicompanion.entity.CompanionDanger.alreadyWeighed();
                 weighed = null;
+                CompanionEvents.planOreGain("mine_ore".equals(action.type()) && (obtainActive || oreContinuesPlan(action)));
                 if (offer != null && offer.steps().getFirst().type().equals(action.type())) result = offer.start(player, trace);
                 else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
                 else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem(action) : action.item(), action.count(), slot(action), trace, action.location());
             } finally {
+                CompanionEvents.planOreGain(false);
                 if (keeps) before.keepPutAside(false);
                 dev.aicompanion.entity.CompanionDanger.sentAt(-1);
                 if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
@@ -435,6 +439,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             boolean keep = resumed && companion.hasObtainBaseline(item);
             boolean mode = resumed ? keep : newOnly;
             companion.beginObtain(item, mode, keep);
+            obtainActive = true;
             return mode;
         });
     }
@@ -442,9 +447,21 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     @Override public void endObtain(String item) {
         onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            obtainActive = false;
             if (companion != null) companion.endObtain(item);
             return null;
         });
+    }
+
+    /** A mine_ore step after another of the same ore in this plan is the rest of a split order: it counts only what it brings. */
+    private boolean oreContinuesPlan(PlannedAction action) {
+        List<PlannedAction> current = plan;
+        int at = Math.min(step, current.size());
+        for (int i = 0; i < at; i++) {
+            PlannedAction earlier = current.get(i);
+            if ("mine_ore".equals(earlier.type()) && earlier.item() != null && earlier.item().equals(action.item())) return true;
+        }
+        return false;
     }
 
     @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) { return expand(action, false, false, java.util.Set.of()); }
