@@ -2,12 +2,9 @@ package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -133,14 +130,17 @@ public final class CompanionEvents {
     static CompanionActionResult executeGoal(ServerPlayer player, String action, String item, int count) {
         return CompanionActionDispatcher.executeGoal(player, action, item, count);
     }
+
     /** A step of a goal of his (not an order of the player), with the slot, trace and place of the plan step it runs. */
     public static CompanionActionResult executeGoal(ServerPlayer player, String action, String item, int count, String slot, String trace, String location) {
         return CompanionActionDispatcher.executeGoal(player, action, item, count, slot, trace, location);
     }
+
     /** A deed of his own (CompanionAutonomy), given the same way as the player's order, with its own trace and workId. */
     static CompanionActionResult executeAutonomous(ServerPlayer player, String action, String item, int count) {
         return CompanionActionDispatcher.executeAutonomous(player, action, item, count);
     }
+
     /** What dies by Oleg's hand drops for him to pick up (the hunt's meat, leather, wool, feathers). */
     public static void onLivingDrops(net.neoforged.neoforge.event.entity.living.LivingDropsEvent event) {
         if (event.getEntity().level().isClientSide) return;

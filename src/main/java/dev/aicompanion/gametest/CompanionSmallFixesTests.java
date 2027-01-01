@@ -194,7 +194,10 @@ public final class CompanionSmallFixesTests {
         catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) { answer = -1; }
         h.assertTrue(answer == 1, "Summon refused: " + answer);
         h.assertTrue(companion.distanceToSqr(owner) <= 8.5 * 8.5, "Not beside the player: " + companion.blockPosition());
-        h.assertTrue(trackedEntity(map, companion.getId()) != tracked, "The companion was not taken and added to the tracker anew");
+        var after = trackedEntity(map, companion.getId());
+        h.assertTrue(after != null && after != tracked, after == null
+                ? "The companion is not in the tracker after the summon"
+                : "The companion kept the same tracker entry after the summon");
         h.succeed();
     }
 

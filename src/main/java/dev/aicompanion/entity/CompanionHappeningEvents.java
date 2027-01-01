@@ -35,7 +35,6 @@ public final class CompanionHappeningEvents {
     private static final long ABSENCE_MILLIS = 30L * 60_000;
     private static final int STAMP_TICKS = 1200, DANGER_TICKS = 20, RESCUE_WINDOW_TICKS = 100, FIGHT_RADIUS = 8, DEED_RADIUS = 32;
     private static final int REJOIN_TICKS = 20 * 30;
-    private static final String CANONICAL_COMPANION = "aicompanion:canonical_companion";
     private static final float DANGER_BELOW = 6, SAFE_ABOVE = 12;
     private static final Set<String> BIG_ADVANCEMENTS = Set.of("minecraft:story/mine_diamond", "minecraft:story/enter_the_nether",
             "minecraft:story/enter_the_end", "minecraft:end/kill_dragon", "minecraft:adventure/totem_of_undying", "minecraft:nether/obtain_ancient_debris");
@@ -130,7 +129,7 @@ public final class CompanionHappeningEvents {
         String text = DEATHS.remove(player.getUUID());
         if (event.isEndConquered()) return;
         if (text != null) handOver(player, "player_death", text);
-        if (player.getServer().isHardcore() || !player.getPersistentData().hasUUID(CANONICAL_COMPANION)) return;
+        if (player.getServer().isHardcore() || !player.getPersistentData().hasUUID(CompanionCanonical.CANONICAL_COMPANION)) return;
         REJOIN_AFTER_RESPAWN.put(player.getUUID(), now(player) + REJOIN_TICKS);
         rejoinRespawnedPlayer(player);
     }
@@ -321,7 +320,7 @@ public final class CompanionHappeningEvents {
 
     /** Only players who have or had a companion get an entry; anyone else logging in or earning an advancement must not grow the save. */
     private static boolean isOwner(ServerPlayer player) {
-        return player.getPersistentData().hasUUID(CANONICAL_COMPANION) || bonds(player.getServer()).knows(player.getUUID());
+        return player.getPersistentData().hasUUID(CompanionCanonical.CANONICAL_COMPANION) || bonds(player.getServer()).knows(player.getUUID());
     }
 
     private static long now(ServerPlayer player) { return player.getServer().overworld().getGameTime(); }
