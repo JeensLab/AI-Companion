@@ -101,8 +101,27 @@ public final class CompanionLogSearch {
             }
         }
         var frame = CompanionBuildings.gardenFrame(level, found);
-        if (frame.contains(seed)) found.retainAll(frame); else found.removeAll(frame);
+        if (frame.contains(seed)) found.retainAll(frame);
+        else if (!frame.isEmpty()) {
+            found.removeAll(frame);
+            found.retainAll(joined(found, seed));
+        }
         return found;
+    }
+
+    /** Those of {@code logs} still joined to {@code seed}: a garden taken out, it must not leave a tree and a wall across it as one. */
+    private static java.util.Set<BlockPos> joined(java.util.Set<BlockPos> logs, BlockPos seed) {
+        java.util.Set<BlockPos> part = new java.util.HashSet<>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
+        if (logs.contains(seed)) { part.add(seed); queue.add(seed); }
+        while (!queue.isEmpty()) {
+            BlockPos pos = queue.removeFirst();
+            for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+                BlockPos next = pos.offset(dx, dy, dz);
+                if (logs.contains(next) && part.add(next)) queue.add(next);
+            }
+        }
+        return part;
     }
 
     /** Only blocks of the tag: a named species, or all logs. */

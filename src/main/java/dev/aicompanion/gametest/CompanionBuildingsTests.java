@@ -228,6 +228,46 @@ public final class CompanionBuildingsTests {
         });
     }
 
+    /** A garden joins nothing: a trunk on one side of it and a timber wall on the other are a tree and a building. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aGardenDoesNotJoinATreeToAWall(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        garden(h, 8, 8, Blocks.OAK_LOG);
+        for (int z = 10; z <= 12; z++) {
+            for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(15, y, z), Blocks.OAK_LOG);
+            h.setBlock(new BlockPos(15, 4, z), Blocks.OAK_PLANKS);
+        }
+        int standing = count(h, Blocks.OAK_LOG);
+        for (int y = 1; y <= 4; y++) h.setBlock(new BlockPos(7, y, 11), Blocks.OAK_LOG);
+        CompanionEntity companion = spawn(h);
+        companion.startGatheringLogs(12);
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isGatheringTask(), "Still gathering: " + companion.getLastTaskResult());
+            h.assertTrue(count(h, Blocks.OAK_LOG) == standing && companion.getLastTaskResult().contains("срубил 4 из 12"),
+                    "Want the tree, not the garden or the wall of " + standing + ": " + count(h, Blocks.OAK_LOG) + " left, " + companion.getLastTaskResult());
+        });
+    }
+
+    /** As on the plains: the frame is sunk level with the ground, and a trunk beside it stands a block higher than its logs. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aTrunkAboveASunkenGardenFrameIsStillFelled(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        for (int x = 1; x < 31; x++) for (int z = 1; z < 31; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.GRASS_BLOCK);
+        garden(h, 8, 8, Blocks.OAK_LOG);
+        int frame = count(h, Blocks.OAK_LOG);
+        for (int y = 2; y <= 5; y++) {
+            h.setBlock(new BlockPos(15, y, 11), Blocks.OAK_LOG); // beside the frame's side
+            h.setBlock(new BlockPos(15, y, 15), Blocks.OAK_LOG); // off its corner
+        }
+        CompanionEntity companion = spawn(h, 2);
+        companion.startGatheringLogs(12);
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isGatheringTask(), "Still gathering: " + companion.getLastTaskResult());
+            h.assertTrue(count(h, Blocks.OAK_LOG) == frame && companion.getLastTaskResult().contains("срубил 8 из 12"),
+                    "Want the two trunks, not the frame of " + frame + ": " + count(h, Blocks.OAK_LOG) + " left, " + companion.getLastTaskResult());
+        });
+    }
+
     /** A bed as the villages lay it: a 7 by 7 frame of logs, farmland inside, water down the middle, wheat on it. */
     private static void garden(GameTestHelper h, int west, int north, Block log) {
         for (int x = 0; x <= 6; x++) for (int z = 0; z <= 6; z++) {
