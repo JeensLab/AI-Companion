@@ -144,8 +144,8 @@ public final class CompanionOrderWorldFirstTests {
         for (BlockPos pos : fences) placedByPlayer(h, c, pos, Blocks.CHERRY_FENCE);
         String first = CompanionLocalCommands.route("добудь блок забора", "Олег", RU);
         h.assertTrue(first != null, "«добудь блок забора» went to the model");
-        String command = CompanionLocalCommands.route("все такие блоки добудь что видишь", "Олег", RU);
-        h.assertTrue(command != null, "«все такие блоки добудь что видишь» went to the model");
+        String command = CompanionLocalCommands.route("сломай все такие блоки что видишь", "Олег", RU);
+        h.assertTrue(command != null, "«сломай все такие блоки что видишь» went to the model");
         h.assertTrue(command.startsWith("companion work obtain_item "), "The all-order is no obtain: " + command);
         int[] at = {0};
         java.util.concurrent.atomic.AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>> future = new java.util.concurrent.atomic.AtomicReference<>();
@@ -408,6 +408,22 @@ public final class CompanionOrderWorldFirstTests {
                 "The shulker or its diamonds disappeared");
         h.assertTrue(h.getBlockState(barrel).is(Blocks.BARREL) && cask.getItem(0).is(Items.IRON_INGOT) && cask.getItem(0).getCount() == 3,
                 "The barrel or its ingots disappeared");
+        h.succeed();
+    }
+
+    /** «Собери/достань/набери» with a block name is the model's; only breaking verbs order every standing block. */
+    @GameTest(template = "empty")
+    public static void collectingAllBlocksAndPastThingStaysWithTheModel(GameTestHelper h) {
+        String first = CompanionLocalCommands.route("добудь забор", "Олег", RU);
+        h.assertTrue(first != null, "«добудь забор» went to the model");
+        for (String phrase : List.of("собери всё это", "сломай всё это", "достань всё это",
+                "собери все доски", "собери все брёвна", "достань все доски", "собери все доски с земли", "собери доски",
+                "добудь все камни")) {
+            String route = CompanionLocalCommands.route(phrase, "Олег", RU);
+            h.assertTrue(route == null, "«" + phrase + "» was parsed locally instead of the model: " + route);
+        }
+        String all = CompanionLocalCommands.route("сломай все такие блоки что видишь", "Олег", RU);
+        h.assertTrue(all != null && all.contains("obtain_item -1"), "«сломай все такие блоки что видишь» lost its all-order: " + all);
         h.succeed();
     }
 

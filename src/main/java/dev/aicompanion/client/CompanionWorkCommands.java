@@ -236,7 +236,7 @@ public final class CompanionWorkCommands {
      * to look. Anything else in the phrase («и вернись», «потом домой») is no plain order of one thing: the model's.
      */
     private static final Pattern ANY_ORDER = Pattern.compile("^(?:(?<verb>(?:до|да)будь(?:ка)?|раздобудь(?:ка)?|сломай(?:ка)?|разбей|ломай|выломай"
-            + "|накопай|выкопай|собери|сорви|нарви|набери|принеси|притащи|дай|достань"
+            + "|накопай|выкопай|сорви|нарви|принеси|притащи|дай"
             + "|сделай|скрафти|смастери|создай|изготовь))"
             + "(?: мне| нам| себе)?\\s+(?:(?<measure>блоков|блока|блок|штук|штуки|шт)\\s+)?(?<thing>\\p{L}+(?: (?!рядом\\b|поблизости\\b|с земли\\b|с дерева\\b|тут\\b|здесь\\b)\\p{L}+)?)"
             + "(?:\\s+(?:рядом|поблизости|с земли|с дерева|тут|здесь))?$", Pattern.UNICODE_CHARACTER_CLASS);
@@ -313,8 +313,7 @@ public final class CompanionWorkCommands {
     }
 
     /** The verbs of an order for every block of a kind, and the words that only fill the phrase. */
-    private static final java.util.Set<String> ALL_VERBS = java.util.Set.of("добудь", "дабудь", "добудька", "сломай", "сломайка",
-            "разбей", "ломай", "выломай", "накопай", "выкопай", "собери", "нарви", "набери", "достань");
+    private static final java.util.Set<String> ALL_VERBS = java.util.Set.of("сломай", "сломайка", "разбей", "ломай", "выломай");
     private static final java.util.Set<String> ALL_WORDS = java.util.Set.of("все", "всё", "такие", "такой", "такая", "такое",
             "эти", "этот", "это", "что", "видишь", "найдешь", "мне", "нам", "себе", "рядом", "поблизости", "тут", "здесь", "и", "же");
     private static final java.util.Set<String> ALL_MEASURES = java.util.Set.of("блоков", "блока", "блок", "блоки", "штук", "штуки", "шт");
@@ -344,7 +343,7 @@ public final class CompanionWorkCommands {
         String words = thing.toString();
         if (verb == null || words.split(" ").length > 2) return null;
         // «Собери всё» is no «все такие блоки»: the demonstrative word is required for the last item order.
-        boolean demonstrative = tokens.stream().anyMatch(word -> java.util.Set.of("такие", "такой", "такая", "такое", "эти", "этот", "эта", "это").contains(word));
+        boolean demonstrative = tokens.contains("такие");
         if (words.isEmpty() && !demonstrative) return null;
         String id = words.isEmpty() ? lastItem : named(words, names);
         if (words.isEmpty()) lastItem = null;
