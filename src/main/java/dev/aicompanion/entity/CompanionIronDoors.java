@@ -31,18 +31,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A shut iron door on his way (ticket 35): a door the game does not let a hand open is a wall to the game's search and to the movement,
- * so a base with an iron door and a button was shut to him. He uses a button, a lever or a pressure plate within two blocks of the door
- * on his side that powers it itself (it or the block it is fixed to touches the door; one wired to it by dust or repeaters is not known), as a player does: presses the button and walks through while it holds, pulls the lever and puts it back afterwards,
- * steps on the plate; a button or a lever is pressed only when he sees it, as a player does. A passage he could not open again from the
- * other side is a one-way one: the search does not take it. A door of a stronghold's prison cells that nothing powers (the
- * stronghold's doors made with no button; a small door of its other pieces gets one on each side, though the outer one is lost where the
- * piece ends on a chunk's edge, and that door is a one-way passage to him) that is neither within a building of the
- * player's, nor by a chest of his, nor set down by a player may be broken by him honestly, with a pickaxe of his own and in real time, as the search weighs the detour round it against the swings; any other door is the player's, never
- * broken, a wall when nothing opens it. The world puts nothing that powers a cell's door, so one that anything powers is a player's and never
- * broken: an opener wired to it on either side, redstone by it or under it. An opener that did not open the door is not used again for five minutes. Levers farther than two blocks
- * (pistons, traps) are never touched. The search asks {@link #verdict} for each door cell once (CompanionNodeEvaluator): the walk, {@link #tick}, is called by the
- * navigation each tick, and begins only when the next nodes of the path hold a shut iron door.
+ * Shut iron doors on his path: he opens one with a button, lever or pressure plate on his side
+ * that powers it, and may break an unpowered stronghold prison cell door that is not the player's.
+ * The search asks {@link #verdict}; the walk is driven by {@link #tick}.
  */
 public final class CompanionIronDoors {
     /** Blocks around the door in which an opener counts, and how far he reaches one (a player's reach is 4.5). */

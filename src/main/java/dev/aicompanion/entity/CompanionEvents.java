@@ -448,7 +448,7 @@ public final class CompanionEvents {
                 companion.refreshPlaces();
                 // «Здесь» only while he stands there: else where it is, as a marker's answer says.
                 yield CompanionActionResult.ok(home.equals(feet) ? "Запомнил: наш дом здесь."
-                        : "Запомнил: наш дом — " + home.pos().toShortString() + " в " + CompanionMarkers.worldName(home.dimension()) + ".");
+                        : "Запомнил: наш дом — " + home.pos().toShortString() + " в " + CompanionWorldNames.worldName(home.dimension()) + ".");
             }
             // «Запомни это место, дача»: a named marker of this player, at the spot he stood on when he said it.
             case "remember_place" -> companion.rememberPlace(item, CompanionAskedPoint.parse(slot));

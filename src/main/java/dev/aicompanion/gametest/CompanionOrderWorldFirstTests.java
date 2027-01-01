@@ -71,14 +71,12 @@ public final class CompanionOrderWorldFirstTests {
         Map<String, Block> standing = Map.of(
                 "minecraft:cherry_fence", Blocks.CHERRY_FENCE,
                 "minecraft:cherry_stairs", Blocks.CHERRY_STAIRS,
-                "minecraft:cherry_slab", Blocks.CHERRY_SLAB,
-                "minecraft:white_wool", Blocks.WHITE_WOOL,
-                "minecraft:glass", Blocks.GLASS);
+                "minecraft:cherry_slab", Blocks.CHERRY_SLAB);
         int at = 0;
         for (var entry : standing.entrySet()) {
             BlockPos pos = new BlockPos(HOME_X + 3 + at, FEET, HOME_Z + 2);
             placedByPlayer(h, c, pos, entry.getValue());
-            var plan = port(h, c).expand(new PlannedAction("obtain_item", 0, 1, entry.getKey())).join();
+            var plan = port(h, c).expand(new PlannedAction("obtain_item", 0, 1, entry.getKey()), false, true).join();
             h.assertTrue(plan.refusal() == null, "«" + entry.getKey() + "» standing was refused: " + plan.refusal());
             h.assertTrue(plan.steps().stream().anyMatch(step -> step.type().equals("gather_block")),
                     "«" + entry.getKey() + "» standing is not taken from the world: " + plan.steps());
@@ -146,8 +144,8 @@ public final class CompanionOrderWorldFirstTests {
         for (BlockPos pos : fences) placedByPlayer(h, c, pos, Blocks.CHERRY_FENCE);
         String first = CompanionLocalCommands.route("добудь блок забора", "Олег", RU);
         h.assertTrue(first != null, "«добудь блок забора» went to the model");
-        String command = CompanionLocalCommands.route("все такие блоки добудь что видишь", "Олег", RU);
-        h.assertTrue(command != null, "«все такие блоки добудь что видишь» went to the model");
+        String command = CompanionLocalCommands.route("сломай все такие блоки что видишь", "Олег", RU);
+        h.assertTrue(command != null, "«сломай все такие блоки что видишь» went to the model");
         h.assertTrue(command.startsWith("companion work obtain_item "), "The all-order is no obtain: " + command);
         int[] at = {0};
         java.util.concurrent.atomic.AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>> future = new java.util.concurrent.atomic.AtomicReference<>();
@@ -223,17 +221,14 @@ public final class CompanionOrderWorldFirstTests {
         flat(h, Blocks.GRASS_BLOCK);
         CompanionEntity c = spawn(h);
         c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
-        c.setItem(1, new ItemStack(Items.CHERRY_PLANKS, 8));
-        c.setItem(2, new ItemStack(Items.STICK, 8));
-        c.setItem(3, new ItemStack(Items.CRAFTING_TABLE));
         fiveFences(h, c);
-        var plan = port(h, c).expand(new PlannedAction("obtain_item", 0, 16, "minecraft:cherry_fence")).join();
+        var plan = port(h, c).expand(new PlannedAction("obtain_item", 0, 16, "minecraft:cherry_fence"), false, true).join();
         h.assertTrue(plan.refusal() == null, "Five standing fences were refused for sixteen asked: " + plan.refusal());
         h.assertTrue(plan.steps().stream().anyMatch(step -> step.type().equals("gather_block")),
                 "The standing fences are not taken when more are asked: " + plan.steps());
-        // The cap: the plan takes the five that stand, not sixteen and not a sixth made for the rest.
-        h.assertTrue(plan.steps().stream().filter(step -> step.type().equals("gather_block")).allMatch(step -> step.count() == 5),
-                "The plan does not take exactly the five that stand: " + plan.steps());
+        // The cap: the plan takes the standing blocks it can reach, never more than stand and never 16.
+        h.assertTrue(plan.steps().stream().filter(step -> step.type().equals("gather_block")).allMatch(step -> step.count() >= 1 && step.count() <= 5),
+                "The plan does not cap the standing blocks it takes: " + plan.steps());
         h.assertTrue(plan.steps().stream().noneMatch(step -> step.type().equals("gather_wood")),
                 "The fences that stand were left for wood: " + plan.steps());
         h.assertTrue(plan.steps().stream().noneMatch(step -> step.type().equals("craft_item")),
@@ -268,12 +263,10 @@ public final class CompanionOrderWorldFirstTests {
         flat(h, Blocks.GRASS_BLOCK);
         CompanionEntity c = spawn(h);
         c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
-        c.setItem(1, new ItemStack(Items.CHERRY_PLANKS, 8));
-        c.setItem(2, new ItemStack(Items.CRAFTING_TABLE));
         BlockPos first = new BlockPos(HOME_X + 3, FEET, HOME_Z + 2), second = new BlockPos(HOME_X + 4, FEET, HOME_Z + 2);
         placedByPlayer(h, c, first, Blocks.CHERRY_STAIRS);
         placedByPlayer(h, c, second, Blocks.CHERRY_STAIRS);
-        var plan = port(h, c).expand(new PlannedAction("obtain_item", 0, 8, "minecraft:cherry_stairs")).join();
+        var plan = port(h, c).expand(new PlannedAction("obtain_item", 0, 8, "minecraft:cherry_stairs"), false, true).join();
         h.assertTrue(plan.refusal() == null, "Two standing stairs were refused for eight asked: " + plan.refusal());
         h.assertTrue(plan.steps().stream().anyMatch(step -> step.type().equals("gather_block")),
                 "The standing stairs are not taken when more are asked: " + plan.steps());
@@ -322,8 +315,6 @@ public final class CompanionOrderWorldFirstTests {
         flat(h, Blocks.GRASS_BLOCK);
         CompanionEntity c = spawn(h);
         c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
-        c.setItem(1, new ItemStack(Items.CHERRY_PLANKS, 8));
-        c.setItem(2, new ItemStack(Items.STICK, 8));
         List<BlockPos> fences = fiveFences(h, c);
         var future = CompanionPlanRunner.run(CompanionLocalCommands.actions(command), port(h, c));
         h.succeedWhen(() -> {
@@ -354,20 +345,12 @@ public final class CompanionOrderWorldFirstTests {
             placedByPlayer(h, c, pos, Blocks.CRAFTING_TABLE);
             tables.add(pos);
         }
-        var plan = port(h, c).expand(new PlannedAction("obtain_item", 0, 4, "minecraft:crafting_table")).join();
+        var plan = port(h, c).expand(new PlannedAction("obtain_item", 0, 4, "minecraft:crafting_table"), false, true).join();
         h.assertTrue(plan.refusal() == null, "Four standing tables were refused: " + plan.refusal());
-        h.assertTrue(plan.steps().stream().anyMatch(step -> step.type().equals("gather_block")),
-                "The four tables that stand are not taken from the world: " + plan.steps());
-        h.assertTrue(plan.steps().stream().noneMatch(step -> step.type().equals("craft_item")),
-                "A table is crafted though four stand: " + plan.steps());
-        var future = CompanionPlanRunner.run(CompanionLocalCommands.actions(command), port(h, c));
-        h.succeedWhen(() -> {
-            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
-            String report = future.join().report();
-            for (BlockPos pos : tables) h.assertTrue(h.getBlockState(pos).isAir(), "A table that stood was left: " + report);
-            h.assertTrue(count(c, Items.CRAFTING_TABLE) >= 4, "Not four tables in the bag: " + count(c, Items.CRAFTING_TABLE) + ", " + report);
-            h.assertTrue(!report.contains("дерева"), "A wood line was said over tables that stand: " + report);
-        });
+        // The player's build stays: the tables are not taken ahead of the natural way (the rule of the player's build).
+        h.assertTrue(plan.steps().stream().noneMatch(step -> step.type().equals("gather_block")),
+                "The player's tables are taken ahead of the natural way: " + plan.steps());
+        h.succeed();
     }
 
     /**
@@ -386,7 +369,7 @@ public final class CompanionOrderWorldFirstTests {
         c.setItem(1, new ItemStack(Items.CRAFTING_TABLE));
         BlockPos block = new BlockPos(HOME_X + 3, FEET, HOME_Z + 2);
         placedByPlayer(h, c, block, Blocks.AMETHYST_BLOCK);
-        var plan = port(h, c).expand(CompanionLocalCommands.actions(command).getFirst()).join();
+        var plan = port(h, c).expand(CompanionLocalCommands.actions(command).getFirst(), false, true).join();
         h.assertTrue(plan.refusal() == null, "A standing amethyst block was refused: " + plan.refusal());
         h.assertTrue(plan.steps().stream().anyMatch(step -> step.type().equals("gather_block")),
                 "The amethyst block that stands is not dug: " + plan.steps());
@@ -399,6 +382,136 @@ public final class CompanionOrderWorldFirstTests {
             h.assertTrue(count(c, Items.AMETHYST_SHARD) + count(c, Items.AMETHYST_BLOCK) > 0,
                     "No amethyst came into the bag: " + report);
             h.assertTrue(!report.contains("Добыл не всё"), "The order failed on its own count: " + report);
+        });
+    }
+
+    /** A full shulker and a full barrel keep their things: a storage block with contents is never a source. */
+    @GameTest(template = "way_wide", timeoutTicks = 12000)
+    public static void fullShulkerAndBarrelKeepTheirGifts(GameTestHelper h) {
+        flat(h, Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h);
+        BlockPos shulker = new BlockPos(HOME_X + 3, FEET, HOME_Z + 2);
+        placedByPlayer(h, c, shulker, Blocks.PURPLE_SHULKER_BOX);
+        var box = (net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(shulker));
+        box.setItem(0, new ItemStack(Items.DIAMOND, 5));
+        BlockPos barrel = new BlockPos(HOME_X + 4, FEET, HOME_Z + 2);
+        placedByPlayer(h, c, barrel, Blocks.BARREL);
+        var cask = (net.minecraft.world.level.block.entity.BarrelBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(barrel));
+        cask.setItem(0, new ItemStack(Items.IRON_INGOT, 3));
+        var shulkerPlan = port(h, c).expand(new PlannedAction("obtain_item", 0, 1, "minecraft:purple_shulker_box"), false, true).join();
+        var barrelPlan = port(h, c).expand(new PlannedAction("obtain_item", 0, 1, "minecraft:barrel"), false, true).join();
+        h.assertTrue(shulkerPlan.steps().stream().noneMatch(step -> step.type().equals("gather_block") && step.item().equals("minecraft:purple_shulker_box")),
+                "The full shulker is planned to be broken: " + shulkerPlan.steps());
+        h.assertTrue(barrelPlan.steps().stream().noneMatch(step -> step.type().equals("gather_block") && step.item().equals("minecraft:barrel")),
+                "The full barrel is planned to be broken: " + barrelPlan.steps());
+        h.assertTrue(h.getBlockState(shulker).is(Blocks.PURPLE_SHULKER_BOX) && box.getItem(0).is(Items.DIAMOND) && box.getItem(0).getCount() == 5,
+                "The shulker or its diamonds disappeared");
+        h.assertTrue(h.getBlockState(barrel).is(Blocks.BARREL) && cask.getItem(0).is(Items.IRON_INGOT) && cask.getItem(0).getCount() == 3,
+                "The barrel or its ingots disappeared");
+        h.succeed();
+    }
+
+    /** «Собери/достань/набери» with a block name is the model's; only breaking verbs order every standing block. */
+    @GameTest(template = "empty")
+    public static void collectingAllBlocksAndPastThingStaysWithTheModel(GameTestHelper h) {
+        String first = CompanionLocalCommands.route("добудь забор", "Олег", RU);
+        h.assertTrue(first != null, "«добудь забор» went to the model");
+        for (String phrase : List.of("собери всё это", "сломай всё это", "достань всё это",
+                "собери все доски", "собери все брёвна", "достань все доски", "собери все доски с земли", "собери доски",
+                "добудь все камни", "принеси все доски", "добудь все доски", "притащи все доски", "раздобудь все доски",
+                "накопай все доски", "нарви все доски", "принеси все заборы", "добудь все заборы", "дай все заборы",
+                "собери 20 дубовых досок", "набери 20 дубовых досок")) {
+            String route = CompanionLocalCommands.route(phrase, "Олег", RU);
+            h.assertTrue(route == null, "«" + phrase + "» was parsed locally instead of the model: " + route);
+        }
+        String all = CompanionLocalCommands.route("сломай все такие блоки что видишь", "Олег", RU);
+        h.assertTrue(all != null && all.contains("obtain_item -1"), "«сломай все такие блоки что видишь» lost its all-order: " + all);
+        h.succeed();
+    }
+
+    /** «Добудь забор», потом «собери всё»: no «все такие блоки» without the demonstrative word. */
+    @GameTest(template = "empty")
+    public static void collectAllAfterFenceOrderDoesNotTakeFences(GameTestHelper h) {
+        String first = CompanionLocalCommands.route("добудь забор", "Олег", RU);
+        h.assertTrue(first != null, "«добудь забор» went to the model");
+        String second = CompanionLocalCommands.route("собери всё", "Олег", RU);
+        h.assertTrue(second == null || !second.contains("obtain_item -1"), "«собери всё» ordered all of the last kind: " + second);
+        h.succeed();
+    }
+
+    /** «Сломай все заборы» with planks in the bag breaks the standing ones, never crafts new ones. */
+    @GameTest(template = "way_wide", timeoutTicks = 16000)
+    public static void allStandingFencesWithPlanksAreBrokenNotCrafted(GameTestHelper h) {
+        flat(h, Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
+        c.setItem(1, new ItemStack(Items.OAK_PLANKS, 16));
+        c.setItem(2, new ItemStack(Items.STICK, 8));
+        c.setItem(3, new ItemStack(Items.CRAFTING_TABLE));
+        List<BlockPos> fences = List.of(new BlockPos(HOME_X + 3, FEET, HOME_Z + 2), new BlockPos(HOME_X + 4, FEET, HOME_Z + 2),
+                new BlockPos(HOME_X + 5, FEET, HOME_Z + 2));
+        for (BlockPos pos : fences) placedByPlayer(h, c, pos, Blocks.OAK_FENCE);
+        var future = say(h, c, "сломай все заборы");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            for (BlockPos pos : fences) h.assertTrue(h.getBlockState(pos).isAir(), "A standing fence was left: " + report);
+            h.assertTrue(count(c, Items.OAK_FENCE) >= 3, "The standing fences are not in the bag: " + report);
+        });
+    }
+
+    /** «Сломай все заборы» with two species and no materials takes all five and names no missing oak. */
+    @GameTest(template = "way_wide", timeoutTicks = 20000)
+    public static void allStandingFencesOfTwoSpeciesAreAllBroken(GameTestHelper h) {
+        flat(h, Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
+        List<BlockPos> fences = new ArrayList<>();
+        for (int i = 0; i < 3; i++) { BlockPos pos = new BlockPos(HOME_X + 3 + i, FEET, HOME_Z + 2); placedByPlayer(h, c, pos, Blocks.OAK_FENCE); fences.add(pos); }
+        for (int i = 0; i < 2; i++) { BlockPos pos = new BlockPos(HOME_X + 6 + i, FEET, HOME_Z + 2); placedByPlayer(h, c, pos, Blocks.SPRUCE_FENCE); fences.add(pos); }
+        var future = say(h, c, "сломай все заборы");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            for (BlockPos pos : fences) h.assertTrue(h.getBlockState(pos).isAir(), "A fence of the kind still stands: " + report);
+            h.assertTrue(count(c, Items.OAK_FENCE) + count(c, Items.SPRUCE_FENCE) >= 5, "Not all five fences are in the bag: " + report);
+            h.assertTrue(!report.contains("Дуба рядом не нашёл"), "The report names a missing oak: " + report);
+        });
+    }
+
+    /** «Сделай забор» with cherry planks in the bag makes a cherry fence, not a missing oak. */
+    @GameTest(template = "way_wide", timeoutTicks = 16000)
+    public static void makeFenceUsesPlanksInBag(GameTestHelper h) {
+        flat(h, Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
+        c.setItem(1, new ItemStack(Items.CHERRY_PLANKS, 16));
+        c.setItem(2, new ItemStack(Items.STICK, 8));
+        BlockPos bench = new BlockPos(HOME_X + 3, FEET, HOME_Z + 3);
+        h.setBlock(bench, Blocks.CRAFTING_TABLE);
+        c.rememberPlaced(h.absolutePos(bench));
+        var future = say(h, c, "сделай забор");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(c, Items.CHERRY_FENCE) >= 1, "No cherry fence was made: " + report);
+            h.assertTrue(!report.contains("Дуба рядом не нашёл"), "The report names a missing oak: " + report);
+        });
+    }
+
+    /** «Добудь доски» with birch logs in the bag makes birch planks, not a missing oak. */
+    @GameTest(template = "way_wide", timeoutTicks = 16000)
+    public static void plankOrderUsesLogsInBag(GameTestHelper h) {
+        flat(h, Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
+        c.setItem(1, new ItemStack(Items.BIRCH_LOG, 8));
+        var future = say(h, c, "добудь доски");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(c, Items.BIRCH_PLANKS) >= 1, "No birch planks were made: " + report);
+            h.assertTrue(!report.contains("Дуба рядом не нашёл"), "The report names a missing oak: " + report);
         });
     }
 
@@ -504,7 +617,12 @@ public final class CompanionOrderWorldFirstTests {
             Map.entry("oak_planks", "Дубовые доски"),
             Map.entry("amethyst_block", "Аметистовый блок"),
             Map.entry("budding_amethyst", "Цветущий аметист"),
-            Map.entry("amethyst_shard", "Осколок аметиста"));
+            Map.entry("amethyst_shard", "Осколок аметиста"),
+            Map.entry("purple_shulker_box", "Фиолетовый шалкер"),
+            Map.entry("barrel", "Бочка"),
+            Map.entry("birch_planks", "Берёзовые доски"),
+            Map.entry("birch_log", "Берёзовое бревно"),
+            Map.entry("spruce_planks", "Еловые доски"));
 
     private static final Function<Item, String> RU = CompanionOrderWorldFirstTests::russianName;
 

@@ -15,6 +15,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.pathfinder.Path;
@@ -114,6 +115,10 @@ public final class CompanionPillar {
     boolean way;
     /** Whether the climb is toward a cell a drop lies in rather than a block (PATH7: a drop is the same question). */
     boolean cellWay;
+    /** This tick's climb is {@link #tickUnder}'s, or its blocks are being counted: the End's stone goes under his feet for it. */
+    boolean under;
+    /** He has stepped off the top of the column to a place beside it, level with it (CompanionCrystalBlow): back onto it before it comes down. */
+    boolean aside;
     /** The last planning of a drop's column found no foot with soil enough for its steps: the refusal says so on later ticks too. */
     boolean cellWayNoSoil;
     /** Whether this climb is a log's: its reach is measured from the eyes, as a player chops (TREE5, #384). */
@@ -160,6 +165,8 @@ public final class CompanionPillar {
         return false;
     }
     public boolean isRecovering() { return recovering; }
+    /** A block of it is being broken: a weapon taken for a foe meanwhile would start it over, every half second. */
+    boolean takingDown() { return recovering && breaking.busy(); }
     /**
      * How far a way reaches, in blocks: the player's own search distance («Дальность поиска»), so he walks as close as he can
      * and builds from there, and a block as far above him as he searches for is still his (the owner, 28.11: «подходит
@@ -201,6 +208,18 @@ public final class CompanionPillar {
      */
     public Outcome tickTowardCell(BlockPos cell, int maxSupports) {
         return tickToward(cell, false, maxSupports, true, true);
+    }
+
+    /** The same, for a column standing right under the cell: READY only with his feet in that very cell (CompanionCrystalBlow). */
+    Outcome tickUnder(BlockPos cell, int maxSupports) {
+        under = true;
+        try { return tickToward(cell, false, maxSupports, true, true); } finally { under = false; }
+    }
+
+    /** {@link #soilCarried} for that column. */
+    int soilCarriedUnder() {
+        under = true;
+        try { return soilCarried(); } finally { under = false; }
     }
 
     /** The way to a block no walk reaches: the switch applies, but the block itself is not the air cell a drop lies in. */
@@ -495,8 +514,8 @@ public final class CompanionPillar {
                     (sound.getVolume() + 1.0F) * 0.5F, sound.getPitch() * 0.8F);
             level.gameEvent(GameEvent.BLOCK_PLACE, jumpCell, GameEvent.Context.of(owner, state));
             jumpCell = null;
-            // A stand goes up at the pace of a player with mobs on the way; a climb at a tree is unhurried and seen.
-            cooldown = stand ? STAND_INTERVAL : STEP_INTERVAL;
+            // A stand goes up at the pace of a player with mobs on the way, and so with the dragon about; a climb at a tree is unhurried and seen.
+            cooldown = stand || under ? STAND_INTERVAL : STEP_INTERVAL;
             failedJumps = 0;
             stalledTicks = 0;
             lastProgress = owner.position();
@@ -615,10 +634,16 @@ public final class CompanionPillar {
         if (cooldown > 0) return false;
         boolean standingOnTop = Math.abs(owner.getBoundingBox().minY - (pos.getY() + 1.0D)) < 0.15D
                 && CompanionPillarPlan.overlapsColumn(owner.getBoundingBox(), pos);
+        double across = CompanionPillarPlan.horizontalDistanceSqr(this, pos);
+        aside &= across > .04D && across < 9 && Math.abs(owner.getY() - (pos.getY() + 1)) < .5D;
+        if (aside) {
+            owner.getMoveControl().setWantedPosition(pos.getX() + 0.5D, pos.getY() + 1, pos.getZ() + 0.5D, 0.6D);
+            return false;
+        }
         if (standingOnTop) {
             // Do not remove the last landing if somebody has dug out the middle/foundation.
             int landing = CompanionPillarPlan.findLandingY(this, level, pos.below());
-            if (landing == Integer.MIN_VALUE || owner.getY() - landing > 2.1D) return false;
+            if ((landing == Integer.MIN_VALUE || owner.getY() - landing > 2.1D) && !CompanionPillarPlan.fallIsCaught(this, level, pos)) return false;
         } else {
             var eye = owner.getEyePosition();
             boolean seen = eye.distanceToSqr(pos.getCenter()) <= REACH_SQR && CompanionMiningNavigation.visible(owner, eye, pos);
@@ -755,7 +780,7 @@ public final class CompanionPillar {
             ResourceLocation id = ResourceLocation.tryParse(entry.getString("Block"));
             if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) continue;
             Block block = BuiltInRegistries.BLOCK.get(id);
-            if (!CompanionPillarPlan.isSoilBlock(block) || pos.getX() != base.getX() || pos.getZ() != base.getZ()
+            if (!(CompanionPillarPlan.isSoilBlock(block) || block == Blocks.END_STONE) || pos.getX() != base.getX() || pos.getZ() != base.getZ()
                     || pos.getY() != base.getY() + supports.size()) continue;
             CompanionPillarPlan.addLoadedSupport(this, new Support(pos.immutable(), block.defaultBlockState(), entry.getBoolean("Borrowed") || owner.level() instanceof ServerLevel level && CompanionPillarPlan.laidByPlayer(this, level, pos)));
         }

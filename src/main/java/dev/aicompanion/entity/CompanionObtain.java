@@ -19,23 +19,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * «Добудь предмет» like a player thinks it through (the player 22.10: one general «добыть» instead of code for every item): from the
- * game's own data — what a block drops, what an animal drops, what a furnace makes, what a recipe needs — down to the skills Oleg
- * already has (wood, stone, soil, ore, hunting, furnace, crafting). The result is an ordinary list of those steps, run and checked
- * one by one; nothing is handed out, everything is mined, hunted, smelted and crafted for real.
- *
- * Wood is one family (any logs, any planks: the recipes take them all), so is crafting stone; planks and sticks are made by the
- * craft that needs them. Sand, gravel and flint are dug (flint out of gravel), so glass and a flint and steel follow from their
- * recipes. What a block gives when it is simply broken (sugar cane, flowers, clay: CompanionPickable) is found and picked, what a
- * monster drops (string, bones, gunpowder: CompanionMobDrops) is fought for when one is about. A ripe field about him is reaped
- * (wheat, carrots, potatoes, beetroot; none ripe is said, nothing is sown and waited for), and bone meal comes out of a composter,
- * of the scrap in his bag and the plants he picks for it, before any skeleton is fought. What a tool in hand gets (CompanionChores)
- * is got so: wool shorn off a sheep with shears he has, milk of a cow into his bucket, the eggs that lie about the hens, a log
- * of his stripped with an axe, the combs and the honey of a full hive over a campfire, a fish scooped into his bucket of water,
- * lava and powder snow into an empty one. What only the Nether has (quartz, netherrack, basalt) is fetched there through a lit portal
- * (CompanionErrand): the preparation at home, nether_go, the digging at the exit portal, nether_back, and the rest of the chain at home.
- * What none of the skills can get
- * (a nether star, a ghast's tear…) is said before anything starts.
+ * Plans «добудь предмет» entirely from the game's own data — block and animal drops, furnace recipes, what a recipe
+ * needs — down to the skills Oleg already has (wood, stone, soil, ore, hunting, furnace, crafting). The result is an
+ * ordinary list of steps, run and checked one by one; nothing is handed out, everything is mined, hunted, smelted and
+ * crafted for real.
  */
 public final class CompanionObtain {
     /** One step of the chain: an allowlisted action, its item and count. */
@@ -206,18 +193,7 @@ public final class CompanionObtain {
             if (missing > 0) planner.addSplit("gather_dirt", "", missing, 64);
             return new Plan(List.copyOf(planner.steps), null);
         }
-        // What lies about him of this very item is taken by the one geometry way before anything is made of it — a planks
-        // block, a lapis block, a pumpkin in the air, a stripped block as it lies: the same rule for every block, no names
-        // (PATH7, #105). It comes before a chain of his own skills: what is already in the world is no work to make.
-        // This is the one place the choice «take it or craft it» is made, and the world makes it, never the phrase: a fence,
-        // a stair, a slab, wool and glass that stand about him are gathered, and only what is nowhere in the search box is
-        // crafted below. The word «блок» is no part of it — it only asks for the block of a thing — and a bare kind («забор»)
-        // reaches here as the member of the kind that stands (CompanionServerPlanPort#memberOf), so neither a species nor
-        // the measure word decides what is done. The count asked is no part of it either: a block that stands is taken though
-        // the order asks for more than stands, and the promise is what the world gives (PATH7) — the chain of another
-        // material is never asked for what already stands (the owner, 27.11: five cherry fences about him, planks in the bag,
-        // «добудь вишнёвый забор» went gather_wood → craft sixteen and said «Доступного дерева больше не нашёл»).
-        // Obsidian keeps its own work, which also cools lava and takes the water back, but its blocks are counted by that answer.
+        // Take blocks of the item that already lie in reach before crafting; obsidian, leaves and crops keep their own work.
         CompanionReach.Available lying = null;
         if (reachable != null) {
             if (item == Items.OBSIDIAN) CompanionWaySearch.skipped("", item, "обсидиан — своя работа (mine_obsidian), её блоки считает тот же поиск");
@@ -228,18 +204,9 @@ public final class CompanionObtain {
             else lying = reachable.apply(item);
         }
         planner.noteSeen(item, lying);
-        // An order that counts only what it brings has no answer in the bag when no block of the item stands: the bag is
-        // cleared for planning, so the chain says what it sees instead of «Готово» over the item of an order before.
-        // The baseline is taken from the bag the plan sees (CompanionBag.obtainPlan), so what the order brought is counted
-        // here and the old bag never answers for it.
-        // The bag is the answer only when no block of the item stands about him (the owner, 28.11: gold from the blocks of
-        // before met an order whose planned gold block still stood on his staircase, and a second «добудь калитку» answered
-        // «готово» over the gate on the map). A block that stands is planned even when the bag already holds the count; the
-        // count asked is met from the bag only where the world has no block of it at all.
+        // The bag satisfies the order only when no matching block stands about him; a new order counts only what it brings.
         if (carried(carried, item) >= count && (newOnly || lying == null || !lying.some())) return new Plan(List.of(), null);
-        // A block that makes the item (a lapis block for nine lapis) is no block OF the item: its own break gives the block, not
-        // the item, so the chain gathers the block and crafts it (produce's storage step below). A block that IS the item, or
-        // drops it, is taken as it lies.
+        // Only a block that is or drops the item is taken as it lies; a storage block that crafts into it uses the chain.
         boolean asItself = !CompanionPickable.identity(level, item).isEmpty();
         boolean blockItself = asItself || !CompanionPickable.sources(level, item).isEmpty();
         // Planks are sawed from wood as on main: a player's wall of planks is not broken while trees are about to cut.
@@ -250,15 +217,10 @@ public final class CompanionObtain {
             if (crafted && planner.woodAbout()) return new Plan(List.copyOf(merged(planner.steps)), null);
             planner.restore(saved);
         }
-        // A block that IS the item gives one of it per block, so the blocks that stand are the whole promise: they are taken
-        // up to the count asked, and the promise is what stands (CompanionServerPlanPort) — the recipe of another material is
-        // never asked for the part the world cannot give. A block that only DROPS the item (a snow layer, an ore) may give
-        // more per block than the search's least count, so there the gather takes the whole count and reports what it got
-        // («Собрал 1 из 3», as the chain's own pick does).
+        // A block that is the item gives one per block, so standing blocks are the whole promise; a drop block may give more.
         boolean silkReady = !planner.silked(item) || CompanionObtainRecipes.carriesSilk(planner, item);
         if (lying != null && (lying.some() || lying.pending()) && blockItself && silkReady && (asItself || lying.count() >= count || lying.pending())) {
-            // What the order still lacks is taken: the blocks that stand, less what the bag already holds, but never none —
-            // a block that stands is taken even where the bag meets a count that was not said (the owner, 28.11).
+            // Take the missing count from standing blocks, or the whole count from a block that only drops it.
             int standing = lying.some() ? lying.count() : count;
             int taken = asItself ? Math.min(Math.max(0, count - carried(carried, item)), standing) : count;
             if (taken == 0) return new Plan(List.of(), null);

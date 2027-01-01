@@ -53,7 +53,7 @@ final class CompanionPlaces {
     }
 
     void tick() {
-        if (owner.level() instanceof ServerLevel level) caveTrail.sample(owner, level);
+        if (owner.level() instanceof ServerLevel level) { caveTrail.sample(owner, level); owner.work.obsidian.seen.ear.listen(level); }
         if (landscapeUnderstanding && owner.getOwnerId() != null && owner.canCollectItems() && owner.getTarget() == null && !owner.isSelfRescuing())
             observer.tick(owner, this::observeLandmark);
         String kinds = landscapeKinds();
@@ -178,7 +178,7 @@ final class CompanionPlaces {
     String homeElsewhere() {
         if (namedHome == null || namedHome.dimension.equals(dimension())) return "";
         ResourceLocation id = ResourceLocation.tryParse(namedHome.dimension);
-        return id == null ? namedHome.dimension : CompanionMarkers.worldName(ResourceKey.create(Registries.DIMENSION, id));
+        return id == null ? namedHome.dimension : CompanionWorldNames.worldName(ResourceKey.create(Registries.DIMENSION, id));
     }
     /** Remembered blocks of this kind in this dimension, nearest first; the player's own chests count without a visit. */
     List<BlockPos> stations(String block) {
@@ -202,14 +202,12 @@ final class CompanionPlaces {
                 || BuiltInRegistries.BLOCK.getKey(owner.level().getBlockState(pos).getBlock()).toString().equals(place.block));
     }
     /** Where he set down blocks of this kind himself, in this dimension. */
-    List<BlockPos> placed(String block) {
-        validateLoaded();
-        return places.values().stream().filter(place -> place.placed && place.dimension.equals(dimension()) && place.block.equals(block)).map(Place::pos).toList();
-    }
+    List<BlockPos> placed(String block) { return placesWhere(block, true); }
     /** Where blocks of this kind are, set down by him or seen, in this dimension. */
-    List<BlockPos> known(String block) {
+    List<BlockPos> known(String block) { return placesWhere(block, false); }
+    private List<BlockPos> placesWhere(String block, boolean onlyPlaced) {
         validateLoaded();
-        return places.values().stream().filter(place -> place.dimension.equals(dimension()) && place.block.equals(block)).map(Place::pos).toList();
+        return places.values().stream().filter(place -> (!onlyPlaced || place.placed) && place.dimension.equals(dimension()) && place.block.equals(block)).map(Place::pos).toList();
     }
     String summary() {
         validateLoaded();
@@ -232,7 +230,7 @@ final class CompanionPlaces {
         if (owner.markersEnabled() && owner.getOwnerId() != null && owner.level() instanceof ServerLevel level && level.getServer().isSameThread()) {
             var marks = CompanionMarkers.get(level.getServer()).all(owner.getOwnerId());
             if (!marks.isEmpty()) entries.add("метки: " + String.join("; ", marks.stream()
-                    .map(mark -> "«" + mark.name() + "» на " + mark.pos().toShortString() + " в " + CompanionMarkers.worldName(mark.dimension())).toList()));
+                    .map(mark -> "«" + mark.name() + "» на " + mark.pos().toShortString() + " в " + CompanionWorldNames.worldName(mark.dimension())).toList()));
         }
         String structures = entries.isEmpty() ? "известных рабочих мест нет" : "Известные места: " + String.join("; ", entries);
         if (!landscapeUnderstanding) return structures + ", понимание ландшафта выключено";
@@ -240,6 +238,7 @@ final class CompanionPlaces {
         return structures + (kinds.isEmpty() ? ", дорожных находок в этом измерении пока не записано" : ", по пути в этом измерении видел " + kinds);
     }
     void save(CompoundTag tag) {
+        owner.work.obsidian.seen.ear.save(tag);
         tag.putBoolean("LandscapeUnderstanding", landscapeUnderstanding);
         ListTag list = new ListTag();
         for (Place place : places.values()) {
@@ -253,6 +252,7 @@ final class CompanionPlaces {
         }
     }
     void load(CompoundTag tag) {
+        owner.work.obsidian.seen.ear.load(tag);
         landscapeUnderstanding = !tag.contains("LandscapeUnderstanding") || tag.getBoolean("LandscapeUnderstanding");
         observer.reset();
         places.clear(); nextDiscovery = 0;

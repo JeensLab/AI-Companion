@@ -359,7 +359,7 @@ public final class CompanionCourse {
         // He leads the player: with the player in another world he would walk on alone for twenty minutes, loading chunks.
         if (CompanionAway.playerElsewhere(owner)) {
             if (sites.wentThrough()) w.finish(true, "Ты прошёл первым.");
-            else w.finish(false, "Мы в разных местах. Остановился.");
+            else w.finish(false, CompanionTravelText.APART);
             return;
         }
         if (under.active()) { under.tick(level); return; }
@@ -391,7 +391,7 @@ public final class CompanionCourse {
                 w.route.stop(); w.finish(true, "Нашли " + (animal != null ? animal.many : TARGETS.get(target)) + ", вон там."); return;
             }
         }
-        if (crossing.driven(level) || owner.fighting()) { lastAdvance = now; return; }
+        if (crossing.driven(level) || owner.social.fightHolds()) { lastAdvance = now; return; }
         var player = owner.getOwnerPlayer();
         if (sites.beside() && sites.holds(level)) { lastAdvance = now; return; }
         if (!sites.beside() && player != null && player.level() == level && !crossing.digs() && lags(player.getX(), player.getZ(), along)) {
@@ -399,13 +399,13 @@ public final class CompanionCourse {
             if (waitingSince < 0) {
                 waitingSince = now; urged = 1; w.route.stop(); owner.travel().reset(); point = null;
                 lagLine.say(this, now, "Веду товарища на " + heading.name + ", а он отстал на " + behind + " " + blocksWord(behind)
-                        + ". Я остановился и жду: подгони его, пусть догоняет.", "Не отставай, жду тебя.");
+                        + ". Я остановился и жду: подгони его, пусть догоняет.", CompanionTravelText.KEEP_UP);
             } else if (urged == 1 && now - waitingSince >= URGE_AGAIN) {
                 urged = 2;
                 owner.workStatus("Всё ещё жду. Ещё полминуты, и дальше без тебя не пойду.");
             }
             owner.getLookControl().setLookAt(player, 30, 30);
-            if (now - waitingSince > WAIT_TICKS) { w.finish(false, "Ты отстал, дальше без тебя не пойду. Стою тут." + sites.whereItIs()); return; }
+            if (now - waitingSince > WAIT_TICKS) { w.finish(false, CompanionTravelText.LEFT_BEHIND + sites.whereItIs()); return; }
             lastAdvance = now;
             return;
         }
@@ -462,7 +462,7 @@ public final class CompanionCourse {
     }
 
     /** The player is far and not ahead of him: he waits. */
-    private boolean lags(double x, double z, double along) {
+    boolean lags(double x, double z, double along) {
         if (Math.hypot(x - w.owner.getX(), z - w.owner.getZ()) <= LAG) return false;
         // On the way aside he is led along the shore, not along the course.
         return round.sideways ? (lateral(x, z) - lateral(w.owner.getX(), w.owner.getZ())) * Integer.signum(round.side) < 0 : along(x, z) < along;

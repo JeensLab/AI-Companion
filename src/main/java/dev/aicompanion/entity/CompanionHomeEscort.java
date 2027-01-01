@@ -49,6 +49,9 @@ final class CompanionHomeEscort {
 
     private boolean active() { return leading && work.job == CompanionWork.Job.PLACE; }
 
+    /** A walk he leads of any kind: a foe out of reach is left where it is on it. */
+    private boolean leads() { return active() || work.isActive() && (work.job == CompanionWork.Job.COURSE || work.job == CompanionWork.Job.GUIDE); }
+
     /** Each tick of the order, before its time is judged: what held the work off (a fight on the way) is not the order's time. */
     void keepTime(ServerLevel level) {
         if (!active()) return;
@@ -65,7 +68,7 @@ final class CompanionHomeEscort {
      * the guard order leaves one (CompanionGuardWatch.GIVE_UP_TICKS) or till it strikes the player or him again.
      */
     boolean passes(LivingEntity foe) {
-        if (foe == null || !active()) return false;
+        if (foe == null || !leads()) return false;
         var c = work.owner;
         var player = c.getOwnerPlayer();
         long now = c.level().getGameTime();
@@ -106,7 +109,7 @@ final class CompanionHomeEscort {
         var c = work.owner;
         var player = c.getOwnerPlayer();
         if (player == null || player.level() != level || !player.isAlive()) {
-            work.finish(false, "Мы в разных местах. Остановился.");
+            work.finish(false, CompanionTravelText.APART);
             return true;
         }
         double apart = Math.sqrt(c.distanceToSqr(player));
@@ -137,12 +140,12 @@ final class CompanionHomeEscort {
             waitingSince = level.getGameTime();
             work.route.stop();
             c.travel().reset();
-            c.workStatus("Не отставай, жду тебя.");
+            c.workStatus(CompanionTravelText.KEEP_UP);
         }
         work.credit(1);
         work.progress.waiting();
         c.getLookControl().setLookAt(player, 30, 30);
-        if (level.getGameTime() - waitingSince > WAIT_TICKS) work.finish(false, "Ты отстал, дальше без тебя не пойду. Стою тут.");
+        if (level.getGameTime() - waitingSince > WAIT_TICKS) work.finish(false, CompanionTravelText.LEFT_BEHIND);
         return true;
     }
 }

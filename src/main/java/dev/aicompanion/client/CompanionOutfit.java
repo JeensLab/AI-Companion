@@ -27,7 +27,7 @@ public final class CompanionOutfit {
     private CompanionOutfit() {}
 
     private static Path file() {
-        return FMLPaths.CONFIGDIR.get().resolve("aicompanion/outfit.png");
+        return FMLPaths.CONFIGDIR.get().resolve(AICompanionMod.MOD_ID + "/outfit.png");
     }
 
     public static boolean active() {

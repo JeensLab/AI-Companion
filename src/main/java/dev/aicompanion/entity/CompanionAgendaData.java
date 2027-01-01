@@ -45,6 +45,8 @@ public final class CompanionAgendaData extends SavedData {
         int deaths;
         UUID companion;
         String announced = "";
+        /** The lines that announced a step, already said (CompanionAgendaSaid.once). */
+        final Set<String> heard = new LinkedHashSet<>();
         /** What he has said of the blazes over him (CompanionAgendaTogether), as bits. Not saved: after a reload it is said again. */
         int blazesSaid;
         int done;
@@ -211,6 +213,9 @@ public final class CompanionAgendaData extends SavedData {
             ListTag reachedList = new ListTag();
             reached.forEach(key -> reachedList.add(StringTag.valueOf(key)));
             tag.put("Reached", reachedList);
+            ListTag heardList = new ListTag();
+            heard.forEach(line -> heardList.add(StringTag.valueOf(line)));
+            tag.put("Heard", heardList);
             return tag;
         }
 
@@ -230,7 +235,8 @@ public final class CompanionAgendaData extends SavedData {
             if (goal.state == State.BLOCKED && goal.reason.startsWith("дальше пока не умею")) { goal.state = State.ACTIVE; goal.reason = ""; }
             for (Tag key : tag.getList("Reached", Tag.TAG_STRING))
                 if (book.milestone(key.getAsString()) != null || CompanionAgendaTogether.SET_OUT.equals(key.getAsString())
-                        || CompanionAgendaTogether.BOW_AGAIN.equals(key.getAsString()) || CompanionAgendaTogether.TWELVE.equals(key.getAsString()) || CompanionAgendaDanger.RODS_SAID.equals(key.getAsString()) || CompanionMilestones.frames(key.getAsString()) > 0) goal.reached.add(key.getAsString());
+                        || CompanionAgendaTogether.BOW_AGAIN.equals(key.getAsString()) || CompanionAgendaTogether.TWELVE.equals(key.getAsString()) || CompanionAgendaTogether.SHIELD_TRIED.equals(key.getAsString()) || CompanionAgendaDanger.RODS_SAID.equals(key.getAsString()) || CompanionAgendaSaid.STOCKED.equals(key.getAsString()) || CompanionMilestones.frames(key.getAsString()) > 0) goal.reached.add(key.getAsString());
+            for (Tag line : tag.getList("Heard", Tag.TAG_STRING)) goal.heard.add(line.getAsString());
             goal.deaths = Math.max(0, Math.min(CompanionAgenda.MAX_DEATHS + 1, tag.getInt("Deaths")));
             goal.companion = tag.hasUUID("Companion") ? tag.getUUID("Companion") : null;
             goal.announced = tag.getString("Announced"); goal.done = Math.max(0, tag.getInt("Done"));
@@ -247,8 +253,9 @@ public final class CompanionAgendaData extends SavedData {
             for (int i = 0; i < counterList.size(); i++) {
                 CompoundTag counter = counterList.getCompound(i);
                 String key = counter.getString("Key");
-                boolean steps = CompanionAgenda.MINE_STEPS.equals(key) || CompanionAgenda.MINE_IRON.equals(key);
-                if (book.milestone(key) == null && !CompanionAgenda.HAND_OVER.equals(key) && !CompanionAgenda.STORE_HOME.equals(key) && !steps) continue;
+                boolean steps = CompanionAgenda.MINE_STEPS.equals(key) || CompanionAgenda.MINE_IRON.equals(key) || CompanionLavaTrip.STEP.equals(key);
+                if (book.milestone(key) == null && !CompanionAgenda.HAND_OVER.equals(key) && !CompanionAgenda.STORE_HOME.equals(key)
+                        && !CompanionLavaTrip.PORTAL_ABOVE.equals(key) && !steps) continue;
                 goal.counters.put(key, new int[]{Math.max(0, Math.min(steps ? CompanionAgenda.MAX_MINE_STEPS : CompanionAgenda.MAX_ATTEMPTS, counter.getInt("Attempts"))),
                         Math.max(0, Math.min(CompanionAgenda.MAX_FAILURES, counter.getInt("Failures")))});
             }

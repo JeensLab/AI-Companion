@@ -16,7 +16,9 @@ final class CompanionHunting {
 
     private CompanionFarRange range;
     CompanionFarRange range() {
-        if (range == null) range = new CompanionFarRange(w, CompanionFarRange.BOTH_WAYS, () -> w.gameForFood, () -> true, () -> "", "Рядом никого — поищу подальше.",
+        // For food, and for feathers (chickens hunted not for food: the goal's arrows); what one gave up says nothing of the other.
+        if (range == null) range = new CompanionFarRange(w, CompanionFarRange.BOTH_WAYS, () -> w.gameForFood || w.game == CompanionGame.Kind.CHICKEN, () -> true,
+                () -> w.gameForFood ? "" : "feathers", "Рядом никого — поищу подальше.",
                 () -> "Ищу дичь подальше, добыл " + w.gameKills + " из " + w.gameWanted + ".", () -> "Возвращаюсь с охоты.");
         return range;
     }
@@ -167,7 +169,7 @@ final class CompanionHunting {
     }
 
     /** A spawner within a chunk of him: new ones come out, some within his reach, so a hunt for a drop waits three times as long. */
-    private boolean bySpawner() {
+    boolean bySpawner() {
         var at = w.owner.blockPosition();
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
             var chunk = w.owner.level().getChunk((at.getX() >> 4) + x, (at.getZ() >> 4) + z);

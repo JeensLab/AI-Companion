@@ -189,7 +189,7 @@ final class CompanionStronghold {
 
     void tick(ServerLevel level) {
         var w = course.w;
-        if (w.owner.fighting()) return;
+        if (w.owner.social.fightHolds()) return;
         if (level.getGameTime() - began >= CompanionCourse.LIMIT_SECONDS * 20L) { w.finish(false, "Спускаемся уже двадцать минут, остановился передохнуть. Скажи «веди к крепости» — пойдём дальше."); return; }
         switch (stage) {
             case SEARCH -> search(level);

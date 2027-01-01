@@ -50,6 +50,9 @@ final class CompanionEating {
             "Раны сами не заживают, а еды у меня нет. Поделишься — отъемся.", "Еле стою, и в сумке ни крошки. Мне бы поесть.");
     private long nextHungry;
 
+    /** Said by another already (CompanionCover): not told over again. */
+    void toldHungry(ServerLevel level) { nextHungry = level.getGameTime() + HUNGRY_PAUSE; }
+
     /** Half his health or less with no meal in the bag: the wound does not heal by itself. The task window tells it too (CompanionWhereabouts). */
     static boolean woundedWithoutFood(CompanionEntity c) { return c.getHealth() <= c.getMaxHealth() / 2 && !hasMeal(c); }
 

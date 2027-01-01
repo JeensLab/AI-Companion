@@ -29,6 +29,10 @@ public final class CompanionCrystalCage {
     private static final int TRIES = 3;
     /** Ticks at one crystal's cage in all: a column of twenty takes some three hundred each way. */
     private static final int LONGEST = 20 * 150;
+    /** A try given up this soon laid nothing: no way to a foot of the column from where he is, as up on what was left of the last one. */
+    private static final int AT_ONCE = 20;
+    /** After such a one he looks again in a while, from another side; so many in a row cost no try, a minute of them in all. */
+    private static final int PAUSE = 20 * 5, FREE = 12;
     /** A fall from the column costs its height less three; this much is to be left of him. */
     private static final float SPARE_HEALTH = 2;
 
@@ -38,6 +42,8 @@ public final class CompanionCrystalCage {
     private EndCrystal crystal;
     private Direction side;
     private int worked;
+    /** Tries in a row that laid nothing, no new one before this tick, and the side of the next: another after any that failed. */
+    private int barren, restUntil, turn;
     private boolean raising;
     private final Set<UUID> opened = new HashSet<>();
     private final Map<UUID, Integer> tries = new HashMap<>();
@@ -47,15 +53,21 @@ public final class CompanionCrystalCage {
     /** The player's switch, sent by the client like the others. */
     public static void setOn(CompanionEntity c, boolean on) { c.endCrystals.cage.on = on; }
 
+    /** The player's switch: off, no bar of a cage is his to break. */
+    boolean on() { return on; }
+
     /** Iron bars still keep the arrows out: none he has opened on his side. */
     boolean shut(ServerLevel level, EndCrystal one) { return !opened.contains(one.getUUID()) && caged(level, one); }
 
     /** Iron bars round it, as the game guards two of the ten (SpikeFeature): from its base up three blocks, two to each side. */
     static boolean caged(ServerLevel level, EndCrystal crystal) {
         BlockPos at = crystal.blockPosition();
-        for (BlockPos pos : BlockPos.betweenClosed(at.offset(-2, -1, -2), at.offset(2, 2, 2))) if (level.getBlockState(pos).is(Blocks.IRON_BARS)) return true;
+        for (BlockPos pos : BlockPos.betweenClosed(at.offset(-2, -1, -2), at.offset(2, 2, 2))) if (level.getBlockState(pos).is(Blocks.IRON_BARS) && !theirs(level, pos)) return true;
         return false;
     }
+
+    /** A player set this block down: none of his to break at a crystal, whatever it is made of. Asked before every blow at one. */
+    static boolean theirs(ServerLevel level, BlockPos pos) { return CompanionPlayerBuilds.get(level.getServer()).anyonesPlaced(level).test(pos); }
 
     /** At a cage now. */
     boolean working() { return crystal != null && crystal.isAlive(); }
@@ -66,6 +78,7 @@ public final class CompanionCrystalCage {
     /** Takes the nearest cage he can open, or stays at the one he is at; false when there is none, or he is too hurt for a fall now. */
     boolean take(ServerLevel level, List<EndCrystal> caged) {
         if (working() && caged.contains(crystal) && able(level, crystal)) return true;
+        if (c.tickCount < restUntil) { release(); return false; }
         EndCrystal next = caged.stream().filter(one -> able(level, one) && sound(level, one)).min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
         if (next == null) { release(); return false; }
         crystal = next;
@@ -118,7 +131,7 @@ public final class CompanionCrystalCage {
         BlockPos at = crystal.blockPosition();
         List<Direction> sides = Direction.Plane.HORIZONTAL.stream().filter(way -> height(level, crystal, way) <= c.temporaryPillar.soilCarried())
                 .sorted(Comparator.comparingDouble(way -> c.position().multiply(1, 0, 1).distanceToSqr(at.relative(way, COLUMN).getBottomCenter().multiply(1, 0, 1)))).toList();
-        side = sides.isEmpty() ? Direction.NORTH : sides.get(tries.getOrDefault(crystal.getUUID(), 0) % sides.size());
+        side = sides.isEmpty() ? Direction.NORTH : sides.get(turn % sides.size());
     }
 
     void tick(ServerLevel level) {
@@ -138,6 +151,7 @@ public final class CompanionCrystalCage {
             if (level.getBlockState(cell).is(Blocks.IRON_BARS)) bar = cell;
         }
         if (bar == null) { open(); return; }
+        if (theirs(level, bar)) { failed("a player's"); return; }
         c.getNavigation().stop();
         BlockState state = level.getBlockState(bar);
         c.takeToolForBlock(state);
@@ -152,15 +166,24 @@ public final class CompanionCrystalCage {
 
     private void open() {
         opened.add(crystal.getUUID());
+        barren = turn = 0;
         event("end_crystal_cage_open", "");
         c.endCrystals.say("Решётку выломал. Спущусь и собью.");
         release();
     }
 
     private void failed(String why) {
-        tries.merge(crystal.getUUID(), 1, Integer::sum);
+        turn++;
+        boolean nothing = worked <= AT_ONCE && c.temporaryPillar.supportCount() == 0;
+        if (nothing && barren < FREE) { barren++; restUntil = c.tickCount + PAUSE; }
+        else {
+            if (!nothing) barren = 0;
+            tries.merge(crystal.getUUID(), 1, Integer::sum);
+        }
         event("end_crystal_cage_failed", why);
         release();
+        // A foot looked for and not found is kept for the same cell (CompanionPillarPlan.planCellColumn): from the ground it is another matter.
+        if (nothing && !c.temporaryPillar.isRecovering()) c.temporaryPillar.requestCleanup();
     }
 
     /** Leaves the cage: his column comes down with him, the crystal waits for the next look. */
@@ -174,10 +197,10 @@ public final class CompanionCrystalCage {
     }
 
     /** The player's order: every cage is tried anew. */
-    void ordered() { tries.clear(); }
+    void ordered() { tries.clear(); barren = restUntil = turn = 0; }
 
     /** The fight is over. */
-    void newFight() { release(); opened.clear(); tries.clear(); }
+    void newFight() { release(); opened.clear(); ordered(); }
 
     private void event(String name, String why) {
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), name, "crystal", crystal.blockPosition().toShortString(), "from", c.blockPosition().toShortString(),

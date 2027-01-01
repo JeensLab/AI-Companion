@@ -360,11 +360,21 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      * each tick, on top of what the others have used, so it is neither starved by them nor as dear as a choice.
      */
     Path probe(Set<BlockPos> targets, int accuracy) {
+        return search(targets, accuracy, followRange(1), false, false, probeCap());
+    }
+
+    /** {@link #cross} at the same pace, within the budget it can use so. */
+    CompanionSearch probeCross(Set<BlockPos> targets) {
+        if (targets.isEmpty() || !canUpdatePath()) return null;
+        return step(new Key(Set.copyOf(targets), 1, followRange(1), CompanionMoves.SEA, dig(true) == Dig.OFF ? Dig.OFF : Dig.SOFT), false, probeCap(), level.getGameTime(), budget);
+    }
+
+    private int probeCap() {
         long now = level.getGameTime();
         roll(now);
         // Several searches begun in one tick share the one portion.
         if (probeTick != now) { probeTick = now; probeCap = (int)Math.min(CHOICE_CELLS, tickCells + PROBE_CELLS); }
-        return search(targets, accuracy, followRange(1), false, false, probeCap);
+        return probeCap;
     }
 
     /** {@code whole}: the answer is wanted now: the search goes on to its end whatever this tick's share. */

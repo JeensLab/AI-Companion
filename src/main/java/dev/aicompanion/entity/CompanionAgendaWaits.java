@@ -15,7 +15,8 @@ import java.util.UUID;
 /** The waits of a goal's mine step for food and game, of any step for daylight to look for wood in, and the iron the ore search could not reach (moved out of {@link CompanionAgenda}). */
 final class CompanionAgendaWaits {
     /** A retreat that ends in a rest he cannot take (hurt, nothing to eat) is waited out this many times, a minute each, before it counts as a failure of the mine step. */
-    private static final int GAME_WAITS = 4, HUNGRY_WAITS = 6, HUNGRY_WAIT_TICKS = 20 * 60;
+    private static final int GAME_WAITS = 4, HUNGRY_WAITS = 6;
+    static final int HUNGRY_WAIT_TICKS = 20 * 60;
     /** What the hunt reports when no game of the kind is in range at all (CompanionHunting.finishHunt). */
     private static final String NO_GAME = "больше не нашёл";
     /** The counter that keeps the most portions of ready food seen at a short hunt, as its failure number. */
@@ -92,7 +93,7 @@ final class CompanionAgendaWaits {
             if (goal.foodClimb) { goal.foodClimbs++; goal.reason = ""; }
             return;
         }
-        String why = error != null ? "сбой механики, подробности в журнале диагностики." : CompanionAgenda.reason(outcome.report());
+        String why = error != null ? CompanionAgenda.MECHANICS_FAILURE : CompanionAgenda.reason(outcome.report());
         if (goal.foodClimb) {
             if (handsOverShort(data, goal, c)) return;
             int at = why.indexOf(CLIMB_FAILED);

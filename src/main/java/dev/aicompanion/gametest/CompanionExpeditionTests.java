@@ -490,6 +490,70 @@ public final class CompanionExpeditionTests {
         });
     }
 
+    /** Silk Touch gives the ore block, not a diamond: with a plain pickaxe in the bag too he takes the ore with that one. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 3000)
+    public static void takesTheDiamondWithThePlainPickaxeBesideASilkTouchOne(GameTestHelper h) {
+        CompanionEntity c = rig(h, NO_RING, new ItemStack(Items.STONE_PICKAXE), silkPickaxe(h), new ItemStack(Items.IRON_PICKAXE),
+                new ItemStack(Items.BREAD, 8), new ItemStack(Items.TORCH, 16)).c();
+        h.setBlock(stand(FIRST_ORE_STAND), Blocks.DEEPSLATE_DIAMOND_ORE);
+        long id = start(h, c, 1);
+        h.onEachTick(() -> h.assertTrue(count(c, Items.DEEPSLATE_DIAMOND_ORE) == 0, "Silk Touch took the ore block | " + report(c)));
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(count(c, Items.DIAMOND) >= 1, "No diamond: " + result + " | " + report(c));
+        });
+    }
+
+    /** The plain pickaxe in his left hand counts as well: the two change places, neither is lost. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 3000)
+    public static void takesTheDiamondWithThePlainPickaxeOfHisLeftHand(GameTestHelper h) {
+        CompanionEntity c = rig(h, NO_RING, new ItemStack(Items.STONE_PICKAXE), silkPickaxe(h), new ItemStack(Items.BREAD, 8), new ItemStack(Items.TORCH, 16)).c();
+        c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, new ItemStack(Items.IRON_PICKAXE));
+        h.setBlock(stand(FIRST_ORE_STAND), Blocks.DEEPSLATE_DIAMOND_ORE);
+        long id = start(h, c, 1);
+        h.onEachTick(() -> h.assertTrue(count(c, Items.DEEPSLATE_DIAMOND_ORE) == 0, "Silk Touch took the ore block | " + report(c)));
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(count(c, Items.DIAMOND) >= 1, "No diamond: " + result + " | " + report(c));
+            h.assertTrue(count(c, Items.IRON_PICKAXE) == 2, "Iron pickaxes: " + count(c, Items.IRON_PICKAXE));
+        });
+    }
+
+    /** His only stone pickaxe went to the left hand in that exchange: it is taken back from there for the rock on the way to the second diamond. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 4200)
+    public static void goesOnWithTheStonePickaxeThatWentToHisLeftHand(GameTestHelper h) {
+        CompanionEntity c = rig(h, NO_RING, silkPickaxe(h), new ItemStack(Items.BREAD, 8), new ItemStack(Items.TORCH, 16)).c();
+        c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, new ItemStack(Items.IRON_PICKAXE));
+        h.setBlock(stand(6), Blocks.DEEPSLATE_DIAMOND_ORE);
+        h.setBlock(stand(10), Blocks.DEEPSLATE_DIAMOND_ORE);
+        long id = start(h, c, 2);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(count(c, Items.DIAMOND) >= 2, "No two diamonds: " + result + " | " + report(c));
+            h.assertTrue(count(c, Items.IRON_PICKAXE) == 2 && count(c, Items.STONE_PICKAXE) == 1 && count(c, Items.DEEPSLATE_DIAMOND_ORE) == 0,
+                    "Pickaxes: iron " + count(c, Items.IRON_PICKAXE) + ", stone " + count(c, Items.STONE_PICKAXE));
+        });
+    }
+
+    /** With only a Silk Touch pickaxe for diamonds the trip says so at once, instead of filling the bag with ore and counting none. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 200)
+    public static void asksForAPlainPickaxeWhenTheOnlyOneHasSilkTouch(GameTestHelper h) {
+        CompanionEntity c = rig(h, NO_RING, new ItemStack(Items.STONE_PICKAXE), silkPickaxe(h), new ItemStack(Items.BREAD, 8),
+                new ItemStack(Items.TORCH, 16)).c();
+        long id = start(h, c, 1);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(!result.success() && result.message().contains("Шёлковое касание"), "Result does not name Silk Touch: " + result);
+        });
+    }
+
+    private static ItemStack silkPickaxe(GameTestHelper h) {
+        ItemStack silk = new ItemStack(Items.IRON_PICKAXE);
+        silk.enchant(h.getLevel().registryAccess().holderOrThrow(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH), 1);
+        return silk;
+    }
+
     private static Rig lastPickaxe(GameTestHelper h) {
         Rig r = rig(h, RING_FROM, standard(16));
         ItemStack worn = new ItemStack(Items.STONE_PICKAXE);

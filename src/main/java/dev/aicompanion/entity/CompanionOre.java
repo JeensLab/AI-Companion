@@ -197,6 +197,7 @@ public final class CompanionOre {
     /** A block turns at most three faces to the eye, one per axis: a ray for each. */
     private static final int RAYS_PER_BLOCK = 3;
 
+
     /** One look for ore from one place: {@link #visible} block by block, the caller's nearest first, until {@link #RAYS_PER_LOOK} rays are cast. */
     static final class Look {
         private final ServerLevel level;
