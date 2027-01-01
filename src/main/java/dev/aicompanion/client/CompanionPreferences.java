@@ -48,7 +48,7 @@ public final class CompanionPreferences {
         CompanionMemoryFlow.bind(server, playerId, longTerm);
         CompanionMemoryFlow.shortMurmurs(OpenRouterConfig.SHORT_MURMURS.get());
         long session = OpenRouterClient.generation();
-        long generation = CompanionActionExecutor.currentPlanGeneration();
+        long generation = CompanionActionExecutor.instance().currentPlanGeneration();
         long forgetEpoch = CompanionMemoryView.forgetEpoch();
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
@@ -97,8 +97,8 @@ public final class CompanionPreferences {
                 if (companion.level() == player.level()) {
                     String order = CompanionBuildPlans.takeInterrupted(companion);
                     if (order != null) client.execute(() -> {
-                        if (client.level == clientWorld && generation == CompanionActionExecutor.currentPlanGeneration()
-                                && !CompanionActionExecutor.hasPendingRequests()) CompanionChatScreen.resumeBuild(order, false);
+                        if (client.level == clientWorld && generation == CompanionActionExecutor.instance().currentPlanGeneration()
+                                && !CompanionActionExecutor.instance().hasPendingRequests()) CompanionChatScreen.resumeBuild(order, false);
                     });
                 }
                 companion.setUrgentOrder(OpenRouterConfig.URGENT_ORDER.get());

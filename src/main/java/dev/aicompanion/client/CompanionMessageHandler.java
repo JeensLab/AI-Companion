@@ -220,15 +220,15 @@ final class CompanionMessageHandler {
         if (server == null || client.player == null || client.level == null) return false;
         var playerId = client.player.getUUID();
         var world = client.level;
-        boolean queued = CompanionActionExecutor.tasks().stream().anyMatch(CompanionTaskQueue.View::open);
-        var asked = CompanionActionExecutor.goOnMark();
+        boolean queued = CompanionActionExecutor.instance().tasks().stream().anyMatch(CompanionTaskQueue.View::open);
+        var asked = CompanionActionExecutor.instance().goOnMark();
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
             String answer = player == null ? null : onward ? dev.aicompanion.entity.CompanionGoOn.onward(player, queued)
                     : dev.aicompanion.entity.CompanionGoOn.answer(player, queued);
             client.execute(() -> {
                 if (client.level != world) return;
-                asked.answered(CompanionActionExecutor.goOnMark(), trace, answer, said -> {
+                asked.answered(CompanionActionExecutor.instance().goOnMark(), trace, answer, said -> {
                     CompanionDiagnostics.event(trace, "message_route", "route", "local_go_on");
                     OpenRouterClient.recordLocalExchange(text, said);
                     addVoiceReply(said, trace, "local_go_on");

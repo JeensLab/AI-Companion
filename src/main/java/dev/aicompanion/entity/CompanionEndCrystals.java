@@ -282,7 +282,7 @@ public final class CompanionEndCrystals {
                     : CompanionActionResult.blocked(("Дай лук и стрелы: кристаллы сбивать нечем. " + need(level, standing, shut)).strip());
         }
         if (caged > 0 && cage.can(level, shut)) { toldCage = true; toldCaged = false; return CompanionActionResult.ok("Остались в клетках: залезу, выломаю решётку и собью." + after + guard); }
-        if (caged > 0) { toldCaged = true; return CompanionActionResult.blocked(cagedLine(caged) + cageWants(level, shut) + (after.isEmpty() ? " Потом возьмусь за дракона." : after) + guard); }
+        if (caged > 0) { toldCaged = true; return CompanionActionResult.blocked(cagedLine(caged) + (after.isEmpty() ? " Потом возьмусь за дракона." : after) + guard); }
         if (!off.isEmpty()) return CompanionActionResult.blocked(off.strip());
         if (dragon.on() && bow) return CompanionActionResult.ok("Бью дракона!" + guard);
         return sword ? CompanionActionResult.ok("Сядет на портал — порублю." + (dragon.on() ? " Дашь лук и стрелы — буду и стрелять." : "") + guard)
@@ -368,10 +368,10 @@ public final class CompanionEndCrystals {
         return crystal.isAlive() && crystal.showsBottom() && !crystal.isInvulnerable();
     }
 
-    /** « Или дай кирку и блоки на столб: 12 — залезу сам.»: only what he lacks, a meal when it is his wounds alone, and nothing when it is not his to do. */
+    /** « Дашь кирку и блоки на столб: 12 — залезу сам.»: only what he lacks, and nothing when it is not his to do. */
     private String cageWants(ServerLevel level, List<EndCrystal> caged) {
         String wants = cage.wants(level, caged);
-        return wants == null ? "" : " Или дай " + (wants.isEmpty() ? "поесть" : wants) + " — залезу сам.";
+        return wants == null || wants.isEmpty() ? "" : " Или дай " + wants + " — залезу сам.";
     }
 
     private static String cagedLine(int count) {

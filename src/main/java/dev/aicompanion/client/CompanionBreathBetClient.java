@@ -38,14 +38,14 @@ public final class CompanionBreathBetClient {
         if (now % 20 != 0 || !session.due(now, OpenRouterConfig.UNDERWATER_BET_MINUTES.get()) || !quiet.getAsBoolean() || player.isInWater() || speaker.isInWater()
                 || speaker.distanceToSqr(player) > 12 * 12 || speaker.isVisiblyBusy() || speaker.isGatheringTask() || speaker.fighting()
                 || speaker.campfirePose() != dev.aicompanion.entity.CompanionCampfire.STANDING
-                || CompanionActionExecutor.hasPendingRequests()) return false;
+                || CompanionActionExecutor.instance().hasPendingRequests()) return false;
         session.checked(now);
         if (!CompanionFishing.waterNearby(client.level, player.blockPosition())) return false;
         CompanionChatScreen.autonomousReply(OFFERS.get(ThreadLocalRandom.current().nextInt(OFFERS.size())),
                 dev.aicompanion.CompanionDiagnostics.newTrace(), CompanionVoiceAudio.audible(speaker));
         session.offered(now);
         asker = speaker.getUUID();
-        generation = CompanionActionExecutor.currentPlanGeneration();
+        generation = CompanionActionExecutor.instance().currentPlanGeneration();
         return true;
     }
 
@@ -54,7 +54,7 @@ public final class CompanionBreathBetClient {
         var level = Minecraft.getInstance().level;
         if (level == null || !session.waiting(level.getGameTime())) return null;
         var speaker = CompanionVoiceAudio.speaker();
-        if (speaker == null || !speaker.getUUID().equals(asker) || generation != CompanionActionExecutor.currentPlanGeneration()) {
+        if (speaker == null || !speaker.getUUID().equals(asker) || generation != CompanionActionExecutor.instance().currentPlanGeneration()) {
             session.cancel();
             return null;
         }

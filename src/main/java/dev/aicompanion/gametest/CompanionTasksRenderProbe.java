@@ -54,28 +54,28 @@ public final class CompanionTasksRenderProbe {
         switch (phase++) {
             case 0 -> {
                 mc.options.guiScale().set(3);mc.resizeDisplay();mc.setScreen(null);
-                CompanionActionExecutor.execute(List.of(new PlannedAction("wait",600,1),new PlannedAction("craft_item",0,1,"minecraft:chest")));
-                CompanionActionExecutor.execute(List.of(new PlannedAction("gather_stone",0,16),new PlannedAction("craft_item",0,1,"minecraft:stone_pickaxe")));
-                CompanionActionExecutor.execute(List.of(new PlannedAction("craft_item",0,1,"minecraft:iron_axe")));
-                CompanionActionExecutor.execute(List.of(new PlannedAction("build_house",0,1)));
+                CompanionActionExecutor.instance().execute(List.of(new PlannedAction("wait",600,1),new PlannedAction("craft_item",0,1,"minecraft:chest")));
+                CompanionActionExecutor.instance().execute(List.of(new PlannedAction("gather_stone",0,16),new PlannedAction("craft_item",0,1,"minecraft:stone_pickaxe")));
+                CompanionActionExecutor.instance().execute(List.of(new PlannedAction("craft_item",0,1,"minecraft:iron_axe")));
+                CompanionActionExecutor.instance().execute(List.of(new PlannedAction("build_house",0,1)));
                 KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_J));
             }
             case 1 -> {
                 check(mc.screen instanceof CompanionTasksScreen,"J did not open task interface");
-                var task=CompanionActionExecutor.tasks().stream().filter(t->t.status()==CompanionTaskQueue.Status.QUEUED).findFirst().orElseThrow();
+                var task=CompanionActionExecutor.instance().tasks().stream().filter(t->t.status()==CompanionTaskQueue.Status.QUEUED).findFirst().orElseThrow();
                 chosen=task.id();
                 int panel=Math.min(740,mc.screen.width-24),left=(mc.screen.width-panel)/2;
                 mc.screen.mouseClicked(left+40,135+36+10,0);
                 press(mc,"Приоритет:");
-                check(CompanionActionExecutor.tasks().stream().anyMatch(t->t.id()==chosen&&t.priority()==2),"Priority button did not change real queue");
+                check(CompanionActionExecutor.instance().tasks().stream().anyMatch(t->t.id()==chosen&&t.priority()==2),"Priority button did not change real queue");
             }
             case 2 -> shot(mc,"oleg-tasks-normal.png");
             case 3 -> { mc.options.guiScale().set(4);mc.resizeDisplay(); }
             case 4 -> shot(mc,"oleg-tasks-compact.png");
             case 5 -> {
                 press(mc,"Отменить");
-                check(CompanionActionExecutor.tasks().stream().anyMatch(t->t.id()==chosen&&t.status()==CompanionTaskQueue.Status.CANCELLED),"Cancel button did not cancel selected request");
-                check(CompanionActionExecutor.tasks().stream().filter(t->t.status()==CompanionTaskQueue.Status.QUEUED).count()==2,"Cancel damaged other requests");
+                check(CompanionActionExecutor.instance().tasks().stream().anyMatch(t->t.id()==chosen&&t.status()==CompanionTaskQueue.Status.CANCELLED),"Cancel button did not cancel selected request");
+                check(CompanionActionExecutor.instance().tasks().stream().filter(t->t.status()==CompanionTaskQueue.Status.QUEUED).count()==2,"Cancel damaged other requests");
                 press(mc,"Полный отчёт");
                 press(mc,"Краткий итог");
                 mc.options.guiScale().set(3);mc.resizeDisplay();press(mc,"Инвентарь");
@@ -93,7 +93,7 @@ public final class CompanionTasksRenderProbe {
             case 9 -> {
                 press(mc,"Задачи");
                 check(mc.screen instanceof CompanionTasksScreen,"Chat tab did not return to tasks");
-                CompanionActionExecutor.cancelPendingPlans();
+                CompanionActionExecutor.instance().cancelPendingPlans();
                 // Diamond gear is done, so the first milestone to work on is the food stock; "wait" holds the goal for the shots.
                 onServer(mc,(player,oleg) -> {
                     oleg.clearContent();
@@ -138,7 +138,7 @@ public final class CompanionTasksRenderProbe {
                 check(mc.screen.children().stream().noneMatch(w->w instanceof Button b&&b.getMessage().getString().startsWith("Цель:")),"The cancelled goal is still listed");
                 mc.screen.keyPressed(GLFW.GLFW_KEY_J,0,0);
                 check(mc.screen==null,"J did not close task interface");
-                CompanionActionExecutor.cancelPendingPlans();
+                CompanionActionExecutor.instance().cancelPendingPlans();
                 AICompanionMod.LOGGER.info("TASKS_UI_PROBE_PASSED: J open/close, actual priority, selective cancellation, full/brief report, compact layout, inventory close and tabs, long goal tree with defer/resume/cancel");
                 mc.stop();
             }

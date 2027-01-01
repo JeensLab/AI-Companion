@@ -260,7 +260,7 @@ public final class CompanionDeathDialogClientProbe {
 
     private static boolean guideCompleted(int number, GlobalPos selected) throws ReflectiveOperationException {
         check(chatCount("Меток пока нет") == 0, "The chat intercepted death guidance as a named marker");
-        var task = CompanionActionExecutor.tasks().stream().filter(candidate -> candidate.id() > previousTask
+        var task = CompanionActionExecutor.instance().tasks().stream().filter(candidate -> candidate.id() > previousTask
                 && candidate.steps().getFirst().type().equals("guide_death")).findFirst().orElse(null);
         if (task == null) return false;
         check(task.steps().getFirst().count() == number, "Task selected the wrong death");
@@ -271,7 +271,7 @@ public final class CompanionDeathDialogClientProbe {
     }
 
     private static long lastTask() {
-        return CompanionActionExecutor.tasks().stream().mapToLong(CompanionTaskQueue.View::id).max().orElse(0);
+        return CompanionActionExecutor.instance().tasks().stream().mapToLong(CompanionTaskQueue.View::id).max().orElse(0);
     }
 
     private static long chatCount(String text) throws ReflectiveOperationException {

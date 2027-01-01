@@ -526,10 +526,10 @@ public final class CompanionGoOnTests {
 
     /** The command of the words with the server's sign read for this player, as the client reads it. */
     private static PlannedAction onward(ServerPlayer player, String said) {
-        var before = CompanionWorkCommands.dragonGoal;
+        var before = CompanionWorkCommands.workContext();
         try {
-            CompanionWorkCommands.dragonGoal = () -> CompanionAgenda.dragonGoal(player.getUUID());
+            CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withDragonGoal(() -> CompanionAgenda.dragonGoal(player.getUUID())));
             return word(said);
-        } finally { CompanionWorkCommands.dragonGoal = before; }
+        } finally { CompanionWorkCommands.useWorkContext(before); }
     }
 }

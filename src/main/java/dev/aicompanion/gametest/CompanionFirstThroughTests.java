@@ -210,10 +210,10 @@ public final class CompanionFirstThroughTests {
 
     @GameTest(template = "empty", timeoutTicks = 20)
     public static void goingInTogetherNeedsAnActualPortalOrItsName(GameTestHelper h) {
-        var before = CompanionWorkCommands.portalNear;
+        var before = CompanionWorkCommands.workContext();
         try {
             for (boolean near : new boolean[]{false, true}) {
-                CompanionWorkCommands.portalNear = () -> near;
+                CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withPortalNear(() -> near));
                 for (String phrase : new String[] {"заходим", "Олег, заходим!", "Давай, заходим."}) {
                     String order = CompanionLocalCommands.route(phrase, "Олег");
                     h.assertTrue(near ? "companion enter_portal".equals(order) : order == null || !order.startsWith("companion enter_portal"),
@@ -226,21 +226,21 @@ public final class CompanionFirstThroughTests {
                 h.assertValueEqual(CompanionLocalCommands.route("Олег, заходим в портал Края", "Олег"), "companion enter_portal end", "End");
                 h.assertValueEqual(CompanionLocalCommands.route("заходим в Незер", "Олег"), "companion enter_portal nether", "Nether");
             }
-        } finally { CompanionWorkCommands.portalNear = before; }
+        } finally { CompanionWorkCommands.useWorkContext(before); }
         h.succeed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 20)
     public static void thePhrasesThatSendHimFirst(GameTestHelper h) {
-        var before = CompanionWorkCommands.portalNear;
+        var before = CompanionWorkCommands.workContext();
         try {
             for (boolean near : new boolean[] {true, false}) {
-                CompanionWorkCommands.portalNear = () -> near;
+                CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withPortalNear(() -> near));
                 for (String phrase : new String[] {"Олег, заходи первым", "давай ты первый", "иди первым", "ты первым, пожалуйста", "зайди туда первым"})
                     h.assertTrue("companion enter_portal".equals(CompanionLocalCommands.route(phrase, "Олег")) == near, "«" + phrase + "», a portal near " + near + ": " + CompanionLocalCommands.route(phrase, "Олег"));
                 h.assertTrue(!"companion enter_portal".equals(CompanionLocalCommands.route("не заходи первым", "Олег")), "«Не заходи первым» sent him in");
             }
-        } finally { CompanionWorkCommands.portalNear = before; }
+        } finally { CompanionWorkCommands.useWorkContext(before); }
         h.assertValueEqual(CompanionLocalCommands.route("заходи первым в портал", "Олег"), "companion enter_portal", "«заходи первым в портал»");
         for (String phrase : new String[] {"зайди в портал края", "прыгай в портал в край", "заходи в край первым", "иди в энд"})
             h.assertValueEqual(CompanionLocalCommands.route(phrase, "Олег"), "companion enter_portal end", "«" + phrase + "»");

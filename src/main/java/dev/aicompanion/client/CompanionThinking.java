@@ -29,7 +29,7 @@ final class CompanionThinking {
      * or «забудь всё», or before «стоп» or another order of the player's that drops pending plans, is thrown away when it comes.
      */
     private record Asked(long at, long session, long sent) {
-        boolean heard() { return session == OpenRouterClient.generation() && CompanionActionExecutor.stands(sent); }
+        boolean heard() { return session == OpenRouterClient.generation() && CompanionActionExecutor.instance().stands(sent); }
     }
 
     private static final ArrayDeque<Asked> ASKED = new ArrayDeque<>();
@@ -37,7 +37,7 @@ final class CompanionThinking {
 
     /** A request of the player joins the model queue. */
     static void asked() {
-        Asked asked = new Asked(Util.getMillis(), OpenRouterClient.generation(), CompanionActionExecutor.messageSent());
+        Asked asked = new Asked(Util.getMillis(), OpenRouterClient.generation(), CompanionActionExecutor.instance().messageSent());
         ASKED.addLast(asked);
         // Ticket 40: a model answer is ~2 s of silence; when this one is slow, a short «хм» in his voice fills it.
         // The filler is a nicety: whatever goes wrong with it must not keep the request from the model.

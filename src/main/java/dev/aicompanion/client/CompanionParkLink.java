@@ -295,7 +295,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         if (bound.server() == null || bound.playerId() == null)
             return CompletableFuture.failedFuture(new IllegalStateException("Для действий компаньона нужен открытый одиночный мир."));
         if (mealRun != null && !mealRun.isDone()) {
-            CompanionDiagnostics.event(trace, "duplicate_plan_rejected", "actions", actions, "reason", "meal_in_flight");
+            CompanionDiagnostics.event(trace, dev.aicompanion.CompanionPlanText.DUPLICATE_EVENT, "actions", actions, "reason", "meal_in_flight");
             // The same words again are the same order; another one is told it has to wait.
             if (actions.equals(mealAsked)) return CompletableFuture.completedFuture("");
             return CompletableFuture.completedFuture("eat_food".equals(mealAsked.getFirst().type()) ? "Сначала доем." : "Сначала допью.");

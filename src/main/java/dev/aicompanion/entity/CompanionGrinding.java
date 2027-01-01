@@ -60,8 +60,20 @@ public final class CompanionGrinding {
     private boolean ownTried;
     /** What the order was taken for: copies without wear of the enchanted things he carried then. */
     private List<ItemStack> ordered = List.of();
+    /** The step type this work answers. */
+    public static final String ACTION = "disenchant_item";
+    /** The prefix of the internal unsaid markers carried in the step's slot; the model's plans never write one. */
+    public static final String MARKER_PREFIX = "grind:";
     /** What a model's plan left unsaid, carried in its step's slot: the thing's own material, its kind, or one is named elsewhere. */
-    public static final String UNNAMED = "grind:unnamed", BARE = "grind:bare", ASK = "grind:ask";
+    public static final String UNNAMED = MARKER_PREFIX + "unnamed", BARE = MARKER_PREFIX + "bare", ASK = MARKER_PREFIX + "ask";
+
+    /** Whether the step's slot is a legitimate disenchant_item value: «auto» or one of the internal unsaid markers. */
+    public static boolean unsaid(String slot) {
+        return "auto".equals(slot) || ASK.equals(slot) || BARE.equals(slot) || UNNAMED.equals(slot);
+    }
+
+    /** Whether the slot is one of the internal markers, which only a disenchant_item step may carry. */
+    public static boolean marker(String slot) { return slot != null && slot.startsWith(MARKER_PREFIX); }
     /** Every thing a grindstone takes: what {@link #BARE} looks through. */
     static final String ANY = "*";
 

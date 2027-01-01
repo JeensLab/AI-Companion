@@ -391,7 +391,7 @@ public final class CompanionSites {
             int far = (int) Math.round(course.line(portal));
             owner.workStatus("Веду к порталу: " + CompanionWorkItems.blocks(far) + ", направление — " + course.side() + ".");
         }
-        if (noWay || owner.social.fightHolds() || far(owner.getX(), owner.getZ()) > LAST_STEPS && !roundAbout(level)) return false;
+        if (noWay || owner.social.fightHolds() || far(owner.getX(), owner.getZ()) > LAST_STEPS) return false;
         if (climb.on()) {
             // Between two rescues the player left behind is waited for as on the rest of the walk, with nothing meant meanwhile.
             var player = owner.getOwnerPlayer();
@@ -409,17 +409,6 @@ public final class CompanionSites {
         if (step == CompanionTravel.Step.NEAR) { course.w.route.legsEnd(true); course.w.finish(true, CompanionPortalBuild.LED); }
         else if (step == CompanionTravel.Step.FAILED || climb.wanders(portal)) { course.w.route.legsEnd(false); noWay = !climb.begin(level, portal, false); }
         return true;
-    }
-
-    /**
-     * The whole way to the portal, found near it, bends farther off than that (from a plateau over it, down by its side): walked to its end all the same.
-     * Left there, the walk took him back to over the portal, and so to and fro for four minutes (game 1.01). Not with the player left behind.
-     */
-    private boolean roundAbout(ServerLevel level) {
-        var owner = course.w.owner;
-        var player = owner.getOwnerPlayer();
-        return !climb.on() && portal.equals(owner.travel().goal()) && owner.travel().wholeWay()
-                && (player == null || player.level() != level || !course.lags(player.getX(), player.getZ(), course.along()));
     }
 
     /** Before the walk's own tick; true when it took the tick: the map is read, there is none, he is there. */

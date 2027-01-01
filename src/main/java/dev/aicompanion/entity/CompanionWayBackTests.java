@@ -53,18 +53,18 @@ public final class CompanionWayBackTests {
     /** By a frame of the End «веди к порталу» is not this walk; outside the Nether «выведи из незера» is not. */
     @GameTest(template = "empty")
     public static void theWayBackIsNotHeardWhereItIsNotMeant(GameTestHelper h) {
-        var frame = CompanionWorkCommands.endFrameNear;
-        var outside = CompanionWorkCommands.outsideNether;
+        var frame = CompanionWorkCommands.workContext();
+        var outside = CompanionWorkCommands.workContext();
         try {
-            CompanionWorkCommands.endFrameNear = () -> true;
-            CompanionWorkCommands.outsideNether = () -> true;
+            CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withEndFrameNear(() -> true));
+            CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withOutsideNether(() -> true));
             for (String said : new String[]{"веди к порталу", "выведи из незера"}) {
                 String routed = CompanionLocalCommands.route(said, "Олег");
                 h.assertTrue(routed == null || !routed.contains("walk_heading"), "«" + said + "» routed as " + routed);
             }
         } finally {
-            CompanionWorkCommands.endFrameNear = frame;
-            CompanionWorkCommands.outsideNether = outside;
+            CompanionWorkCommands.useWorkContext(frame);
+            CompanionWorkCommands.useWorkContext(outside);
         }
         h.succeed();
     }

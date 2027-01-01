@@ -29,7 +29,7 @@ final class CompanionWhereGoingClient {
                 if (client.level != world) return;
                 // The server has no data for the question about the road: the model answers, nothing is made up.
                 if (CompanionRoad.ASK_MODEL.equals(result.message())) {
-                    CompanionChatScreen.askModel(text, trace, CompanionActionExecutor.askedNow(), CompanionChatScreen.deathTurn());
+                    CompanionChatScreen.askModel(text, trace, CompanionActionExecutor.instance().askedNow(), CompanionChatScreen.deathTurn());
                     return;
                 }
                 OpenRouterClient.recordLocalExchange(text, result.message());

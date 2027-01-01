@@ -355,9 +355,9 @@ public final class CompanionShieldCoverTests {
                 s.order(ORDER);
                 h.assertTrue(s.c.isProtecting(), "No guard after the order");
             } else if (h.getTick() % 40 == 21) {
-                CompanionWorkCommands.guardingNear = () -> CompanionWorkCommands.guards(h.getLevel(), s.player.position());
+                CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withGuardingNear(() -> CompanionWorkCommands.guards(h.getLevel(), s.player.position())));
                 s.order(ends.get(turn));
-                CompanionWorkCommands.guardingNear = () -> false;
+                CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withGuardingNear(() -> false));
                 h.assertTrue(!s.c.isProtecting(), "Still guarding after " + ends.get(turn));
                 h.assertTrue(ends.get(turn).endsWith("стой") != s.c.isFollowing(), "Wrong mode after " + ends.get(turn));
             }
@@ -637,7 +637,7 @@ public final class CompanionShieldCoverTests {
     /** Only the whole request is the order. */
     @GameTest(template = "tall_tree", batch = "shield_cover")
     public static void onlyAWholeRequestIsTheOrder(GameTestHelper h) {
-        CompanionWorkCommands.guardingNear = () -> false;
+        CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withGuardingNear(() -> false));
         for (String yes : List.of("прикрой меня", "Олег, прикрой меня!", "прикрой щитом", "закрой меня щитом", "прикрывай меня", "ну прикрой меня щитом, пожалуйста",
                 "прикрой меня от скелетов", "прикрой меня, Олег"))
             h.assertTrue("companion guard shield".equals(CompanionLocalCommands.route(yes, "Олег")), yes + " -> " + CompanionLocalCommands.route(yes, "Олег"));

@@ -97,7 +97,7 @@ public final class CompanionAmbientClient {
         boolean travelling = now < travelUntil, working = speaker.isGatheringTask();
         if (travelling || working || idleSince > now) idleSince = now;
         boolean underground = player.getY() < client.level.getSeaLevel() - 4 && !client.level.canSeeSky(player.blockPosition());
-        return CompanionConversation.scene(speaker.fighting() || CompanionWorkCommands.dragonFight.getAsBoolean(), underground, travelling, working, now - idleSince);
+        return CompanionConversation.scene(speaker.fighting() || CompanionWorkCommands.workContext().dragonFight().getAsBoolean(), underground, travelling, working, now - idleSince);
     }
     /**
      * His own topic, word for word, no model request to start talking. The topics are his memory of the player, kept in the world:
@@ -170,7 +170,7 @@ public final class CompanionAmbientClient {
     /** Sampled by the ordinary preference sync. The server only gets the identity, never a story to play later. */
     static UUID approachForJoke() {
         if (!OpenRouterConfig.JOKES.get() || !jokes.available(now(), OpenRouterConfig.JOKE_INTERVAL_MINUTES.get())
-                || conversation.urgentPending(now()) != 0 || CompanionActionExecutor.hasPendingRequests()) return null;
+                || conversation.urgentPending(now()) != 0 || CompanionActionExecutor.instance().hasPendingRequests()) return null;
         var speaker = CompanionVoiceAudio.speaker();
         if (speaker == null || !speaker.getUUID().equals(companion) || CompanionVoiceAudio.audible(speaker)
                 || !speaker.isRoaming() && !speaker.isFollowing() || !quietForJoke(speaker)) return null;
@@ -199,7 +199,7 @@ public final class CompanionAmbientClient {
         var client = Minecraft.getInstance();
         var speaker = CompanionVoiceAudio.speaker();
         if (client.level != world || speaker == null || !speaker.getUUID().equals(fishingSpeaker)
-                || fishingGeneration != CompanionActionExecutor.currentPlanGeneration()) fishing.cancel();
+                || fishingGeneration != CompanionActionExecutor.instance().currentPlanGeneration()) fishing.cancel();
         fishingSpeaker = null;
         return fishing.answer(text, now());
     }
@@ -210,7 +210,7 @@ public final class CompanionAmbientClient {
         CompanionChatScreen.autonomousReply(text, dev.aicompanion.CompanionDiagnostics.newTrace(), CompanionVoiceAudio.audible(speaker));
         fishing.offered(now(), OpenRouterConfig.FISHING_INVITE_MINUTES.get(), java.util.concurrent.ThreadLocalRandom.current().nextInt());
         fishingSpeaker = speaker.getUUID();
-        fishingGeneration = CompanionActionExecutor.currentPlanGeneration();
+        fishingGeneration = CompanionActionExecutor.instance().currentPlanGeneration();
         return true;
     }
 
@@ -232,7 +232,7 @@ public final class CompanionAmbientClient {
                 && now() >= travelUntil
                 && conversation.revision() == revision && conversation.ready(now()) && conversation.canAskQuestion()
                 && conversation.urgentPending(now()) == 0 && !conversation.newObservation(speaker.socialSequence())
-                && !busy() && !CompanionSpeech.isSpeaking() && !CompanionActionExecutor.hasPendingRequests()
+                && !busy() && !CompanionSpeech.isSpeaking() && !CompanionActionExecutor.instance().hasPendingRequests()
                 && speaker.distanceToSqr(client.player) <= range * range && !speaker.isGatheringTask()
                 && !speaker.isVisiblyBusy() && !speaker.fighting() && safe(speaker);
     }

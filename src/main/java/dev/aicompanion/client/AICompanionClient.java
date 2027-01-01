@@ -81,6 +81,7 @@ public final class AICompanionClient {
     static boolean recordingSpeech() { return PUSH_TO_TALK.isDown(); }
 
     public AICompanionClient(IEventBus modEventBus, ModContainer modContainer) {
+        CompanionActionExecutor.install(CompanionActionExecutor.createDefault());
         modContainer.registerExtensionPoint(IConfigScreenFactory.class,
                 (minecraft, parent) -> new CompanionSettingsScreen(parent));
         modEventBus.addListener(this::registerKeyMappings);
@@ -93,42 +94,44 @@ public final class AICompanionClient {
         NeoForge.EVENT_BUS.addListener(CompanionHealthPlate::draw);
         NeoForge.EVENT_BUS.addListener(CompanionDreamHearts::render);
         // The dragon's bar is the only one of the game's with the fog, and hangs from its fight to its death.
-        CompanionWorkCommands.dragonFight = () -> Minecraft.getInstance().gui.getBossOverlay().shouldCreateWorldFog();
-        CompanionWorkCommands.dragonGoal = () -> {
-            var player = Minecraft.getInstance().player;
-            return player != null && dev.aicompanion.entity.CompanionAgenda.dragonGoal(player.getUUID());
-        };
-        CompanionWorkCommands.giftOpen = () -> {
-            var player = Minecraft.getInstance().player;
-            return player != null && dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get() && dev.aicompanion.entity.CompanionToolGift.open(player.getUUID());
-        };
-        // The router asks only on a bare «активируй портал»: the client's world round the player, once per such phrase.
-        CompanionWorkCommands.endFrameNear = () -> {
-            Minecraft client = Minecraft.getInstance();
-            return client.level != null && client.player != null
-                    && dev.aicompanion.entity.CompanionEndPortal.frameNear(client.level, client.player.blockPosition());
-        };
-        CompanionWorkCommands.outsideNether = () -> {
-            Minecraft client = Minecraft.getInstance();
-            return client.level != null && client.level.dimension() != net.minecraft.world.level.Level.NETHER;
-        };
-        CompanionWorkCommands.guardingNear = () -> {
-            Minecraft client = Minecraft.getInstance();
-            return client.level != null && client.player != null && CompanionWorkCommands.guards(client.level, client.player.position());
-        };
+        CompanionWorkCommands.useWorkContext(new WorkContext(
+                () -> Minecraft.getInstance().gui.getBossOverlay().shouldCreateWorldFog(),
+                () -> {
+                    var player = Minecraft.getInstance().player;
+                    return player != null && dev.aicompanion.entity.CompanionAgenda.dragonGoal(player.getUUID());
+                },
+                () -> {
+                    Minecraft client = Minecraft.getInstance();
+                    return client.level != null && client.player != null && CompanionWorkCommands.guards(client.level, client.player.position());
+                },
+                () -> !OpenRouterConfig.SPEC.isLoaded() || OpenRouterConfig.SHIELD_COVER.get(),
+                // The router asks only on a bare «активируй портал»: the client's world round the player, once per such phrase.
+                () -> {
+                    Minecraft client = Minecraft.getInstance();
+                    return client.level != null && client.player != null
+                            && dev.aicompanion.entity.CompanionEndPortal.frameNear(client.level, client.player.blockPosition());
+                },
+                () -> {
+                    Minecraft client = Minecraft.getInstance();
+                    return client.level != null && client.level.dimension() != net.minecraft.world.level.Level.NETHER;
+                },
+                () -> {
+                    Minecraft client = Minecraft.getInstance();
+                    return client.level != null && client.player != null
+                            && dev.aicompanion.entity.CompanionEndPortal.portalNear(client.level, client.player.blockPosition());
+                },
+                () -> {
+                    var player = Minecraft.getInstance().player;
+                    return player != null && dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get() && dev.aicompanion.entity.CompanionToolGift.open(player.getUUID());
+                }));
         CompanionGestureCommands.playerInBoat = () -> {
             var player = Minecraft.getInstance().player;
             return player != null && player.getVehicle() instanceof net.minecraft.world.entity.vehicle.Boat;
         };
-        CompanionWorkCommands.portalNear = () -> {
-            Minecraft client = Minecraft.getInstance();
-            return client.level != null && client.player != null
-                    && dev.aicompanion.entity.CompanionEndPortal.portalNear(client.level, client.player.blockPosition());
-        };
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
         NeoForge.EVENT_BUS.addListener(this::onLoggingIn);
         NeoForge.EVENT_BUS.addListener(this::onLoggingOut);
-        CompanionRoadSpeech.idle = () -> !OpenRouterClient.isBusy() && CompanionActionExecutor.tasks().stream().noneMatch(CompanionTaskQueue.View::open);
+        CompanionRoadSpeech.idle = () -> !OpenRouterClient.isBusy() && CompanionActionExecutor.instance().tasks().stream().noneMatch(CompanionTaskQueue.View::open);
         // What the sound engine really streams for the evening: the ground truth behind the tune's log lines.
         NeoForge.EVENT_BUS.addListener(CompanionCampfireAudio::streamed);
         // The game's own music is refused while the guitar sounds, not only the track it started with.
@@ -220,7 +223,7 @@ public final class AICompanionClient {
             var server = minecraft.getSingleplayerServer();
             // Through a portal the orders go on (the server works on with the player elsewhere); only leaving the world drops them.
             if (CompanionParkLink.leavesWorld(previousServer, server, minecraft.level != null))
-                CompanionActionExecutor.cancelPendingPlans("", "world_changed");
+                CompanionActionExecutor.instance().cancelPendingPlans("", "world_changed");
             previousServer = server;
             CompanionSpeech.resetPlaybackQueue();
             CompanionCampfireAudio.forget();
@@ -253,7 +256,7 @@ public final class AICompanionClient {
                 recordingListener = listener;
                 recordingKey = listener == SpeechListener.OPENROUTER ? openRouterKey : speechKey;
                 recordedActivityQuestion = CompanionActivityClient.question();
-                recordedAt = CompanionActionExecutor.beginRecording();
+                recordedAt = CompanionActionExecutor.instance().beginRecording();
                 MicrophoneRecorder.start();
             }
         } else if (!pushToTalkDown && recordingListener != null) {

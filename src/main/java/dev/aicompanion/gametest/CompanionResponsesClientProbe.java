@@ -83,13 +83,13 @@ public final class CompanionResponsesClientProbe {
                     turn++; ask(mc, "Подойди ко мне, пожалуйста.");
                 } else {
                     check(reply.actions().size() == 1 && reply.actions().getFirst().type().equals("come"), "No native come plan");
-                    taskBefore = CompanionActionExecutor.tasks().stream().mapToLong(CompanionTaskQueue.View::id).max().orElse(0);
-                    execution = CompanionActionExecutor.execute(reply.actions()); stage = 2;
+                    taskBefore = CompanionActionExecutor.instance().tasks().stream().mapToLong(CompanionTaskQueue.View::id).max().orElse(0);
+                    execution = CompanionActionExecutor.instance().execute(reply.actions()); stage = 2;
                 }
             } else if (stage == 2) {
                 if (!execution.isDone()) return;
                 execution.join();
-                check(CompanionActionExecutor.tasks().stream().anyMatch(task -> task.id() > taskBefore && task.status() == CompanionTaskQueue.Status.COMPLETED
+                check(CompanionActionExecutor.instance().tasks().stream().anyMatch(task -> task.id() > taskBefore && task.status() == CompanionTaskQueue.Status.COMPLETED
                         && task.steps().getFirst().type().equals("come")), "Queue did not complete the plan");
                 serverCheck = new CompletableFuture<>(); var result = serverCheck; var id = mc.player.getUUID();
                 mc.getSingleplayerServer().execute(() -> {

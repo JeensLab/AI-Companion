@@ -191,7 +191,7 @@ public final class CompanionLocalCommands {
                 return portalDestination(entry);
             if (entry.matches("(?U)(?:давай[\\s,]+)?(?:заходим|(?:ты\\s+)?(?:(?:зайди|заходи|войди|входи|иди|проходи|прыгай|прыгни)"
                     + "\\s+(?:туда\\s+)?первым|(?<=ты\\s)первы[йм]))(?:[\\s,]+пожалуйста)?[\\s.!]*")
-                    && CompanionWorkCommands.portalNear.getAsBoolean()) return "companion enter_portal";
+                    && CompanionWorkCommands.workContext().portalNear().getAsBoolean()) return "companion enter_portal";
         }
         String drink = CompanionDrinkCommands.route(normalized, companionName);
         if (drink != null) return drink;
@@ -240,7 +240,7 @@ public final class CompanionLocalCommands {
                 && (!heading.endsWith(" fortress") || marker.toLowerCase(java.util.Locale.ROOT).matches("(?sU).*(?:адск|незер|\\bад[ау]?\\b).*"))))
                 && !(heading.endsWith(" portal") && normalized.contains("портал") && markersEnabled && markers.stream().anyMatch(name -> name.toLowerCase(java.util.Locale.ROOT).contains("портал")))
                 // «Веди к порталу» by a frame of the End is about that one; «выведи из незера» said outside it is no walk into a portal.
-                && !(heading.endsWith(" portal") && (normalized.contains("портал") ? CompanionWorkCommands.endFrameNear : CompanionWorkCommands.outsideNether).getAsBoolean())) return heading;
+                && !(heading.endsWith(" portal") && (normalized.contains("портал") ? CompanionWorkCommands.workContext().endFrameNear() : CompanionWorkCommands.workContext().outsideNether()).getAsBoolean())) return heading;
         normalized = stopWords;
         if (normalized.matches("(?sU).*\\b(стоп|отмена|отмени|остановись)\\b.*")
                 || normalized.contains("перестань рубить") || normalized.contains("прекрати рубить")
@@ -261,7 +261,7 @@ public final class CompanionLocalCommands {
         var goOn = GO_ON.matcher(normalized);
         if (goOn.find()) return resumeOrder(goOn, normalized, companionName, names, markers, markersEnabled);
         // The goal is named, so neither the rest of a plan put aside nor a broken off walk is meant.
-        if (onwardToDragon(text, companionName) && CompanionWorkCommands.dragonGoal.getAsBoolean()) return "companion goal resume long";
+        if (onwardToDragon(text, companionName) && CompanionWorkCommands.workContext().dragonGoal().getAsBoolean()) return "companion goal resume long";
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
         // The whole line is the order: «забери своё железо из сундука» is a chest's, the model's.
         var collect = java.util.regex.Pattern.compile("(?sU)\\s*(?:" + java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'))
@@ -339,7 +339,7 @@ public final class CompanionLocalCommands {
         String gift = CompanionGiveOrder.route(text, companionName, names);
         if (gift != null) return gift;
         // «Это тебе», «оставь себе» about a tool just thrown to him (CompanionToolGift). The whole phrase only, and only with such a tool.
-        if (KEEP_GIFT.matcher(CompanionWorkCommands.plain(text, companionName)).matches() && CompanionWorkCommands.giftOpen.getAsBoolean())
+        if (KEEP_GIFT.matcher(CompanionWorkCommands.plain(text, companionName)).matches() && CompanionWorkCommands.workContext().giftOpen().getAsBoolean())
             return KEEP_GIFT_COMMAND;
         // «Добудь тыкву», «сорви блок тыквы», «принеси 2 тыквы», «сломай вишнёвый забор»: any thing the game's own registry names, by the same obtain
         // path the ore and obsidian take. After the orders above, so «добудь обсидиан» keeps its ten and «принеси воды» its
@@ -468,7 +468,7 @@ public final class CompanionLocalCommands {
         String close = "(?:закрой|закрывай|защити|защищай)\\s+(?:меня\\s+щитом|щитом\\s+меня)";
         if (rest.matches("(?U)" + lead + "(?:" + cover + "|" + close + ")" + from + tail)) return "companion guard shield";
         if (rest.matches("(?U)" + lead + "(?:хватит|перестань|прекрати|можешь\\s+не)\\s+(?:меня\\s+)?(?:прикрывать|прикрывай)(?:\\s+меня)?" + tail)
-                || rest.matches("(?U)" + lead + "хватит" + tail) && CompanionWorkCommands.guardingNear.getAsBoolean()) return "companion unguard";
+                || rest.matches("(?U)" + lead + "хватит" + tail) && CompanionWorkCommands.workContext().guardingNear().getAsBoolean()) return "companion unguard";
         if (rest.matches("(?U)" + lead + "за\\s+мной" + tail)) return "companion follow";
         return null;
     }
@@ -787,7 +787,7 @@ public final class CompanionLocalCommands {
         int count = CompanionAbilities.DEFAULT_COUNT;
         if (rest.matches("(?sU).*\\b(все|всё)\\b.*")) count = CompanionAbilities.size();
         else {
-            var digits = java.util.regex.Pattern.compile("\\d+").matcher(rest);
+            var digits = CompanionOrderWords.DIGITS.matcher(rest);
             // «Расскажи 1000000000000 умений» is more than the list, not an arithmetic overflow.
             if (digits.find()) count = CompanionAbilities.clampCount(digits.group());
         }
@@ -840,7 +840,7 @@ public final class CompanionLocalCommands {
         // «Построй новый портал» answers his offer to lead the player to one: it replaces that walk.
         return !command.startsWith("companion work ") && !command.startsWith("companion autonomy ") || command.startsWith("companion work hunt_mobs ")
                 // In the fight itself it comes before the work he is on; away from it the long goal waits its turn.
-                || command.equals("companion work pursue_goal 1 defeat_ender_dragon") && CompanionWorkCommands.dragonFight.getAsBoolean()
+                || command.equals("companion work pursue_goal 1 defeat_ender_dragon") && CompanionWorkCommands.workContext().dragonFight().getAsBoolean()
                 || command.equals("companion work build_portal 1 new");
     }
 
@@ -889,7 +889,7 @@ public final class CompanionLocalCommands {
         return !actions.isEmpty() && (java.util.List.of("stop", "come", "enter_room", "equip_item", "unequip_item", "hunt_mobs", "follow", "wait", "protect", "stop_protect", "enter_portal")
                 .contains(actions.getFirst().type())
                 || "build_portal".equals(actions.getFirst().type()) && "new".equals(actions.getFirst().item())
-                || "defeat_ender_dragon".equals(actions.getFirst().item()) && CompanionWorkCommands.dragonFight.getAsBoolean());
+                || "defeat_ender_dragon".equals(actions.getFirst().item()) && CompanionWorkCommands.workContext().dragonFight().getAsBoolean());
     }
 
     /** The words of the work questions answered here: «что ты делаешь», «чем занят», «как там кирки», «как идёт работа». */

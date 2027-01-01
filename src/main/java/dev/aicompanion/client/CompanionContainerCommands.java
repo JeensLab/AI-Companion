@@ -43,7 +43,7 @@ final class CompanionContainerCommands {
         for (String word : new String[] {"воронку", "воронки"}) kinds.put(word, "minecraft:hopper");
         for (String word : new String[] {"раздатчик", "раздатчика"}) kinds.put(word, "minecraft:dispenser");
         for (String word : new String[] {"выбрасыватель", "выбрасывателя"}) kinds.put(word, "minecraft:dropper");
-        for (String word : new String[] {"шалкер", "шалкера"}) kinds.put(word, "minecraft:shulker_box");
+        for (String word : new String[] {"шалкер", "шалкера"}) kinds.put(word, CompanionContainers.SHULKER);
         return Map.copyOf(kinds);
     }
 

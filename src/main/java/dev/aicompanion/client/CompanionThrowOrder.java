@@ -30,10 +30,8 @@ final class CompanionThrowOrder {
     private static final Pattern EXCEPT = Pattern.compile("(?U)[,\\s]+(?:кроме|но не|только не)\\s+");
     private static final Pattern PARTS = Pattern.compile("(?U)\\s*,\\s*(?:и\\s+)?|\\s+и\\s+");
     private static final Pattern FILLER = Pattern.compile("(?U)\\b(?:еще|штук[иу]?|(?:тво|сво)(?:й|ю|я|е|и)|эт(?:от|у|и|о)|лишн\\p{L}*|ненужн\\p{L}*|запасн\\p{L}*)\\b");
-    private static final Pattern EVERY = Pattern.compile("(?U)\\b(?:все|всю|весь)\\b");
     /** «Лишние кирки», «ненужные мечи»: which of them are spare is not told by the word. */
     private static final Pattern SPARE_ONES = Pattern.compile("(?U)\\b(?:лишн|ненужн|запасн)(?:ые|ие)\\b");
-    private static final Pattern NOUN = Pattern.compile("(?U)\\p{L}+(?:[ -]\\p{L}+)*");
     private static final int MOST = CompanionPlanCodec.MAX_CRAFT;
 
     private CompanionThrowOrder() { }
@@ -70,13 +68,13 @@ final class CompanionThrowOrder {
     /** One thing named, with its number as «*N»; null when the words name no one thing. */
     private static String spec(String part, Function<Item, String> names) {
         String wanted = squeezed(FILLER.matcher(part).replaceAll(" "));
-        boolean every = EVERY.matcher(wanted).find();
-        String rest = squeezed(EVERY.matcher(wanted).replaceAll(" "));
+        boolean every = CompanionOrderWords.EVERY.matcher(wanted).find();
+        String rest = squeezed(CompanionOrderWords.EVERY.matcher(wanted).replaceAll(" "));
         var said = CompanionNumbers.parse(rest);
         boolean counted = !said.rest().equals(rest);
         if (said.count() == CompanionNumbers.UNCLEAR || counted && (every || said.count() < 1 || said.count() > MOST)) return null;
         String noun = CompanionCraftOrder.furnace(said.rest());
-        if (!NOUN.matcher(noun).matches() || CompanionCraftOrder.OTHER_SENSE.contains(noun)) return null;
+        if (!CompanionOrderWords.NOUN.matcher(noun).matches() || CompanionCraftOrder.OTHER_SENSE.contains(noun)) return null;
         String kind = CompanionGiftKind.named(noun);
         if ("spare".equals(kind)) return null; // «выброси вещь»: which one is the talk's
         Item item = kind == null ? CompanionGiveOrder.only(noun, names) : null;

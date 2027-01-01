@@ -109,7 +109,7 @@ public final class CompanionLocalAnswers {
         if (CompanionCallPhrases.COMMAND.equals(command)) {
             var player = net.minecraft.client.Minecraft.getInstance().player;
             // As «ко мне»: the queue's work stops and the rest of its plan waits for «продолжай». No step of its own, so no dimension refuses it.
-            CompanionActionExecutor.interrupt(java.util.List.of(), trace, CompanionLocalCommands.URGENT_ORDER, 0);
+            CompanionActionExecutor.instance().interrupt(java.util.List.of(), trace, CompanionLocalCommands.URGENT_ORDER, 0);
             if (player != null) player.connection.sendCommand("companion summon");
             return true;
         }

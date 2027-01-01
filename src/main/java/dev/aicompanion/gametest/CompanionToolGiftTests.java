@@ -636,18 +636,18 @@ public final class CompanionToolGiftTests {
     /** The words that mean «keep it», and those that do not; with no tool waiting none of them does. */
     @GameTest(template = "empty")
     public static void theWordsForKeepingAndForGiving(GameTestHelper h) {
-        var before = CompanionWorkCommands.giftOpen;
+        var before = CompanionWorkCommands.workContext();
         List<String> keeping = List.of("держи, это тебе", "Олег, это тебе", "на, это тебе!", "это тебе", "это тебе подарок", "оставь себе",
                 "оставь её себе", "это подарок", "держи, оставь себе");
         try {
-            CompanionWorkCommands.giftOpen = () -> true;
+            CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withGiftOpen(() -> true));
             for (String said : keeping) h.assertTrue("companion keep_gift".equals(route(said)), said);
             for (String said : List.of("держи", "это тебе?", "не оставляй себе", "это не тебе", "оставь себе пару досок", "что тебе оставить себе",
                     "оставь меня", "это тебе не поможет")) h.assertTrue(!"companion keep_gift".equals(route(said)), said);
-            CompanionWorkCommands.giftOpen = () -> false;
+            CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withGiftOpen(() -> false));
             for (String said : keeping) h.assertTrue(!"companion keep_gift".equals(route(said)), "With no gift: " + said);
         } finally {
-            CompanionWorkCommands.giftOpen = before;
+            CompanionWorkCommands.useWorkContext(before);
         }
         h.assertTrue(!CompanionLocalCommands.cancelsPlans("companion keep_gift"), "It drops the plans");
         h.assertTrue("companion work give_items 2 pickaxe".equals(route("дай две кирки")), "дай две кирки");

@@ -102,7 +102,7 @@ public final class CompanionDangerAnswer {
     }
 
     /**
-     * An order is about to take the queue's work away (CompanionActionExecutor.cancelPendingPlans), before the server weighs it: the refusal of the next
+     * An order is about to take the queue's work away (CompanionActionExecutor.instance().cancelPendingPlans), before the server weighs it: the refusal of the next
      * plan ({@link #whenHeard}) says so. An urgent order puts the dig aside and comes back to it, so nothing is said then.
      */
     public static synchronized void orderCancelled(boolean busy, String reason) {

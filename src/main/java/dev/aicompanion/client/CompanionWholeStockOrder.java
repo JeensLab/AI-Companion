@@ -71,8 +71,8 @@ final class CompanionWholeStockOrder {
     private static final Pattern NOT_A_COUNT = Pattern.compile("(?U)(?<![\\d.,])(?<!\\d )0(?!\\d|[.,]\\d| \\d)|\\b(?:ноль|нуль)\\b|\\d[.,]\\d|\\d\\s*%");
     /** «Из 2 сундуков» counts the chests, not the thing. */
     private static final Pattern CONTAINERS = Pattern.compile("(?U)\\b(?:\\d+|обоих)\\s+(?:\\p{L}+\\s+)?(?:сундук|печ|бочк)\\p{L}*");
-    private static final Pattern WORD = Pattern.compile("(?U)\\d+|\\p{L}+");
-    private static final Pattern DIGITS = Pattern.compile("\\d+");
+    private static final Pattern WORD = CompanionOrderWords.WORD;
+    private static final Pattern DIGITS = CompanionOrderWords.DIGITS;
     /** Where one order of a compound request may end and another begin. */
     private static final Pattern SEPARATOR = Pattern.compile("(?U)[.!?;,]|\\b(?:потом|затем|и|а)\\b");
     private static final Pattern ANY_ORDER = verbs(CRAFT_WORDS + "|" + GIVE.pattern().substring(4) + "|" + TAKE.pattern().substring(4)

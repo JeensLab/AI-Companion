@@ -86,7 +86,7 @@ public final class CompanionTaskQueue {
             urgent = immediate;
             // The saved site replaces this request in the task list while the build is paused.
             hidden |= pauseBuild;
-            report = pauseBuild ? CompanionBuildPlacement.PAUSED : "План отменён игроком.";
+            report = pauseBuild ? CompanionBuildPlacement.PAUSED : dev.aicompanion.CompanionPlanText.CANCELLED;
         }
         public boolean cancelled() { return cancelled; }
         public CompanionAskedPoint asked() { return asked; }

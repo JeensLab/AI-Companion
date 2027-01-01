@@ -93,15 +93,15 @@ public final class CompanionShieldCoverSwitchTests {
     @GameTest(template = "empty")
     public static void theCoverIsNamedOnlyWithTheSwitchOn(GameTestHelper h) {
         String command = CompanionLocalCommands.route("расскажи все умения", "Олег");
-        var before = CompanionWorkCommands.shieldCoverOn;
+        var before = CompanionWorkCommands.workContext();
         try {
-            CompanionWorkCommands.shieldCoverOn = () -> true;
+            CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withShieldCoverOn(() -> true));
             Set<String> on = items(CompanionAbilities.answer(command));
-            CompanionWorkCommands.shieldCoverOn = () -> false;
+            CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withShieldCoverOn(() -> false));
             Set<String> off = items(CompanionAbilities.answer(command));
             h.assertTrue(on.remove("прикрываю тебя щитом от стрел") && on.equals(off), "The switch must remove only the cover phrase: " + off);
         } finally {
-            CompanionWorkCommands.shieldCoverOn = before;
+            CompanionWorkCommands.useWorkContext(before);
         }
         h.succeed();
     }

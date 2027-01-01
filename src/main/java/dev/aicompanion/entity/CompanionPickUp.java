@@ -182,7 +182,7 @@ public final class CompanionPickUp {
         if (item == Items.GRAVEL) return new Meaning(name(item), accusative(item), genitive(item),
                 stack -> stack.is(Items.GRAVEL), "gather_loose", "minecraft:gravel", GATHER_COUNT, "Возьму лопату.");
         if (item == Items.FLINT) return new Meaning(name(item), accusative(item), genitive(item),
-                stack -> stack.is(Items.FLINT), "gather_loose", "minecraft:flint", FLINT_COUNT, "Возьму лопату.");
+                stack -> stack.is(Items.FLINT), "gather_loose", CompanionObtain.FLINT, FLINT_COUNT, "Возьму лопату.");
         List<Item> family = family(item);
         if (item != plainest(family)) return new Meaning(name(item), accusative(item), genitive(item),
                 stack -> stack.is(item), null, null, 0, "");

@@ -437,7 +437,7 @@ final class CompanionGhostPlacement {
             if (answer == null) { message("Не смог проверить фундамент. Нажми ещё раз."); return; }
             if (answer.isPresent()) { message(answer.get()); return; }
             var order = new CompanionFoundationOrder(plan, house, world.dimension().location().toString());
-            var task = CompanionActionExecutor.executeFoundation(order);
+            var task = CompanionActionExecutor.instance().executeFoundation(order);
             if (task == null) { message("Такой фундамент уже в списке задач или мир закрыт."); return; }
             var placed = new PlacedFoundation(world.dimension(), plan.corner(), preview, ghost);
             placedFoundations.add(placed);

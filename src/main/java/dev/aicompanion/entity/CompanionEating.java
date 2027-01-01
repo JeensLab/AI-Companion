@@ -30,8 +30,7 @@ final class CompanionEating {
         if (missing >= 1 && c.satiety > 0 && c.tickCount - c.lastHurtTick > 200 && c.tickCount % 80 == 0) { c.heal(1); c.satiety--; }
         boolean expedition = c.work.expedition.active();
         // An empty stomach does not heal the wound by itself: the retreat's rest eats up to the fit health, however small the wound.
-        // A caged crystal that waits for whole health does not wait for the stomach either: it heals no part of one, and nothing at all under blows.
-        boolean mends = c.satiety <= 0 && c.work.expedition.retreating() && c.getHealth() < CompanionExpeditionRetreat.FIT || c.endCrystals.cage.waitsForMeal();
+        boolean mends = c.work.expedition.retreating() && c.satiety <= 0 && c.getHealth() < CompanionExpeditionRetreat.FIT;
         // In his mine the meal does not wait: a loaf is five health in 32 ticks, as much as a zombie takes from him in that time, and the sword hand
         // is free while he eats (the mine probe: dead from 19 health in 100 ticks with sixteen loaves in the bag). Neither the twenty-tick beat
         // holds it nor a foe farther than a zombie's arm, and the next meal starts the tick this one ends, while the wound is below the line.

@@ -519,17 +519,17 @@ public final class CompanionEndCrystalTests {
         dev.aicompanion.entity.CompanionDragonArrows.setOn(companion, true);
         answers.accept("Кристалл в клетке — его только ты: залезть и разбить. Бить дракона нечем: дай лук и стрелы.");
         companion.setItem(0, bow);
-        answers.accept("Кристалл в клетке — его только ты: залезть и разбить. Или дай кирку и блоки на столб: 14 — залезу сам. Потом возьмусь за дракона. Охрану пока снял.");
+        answers.accept("Кристалл в клетке — его только ты: залезть и разбить. Потом возьмусь за дракона. Охрану пока снял.");
         h.succeed();
     }
 
     /** In the fight its orders are taken at once, with no model to wait for; away from it they are the model's, as is anything more than the order. */
     @GameTest(template = "empty")
     public static void theOrdersOfTheFightNeedNoModel(GameTestHelper h) {
-        var previous = CompanionWorkCommands.dragonFight;
+        var previous = CompanionWorkCommands.workContext();
         try {
             for (boolean fight : new boolean[] {true, false}) {
-                CompanionWorkCommands.dragonFight = () -> fight;
+                CompanionWorkCommands.useWorkContext(CompanionWorkCommands.workContext().withDragonFight(() -> fight));
                 for (String phrase : new String[] {"Олег, сбивай кристаллы", "сбей кристаллы", "стреляй по кристаллам", "сбей остальные кристаллы на колоннах",
                         "давай убьём дракона", "бей дракона, пожалуйста", "Стреляй в дракона!", "ну давай, атакуй дракона Края"}) {
                     String routed = CompanionLocalCommands.route(phrase, "Олег");
@@ -548,7 +548,7 @@ public final class CompanionEndCrystalTests {
                 h.assertTrue(CompanionLocalCommands.priorityOrder(java.util.List.of(new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon"))) == fight, "The model's order, fight " + fight);
             }
             h.assertTrue(!CompanionLocalCommands.cancelsPlans("companion work pursue_goal 3 find_diamonds"), "The diamonds drop the plans in the queue");
-        } finally { CompanionWorkCommands.dragonFight = previous; }
+        } finally { CompanionWorkCommands.useWorkContext(previous); }
         h.succeed();
     }
 

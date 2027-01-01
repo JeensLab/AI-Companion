@@ -135,7 +135,7 @@ final class CompanionBuildSites {
 
     /** Stops the work and keeps the site, its chest and the memory of the walls for «Продолжить». */
     static void pause(Site site) {
-        CompanionActionExecutor.stopBuild(site, false);
+        CompanionActionExecutor.instance().stopBuild(site, false);
         CompanionGhostPlacement.onServer(player -> CompanionBuildPlans.pause(player, site), stopped -> ticks = 0);
     }
 
@@ -150,7 +150,7 @@ final class CompanionBuildSites {
             checking = false;
             if (snapshot == null) return;
             Set<String> queued = new HashSet<>();
-            for (var task : CompanionActionExecutor.tasks()) {
+            for (var task : CompanionActionExecutor.instance().tasks()) {
                 if (task.status() != CompanionTaskQueue.Status.RUNNING && task.status() != CompanionTaskQueue.Status.QUEUED
                         && task.status() != CompanionTaskQueue.Status.WAITING) continue;
                 for (var step : task.steps()) if ("build_house".equals(step.type())) queued.add(step.item());
@@ -303,7 +303,7 @@ final class CompanionBuildSites {
         if (pointed.button == CompanionBuildBoard.Button.RESUME) {
             CompanionChatScreen.resumeBuild(site.item(), true);
         } else if (cancel) {
-            CompanionActionExecutor.stopBuild(site, true);
+            CompanionActionExecutor.instance().stopBuild(site, true);
             remove(site);
         } else pause(site);
         ticks = 0;
