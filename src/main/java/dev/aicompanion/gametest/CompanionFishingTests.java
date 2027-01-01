@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionFishingInvitation;
+import dev.aicompanion.CompanionFishingInvite;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
@@ -41,6 +42,23 @@ import java.util.concurrent.CompletableFuture;
 @PrefixGameTestTemplate(false)
 public final class CompanionFishingTests {
     private static final int GROUND = 5;
+
+    /** A speaking companion never starts a fishing invitation; a quiet, ready one is allowed at the 12-block edge. */
+    @GameTest(template = "empty")
+    public static void fishingInvitationWaitsForQuietVoice(GameTestHelper h) {
+        int range = CompanionFishingInvite.RANGE_BLOCKS;
+        h.assertTrue(CompanionFishingInvite.allowed(true, true, true, false, false, range * range, true, false, false, false),
+                "A quiet invitation was refused");
+        h.assertTrue(!CompanionFishingInvite.allowed(true, true, true, false, true, 0, true, false, false, false),
+                "An invitation spoke over an active phrase");
+        h.assertTrue(!CompanionFishingInvite.allowed(true, true, true, true, false, 0, true, false, false, false),
+                "An invitation ran while the companion was busy");
+        h.assertTrue(!CompanionFishingInvite.allowed(true, true, true, false, false, range * range + 1, true, false, false, false),
+                "An invitation went past the invitation range");
+        h.assertTrue(!CompanionFishingInvite.allowed(false, true, true, false, false, 0, true, false, false, false),
+                "An invitation ignored its timer");
+        h.succeed();
+    }
 
     /** «Налови 2 рыбы» by a pond with a rod in his bag: two fish more in the bag, the rod worn by its casts, no bobber left out. */
     @GameTest(template = "tall_tree", timeoutTicks = 6000)

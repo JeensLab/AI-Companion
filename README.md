@@ -454,7 +454,7 @@ Java или кириллице в сообщении/расшифровке го
 
 Проверки: `./gradlew build`, затем `./gradlew runGameTestServer
 -PgameTestClasses=CompanionMacOsVoiceTests,CompanionWindowsVoiceTests`.
-Для отдельной проверки без запуска Minecraft: скомпилируйте `MacOsVoice.java`,
-`MacOsVoiceHint.java`, `SpeechEngine.java`, `SpeechProvider.java`, `VoicePcm.java` и
-`src/test/macos/MacOsVoiceCheck.java`, затем запустите `MacOsVoiceCheck`.
-Флаг `--live` дополнительно синтезирует тестовую русскую фразу без сети.
+Для отдельной проверки без запуска Minecraft: `./gradlew checkMacOsVoice`
+(на Windows — `.\gradlew.bat checkMacOsVoice`). Флаг `--live`
+(`./gradlew checkMacOsVoice --args="--live"`) дополнительно синтезирует
+тестовую русскую фразу без сети.

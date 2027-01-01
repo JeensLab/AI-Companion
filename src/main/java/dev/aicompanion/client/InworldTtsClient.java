@@ -6,22 +6,25 @@ import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.OpenRouterConfig;
 
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 
-final class InworldTtsClient {
+final class InworldTtsClient implements VoiceSynthesizer {
     private static final URI SYNTHESIZE = URI.create("https://api.inworld.ai/tts/v1/voice");
-    private static final HttpClient HTTP = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(15))
-            .build();
+    static final InworldTtsClient DEFAULT = new InworldTtsClient(HttpTransport.of(HttpJson.client()), SYNTHESIZE);
 
     private static final String MODEL = "inworld-tts-2", LANGUAGE = "ru-RU", ENCODING = "LINEAR16";
 
-    private InworldTtsClient() { }
+    private final HttpTransport transport;
+    private final URI synthesizeUri;
+
+    InworldTtsClient(HttpTransport transport, URI synthesizeUri) {
+        this.transport = transport;
+        this.synthesizeUri = synthesizeUri;
+    }
 
     /** The configured default voice when the caller leaves the voice empty. */
     private static String voice(String voiceId) {
@@ -33,7 +36,8 @@ final class InworldTtsClient {
         return voice(voiceId) + "|" + MODEL + "|" + LANGUAGE + "|" + ENCODING;
     }
 
-    static CompletableFuture<byte[]> synthesize(String line, String credential, String voiceId, String trace) {
+    @Override
+    public CompletableFuture<byte[]> synthesize(String line, String credential, String voiceId, String trace) {
         if (!ProviderKey.valid(credential)) return CompletableFuture.failedFuture(ProviderKey.refused("Inworld"));
         JsonObject body = new JsonObject();
         body.addProperty("text", line);
@@ -44,14 +48,13 @@ final class InworldTtsClient {
         audioConfig.addProperty("audioEncoding", ENCODING);
         body.add("audioConfig", audioConfig);
 
-        HttpRequest request = HttpRequest.newBuilder(SYNTHESIZE)
+        HttpRequest request = HttpJson.json(HttpRequest.newBuilder(synthesizeUri))
                 .timeout(Duration.ofSeconds(60))
                 .header("Authorization", "Basic " + credential)
-                .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build();
 
-        return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+        return transport.sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     CompanionDiagnostics.event(trace, "http_result", "service", "inworld_tts", "status", response.statusCode());
                     CloudVoiceHint.requireVoice("Inworld", response.statusCode());

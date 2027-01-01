@@ -32,6 +32,10 @@ public final class CompanionSpeech {
     private static final Duration RECOGNITION_LIMIT = Duration.ofSeconds(60);
     /** Longer: a slow line that is still arriving is worth hearing. */
     private static final Duration VOICE_LIMIT = Duration.ofSeconds(120);
+    /** The cloud adapters; tests may replace them with stubs. */
+    private static volatile VoiceClients clients = VoiceClients.DEFAULT;
+
+    static void useVoiceClients(VoiceClients value) { clients = value == null ? VoiceClients.DEFAULT : value; }
 
     private CompanionSpeech() {
     }
@@ -55,9 +59,9 @@ public final class CompanionSpeech {
                     "Запись слишком короткая. Удерживай клавишу микрофона, пока говоришь."));
         }
         return limited(switch (listener) {
-            case INWORLD -> InworldSttClient.transcribe(audio, key);
-            case ELEVENLABS -> ElevenLabsVoiceClient.transcribe(audio, key);
-            case OPENROUTER -> OpenRouterSttClient.transcribe(audio, key);
+            case INWORLD -> clients.inworldStt().transcribe(audio, key);
+            case ELEVENLABS -> clients.elevenLabsStt().transcribe(audio, key);
+            case OPENROUTER -> clients.openRouterStt().transcribe(audio, key);
             case NONE -> throw new IllegalStateException("No listener");
         }, RECOGNITION_LIMIT);
     }
@@ -292,8 +296,8 @@ public final class CompanionSpeech {
         return switch (engine) {
             case WINDOWS -> WindowsVoice.synthesize(line).orTimeout(60, TimeUnit.SECONDS);
             case MACOS -> MacOsVoice.synthesize(line).orTimeout(60, TimeUnit.SECONDS);
-            case INWORLD -> limited(InworldTtsClient.synthesize(line, key, voiceId, trace), VOICE_LIMIT);
-            case ELEVENLABS -> limited(ElevenLabsVoiceClient.synthesize(line, key, voiceId, trace), VOICE_LIMIT);
+            case INWORLD -> limited(clients.inworldTts().synthesize(line, key, voiceId, trace), VOICE_LIMIT);
+            case ELEVENLABS -> limited(clients.elevenLabsTts().synthesize(line, key, voiceId, trace), VOICE_LIMIT);
             case NONE -> throw new IllegalStateException("Speech is disabled");
         };
     }

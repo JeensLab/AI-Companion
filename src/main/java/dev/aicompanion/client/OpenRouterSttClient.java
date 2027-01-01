@@ -5,7 +5,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -13,22 +12,28 @@ import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 
 /** Sends the captured microphone audio to an audio-capable OpenRouter model and returns what was said. */
-final class OpenRouterSttClient {
+final class OpenRouterSttClient implements VoiceTranscriber {
     /**
      * Measured 30.11.2026 on 20 Russian game commands: 19/20 word for word, median 1.6 s, ~$0.00003 a phrase
      * (gemini-3.1-flash-lite 18/20 at twice the price, voxtral-small 16/20 and invented replies to two recordings).
      * ponytail: fixed, not a setting; when Google retires it, swap the id for the next Flash-Lite and re-run the 20 phrases.
      */
     static final String MODEL = "google/gemini-2.5-flash-lite";
-    private static final URI CHAT = URI.create("https://openrouter.ai/api/v1/chat/completions");
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+    private static final URI CHAT = OpenRouterClient.endpoint("");
+    static final OpenRouterSttClient DEFAULT = new OpenRouterSttClient(HttpTransport.of(HttpJson.client()), CHAT);
 
-    private OpenRouterSttClient() {
+    private final HttpTransport transport;
+    private final URI chat;
+
+    OpenRouterSttClient(HttpTransport transport, URI chat) {
+        this.transport = transport;
+        this.chat = chat;
     }
 
-    static CompletableFuture<String> transcribe(byte[] audio, String key) {
+    @Override
+    public CompletableFuture<String> transcribe(byte[] audio, String key) {
         if (!ProviderKey.valid(key)) return CompletableFuture.failedFuture(ProviderKey.refused("OpenRouter"));
-        return HTTP.sendAsync(request(audio, key, MODEL), HttpResponse.BodyHandlers.ofString())
+        return transport.sendAsync(buildRequest(audio, key, MODEL), HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     if (response.statusCode() < 200 || response.statusCode() >= 300) {
                         throw new IllegalStateException("Распознавание через OpenRouter: HTTP " + response.statusCode()
@@ -39,10 +44,14 @@ final class OpenRouterSttClient {
     }
 
     static HttpRequest request(byte[] audio, String key, String model) {
-        return HttpRequest.newBuilder(CHAT)
+        return DEFAULT.buildRequest(audio, key, model);
+    }
+
+    HttpRequest buildRequest(byte[] audio, String key, String model) {
+        return HttpRequest.newBuilder(chat)
                 .timeout(Duration.ofSeconds(60))
                 .header("Authorization", "Bearer " + key)
-                .header("Content-Type", "application/json")
+                .header("Content-Type", HttpJson.CONTENT_TYPE)
                 .POST(HttpRequest.BodyPublishers.ofString(body(audio, model)))
                 .build();
     }

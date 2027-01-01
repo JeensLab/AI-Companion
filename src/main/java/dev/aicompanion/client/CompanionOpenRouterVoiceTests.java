@@ -8,6 +8,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.Base64;
+import java.util.concurrent.CompletableFuture;
 
 /** The microphone through the OpenRouter key: who listens, and the request, without contacting any provider. */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -126,5 +127,60 @@ public final class CompanionOpenRouterVoiceTests {
                     "The key typed for another server was lent to the OpenRouter microphone: " + other);
         }
         h.succeed();
+    }
+
+    /** The STT adapter is an instance with an injected transport and base URI, so a test never reaches the network. */
+    @GameTest(template = "empty")
+    public static void openRouterSttUsesInjectedTransportAndBaseUri(GameTestHelper h) {
+        @SuppressWarnings("unchecked")
+        java.net.http.HttpResponse<String> ok = (java.net.http.HttpResponse<String>) java.lang.reflect.Proxy.newProxyInstance(
+                CompanionOpenRouterVoiceTests.class.getClassLoader(), new Class<?>[]{java.net.http.HttpResponse.class},
+                (proxy, method, arguments) -> switch (method.getName()) {
+                    case "statusCode" -> 200;
+                    case "body" -> "{\"choices\":[{\"message\":{\"content\":\"  пошли в шахту  \"}}]}";
+                    default -> null;
+                });
+        var seen = new java.util.ArrayList<java.net.http.HttpRequest>();
+        HttpTransport stub = new HttpTransport() {
+            @Override
+            public <T> java.util.concurrent.CompletableFuture<java.net.http.HttpResponse<T>> sendAsync(
+                    java.net.http.HttpRequest request, java.net.http.HttpResponse.BodyHandler<T> handler) {
+                seen.add(request);
+                return java.util.concurrent.CompletableFuture.completedFuture(castResponse(ok));
+            }
+        };
+        var client = new OpenRouterSttClient(stub, java.net.URI.create("http://local.test/stt"));
+        String text = client.transcribe(new byte[1600], "sk-or-test").join();
+        h.assertTrue(text.equals("пошли в шахту"), "The stubbed transcript was changed: " + text);
+        h.assertTrue(seen.size() == 1 && seen.getFirst().uri().toString().equals("http://local.test/stt"),
+                "The injected base URI or transport was ignored");
+        h.assertTrue(seen.getFirst().headers().firstValue("Content-Type").orElse("").equals(HttpJson.CONTENT_TYPE),
+                "The shared JSON content type was not used");
+        h.succeed();
+    }
+
+    /** CompanionSpeech takes its cloud adapters from VoiceClients, so a test can replace the network with a stub. */
+    @GameTest(template = "empty")
+    public static void speechUsesInjectedVoiceClients(GameTestHelper h) {
+        var clients = new VoiceClients(
+                (audio, key) -> CompletableFuture.completedFuture("стенограмма"),
+                VoiceClients.DEFAULT.elevenLabsStt(), VoiceClients.DEFAULT.openRouterStt(),
+                (text, key, voiceId, trace) -> CompletableFuture.completedFuture(new byte[]{1, 2}),
+                VoiceClients.DEFAULT.elevenLabsTts());
+        CompanionSpeech.useVoiceClients(clients);
+        try {
+            String text = CompanionSpeech.transcribe(new byte[1600], SpeechListener.INWORLD, "key").join();
+            byte[] voice = CompanionSpeech.synthesize(SpeechEngine.INWORLD, "Привет", "key", "", "trace").join();
+            h.assertTrue(text.equals("стенограмма"), "The injected transcriber was ignored: " + text);
+            h.assertTrue(java.util.Arrays.equals(voice, new byte[]{1, 2}), "The injected voice adapter was ignored");
+        } finally {
+            CompanionSpeech.useVoiceClients(null);
+        }
+        h.succeed();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> java.net.http.HttpResponse<T> castResponse(java.net.http.HttpResponse<?> response) {
+        return (java.net.http.HttpResponse<T>) response;
     }
 }

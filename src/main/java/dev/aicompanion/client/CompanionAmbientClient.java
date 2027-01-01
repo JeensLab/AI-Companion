@@ -214,13 +214,19 @@ public final class CompanionAmbientClient {
         return true;
     }
 
+    /**
+     * The readiness of a fishing invitation apart from its timer read and side effects: a spoken line or a busy
+     * conversation suppresses it before {@code checked}/{@code offerFishing} can run.
+     */
     private static boolean inviteFishing(dev.aicompanion.entity.CompanionEntity speaker) {
-        if (!OpenRouterConfig.FISHING_INVITATIONS.get() || now() % 20 != 0
-                || !fishing.due(now(), OpenRouterConfig.FISHING_INVITE_MINUTES.get(), java.util.concurrent.ThreadLocalRandom.current().nextInt())
-                || !conversation.ready(now()) || !conversation.canAskQuestion() || busy() || CompanionSpeech.isSpeaking()
-                || speaker.distanceToSqr(Minecraft.getInstance().player) > 12 * 12 || !safe(speaker)
-                || speaker.isVisiblyBusy() || speaker.isGatheringTask() || speaker.fighting()) return false;
-        fishing.checked(now());
+        if (!OpenRouterConfig.FISHING_INVITATIONS.get() || now() % 20 != 0) return false;
+        long now = now();
+        boolean due = fishing.due(now, OpenRouterConfig.FISHING_INVITE_MINUTES.get(),
+                java.util.concurrent.ThreadLocalRandom.current().nextInt());
+        if (!dev.aicompanion.CompanionFishingInvite.allowed(due, conversation.ready(now), conversation.canAskQuestion(), busy(),
+                CompanionSpeech.isSpeaking(), speaker.distanceToSqr(Minecraft.getInstance().player), safe(speaker),
+                speaker.isVisiblyBusy(), speaker.isGatheringTask(), speaker.fighting())) return false;
+        fishing.checked(now);
         return CompanionFishing.hasRod(speaker) && CompanionFishing.waterNearby(speaker.level(), speaker.blockPosition())
                 && offerFishing("Эх, сейчас бы порыбачить. Составишь компанию?");
     }

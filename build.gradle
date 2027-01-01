@@ -52,6 +52,21 @@ def checkSettingsMenu = tasks.register('checkSettingsMenu', JavaExec) {
 }
 tasks.named('check') { dependsOn checkSettingsMenu }
 
+// Compile and run the manual macOS voice check, like the settings-menu check, without starting Minecraft.
+sourceSets.create('macosVoiceCheck') {
+    java.srcDir 'src/test/macos'
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+}
+def checkMacOsVoice = tasks.register('checkMacOsVoice', JavaExec) {
+    group = 'verification'
+    description = 'Runs the offline macOS voice checks.'
+    classpath = sourceSets.macosVoiceCheck.runtimeClasspath
+    mainClass = 'MacOsVoiceCheck'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+tasks.named('check') { dependsOn checkMacOsVoice }
+
 neoForge {
     // Specify the version of NeoForge to use.
     version = project.neo_version

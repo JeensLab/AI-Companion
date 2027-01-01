@@ -33,14 +33,14 @@ public final class CompanionHomeOffer {
 
     /** By the clock: a thunderstorm darkens the sky at noon and is no night. */
     public static boolean night(Level level) {
-        long time = level.getDayTime() % 24000;
+        long time = level.getDayTime() % CompanionBond.DAY_TICKS;
         return level.dimension() == Level.OVERWORLD && time >= 12542 && time < 23460;
     }
 
     public static CompanionActivityOffers.Offer choose(ServerPlayer player, UUID companion) {
         ServerLevel level = player.serverLevel();
         var data = player.getPersistentData();
-        if (!night(level) || data.contains(ASKED) && data.getLong(ASKED) == level.getDayTime() / 24000) return null;
+        if (!night(level) || data.contains(ASKED) && data.getLong(ASKED) == level.getDayTime() / CompanionBond.DAY_TICKS) return null;
         CompanionEntity owner = CompanionActivityOffers.eligibleCompanion(player, companion);
         if (owner == null || CompanionParkHold.held(List.of(WALK), CompanionParkHold.of(owner.batches().summaries()))) return null;
         if (player.isSleeping() || !underSky(level, player) || fighting(player)
@@ -57,7 +57,7 @@ public final class CompanionHomeOffer {
 
     /** The question was put to the player: nothing more of it till the next night, answered or not. */
     public static void asked(ServerPlayer player) {
-        player.getPersistentData().putLong(ASKED, player.serverLevel().getDayTime() / 24000);
+        player.getPersistentData().putLong(ASKED, player.serverLevel().getDayTime() / CompanionBond.DAY_TICKS);
     }
 
     /**

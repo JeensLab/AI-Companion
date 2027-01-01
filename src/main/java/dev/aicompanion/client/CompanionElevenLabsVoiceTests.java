@@ -82,7 +82,7 @@ public final class CompanionElevenLabsVoiceTests {
     @GameTest(template = "empty")
     public static void aSilentCloudVoiceSaysWhyOnceForTheSameSettings(GameTestHelper h) {
         var hint = new CloudVoiceHint();
-        var noId = ElevenLabsVoiceClient.synthesize("Привет", "test-key", "", "").handle((wav, failure) -> failure).join();
+        var noId = ElevenLabsVoiceClient.DEFAULT.synthesize("Привет", "test-key", "", "").handle((wav, failure) -> failure).join();
         String first = hint.take(noId, "a");
         h.assertTrue(first != null && first.startsWith("Олег молчит") && first.contains("Укажи ID голоса ElevenLabs"), "An empty voice ID: " + first);
         h.assertTrue(hint.take(noId, "a") == null, "The same reason was said again");
@@ -114,9 +114,9 @@ public final class CompanionElevenLabsVoiceTests {
                     new com.google.gson.JsonObject(), false, "test", false, key));
             refused(h, "OpenRouter", () -> CompanionSpeech.transcribe(audio, SpeechListener.OPENROUTER, key));
             refused(h, "Inworld", () -> CompanionSpeech.transcribe(audio, SpeechListener.INWORLD, key));
-            refused(h, "Inworld", () -> InworldTtsClient.synthesize("Привет", key, "", "test"));
+            refused(h, "Inworld", () -> InworldTtsClient.DEFAULT.synthesize("Привет", key, "", "test"));
             refused(h, "ElevenLabs", () -> CompanionSpeech.transcribe(audio, SpeechListener.ELEVENLABS, key));
-            refused(h, "ElevenLabs", () -> ElevenLabsVoiceClient.synthesize("Привет", key, "voice123", "test"));
+            refused(h, "ElevenLabs", () -> ElevenLabsVoiceClient.DEFAULT.synthesize("Привет", key, "voice123", "test"));
         }
         h.succeed();
     }
