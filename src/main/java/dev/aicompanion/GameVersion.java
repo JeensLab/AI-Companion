@@ -4,7 +4,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.WorldVersion;
 import net.neoforged.fml.loading.FMLLoader;
 
-/** The game this build actually runs on, read from the running game so the prompt and the help never claim another release. */
+/** The game this build actually runs on, read from the running game so the prompt, the help and the startup line never claim another release. */
 public final class GameVersion {
     /** Used only when the running game cannot report its own version yet, e.g. very early loading. */
     private static final String FALLBACK_MINECRAFT = "1.21.1";

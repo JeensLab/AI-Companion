@@ -157,14 +157,7 @@ public final class AICompanionClient {
     }
 
     private void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
-        OpenRouterClient.resetSession();
-        CompanionMemoryFlow.unbind();
-        CompanionAmbientClient.forgetWorld();
-        CompanionCampfireAudio.forget();
-        GameContext.forgetWorld();
-        CompanionMoodPanel.forgetWorld();
-        CompanionCamera.forgetWorld();
-        CompanionGhostPlacement.forgetWorld();
+        ClientSessionCleanup.defaults().run();
     }
 
     private void registerKeyMappings(RegisterKeyMappingsEvent event) {

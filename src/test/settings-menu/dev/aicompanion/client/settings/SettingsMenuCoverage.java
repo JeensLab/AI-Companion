@@ -17,7 +17,7 @@ import static dev.aicompanion.client.settings.CompanionSettingsCatalog.*;
 
 /** Compares the registered config with the controls reachable from «Все настройки» (all settings). */
 public final class SettingsMenuCoverage {
-    public static void main(String[] args) throws ReflectiveOperationException {
+    public static void main(String[] args) throws Exception {
         Set<ConfigValue<?>> editable = new HashSet<>();
         for (Section section : SECTIONS) {
             for (Group group : section.groups()) {
@@ -36,6 +36,9 @@ public final class SettingsMenuCoverage {
         checkFoeCallSwitch();
         checkBuildingCallSwitch();
         checkKeyClash();
+        dev.aicompanion.client.OutfitFilesCheck.run();
+        dev.aicompanion.client.SessionCleanupCheck.run();
+        SettingsTransferCheck.run();
     }
 
     /** The keys page names what else answers to a key of the mod in the world, and no key that is free there. */

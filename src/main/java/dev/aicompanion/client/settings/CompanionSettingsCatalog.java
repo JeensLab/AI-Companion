@@ -1,11 +1,5 @@
 package dev.aicompanion.client.settings;
 
-import dev.aicompanion.client.AICompanionClient;
-import dev.aicompanion.client.CompanionDeathRecoveryScreen;
-import dev.aicompanion.client.CompanionJokeScreen;
-import dev.aicompanion.client.CompanionMarkersScreen;
-import dev.aicompanion.client.CompanionModelPickerScreen;
-import dev.aicompanion.client.CompanionModelScreen;
 import dev.aicompanion.client.SpeechProvider;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import java.util.List;
@@ -14,10 +8,10 @@ import java.util.Set;
 import static dev.aicompanion.OpenRouterConfig.*;
 
 /** One catalog drives category navigation, editable rows and search. */
-final class CompanionSettingsCatalog {
-    record Section(String title, String hint, List<Group> groups) {}
-    record Group(String title, String hint, List<Entry> entries) {}
-    sealed interface Entry permits Toggle, NumberOption, Text, Link {
+public final class CompanionSettingsCatalog {
+    public record Section(String title, String hint, List<Group> groups) {}
+    public record Group(String title, String hint, List<Entry> entries) {}
+    public sealed interface Entry permits Toggle, NumberOption, Text, Link {
         String label();
         String hint();
         /** Whether this row belongs to the open group now: a text field of another speech provider is hidden. */
@@ -27,22 +21,28 @@ final class CompanionSettingsCatalog {
         default boolean supportedOnPlatform(boolean macOs, boolean windows) { return true; }
         /** The group also shows the key clashes of the mod. */
         default boolean showsKeyClashes() { return false; }
-        void render(CompanionSettingsPage page);
+        void accept(Visitor visitor);
     }
-    record Toggle(String label, String hint, ModConfigSpec.BooleanValue setting,
+    interface Visitor {
+        void toggle(Toggle toggle);
+        void number(NumberOption number);
+        void text(Text text);
+        void link(Link link);
+    }
+    public record Toggle(String label, String hint, ModConfigSpec.BooleanValue setting,
                   ModConfigSpec.BooleanValue requires) implements Entry {
         @Override public boolean supportedOnPlatform(boolean macOs, boolean windows) {
             if (setting == MACOS_VOICE) return macOs;
             if (setting == WINDOWS_VOICE) return windows;
             return true;
         }
-        @Override public void render(CompanionSettingsPage page) { page.toggleRow(this); }
+        @Override public void accept(Visitor visitor) { visitor.toggle(this); }
     }
-    record NumberOption(String label, String hint, ModConfigSpec.IntValue setting,
+    public record NumberOption(String label, String hint, ModConfigSpec.IntValue setting,
                         ModConfigSpec.BooleanValue requires) implements Entry {
-        @Override public void render(CompanionSettingsPage page) { page.numberRow(this); }
+        @Override public void accept(Visitor visitor) { visitor.number(this); }
     }
-    record Text(String label, String hint, ModConfigSpec.ConfigValue<String> setting) implements Entry {
+    public record Text(String label, String hint, ModConfigSpec.ConfigValue<String> setting) implements Entry {
         boolean secret() { return isApiKey(setting); }
         @Override public boolean relevant(Entry target, SpeechProvider provider, boolean macOs, boolean windows) {
             if (this != target) {
@@ -51,37 +51,12 @@ final class CompanionSettingsCatalog {
             }
             return supportedOnPlatform(macOs, windows);
         }
-        @Override public void render(CompanionSettingsPage page) { page.textRow(this); }
+        @Override public void accept(Visitor visitor) { visitor.text(this); }
     }
-    enum Action {
-        PROVIDER { @Override void open(CompanionSettingsPage page, Link link) { page.providerRow(link); } },
-        AUTONOMY { @Override void open(CompanionSettingsPage page, Link link) { page.autonomyRow(link); } },
-        SAMPLING { @Override void open(CompanionSettingsPage page, Link link) {
-            page.tile(link.label(), link.hint(), () -> page.openScreen(new CompanionModelScreen(page)));
-        } },
-        PICK_MODEL { @Override void open(CompanionSettingsPage page, Link link) {
-            page.tile(link.label(), link.hint(), () -> page.openScreen(new CompanionModelPickerScreen(page)));
-        } },
-        JOKES_FILE { @Override void open(CompanionSettingsPage page, Link link) {
-            page.tile(link.label(), link.hint(), () -> page.openScreen(new CompanionJokeScreen(page)));
-        } },
-        MARKER_LIST { @Override void open(CompanionSettingsPage page, Link link) {
-            page.tile(link.label(), link.hint(), () -> page.openScreen(new CompanionMarkersScreen(page)));
-        } },
-        DEATH_LIST { @Override void open(CompanionSettingsPage page, Link link) {
-            page.tile(link.label(), link.hint(), () -> page.openScreen(new CompanionDeathRecoveryScreen(page)));
-        } },
-        KEYS { @Override void open(CompanionSettingsPage page, Link link) {
-            page.tile(link.label(), link.hint(), page::openKeyBinds);
-        } },
-        MICROPHONE_KEY { @Override void open(CompanionSettingsPage page, Link link) {
-            page.control(link.label(), link.hint(), AICompanionClient.microphoneKeyName().getString(), page::openKeyBinds);
-        } };
-        abstract void open(CompanionSettingsPage page, Link link);
-    }
-    record Link(String label, String hint, Action action) implements Entry {
+    public enum Action { PROVIDER, AUTONOMY, SAMPLING, PICK_MODEL, JOKES_FILE, MARKER_LIST, DEATH_LIST, KEYS, MICROPHONE_KEY }
+    public record Link(String label, String hint, Action action) implements Entry {
         @Override public boolean showsKeyClashes() { return action == Action.KEYS; }
-        @Override public void render(CompanionSettingsPage page) { action.open(page, this); }
+        @Override public void accept(Visitor visitor) { visitor.link(this); }
     }
 
     static final Text SERVER_ADDRESS = new Text("Адрес сервера модели", "Оставьте поле пустым для OpenRouter или введите адрес API своего сервера.", API_URL);
@@ -101,7 +76,7 @@ final class CompanionSettingsCatalog {
             new Toggle("«Хм», пока думает", "Если модель отвечает дольше 0,7 с, Олег своим голосом говорит «Хм.», «Так…» или похожее, чтобы ты не ждал в тишине; поверх своей речи не говорит. С голосом Inworld или ElevenLabs при первой просьбе за игру с твоего ключа уходят четыре коротких запроса озвучки (по одному, друг за другом), даже если ответ придёт быстро; дальше фразы берутся из памяти. После ошибки (неверный ключ, лимит, нет сети) заново не заказываются, пока не сменишь голос или ключ, но не дольше 10 минут.", THINKING_SOUND, null),
             new Toggle("Микрофон через OpenRouter", "Когда у голосового сервиса нет ключа, запись микрофона может быть отправлена в OpenRouter и провайдеру модели. Выключите, чтобы пользоваться только голосовым сервисом.", OPENROUTER_MICROPHONE, null)));
 
-    static final List<Section> SECTIONS = List.of(
+    public static final List<Section> SECTIONS = List.of(
             new Section("Общение", "Голос, характер, реплики и модель", List.of(
                     VOICE,
                     new Group("Имя, характер и память", "Как Олег представляется и что запоминает", List.of(

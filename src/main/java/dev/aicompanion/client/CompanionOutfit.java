@@ -19,21 +19,25 @@ import java.nio.file.StandardCopyOption;
 public final class CompanionOutfit {
     public static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "dynamic/outfit");
     public static final String FORMATS = "PNG: скин Minecraft 64×64 или текстура Олега 1254×1254.";
-    private static final int OLEG_SIZE = 1254;
-    private static final int MAX_BYTES = 10 * 1024 * 1024;
+    /** A standard Minecraft skin and Oleg's own texture. */
+    public static final int SKIN_SIZE = 64, OLEG_SIZE = 1254;
+    public static final int MAX_BYTES = 10 * 1024 * 1024;
+    /** Neither the standard head/hat (16) nor Oleg's face (400) is part of an outfit. */
+    public static final int SKIN_FACE_HEIGHT = 16, OLEG_FACE_HEIGHT = 400;
     private static boolean loaded;
     private static int textureSize;
 
     private CompanionOutfit() {}
 
-    private static Path file() {
+    /** The saved outfit of this profile: one PNG beside the mod's config. */
+    public static Path savedFile() {
         return FMLPaths.CONFIGDIR.get().resolve(AICompanionMod.MOD_ID + "/outfit.png");
     }
 
     public static boolean active() {
         if (!loaded) {
             loaded = true;
-            Path file = file();
+            Path file = savedFile();
             if (Files.isRegularFile(file)) {
                 try {
                     apply(read(file));
@@ -47,28 +51,32 @@ public final class CompanionOutfit {
 
     static boolean usesOlegAtlas() { return textureSize == OLEG_SIZE; }
 
-    static NativeImage read(Path path) throws IOException {
+    public static NativeImage read(Path path) throws IOException {
         byte[] bytes;
         try (var input = Files.newInputStream(path)) {
             bytes = input.readNBytes(MAX_BYTES + 1);
         }
         if (bytes.length > MAX_BYTES) throw new IOException("Outfit file is too large");
         PngInfo info = PngInfo.fromBytes(bytes);
-        if (info.width() != info.height() || (info.width() != 64 && info.width() != OLEG_SIZE)) {
+        if (info.width() != info.height() || (info.width() != SKIN_SIZE && info.width() != OLEG_SIZE)) {
             throw new IOException("Unsupported outfit dimensions");
         }
         NativeImage image = NativeImage.read(new ByteArrayInputStream(bytes));
-        // Neither the standard head/hat nor Oleg's face is part of an outfit.
-        image.fillRect(0, 0, info.width(), info.width() == OLEG_SIZE ? 400 : 16, 0);
+        image.fillRect(0, 0, info.width(), info.width() == OLEG_SIZE ? OLEG_FACE_HEIGHT : SKIN_FACE_HEIGHT, 0);
         return image;
     }
 
     public static NativeImage importFile(Path source) throws IOException {
+        return importFile(source, savedFile());
+    }
+
+    /** Decodes {@code source} and replaces {@code target} with it atomically; the decoded image keeps the masked head. */
+    public static NativeImage importFile(Path source, Path target) throws IOException {
         NativeImage image = read(source);
         try {
-            Path target = file();
-            Files.createDirectories(target.getParent());
-            Path temp = Files.createTempFile(target.getParent(), ".outfit-", ".png");
+            Path folder = target.toAbsolutePath().getParent();
+            Files.createDirectories(folder);
+            Path temp = Files.createTempFile(folder, ".outfit-", ".png");
             try {
                 image.writeToFile(temp);
                 try {
@@ -86,6 +94,11 @@ public final class CompanionOutfit {
         }
     }
 
+    /** Removes the saved outfit file, if any. */
+    public static void removeFile(Path path) throws IOException {
+        Files.deleteIfExists(path);
+    }
+
     /** Takes ownership of the decoded image on the render thread. */
     public static void apply(NativeImage image) {
         Minecraft.getInstance().getTextureManager().register(TEXTURE, new DynamicTexture(image));
@@ -94,7 +107,7 @@ public final class CompanionOutfit {
     }
 
     public static void restore() throws IOException {
-        Files.deleteIfExists(file());
+        removeFile(savedFile());
         Minecraft.getInstance().getTextureManager().release(TEXTURE);
         textureSize = 0;
         loaded = true;

@@ -31,7 +31,7 @@ import java.util.List;
 import static dev.aicompanion.OpenRouterConfig.*;
 
 /** Portable client preferences. Credentials and world data belong to the local installation. */
-final class CompanionSettingsFile {
+public final class CompanionSettingsFile {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String FORMAT = "oleg-settings-v1";
     private static final int MAX_BYTES = 1024 * 1024;
@@ -95,9 +95,9 @@ final class CompanionSettingsFile {
         }
     }
 
-    record Change(Runnable apply, Runnable undo) {}
+    public record Change(Runnable apply, Runnable undo) {}
 
-    record Import(List<Change> changes, String newServer) {
+    public record Import(List<Change> changes, String newServer) {
         void apply(Options options) {
             try {
                 changes.forEach(change -> change.apply.run());

@@ -20,7 +20,6 @@ import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.common.ModConfigSpec;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.Locale;
@@ -28,7 +27,7 @@ import java.util.Locale;
 import static dev.aicompanion.OpenRouterConfig.*;
 import static dev.aicompanion.client.settings.CompanionSettingsCatalog.*;
 
-final class CompanionSettingsPage extends CompanionMenuPage {
+final class CompanionSettingsPage extends CompanionMenuPage implements CompanionSettingsCatalog.Visitor {
     /** Each view knows its row layout: a new view is one strategy, not another case of the page. */
     private enum View {
         QUICK_START(24) {
@@ -56,12 +55,8 @@ final class CompanionSettingsPage extends CompanionMenuPage {
         SEARCH(30) {
             @Override void showRows(CompanionSettingsPage page) {
                 String term = page.query.strip().toLowerCase(Locale.ROOT);
-                if (!term.isEmpty()) for (Section s : SECTIONS) for (Group g : s.groups()) for (Entry e : g.entries()) {
-                    if (!e.supportedOnPlatform(page.macOs(), page.windows())) continue;
-                    String keywords = s.title() + " " + g.title() + " " + e.label() + " " + e.hint();
-                    if (keywords.toLowerCase(Locale.ROOT).contains(term))
-                        page.tile(e.label(), s.title() + " / " + g.title(), () -> page.openGroup(g, e));
-                }
+                if (!term.isEmpty()) for (var m : CompanionSettingsPageRules.search(page.query, page.macOs(), page.windows()))
+                    page.tile(m.entry().label(), m.section().title() + " / " + m.group().title(), () -> page.openGroup(m.group(), m.entry()));
                 if (page.list.children().isEmpty() && !term.isEmpty()) page.info("Ничего не найдено");
             }
         },
@@ -94,6 +89,7 @@ final class CompanionSettingsPage extends CompanionMenuPage {
         abstract void showRows(CompanionSettingsPage page);
     }
 
+    private final CompanionSettingsActions actions = new CompanionSettingsActions();
     private final View view;
     private final Section section;
     private final Group group;
@@ -158,16 +154,7 @@ final class CompanionSettingsPage extends CompanionMenuPage {
     }
 
     private static boolean quickStartReady() {
-        if (!AICompanionClient.hasChatKey()) return false;
-        try {
-            var endpoint = OpenRouterClient.endpoint(API_URL.get());
-            String key = API_KEY.get().trim();
-            return OpenRouterClient.missingKeyNote(endpoint, key).isEmpty()
-                    && OpenRouterClient.withheldKeyNote(endpoint, key).isEmpty()
-                    && OpenRouterClient.modelNote(endpoint, MODEL.get()).isEmpty();
-        } catch (IllegalStateException invalidAddress) {
-            return false;
-        }
+        return CompanionSettingsPageRules.quickStartReady(AICompanionClient.hasChatKey(), API_URL.get(), API_KEY.get(), MODEL.get());
     }
 
     private void openSingleplayer() {
@@ -241,9 +228,9 @@ final class CompanionSettingsPage extends CompanionMenuPage {
         return entry.relevant(searchTarget, SPEECH_PROVIDER.get(), macOs(), windows());
     }
 
-    private void editRow(Entry entry) { entry.render(this); }
+    private void editRow(Entry entry) { entry.accept(this); }
 
-    void toggleRow(Toggle t) {
+    @Override public void toggle(Toggle t) {
         var row = toggleButton(left(), 0, rowWidth(), 21, t.label(), t.hint(), t.setting(), () -> {
             changed(t.setting());
             refreshRows = true;
@@ -252,14 +239,14 @@ final class CompanionSettingsPage extends CompanionMenuPage {
         list.addRow(row);
     }
 
-    void numberRow(NumberOption n) {
+    @Override public void number(NumberOption n) {
         var row = new CompanionNumberRow(font, left(), rowWidth(), 20, n.label(), n.setting(), n.hint(),
                 () -> changed(n.setting()));
         row.field.active = n.requires() == null || n.requires().get();
         list.addRow(row, row.field);
     }
 
-    void textRow(Text t) {
+    @Override public void text(Text t) {
         String value = t.secret() ? (t.setting().get().isBlank() ? "Пусто" : "Задан") : t.setting().get();
         if (value.isBlank()) value = t == SERVER_ADDRESS ? "OpenRouter" : "Изменить";
         control(t.label(), t.hint(), value,
@@ -273,16 +260,12 @@ final class CompanionSettingsPage extends CompanionMenuPage {
         return row;
     }
 
-    private static void changed(ModConfigSpec.ConfigValue<?> setting) {
-        if (setting == FISHING_INVITATIONS || setting == FISHING_INVITE_MINUTES)
-            CompanionAmbientClient.resetFishingInvitations();
-        else {
-            // A changed switch or pause of the offers starts their timing afresh, as the old behaviour screen did.
-            if (setting == ACTIVITY_OFFERS || setting == ACTIVITY_OFFER_MINUTES || setting == AUTONOMOUS_SPEECH) CompanionActivityClient.reset();
-            if (setting == UNDERWATER_BET || setting == UNDERWATER_BET_MINUTES) CompanionBreathBetClient.reset();
-            CompanionPreferences.sync();
-        }
+    private static void changed(net.neoforged.neoforge.common.ModConfigSpec.ConfigValue<?> setting) {
+        CompanionSettingsPageRules.changed(setting, new CompanionSettingsPageRules.Effects(CompanionAmbientClient::resetFishingInvitations,
+                CompanionActivityClient::reset, CompanionBreathBetClient::reset, CompanionPreferences::sync));
     }
+
+    @Override public void link(Link link) { actions.open(link, this); }
 
     void providerRow(Link link) {
         control(link.label(), link.hint(), SPEECH_PROVIDER.get().displayName(), () -> {
