@@ -649,4 +649,38 @@ public final class CompanionWholePhraseTests {
         routes(h, List.of("дом", "дача"), null, "иди на эту дачу", "иди на нашу старую дачу", "иди в наш дом и жди там", "иди на нашу дачу, потом домой");
         h.succeed();
     }
+
+    /** Everyday words for orders that have a local command: they wait for no model. */
+    @GameTest(template = "empty")
+    public static void everydayWordsAreTheSameOrders(GameTestHelper h) {
+        Map<String, List<String>> said = Map.of(
+                "companion follow", List.of("пошли за мной", "Олег, пошли за мной", "пойдём за мной", "идём за мной!", "ну пошли за мной, Олег"),
+                "companion summon", List.of("ко мне", "Олег, ко мне!", "ко мне, пожалуйста", "иди ко мне", "Олег, иди ко мне"),
+                "companion work gather_wood 8 resources", List.of("добудь дерево", "Олег, добудь дерева", "добудь древесину", "добудь древесины",
+                        "наруби дерева", "наруби древесины"),
+                "companion work gather_wood 8 resources give", List.of("принеси дерево", "Олег, принеси дерева", "принеси древесины", "принеси мне дерева"),
+                "companion work gather_wood 5 resources", List.of("добудь 5 древесины"));
+        List<String> wrong = new ArrayList<>();
+        said.forEach((command, phrases) -> {
+            for (String phrase : phrases) {
+                String became = CompanionLocalCommands.route(phrase, "Олег", RU);
+                if (!command.equals(became)) wrong.add(phrase + " → " + became);
+            }
+        });
+        h.assertTrue(wrong.isEmpty(), "Not the order that was said: " + wrong);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void everydayWordsAmongOthersStayTheModels(GameTestHelper h) {
+        List<String> wrong = new ArrayList<>();
+        for (String phrase : List.of("не ходи за мной", "не пошли за мной", "пошли за мной волка", "пошли за мной?", "пошли его ко мне", "ко мне идёт крипер",
+                "кто ко мне пришёл?", "почему ты не идёшь ко мне", "ко мне?", "ко мне, Олег?", "не ко мне", "добудь дерево и сделай верстак", "сколько дерева добудь",
+                "добудь дерево не здесь", "не добудь дерево", "ты добудешь дерево?", "принеси дерево сюда", "скрафти кирку из алмазов", "хочу кирку", "зачем скрафтил кирку")) {
+            String became = CompanionLocalCommands.route(phrase, "Олег", RU);
+            if (became != null) wrong.add(phrase + " → " + became);
+        }
+        h.assertTrue(wrong.isEmpty(), "Taken for a local order: " + wrong);
+        h.succeed();
+    }
 }
