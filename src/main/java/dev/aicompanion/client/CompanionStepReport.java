@@ -33,6 +33,9 @@ final class CompanionStepReport {
     /** The line of CompanionThrowOut: what left the bag, then anything else it had to say. */
     private static final Pattern THROWN = Pattern.compile("^Выбросил: ((?:«.*?» ×\\d+(?:, )?)+)\\.(.*)$"), THROWN_ONE = Pattern.compile("«(.*?)» ×(\\d+)");
 
+    /** Said for the throws after the step the plan stopped at: they are still in the bag. */
+    private static final String NOT_REACHED = "Остальное пока не выбрасывал.";
+
     private CompanionStepReport() { }
 
     /**
@@ -50,6 +53,7 @@ final class CompanionStepReport {
                 if (!done.group(2).isBlank()) also.add(done.group(2).strip());
             } else if (line.contains("отменён")) also.add("Ладно, остановился.");
             else if (line.startsWith("План остановлен: ")) also.add(line.substring("План остановлен: ".length()));
+            else if (line.startsWith(CompanionDialogue.SKIPPED_PREFIX)) also.add(NOT_REACHED);
         }
         if (thrown.isEmpty()) return null;
         String list = thrown.entrySet().stream().map(of -> "«" + of.getKey() + "» ×" + of.getValue()).collect(Collectors.joining(", "));

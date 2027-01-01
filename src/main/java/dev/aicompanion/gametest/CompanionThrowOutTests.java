@@ -423,7 +423,7 @@ public final class CompanionThrowOutTests {
         var asked = run(h, c, diamond);
         h.assertTrue(done.success() && !none.success() && asked.message().endsWith(CompanionThrowOut.ASK), done.message() + none.message() + asked.message());
         String spoken = CompanionDialogue.summarize(List.of(diorite, tuff, diamond), done.message() + "\nПлан остановлен: " + none.message() + "\nНе выполнено: выбросить вещи");
-        h.assertTrue(spoken.equals(done.message() + " " + none.message()), "Said: " + spoken);
+        h.assertTrue(spoken.equals(done.message() + " " + none.message() + " Остальное пока не выбрасывал."), "Said: " + spoken);
         spoken = CompanionDialogue.summarize(List.of(diorite, diamond), done.message() + "\nПлан остановлен: " + asked.message());
         h.assertTrue(spoken.equals(done.message() + " " + asked.message()), "Said: " + spoken);
         h.assertTrue(CompanionDialogue.summarize(List.of(diorite), done.message()).equals(done.message()), "One step: " + done.message());
