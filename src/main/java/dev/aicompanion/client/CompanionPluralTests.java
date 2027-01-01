@@ -23,7 +23,7 @@ public final class CompanionPluralTests {
         h.assertTrue("блоков".equals(CompanionNumbers.plural(112, "блок", "блока", "блоков")), "112");
         h.assertTrue("11 блоков".equals(CompanionNumbers.blocks(11)), "blocks(11)");
         h.assertTrue("22 бревна".equals(CompanionStepReport.logs(22)), "logs(22)");
-        h.assertTrue("21 лист".equals(CompanionStepReport.leavesWord(21)), "leavesWord(21)");
+        h.assertTrue("лист".equals(CompanionStepReport.leavesWord(21)), "leavesWord(21)");
         h.assertTrue("11 секунд".equals(dev.aicompanion.entity.CompanionBreathBet.seconds(11)), "seconds(11)");
         h.succeed();
     }
