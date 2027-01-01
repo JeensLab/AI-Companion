@@ -45,7 +45,7 @@ public final class CompanionJokeContext {
     }
     private static void record(ServerPlayer player, String key, String fact) {
         var bonds = CompanionBonds.get(player.server);
-        if (!player.getPersistentData().hasUUID("aicompanion:canonical_companion") && !bonds.knows(player.getUUID())) return;
+        if (!player.getPersistentData().hasUUID(CompanionData.CANONICAL_COMPANION) && !bonds.knows(player.getUUID())) return;
         long now = player.server.overworld().getGameTime();
         observed.computeIfAbsent(player.getUUID(), ignored -> new EnumMap<>(Theme.class)).put(eventTheme(key), now);
         bonds.happened(player.getUUID(), key, fact, now, CompanionHappenings.Importance.LOW);

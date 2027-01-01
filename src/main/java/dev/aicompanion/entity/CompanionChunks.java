@@ -118,8 +118,8 @@ public final class CompanionChunks {
         // The player's file and the world are not always of one age (a server killed at its stop, a stroll without the player): all places are looked at.
         for (var player : server.getPlayerList().getPlayers()) {
             var data = player.getPersistentData();
-            if (!data.hasUUID("aicompanion:canonical_companion")) continue;
-            UUID id = data.getUUID("aicompanion:canonical_companion");
+            if (!data.hasUUID(CompanionData.CANONICAL_COMPANION)) continue;
+            UUID id = data.getUUID(CompanionData.CANONICAL_COMPANION);
             if (CompanionOtherAccount.settle(player, id, server.isSingleplayerOwner(player.getGameProfile())) || here.contains(id)) continue;
             Set<GlobalPos> places = new HashSet<>(CompanionLastChunks.get(server).of(id));
             ResourceLocation dimension = ResourceLocation.tryParse(data.getString("aicompanion:last_dimension"));
@@ -153,7 +153,7 @@ public final class CompanionChunks {
         var player = level.getServer().getPlayerList().getPlayer(companion.getOwnerId());
         if (player == null) return;
         var data = player.getPersistentData();
-        if (!data.hasUUID("aicompanion:canonical_companion") || !data.getUUID("aicompanion:canonical_companion").equals(companion.getUUID())) return;
+        if (!data.hasUUID(CompanionData.CANONICAL_COMPANION) || !data.getUUID(CompanionData.CANONICAL_COMPANION).equals(companion.getUUID())) return;
         data.putString("aicompanion:last_dimension", level.dimension().location().toString());
         data.putLong("aicompanion:last_chunk", companion.chunkPosition().toLong());
     }

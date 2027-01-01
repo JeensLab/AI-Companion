@@ -31,8 +31,8 @@ public final class CompanionAway {
     /** Server thread; a few lookups, cheap enough for every tick. A companion who is nowhere counts as near: the server says why. */
     public static Reach reach(ServerPlayer player) {
         var data = player.getPersistentData();
-        if (!data.hasUUID("aicompanion:canonical_companion")) return Reach.NEAR;
-        var id = data.getUUID("aicompanion:canonical_companion");
+        if (!data.hasUUID(CompanionData.CANONICAL_COMPANION)) return Reach.NEAR;
+        var id = data.getUUID(CompanionData.CANONICAL_COMPANION);
         for (var level : player.server.getAllLevels())
             if (level.getEntity(id) instanceof CompanionEntity c)
                 return level == player.level() ? Reach.NEAR : new Reach(true, c.errand.away(), CompanionErrand.holdsChunks(c, level));

@@ -17,7 +17,7 @@ import java.util.UUID;
  * gives its player the old character with the registration, while the companion still answers to the old account and obeys nobody.
  */
 final class CompanionOtherAccount {
-    private static final String REGISTERED = "aicompanion:canonical_companion", CHUNK = "aicompanion:last_chunk", DIMENSION = "aicompanion:last_dimension";
+    private static final String CHUNK = "aicompanion:last_chunk", DIMENSION = "aicompanion:last_dimension";
 
     private CompanionOtherAccount() { }
 
@@ -33,7 +33,7 @@ final class CompanionOtherAccount {
         if (companion == null || companion.getOwnerId() == null || companion.getOwnerId().equals(player.getUUID())) return false;
         String name = companion.getName().getString();
         if (!worldsOwner) {
-            player.getPersistentData().remove(REGISTERED);
+            player.getPersistentData().remove(CompanionData.CANONICAL_COMPANION);
             player.sendSystemMessage(Component.literal(name + ", который был с тобой, теперь слушается хозяина этого мира. С тобой будет новый."));
         } else if (hasOwn(player, registered)) {
             player.sendSystemMessage(Component.literal(name + ", который был с прежним хозяином мира, остаётся за ним: у тебя здесь есть свой."));
@@ -54,17 +54,17 @@ final class CompanionOtherAccount {
     private static boolean hasOwn(ServerPlayer player, UUID registered) {
         var memorial = CompanionMemorial.get(player.server);
         CompoundTag data = player.getPersistentData();
-        if (memorial.awaitsReturn(player.getUUID())) { data.remove(REGISTERED); return true; }
+        if (memorial.awaitsReturn(player.getUUID())) { data.remove(CompanionData.CANONICAL_COMPANION); return true; }
         CompoundTag file;
         try {
             file = NbtIo.readCompressed(player.server.getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(player.getStringUUID() + ".dat"), NbtAccounter.unlimitedHeap())
                     .getCompound("NeoForgeData");
         } catch (Exception noneOrDamaged) { return false; }
         // Without a place to look for him he could be waited for for ever (CompanionLost.check).
-        if (!file.hasUUID(REGISTERED) || !file.contains(CHUNK) || !file.contains(DIMENSION)) return false;
-        UUID own = file.getUUID(REGISTERED);
+        if (!file.hasUUID(CompanionData.CANONICAL_COMPANION) || !file.contains(CHUNK) || !file.contains(DIMENSION)) return false;
+        UUID own = file.getUUID(CompanionData.CANONICAL_COMPANION);
         if (own.equals(registered) || memorial.isDead(own) || memorial.lost().contains(own)) return false;
-        for (String key : new String[]{REGISTERED, CHUNK, DIMENSION}) data.put(key, file.get(key).copy());
+        for (String key : new String[]{CompanionData.CANONICAL_COMPANION, CHUNK, DIMENSION}) data.put(key, file.get(key).copy());
         return true;
     }
 
