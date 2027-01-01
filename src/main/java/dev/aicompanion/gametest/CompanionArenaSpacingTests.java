@@ -10,7 +10,9 @@ import net.minecraft.gametest.framework.StructureGridSpawner;
 import net.minecraft.gametest.framework.StructureUtils;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -23,7 +25,7 @@ public final class CompanionArenaSpacingTests {
     public static final int GAP = 129;
     /** The game lays eight arenas in a row before it starts the next one. */
     private static final int PER_ROW = 8;
-    /** High above the arena floor: the probe structures touch no scene of the batch. */
+    /** High above the arena floor so no probe structure meets a scene; its cleared base is turned back to air. */
     private static final int PROBE_HEIGHT = 250;
 
     @GameTest(template = "empty")
@@ -57,6 +59,10 @@ public final class CompanionArenaSpacingTests {
     }
 
     private static void clear(ServerLevel level, GameTestInfo info) {
-        StructureUtils.clearSpaceForStructure(StructureUtils.getStructureBoundingBox(info.getStructureBlockEntity()), level);
+        BoundingBox box = StructureUtils.getStructureBoundingBox(info.getStructureBlockEntity());
+        StructureUtils.clearSpaceForStructure(box, level);
+        // clearSpaceForStructure fills the two layers under a structure with stone; turn them back to air so no arena below is roofed.
+        BlockPos.betweenClosedStream(box.minX() - 2, box.minY() - 3, box.minZ() - 3, box.maxX() + 3, box.minY() - 2, box.maxZ() + 3)
+                .forEach(pos -> level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState()));
     }
 }

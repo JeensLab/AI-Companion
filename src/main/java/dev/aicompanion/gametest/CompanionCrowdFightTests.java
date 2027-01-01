@@ -36,15 +36,16 @@ import java.util.List;
 public final class CompanionCrowdFightTests {
     /** The arena (the template "empty" is this wide), its middle, the height of the walls and of the air in a passage, and the times the checks run. */
     private static final int SIZE = 32, MIDDLE = 16, WALL = 8, HIGH = 5, KILL_TICKS = 1800, FIRST_KILL_TICKS = 400, TIMEOUT = 2600;
-    private static final int COLUMN = 2, COLUMN_TICKS = 200, LEAST_CROWD = 3, THROWN = 2, ROOF = 4, STILL_A_CROWD = 4, LET_GO_TICKS = 100, ONE_LEFT_TICKS = 30, UNSEEN_TICKS = 15;
+    private static final int BLOWS = 3, COLUMN = 2, COLUMN_TICKS = 200, LEAST_CROWD = 3, THROWN = 2, ROOF = 4, STILL_A_CROWD = 4, LET_GO_TICKS = 100, ONE_LEFT_TICKS = 30, UNSEEN_TICKS = 15;
     private static final float HURT = 12, WEAK_BLOW = 1;
     /** The corner he stands in: the walls run along the cells east and south of it. */
     private static final int CORNER = 24;
     /**
      * The horde: he stands here, two zombies two cells beyond him and three pairs more from the far end, the first of them when the two are
-     * on him; how far from there the column stands at the least.
+     * on him; how far from there the column stands at the least, and the blows he may take from then until it is up (after that the fight
+     * is the one from a column: a zombie that jumps at it reaches him now and then).
      */
-    private static final int HERE = 18, FAR_END = HERE + 6, SIDE = 3, WAVE = 20, PAIRS = 4, HORDE_TICKS = 2400, CLEAR = 3;
+    private static final int HERE = 18, FAR_END = HERE + 6, SIDE = 3, WAVE = 20, PAIRS = 4, HORDE_TICKS = 2400, CLEAR = 3, RUN_BLOWS = 1;
     /** How far from where the two were on him he is on the run for sure, how near its end the order comes, and how long after it no column may go up. */
     private static final int ON_THE_RUN = 2, NEAR_THE_END = 2, QUIET = 100;
     /**
@@ -139,8 +140,8 @@ public final class CompanionCrowdFightTests {
     private static String at(GameTestHelper h, CompanionEntity c) { return rel(h, c.blockPosition()).toShortString(); }
 
     /**
-     * Five zombies cross the floor at him, he stands in a corner of two walls with the stone sword: all five die, he stays on his feet,
-     * and the blocks he stood on are back in his bag.
+     * Five zombies cross the floor at him, he stands in a corner of two walls with the stone sword: all five die, he takes no more than
+     * {@link #BLOWS} blows, and the blocks he stood on are back in his bag.
      */
     @GameTest(template = "empty", timeoutTicks = TIMEOUT)
     public static void fiveZombiesAtHisCornerAreKilledFromAColumnAndTheBlocksComeBack(GameTestHelper h) {
@@ -160,6 +161,7 @@ public final class CompanionCrowdFightTests {
             long alive = zombies.stream().filter(Zombie::isAlive).count();
             String trace = " | zombies alive " + alive + ", blows taken " + blows[0] + ", health " + c.getHealth() + ", he at " + at(h, c) + ", supports " + c.getTemporarySupportCount() + " (most " + most[0] + ")";
             h.assertTrue(c.isAlive(), "Died" + trace);
+            h.assertTrue(blows[0] <= BLOWS, "The crowd got at him" + trace);
             h.assertTrue(h.getTick() - begun < KILL_TICKS, "The crowd was not killed and the column taken down in time" + trace);
             if (alive == 0 && most[0] >= COLUMN && c.getTemporarySupportCount() == 0 && !c.isRecoveringSupports() && count(c, Items.COBBLESTONE) >= stone) h.succeed();
         });
@@ -382,8 +384,8 @@ public final class CompanionCrowdFightTests {
     /**
      * A horde that comes two by two (series ta 20261031 d3 mobs: eight killed one after another, dead at the ninth): the first two are on
      * him when the next pair makes them a crowd, and a block does not go into a cell a mob stands in. He runs clear of them over the floor
-     * and raises the column there, not where they are on him: it is up clear of the crowd, all eight die, and the blocks are back in his
-     * bag.
+     * and raises the column there, not where they are on him: it is up with no more than {@link #RUN_BLOWS} blow taken on the way, all
+     * eight die, and the blocks are back in his bag.
      */
     @GameTest(template = "empty", timeoutTicks = TIMEOUT)
     public static void aHordeThatComesTwoByTwoIsOutrunAndKilledFromAColumn(GameTestHelper h) {
@@ -416,6 +418,7 @@ public final class CompanionCrowdFightTests {
             String trace = " | zombies alive " + alive + " of " + zombies.size() + ", blows taken " + blows[0] + " (" + raised[0] + " from the crowd to the column), health " + c.getHealth()
                     + ", he at " + at(h, c) + ", supports " + c.getTemporarySupportCount() + " (most " + column[0] + ")";
             h.assertTrue(c.isAlive(), "Died" + trace);
+            h.assertTrue(raised[0] <= RUN_BLOWS, "The horde got at him before the column was up" + trace);
             h.assertTrue(stood[0] == null || stood[1] == null || Math.hypot(stood[1].getX() - stood[0].getX(), stood[1].getZ() - stood[0].getZ()) >= CLEAR,
                     "The column went up where the two were on him, at " + (stood[1] == null ? "" : rel(h, stood[1]).toShortString()) + trace);
             h.assertTrue(ticks < HORDE_TICKS, "The horde was not killed and the column taken down in time" + trace);

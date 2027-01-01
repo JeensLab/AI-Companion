@@ -9,6 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -85,6 +86,12 @@ public final class CompanionWork {
     final CompanionChores chores = new CompanionChores(this);
     final java.util.EnumMap<CompanionPet, CompanionPetWork> petOrders = new java.util.EnumMap<>(CompanionPet.class);
     CompanionPetWork activePet;
+    /** For GameTests: a taming feed always tames or never tames; null lets the animal's own roll decide. */
+    private Boolean tamingFeed;
+    void setTamingFeed(boolean tames) { tamingFeed = tames; }
+    boolean tames(CompanionPet kind, TamableAnimal animal) {
+        return tamingFeed != null ? tamingFeed : animal.getRandom().nextInt(kind == CompanionPet.PARROT ? 10 : 3) == 0;
+    }
     CompanionPetWork pet(CompanionPet kind) { return petOrders.get(kind); }
     final CompanionBlockBreaking breaking;
     final CompanionToolSense pickaxeSense, shovelSense;

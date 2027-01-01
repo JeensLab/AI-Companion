@@ -652,7 +652,7 @@ final class CompanionPetWork {
         fed++;
         nextFeed = level.getGameTime() + 18;
         if (kind == CompanionPet.PARROT) animal.playSound(SoundEvents.PARROT_EAT, 1, 1);
-        if (tames(animal) && bonds(level).adopt(level, owner, animal)) {
+        if (work.tames(kind, animal) && bonds(level).adopt(level, owner, animal)) {
             owner.petPresent(kind, true);
             owner.observeEvent(kind.id, "Приручил " + foundWild() + ".");
             finish(true, switch (kind) {
@@ -664,11 +664,6 @@ final class CompanionPetWork {
             level.broadcastEntityEvent(animal, (byte) 6);
             if (fed == FEED_LIMIT) finish(false, "Угощение принял, а дружить пока думает. Дадим ему время.");
         }
-    }
-
-    private boolean tames(TamableAnimal animal) {
-        Boolean forced = owner.tamingFeed();
-        return forced != null ? forced : animal.getRandom().nextInt(kind == CompanionPet.PARROT ? 10 : 3) == 0;
     }
 
     private void walkTowardStray(ServerLevel level, TamableAnimal animal, double reach) {
