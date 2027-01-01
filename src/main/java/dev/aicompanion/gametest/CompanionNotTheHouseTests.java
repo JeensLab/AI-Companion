@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -109,17 +110,76 @@ public final class CompanionNotTheHouseTests {
     @GameTest(template = "way_wide", timeoutTicks = 12000)
     public static void toldToBreakOakPlanksHeBreaksOne(GameTestHelper h) { breaks(h, "сломай дубовые доски", 1); }
 
-    /** The model's plan for a breaking order takes the standing ones; for «добудь» it stays as it is. */
+    /** The model's plan for a breaking order takes the standing planks only when the planks are what is to be broken. */
     @GameTest(template = "empty")
     public static void theModelsPlanKeepsTheBreakingSaid(GameTestHelper h) {
-        var step = new dev.aicompanion.client.PlannedAction("obtain_item", 0, 5, "minecraft:oak_planks");
-        for (String phrase : List.of("сломай 5 досок", "Олег, разбери-ка вон те доски", "добудь 5 досок", "не ломай дом, добудь 5 досок", "сломай дверь и добудь 5 досок")) {
-            String slot = CompanionPlanRequirements.apply(phrase, new CompanionReply("Хорошо", List.of(step)), RU).actions().getFirst().slot();
-            boolean breaking = !phrase.contains("добудь");
-            h.assertTrue(breaking == "standing".equals(slot), "«" + phrase + "» got the slot " + slot);
-        }
+        for (String phrase : List.of("сломай 5 досок", "Олег, разбери-ка вон те доски", "сломай 5 досок и принеси мне", "можешь сломать 5 дубовых досок?",
+                "не могу пройти, сломай доски", "снеси пять досок")) h.assertTrue(standing(phrase), "«" + phrase + "» breaks nothing");
+        for (String phrase : List.of("добудь 5 досок", "не ломай доски", "сломай дверь и добудь 5 досок", "сломай дерево и сделай 20 досок", "сломай дуб, мне нужны 20 досок",
+                "сломай сундук и дай мне 20 досок", "разбери старую лодку на доски", "сломай доски, но дом не трогай"))
+            h.assertTrue(!standing(phrase), "«" + phrase + "» breaks the house");
         h.succeed();
     }
+
+    private static boolean standing(String phrase) {
+        var steps = List.of(new PlannedAction("obtain_item", 0, 5, "minecraft:oak_planks"), new PlannedAction("give_items", 0, 5, "minecraft:oak_planks"));
+        return CompanionPlanRequirements.apply(phrase, new CompanionReply("Хорошо", steps), RU).actions().getFirst().slot().equals(PlannedAction.STANDING);
+    }
+
+    /** Stopped on the way and told to go on, he breaks the rest of the five, not five more. */
+    @GameTest(template = "way_wide", timeoutTicks = 12000)
+    public static void stoppedAndToldToGoOnHeBreaksTheRestOnly(GameTestHelper h) {
+        flat(h);
+        CompanionEntity c = spawn(h);
+        List<BlockPos> house = house(h, c);
+        var stop = new java.util.concurrent.atomic.AtomicBoolean();
+        var steps = CompanionLocalCommands.actions(CompanionLocalCommands.route("сломай 5 дубовых досок", "Олег", RU));
+        var first = CompanionPlanRunner.run(steps, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-not-the-house", stop::get));
+        List<CompletableFuture<CompanionPlanRunner.Outcome>> then = new ArrayList<>();
+        h.onEachTick(() -> {
+            if (!stop.get() && count(c, Items.OAK_PLANKS) >= 3) { stop.set(true); c.stopGathering(); }
+            if (then.isEmpty() && stop.get() && first.isDone()) then.add(run(h, c, first.join().rest()));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(!then.isEmpty() && then.getFirst().isDone(), "Still running: " + c.getLastTaskResult());
+            h.assertTrue(gone(h, house) == 5, gone(h, house) + " blocks are broken: " + first.join().report() + " | " + then.getFirst().join().report());
+        });
+    }
+
+    /** More asked than stands: all of it is broken and the lack is said. */
+    @GameTest(template = "way_wide", timeoutTicks = 16000)
+    public static void askedForMoreThanStandsHeSaysHowMany(GameTestHelper h) {
+        flat(h);
+        CompanionEntity c = spawn(h);
+        List<BlockPos> house = house(h, c);
+        var future = say(h, c, "сломай 40 дубовых досок");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(gone(h, house) == house.size() && report.contains(house.size() + " из 40"), gone(h, house) + " of " + house.size() + " are broken: " + report);
+        });
+    }
+
+    /** The planks lie farther than he picks up: they are no part of the plan, the trees are. */
+    @GameTest(template = "way_wide", timeoutTicks = 12000)
+    public static void planksLyingFarOffDoNotKeepHimFromTheTrees(GameTestHelper h) {
+        flat(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
+        for (int tree = 0; tree < 3; tree++) for (int y = 0; y < 6; y++) for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
+            BlockPos pos = new BlockPos(HOME_X - 12 + tree * 6 + x, FEET + y, HOME_Z + 8 + z);
+            if (x == 0 && z == 0 && y < 5) h.setBlock(pos, Blocks.OAK_LOG);
+            else if (y >= 3) h.setBlock(pos, Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.DISTANCE, 1));
+        }
+        h.spawnItem(Items.OAK_PLANKS, HOME_X + 22.5f, FEET, HOME_Z + .5f).setItem(new ItemStack(Items.OAK_PLANKS, 5));
+        var future = say(h, c, "добудь 8 дубовых досок");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.OAK_PLANKS) >= 8, count(c, Items.OAK_PLANKS) + " planks: " + future.join().report());
+        });
+    }
+
+    private static long gone(GameTestHelper h, List<BlockPos> house) { return house.stream().filter(pos -> h.getBlockState(pos).isAir()).count(); }
 
     private static void breaks(GameTestHelper h, String phrase, int count) {
         flat(h);
@@ -129,8 +189,7 @@ public final class CompanionNotTheHouseTests {
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
             String report = future.join().report();
-            long gone = house.stream().filter(pos -> h.getBlockState(pos).isAir()).count();
-            h.assertTrue(gone == count, gone + " blocks are broken: " + report);
+            h.assertTrue(gone(h, house) == count, gone(h, house) + " blocks are broken: " + report);
             h.assertTrue(count(c, Items.OAK_PLANKS) == count, "In the bag " + count(c, Items.OAK_PLANKS) + ": " + report);
         });
     }
@@ -150,7 +209,11 @@ public final class CompanionNotTheHouseTests {
     private static CompletableFuture<CompanionPlanRunner.Outcome> say(GameTestHelper h, CompanionEntity c, String phrase) {
         String command = CompanionLocalCommands.route(phrase, "Олег", RU);
         h.assertTrue(command != null, "«" + phrase + "» went to the model");
-        return CompanionPlanRunner.run(CompanionLocalCommands.actions(command),
+        return run(h, c, CompanionLocalCommands.actions(command));
+    }
+
+    private static CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity c, List<PlannedAction> steps) {
+        return CompanionPlanRunner.run(steps,
                 new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-not-the-house", () -> false));
     }
 

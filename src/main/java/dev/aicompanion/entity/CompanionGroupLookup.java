@@ -65,6 +65,11 @@ public final class CompanionGroupLookup {
     public static String memberOf(CompanionEntity c, String group, int count) {
         List<Item> members = CompanionItemLookup.members(group);
         if (members.isEmpty()) return null;
+        // «Сломай 5 досок»: the kind he began with, while any of it stands.
+        if (c.bag.breaksPlanks && c.level() instanceof ServerLevel level) for (Item member : members) {
+            String id = BuiltInRegistries.ITEM.getKey(member).toString();
+            if (c.hasObtainBaseline(id) && c.bag.available(level, member, false) instanceof CompanionReach.Available seen && seen.some()) return id;
+        }
         for (Item member : members) {
             String id = BuiltInRegistries.ITEM.getKey(member).toString();
             if (c.carriedCount(id) >= Math.max(1, count)) return id;

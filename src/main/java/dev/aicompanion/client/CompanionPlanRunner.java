@@ -302,7 +302,7 @@ public final class CompanionPlanRunner {
             // the replan after each of its steps asks for that part only, so a shortage the world cannot fill is not asked
             // again and the order ends with the honest count (PATH7).
             PlannedAction promised = action;
-            boolean allVisible = action.ofStanding();
+            boolean allVisible = "obtain_item".equals(action.type()) && action.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE;
             for (int at = expansion.steps().size() - 1; at >= 0 && !allVisible; at--) {
                 PlannedAction step = expansion.steps().get(at);
                 if ("verify_item".equals(step.type())) { promised = new PlannedAction(action.type(), action.seconds(), step.count(), action.item(), action.slot(), action.location()); break; }
@@ -489,7 +489,7 @@ public final class CompanionPlanRunner {
                     if (inObtain) {
                         if (index + 1 < run.obtainEnd) {
                             // «Все такие блоки» gathers every member of the kind it counted, with no mid-chain replan that would lose the rest.
-                            boolean allVisible = run.obtain.ofStanding();
+                            boolean allVisible = "obtain_item".equals(run.obtain.type()) && run.obtain.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE;
                             if (!allVisible) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
                         }
                         else {

@@ -39,15 +39,22 @@ public final class CompanionPlanRequirements {
         return goOnBeside(request, reply);
     }
 
-    /** «Сломай 5 досок» planned as obtain_item: the breaking was said, so the planks that stand are meant (432). */
+    /** «Сломай», «можешь разобрать»… with the planks right after it: between them only a number, a measure, a pronoun and the words of which planks. */
+    private static final java.util.regex.Pattern BREAK_PLANKS = java.util.regex.Pattern.compile("(?<!\\bне )\\b(?:(?:с|раз|от|вы)?лома(?:й|ть|ешь)|разбе(?:й|ри)|разби(?:ть|рай)|разобрать|снеси|снести|разрушь|разрушить)(?:-?ка)?"
+            + "(?: (?:\\d+|мне|нам|вон|вот|там|тут|эти|те|все|пожалуйста|один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|пару|несколько"
+            + "|штук\\p{L}*|блок\\p{L}*|\\p{L}+(?:ые|ие|ых|их))){0,5} дос(?:ки|ок|ку)\\b", java.util.regex.Pattern.UNICODE_CHARACTER_CLASS);
+
+    /** A breaking order planned as obtain_item: the planks that stand are meant (432). «Сломай дерево и сделай 20 досок» breaks no planks. */
     private static CompanionReply breakStanding(String request, CompanionReply decoded) {
-        if (request == null || decoded.actions().size() != 1) return decoded;
-        PlannedAction step = decoded.actions().getFirst();
-        String text = request.toLowerCase(Locale.ROOT);
-        if (!"obtain_item".equals(step.type()) || step.count() < 1 || !CompanionWorkCommands.planks(step.item())
-                || !text.matches("(?sU).*\\b(?:сломай|ломай|разломай|выломай|разбей|разбери)(?:-?ка)?\\b.*")
-                || text.matches("(?sU).*\\b(?:не|нельзя|(?:до|да)будь|раздобудь|принеси|притащи)\\b.*")) return decoded;
-        return new CompanionReply(decoded.text(), List.of(new PlannedAction(step.type(), step.seconds(), step.count(), step.item(), PlannedAction.STANDING, step.location())), decoded.repeat());
+        if (request == null || decoded.actions().stream().noneMatch(CompanionPlanRequirements::getsPlanks)) return decoded;
+        String text = request.toLowerCase(Locale.ROOT).replace('ё', 'е').replaceAll("\\s+", " ");
+        if (!BREAK_PLANKS.matcher(text).find() || text.matches("(?sU).*\\bне (?:трогай|ломай|разбирай)\\b.*")) return decoded;
+        return new CompanionReply(decoded.text(), decoded.actions().stream().map(step -> !getsPlanks(step) ? step
+                : new PlannedAction(step.type(), step.seconds(), step.count(), step.item(), PlannedAction.STANDING, step.location(), step.interrupted(), step.continuation())).toList(), decoded.repeat());
+    }
+
+    private static boolean getsPlanks(PlannedAction step) {
+        return "obtain_item".equals(step.type()) && step.count() > 0 && CompanionWorkCommands.planks(step.item());
     }
 
     /**
@@ -272,8 +279,8 @@ public final class CompanionPlanRequirements {
             String withoutPoliteness = text.replaceAll("\\bне (забудь|забывай|стесняйся|бойся)\\b", " ");
             if (withoutPoliteness.matches("(?sU).*\\b(не|нельзя|нет)\\b.*")) return decoded;
         }
-        // «Все доски» is no order of one: how many and from where is the model's, as for the router (itemOrder).
-        if (text.matches("(?sU).*\\b(все|всю|весь)\\b.*")) return decoded;
+        // «Все доски» is no order of one: how many and from where is the model's, as for the router (itemOrder). «Всё равно добудь» and «вот и всё» are no such words.
+        if (text.matches("(?sU).*\\b(все|всю|весь) (?!равно\\b|же\\b|таки\\b)\\p{L}.*")) return decoded;
         if (!text.matches("(?sU).*\\b((?:до|да)будь|раздобудь|сломай|сорви|нарви|накопай|выкопай|принеси|притащи)\\b.*")) return decoded;
         // A question that only asks something keeps its words, as for the line above.
         if (text.contains("?") && !text.matches("(?s).*(можешь|сможешь|давай|пожалуйста).*")) return decoded;

@@ -214,7 +214,7 @@ public final class CompanionObtain {
         if (new ItemStack(item).is(ItemTags.PLANKS) && carried(carried, item) < count) {
             var drop = planner.lying(item);
             int picked = Math.min(Math.min(64, count - carried(carried, item)), drop.reach() + drop.fetch());
-            if (picked > 0) return new Plan(List.of(new Step("pick_up", id.toString(), picked)), null);
+            if (picked > 0) return new Plan(List.of(new Step("pick_up", CompanionPickUp.ONLY + id, picked)), null);
         }
         // A block that is the item gives one per block, so standing blocks are the whole promise; a drop block may give more.
         boolean silkReady = !planner.silked(item) || CompanionObtainRecipes.carriesSilk(planner, item);

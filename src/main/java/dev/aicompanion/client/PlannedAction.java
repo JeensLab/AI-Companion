@@ -43,10 +43,6 @@ public record PlannedAction(String type, int seconds, int count, String item, St
     }
     /** The slot of an obtain_item said with a breaking verb («сломай 5 досок»): the blocks that stand are broken, a build's planks too. */
     public static final String STANDING = "standing";
-    /** An order for the blocks that stand, all of the kind or a number of them: no craft ahead of them, and nothing planned again on the way. */
-    boolean ofStanding() {
-        return "obtain_item".equals(type) && (count == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE || STANDING.equals(slot));
-    }
     public PlannedAction withCount(int count) { return new PlannedAction(type, seconds, count, item, slot, location, interrupted, continuation); }
     public PlannedAction(String type, int seconds, int count, String item, String slot) {
         this(type, seconds, count, item, slot, "near_player");
