@@ -8,11 +8,9 @@ import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -39,7 +37,7 @@ final class CompanionPetWork {
     private BlockPos searchOrigin, lastSeen, home;
     private Lure lure;
     private long stageUntil, nextFeed, nextBaitScan, nextHabitatScan, nextTry, noWayUntil;
-    private int fed, wrongBaitBefore, praiseLine;
+    private int fed, wrongBaitBefore, praiseLine, emptyLine;
     private boolean enabled = true;
     private boolean canFindOwnBait;
 
@@ -133,10 +131,14 @@ final class CompanionPetWork {
             }
             boolean onlyPets = !level.getEntitiesOfClass(kind.animal, new AABB(owner.blockPosition()).inflate(searchRadius),
                     other -> other.isAlive() && other.isTame() && other.distanceToSqr(owner) <= searchRadius * searchRadius).isEmpty();
-            return CompanionActionResult.failed(species.noStrayLine(onlyPets));
+            return CompanionActionResult.failed(species.noStrayLine(onlyPets, this::nextEmptyLine));
         }
         beginTaming(level, animal, owner.blockPosition());
         return null;
+    }
+
+    private int nextEmptyLine() {
+        return emptyLine++;
     }
 
     private void beginTaming(ServerLevel level, TamableAnimal animal, BlockPos origin) {

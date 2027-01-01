@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import java.util.EnumSet;
+import java.util.function.IntSupplier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.BiomeTags;
@@ -31,6 +32,7 @@ final class ParrotSpecies extends PetSpecies {
             "семена|семенами|семечки|семечками", "семена|семечки|за семенами|за семечками");
 
     @Override String id() { return "parrot"; }
+    @Override String saveKey() { return "Parrot"; }
     @Override String habitat() { return "jungle"; }
     @Override Class<? extends TamableAnimal> animal() { return Parrot.class; }
     @Override String about() { return "попугае"; }
@@ -61,7 +63,7 @@ final class ParrotSpecies extends PetSpecies {
 
     @Override String disabledLine() { return "«Свой попугай» выключен в настройках поведения."; }
 
-    @Override String noStrayLine(boolean onlyPets) {
+    @Override String noStrayLine(boolean onlyPets, IntSupplier emptyLine) {
         return onlyPets ? "Все попугаи поблизости уже ручные." : "Диких попугаев рядом не вижу. Они водятся в джунглях.";
     }
 

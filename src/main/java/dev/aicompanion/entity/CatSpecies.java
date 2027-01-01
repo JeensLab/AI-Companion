@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import java.util.function.IntSupplier;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.Cat;
 import net.minecraft.world.item.Item;
@@ -27,9 +28,8 @@ final class CatSpecies extends PetSpecies {
             "рыба|треска|лосось", "рыбы|рыба|трески|треска|лосося|лосось",
             "рыбу|рыбой|треску|треской|лосося|лососем", "рыбу|треску|лосося|за рыбой");
 
-    private int emptyLine;
-
     @Override String id() { return "cat"; }
+    @Override String saveKey() { return "Cat"; }
     @Override String habitat() { return "village"; }
     @Override Class<? extends TamableAnimal> animal() { return Cat.class; }
     @Override String about() { return "коте"; }
@@ -57,9 +57,9 @@ final class CatSpecies extends PetSpecies {
 
     @Override String disabledLine() { return "«Свой кот» выключен в настройках поведения."; }
 
-    @Override String noStrayLine(boolean onlyPets) {
+    @Override String noStrayLine(boolean onlyPets, IntSupplier emptyLine) {
         if (onlyPets) return "Тут усатые есть, но у каждого уже есть дом.";
-        return NO_CAT[Math.floorMod(emptyLine++, NO_CAT.length)];
+        return NO_CAT[Math.floorMod(emptyLine.getAsInt(), NO_CAT.length)];
     }
 
     @Override String habitatSearchText() { return "Ищу бездомную кошку в деревне."; }

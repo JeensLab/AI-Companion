@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import java.util.EnumSet;
+import java.util.function.IntSupplier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -52,7 +53,8 @@ abstract class PetSpecies {
 
     abstract String disabledLine();
 
-    abstract String noStrayLine(boolean onlyPets);
+    /** The refusal when no stray is found; only a rotating answer may consume the line supplier. */
+    abstract String noStrayLine(boolean onlyPets, IntSupplier emptyLine);
 
     abstract String habitatSearchText();
 

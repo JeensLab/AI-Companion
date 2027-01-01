@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import java.util.function.IntSupplier;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.item.Item;
@@ -20,6 +21,7 @@ final class DogSpecies extends PetSpecies {
             "кость|кости|костями|косточку", "кости|кость|за костями");
 
     @Override String id() { return "dog"; }
+    @Override String saveKey() { return "Dog"; }
     @Override String habitat() { return "village"; }
     @Override Class<? extends TamableAnimal> animal() { return Wolf.class; }
     @Override String about() { return "собаке"; }
@@ -42,7 +44,7 @@ final class DogSpecies extends PetSpecies {
 
     @Override String disabledLine() { return "«Своя собака» выключена в настройках поведения."; }
 
-    @Override String noStrayLine(boolean onlyPets) {
+    @Override String noStrayLine(boolean onlyPets, IntSupplier emptyLine) {
         return onlyPets ? "Тут есть собаки, но все уже с хозяевами." : "Рядом не нашёл дикого волка, которого можно приручить.";
     }
 
