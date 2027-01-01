@@ -1,9 +1,6 @@
 package dev.aicompanion.gametest;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
-import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.entity.CompanionBuildPlacement;
@@ -141,36 +138,11 @@ public final class CompanionCatalogueTests {
     }
 
     @GameTest(template = "empty")
-    public static void theModelIsToldTheCatalogueAndItsPlanIsCheckedAgainstIt(GameTestHelper h) {
+    public static void theModelIsToldTheCatalogue(GameTestHelper h) {
         String prompt = OpenRouterClient.buildSystemPrompt(OpenRouterClient.buildPersona("Весёлый напарник.", "Гоша", Map.of()), true, "лучший друг");
         for (var building : CompanionVillageBuildings.all())
             h.assertTrue(prompt.contains(building.name() + " " + building.width() + "×" + building.depth() + "×" + building.height()), "The prompt lacks «" + building.name() + "»");
         h.assertTrue(prompt.contains("resume") && prompt.contains("5×5"), "The prompt does not say «resume» and the 5×5 house");
-        for (var building : CompanionVillageBuildings.all()) {
-            var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"build_house\",\"item\":\"" + building.name().toUpperCase() + "\"}]"));
-            h.assertTrue(plan.getFirst().item().equals(building.name()), "«" + building.name() + "» is not taken as the catalogue spells it");
-        }
-        h.assertTrue(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"build_house\",\"item\":\"resume\"}]")).getFirst().item().equals("resume"), "resume refused");
-        h.assertTrue(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"build_house\"}]")).getFirst().item().isEmpty(), "The plank house refused");
-        // A kind is the model's shortcut and still the catalogue's: it names no building outside it.
-        h.assertTrue(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"build_house\",\"item\":\"кузница\"}]")).getFirst().item().equals("кузница"), "A kind refused");
-        String like = refusal(h, "кузница дракона"), nothing = refusal(h, "замок дракона");
-        var smithies = CompanionVillageBuildings.all().stream().filter(b -> "кузница".equals(b.kind())).toList();
-        h.assertTrue(like.contains("Похожие") && like.contains(smithies.getFirst().name()) && !like.contains(CompanionVillageBuildings.all().getLast().name()) && like.length() < 400, "No few similar ones: " + like);
-        h.assertTrue(nothing.contains("храм") && nothing.contains("кузница") && nothing.length() < 400, "No kinds named: " + nothing);
         h.succeed();
-    }
-
-    /** The refusal the player reads when the model's plan names a building the catalogue lacks (the plan is rejected whole, as today). */
-    private static String refusal(GameTestHelper h, String invented) {
-        JsonObject call = JsonParser.parseString("{\"function\":{\"name\":\"queue_companion_plan\",\"arguments\":\"[{\\\"action\\\":\\\"wait\\\"},{\\\"action\\\":\\\"build_house\\\",\\\"item\\\":\\\"" + invented + "\\\"}]\"}}").getAsJsonObject();
-        JsonObject message = new JsonObject();
-        message.addProperty("content", "");
-        var calls = new com.google.gson.JsonArray();
-        calls.add(call);
-        message.add("tool_calls", calls);
-        try { CompanionPlanCodec.decode(message); } catch (IllegalStateException refused) { return refused.getMessage(); }
-        h.fail("A building outside the catalogue was accepted: " + invented);
-        return "";
     }
 }

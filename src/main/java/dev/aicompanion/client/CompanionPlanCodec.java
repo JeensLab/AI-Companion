@@ -3,7 +3,6 @@ package dev.aicompanion.client;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import dev.aicompanion.entity.CompanionCourse;
 import dev.aicompanion.entity.CompanionPet;
 
@@ -45,6 +44,10 @@ public final class CompanionPlanCodec {
     /** How much of a building name a refusal quotes: the model may have written a paragraph. */
     private static final int HOUSE_NAME_CHARS = 40;
     private static final String TAG_PREFIX = "#";
+    private static final String AUTO = "auto";
+    private static final String NEAR_PLAYER = "near_player";
+    private static final String INSIDE_HOUSE = "inside_house";
+    private static final String FIND_DIAMONDS = "find_diamonds";
     private static final String MINECRAFT = "minecraft:";
     private static final String MINECRAFT_ALL = MINECRAFT + "all";
     private static final String MINECRAFT_FOOD = MINECRAFT + "food";
@@ -57,7 +60,7 @@ public final class CompanionPlanCodec {
     /** Actions whose item has to be a namespaced id; obtain_item and craft_item may also name a tag. */
     private static final Set<String> ITEM_ID_ACTIONS = Set.of("craft_item", "place_block", "equip_item", "smelt_items", "obtain_item", "pick_up", "break_block");
     private static final Set<String> HORSE_ACTIONS = Set.of("tame_horse", "ride_horse", "dismount_horse");
-    private static final Set<String> SLOTS = Set.of("auto", "mainhand", "offhand", "head", "chest", "legs", "feet");
+    private static final Set<String> SLOTS = Set.of(AUTO, "mainhand", "offhand", "head", "chest", "legs", "feet");
     private static final Set<String> DEATH_STEP_FIELDS = Set.of("action", "count", "item", "slot", "location");
     /** Flint is dug out of gravel, which drops it rarely: one step asks for at most this much. */
     static final String FLINT = "minecraft:flint";
@@ -120,7 +123,7 @@ public final class CompanionPlanCodec {
     public static final List<String> LOCATIONS = locations();
 
     private static List<String> locations() {
-        List<String> names = new ArrayList<>(List.of("near_player", "inside_house"));
+        List<String> names = new ArrayList<>(List.of(NEAR_PLAYER, INSIDE_HOUSE));
         names.addAll(dev.aicompanion.entity.CompanionContainers.NAMEABLE.stream().sorted().toList());
         return List.copyOf(names);
     }
@@ -129,7 +132,7 @@ public final class CompanionPlanCodec {
     private static boolean validLocation(String location, String type) {
         boolean storage = STORAGE_ACTIONS.contains(type);
         if (dev.aicompanion.entity.CompanionContainers.KINDS.contains(location)) return storage;
-        return location.equals("near_player") || location.equals("inside_house") && (storage || type.equals("place_block"));
+        return location.equals(NEAR_PLAYER) || location.equals(INSIDE_HOUSE) && (storage || type.equals("place_block"));
     }
 
     public static List<PlannedAction> parsePlan(JsonElement input) {
@@ -187,6 +190,7 @@ public final class CompanionPlanCodec {
         if (whole) count = 1;
         int seconds = step.has("seconds") ? step.get("seconds").getAsBigDecimal().intValueExact() : DEFAULT_WAIT_SECONDS;
         if (!countAllowed(type, count, maxCount(type, itemField.trim()))) throw invalid();
+
         // "Smelt the iron" names no number: all of it, not a single piece (game log 22.10).
         // «Закинь саженцы в компостер» names no number: all of them, not one (as the smelting above).
         // «Порыбачь» names no number: until he is stopped (CompanionFishing).
@@ -194,6 +198,7 @@ public final class CompanionPlanCodec {
         if (whole) count = PlannedAction.ALL_CARRIED;
         if (SINGLE_COUNT.contains(type) && count != 1) throw invalid();
         if ("wait".equals(type) && (seconds < 1 || seconds > MAX_WAIT_SECONDS)) throw invalid();
+
         ParsedStep parsed = new ParsedStep(step, type, count, seconds, itemField.trim());
         normalizeItem(parsed);
         validateItem(parsed);
@@ -208,7 +213,7 @@ public final class CompanionPlanCodec {
             case "gather_loose" -> FLINT.equals(item) ? FLINT_DEFAULT : DEFAULT_STONE;
             case "gather_stone" -> DEFAULT_STONE;
             case "hunt_animals" -> CompanionPlanRequirements.DEFAULT_GAME;
-            case "pursue_goal" -> "find_diamonds".equals(item) ? dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_DEFAULT : 1;
+            case "pursue_goal" -> FIND_DIAMONDS.equals(item) ? dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_DEFAULT : 1;
             case "farm_crops" -> dev.aicompanion.entity.CompanionCrops.DEFAULT_TILES;
             case "harvest_crops", "use_bone_meal" -> dev.aicompanion.entity.CompanionCrops.MAX_HARVEST;
             case "build_pen" -> DEFAULT_PEN;
@@ -326,7 +331,7 @@ public final class CompanionPlanCodec {
         String item = parsed.item;
         // A long goal is a catalog id with a level of 1 or 2 (iron, diamond), for find_diamonds a count; the model cannot make one up.
         if ("pursue_goal".equals(type) && (!dev.aicompanion.entity.CompanionPlaybooks.IDS.contains(item)
-                || parsed.count > ("find_diamonds".equals(item) ? dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX : 2))) throw invalid();
+                || parsed.count > (FIND_DIAMONDS.equals(item) ? dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX : 2))) throw invalid();
         if ("walk_heading".equals(type) && !dev.aicompanion.entity.CompanionCourse.valid(item)) throw invalid();
         // A species of wood or nothing: whatever else the model wrote there («logs», a stone) names no species and is any log, as before.
         if ("gather_wood".equals(type) && dev.aicompanion.entity.CompanionWoodKind.of(item) == null) parsed.item = "";
@@ -367,7 +372,7 @@ public final class CompanionPlanCodec {
         String item = parsed.item;
         // «Выброси порох»: an item, any log, the food, or what the full-bag rule calls spare; the yes of a confirmed step is not the model's to write.
         if ("drop_items".equals(type) && (!SPARE_KINDS.contains(item) && !validItemId(item)
-                || step.has("slot") && !"auto".equals(step.get("slot").getAsString()))) throw invalid();
+                || step.has("slot") && !AUTO.equals(step.get("slot").getAsString()))) throw invalid();
         // «Почини кирку» / «сними чары с меча»: an item, or a kind with no material (any pickaxe of his).
         if (("repair_item".equals(type) || "disenchant_item".equals(type)) && !dev.aicompanion.entity.CompanionGrinding.KINDS.contains(item)
                 && !validItemId(item)) throw invalid();
@@ -420,19 +425,27 @@ public final class CompanionPlanCodec {
                 || !"all".equals(item) && !"horse".equals(item) && CompanionPet.byId(item) == null)) throw invalid();
     }
 
+    /** The slot and location read from one step, with the container cell set aside for a storage order. */
+    private record StepPlacement(String slot, String location, boolean storage, String cell) { }
+
     /** The slot and location rules, including the orders that must stand alone or end the plan. */
     private static void validateSlotAndLocation(ParsedStep parsed, int stepCount, int repeat) {
         JsonObject step = parsed.json;
-        String type = parsed.type;
+
         // A cell of a furnace or a brewing stand (SLOTX) only on a store or take order: set aside here, decided once the location is read.
-        boolean storage = STORAGE_ACTIONS.contains(type);
-        String slot = step.has("slot") ? step.get("slot").getAsString() : "auto";
-        String cell = storage && (dev.aicompanion.entity.CompanionContainers.CELLS.contains(slot) || dev.aicompanion.entity.CompanionContainers.ANY.equals(slot)) ? slot : null;
-        if (cell != null) slot = "auto";
+        boolean storage = STORAGE_ACTIONS.contains(parsed.type);
+        String slot = step.has("slot") ? step.get("slot").getAsString() : AUTO;
+        String cell = storage && (dev.aicompanion.entity.CompanionContainers.CELLS.contains(slot)
+                || dev.aicompanion.entity.CompanionContainers.ANY.equals(slot)) ? slot : null;
+        if (cell != null) slot = AUTO;
+
         slot = validateSlot(parsed, step, slot);
-        String location = step.has("location") ? step.get("location").getAsString() : "near_player";
-        slot = validateLocationRules(parsed, step, slot, location, stepCount, repeat, storage, cell);
+        String location = step.has("location") ? step.get("location").getAsString() : NEAR_PLAYER;
+        StepPlacement placement = new StepPlacement(slot, location, storage, cell);
+        slot = validateLocationRules(parsed, placement, stepCount, repeat);
+
         validateRestRules(parsed, slot, location);
+
         parsed.slot = slot;
         parsed.location = location;
     }
@@ -441,33 +454,41 @@ public final class CompanionPlanCodec {
     private static String validateSlot(ParsedStep parsed, JsonObject step, String slot) {
         String type = parsed.type;
         String item = parsed.item;
-        if ("survey_terrain".equals(type) && (parsed.count != 1 || !slot.equals("auto") || !dev.aicompanion.terrain.TerrainSurvey.TOPICS.contains(item))) throw invalid();
+        if ("survey_terrain".equals(type) && (parsed.count != 1 || !slot.equals(AUTO) || !dev.aicompanion.terrain.TerrainSurvey.TOPICS.contains(item))) throw invalid();
         if (("recall_landmark".equals(type) || "guide_landmark".equals(type)) &&
-                (parsed.count != 1 || !slot.equals("auto") || !dev.aicompanion.terrain.LandmarkMemory.validQuery(item))) throw invalid();
+                (parsed.count != 1 || !slot.equals(AUTO) || !dev.aicompanion.terrain.LandmarkMemory.validQuery(item))) throw invalid();
         if (!SLOTS.contains(slot)) throw invalid();
         // «…и отдай мне»: break_block carries it in the slot, the field the step has no other use for.
         // ponytail: a boolean of PlannedAction when a second step wants one; until then the slot spares a record change in every constructor call.
-        if ("break_block".equals(type)) return step.has("give") && step.get("give").getAsBoolean() ? "give" : "auto";
+        if ("break_block".equals(type)) return step.has("give") && step.get("give").getAsBoolean() ? "give" : AUTO;
         return slot;
     }
 
     /** The rules that bind a location to the action, and the storage slot a container order ends with. */
-    private static String validateLocationRules(ParsedStep parsed, JsonObject step, String slot, String location,
-                                                int stepCount, int repeat, boolean storage, String cell) {
+    private static String validateLocationRules(ParsedStep parsed, StepPlacement placement, int stepCount, int repeat) {
+        JsonObject step = parsed.json;
         String type = parsed.type;
         String item = parsed.item;
+        String slot = placement.slot();
+        String location = placement.location();
+
         if (CompanionDeathCommands.ACTIONS.contains(type)
-                && (!item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)
+                && (!item.isEmpty() || !AUTO.equals(slot) || !NEAR_PLAYER.equals(location)
                 || !DEATH_STEP_FIELDS.containsAll(step.keySet())
                 || parsed.count > ("recall_death".equals(type)
                 ? 1 : dev.aicompanion.entity.CompanionPlayerDeaths.LIMIT))) throw invalid();
-        if (("find_cave_exit".equals(type) || "enter_room".equals(type)) && (parsed.count != 1 || !item.isEmpty() || !slot.equals("auto")
-                || !location.equals("near_player") || step.has("seconds"))) throw invalid();
+
+        if (("find_cave_exit".equals(type) || "enter_room".equals(type)) && (parsed.count != 1 || !item.isEmpty() || !slot.equals(AUTO)
+                || !location.equals(NEAR_PLAYER) || step.has("seconds"))) throw invalid();
+
         if ("row_boat".equals(type) && (stepCount != 1 || repeat != 1 || !item.startsWith("ride:")
                 || item.startsWith("ride:sight:") || step.has("seconds") || !dev.aicompanion.entity.CompanionBoatCrossing.validOrder(item, parsed.count, location, slot))) throw invalid();
+
         if (!validLocation(location, type)) throw invalid();
+
         // For a block without that cell («всё из сундука», slot=any) it is the plain order, as an equipment slot on these steps always was.
-        if (storage) return cell != null && dev.aicompanion.entity.CompanionContainers.cellOk(location, cell, "take_items".equals(type)) ? cell : "auto";
+        if (placement.storage()) return placement.cell() != null
+                && dev.aicompanion.entity.CompanionContainers.cellOk(location, placement.cell(), "take_items".equals(type)) ? placement.cell() : AUTO;
         return slot;
     }
 
@@ -475,11 +496,11 @@ public final class CompanionPlanCodec {
     private static void validateRestRules(ParsedStep parsed, String slot, String location) {
         String type = parsed.type;
         String item = parsed.item;
-        if (("sleep".equals(type) || "eat_food".equals(type)) && (parsed.count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
-        if ("drink_potion".equals(type) && (parsed.count != 1 || dev.aicompanion.entity.CompanionDrinking.Kind.byId(item) == null || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
+        if (("sleep".equals(type) || "eat_food".equals(type)) && (parsed.count != 1 || !item.isEmpty() || !AUTO.equals(slot) || !NEAR_PLAYER.equals(location))) throw invalid();
+        if ("drink_potion".equals(type) && (parsed.count != 1 || dev.aicompanion.entity.CompanionDrinking.Kind.byId(item) == null || !AUTO.equals(slot) || !NEAR_PLAYER.equals(location))) throw invalid();
         // A marker is named by the player's own word: 1..24 characters, never a coordinate triple.
         if (("remember_place".equals(type) || "go_to_place".equals(type))
-                && (!dev.aicompanion.entity.CompanionMarkerNames.valid(item) || parsed.count != 1 || !"near_player".equals(location))) throw invalid();
+                && (!dev.aicompanion.entity.CompanionMarkerNames.valid(item) || parsed.count != 1 || !NEAR_PLAYER.equals(location))) throw invalid();
     }
 
     /** Turns the validated step into the queued steps: a long obtain or craft, a field or a big gather is split as the plan has room. */
@@ -636,7 +657,9 @@ public final class CompanionPlanCodec {
     /** The rule that refused (the method and line of the throw), or the class of an unexpected exception and its line. */
     private static String where(RuntimeException exception) {
         String line = java.util.Arrays.stream(exception.getStackTrace())
-                .filter(frame -> (CompanionPlanCodec.class.getName().equals(frame.getClassName()) || CompanionPlanWire.class.getName().equals(frame.getClassName()))
+                .filter(frame -> (CompanionPlanCodec.class.getName().equals(frame.getClassName())
+                        || CompanionPlanWire.class.getName().equals(frame.getClassName())
+                        || CompanionPlanReply.class.getName().equals(frame.getClassName()))
                         && !"invalid".equals(frame.getMethodName()))
                 .findFirst().map(frame -> frame.getMethodName() + " " + frame.getFileName() + ":" + frame.getLineNumber()).orElse("?");
         boolean rule = exception instanceof IllegalStateException && exception.getMessage() != null && exception.getMessage().startsWith(INVALID);

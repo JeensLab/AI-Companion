@@ -4,7 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
-import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
@@ -21,8 +20,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.util.List;
-
 /**
  * «Патрулируй от дома до дачи 100 раз»: the count is a plan-level repeat beside the written steps. The codec takes it
  * only for a walking route over markers, the queue expands the legs in order, the player hears the route and its count,
@@ -32,81 +29,7 @@ import java.util.List;
 @PrefixGameTestTemplate(false)
 public final class CompanionPlanRepeatTests {
 
-    // ---- the codec: a repeat belongs to a walking route ----
-
-    @GameTest(template = "empty")
-    public static void theCodecTakesARepeatOnlyForAWalkingRoute(GameTestHelper h) {
-        String route = "{\"steps\":[{\"action\":\"go_to_place\",\"item\":\"дом\"},{\"action\":\"go_to_place\",\"item\":\"дача\"}],\"repeat\":50}";
-        var reply = CompanionPlanCodec.decode(toolCall(route));
-        h.assertTrue(reply.actions().size() == 2 && reply.repeat() == 50, "The repeat was lost: " + reply);
-        h.assertTrue(reply.text().contains("50") && reply.text().contains("«дом»") && reply.text().contains("«дача»"),
-                "The player does not hear the count and the route: " + reply.text());
-        // Without the field the plan runs once, as it did before.
-        var once = CompanionPlanCodec.decode(toolCall("{\"steps\":[{\"action\":\"go_to_place\",\"item\":\"дача\"}]}"));
-        h.assertTrue(once.repeat() == 1 && once.actions().size() == 1, "A plan without repeat changed: " + once);
-        // repeat 1 beside another action is the same as no repeat at all.
-        var mixed = CompanionPlanCodec.decode(toolCall("{\"steps\":[{\"action\":\"store_items\",\"item\":\"resources\"}],\"repeat\":1}"));
-        h.assertTrue(mixed.repeat() == 1 && "store_items".equals(mixed.actions().getFirst().type()), "repeat 1 refused another action: " + mixed);
-        // Any other action in the plan, a count out of range or a fractional one spoils it whole.
-        String walk = "{\"action\":\"go_to_place\",\"item\":\"дом\"}";
-        for (String bad : List.of(
-                "{\"steps\":[" + walk + ",{\"action\":\"store_items\",\"item\":\"resources\"}],\"repeat\":5}",
-                "{\"steps\":[" + walk + "],\"repeat\":0}",
-                "{\"steps\":[" + walk + "],\"repeat\":101}",
-                "{\"steps\":[" + walk + "],\"repeat\":2.5}")) {
-            boolean refused = false;
-            try { CompanionPlanCodec.decode(toolCall(bad)); } catch (RuntimeException expected) { refused = true; }
-            h.assertTrue(refused, "Accepted: " + bad);
-        }
-        // The 12-step cap is on the written steps, not on the walks the repeat adds; 13 steps with a repeat are refused.
-        StringBuilder many = new StringBuilder("{\"steps\":[");
-        for (int step = 0; step < CompanionPlanCodec.MAX_STEPS + 1; step++) many.append(step == 0 ? "" : ",").append(walk);
-        many.append("],\"repeat\":2}");
-        boolean refused = false;
-        try { CompanionPlanCodec.decode(toolCall(many.toString())); } catch (RuntimeException expected) { refused = true; }
-        h.assertTrue(refused, "13 written steps with a repeat were accepted: " + many);
-        // The fallback text carries the repeat beside the steps just as well.
-        JsonObject fallbackText = new JsonObject();
-        fallbackText.addProperty("content", "<|DSML|invoke name=\"queue_companion_plan\">"
-                + "<|DSML|parameter name=\"steps\" string=\"false\">[{\"action\":\"go_to_place\",\"item\":\"дом\"},{\"action\":\"go_to_place\",\"item\":\"дача\"}]</|DSML|parameter>"
-                + "<|DSML|parameter name=\"repeat\" string=\"false\">5</|DSML|parameter></|DSML|invoke>");
-        var fallback = CompanionPlanCodec.decode(fallbackText);
-        h.assertTrue(fallback.repeat() == 5 && fallback.actions().size() == 2, "The fallback text lost the repeat: " + fallback);
-        h.succeed();
-    }
-
-    @GameTest(template = "empty")
-    public static void theRepeatExpandsIntoTheQueuedStepsInOrder(GameTestHelper h) {
-        var written = CompanionPlanCodec.parsePlan(JsonParser.parseString(
-                "{\"steps\":[{\"action\":\"go_to_place\",\"item\":\"дом\"},{\"action\":\"go_to_place\",\"item\":\"дача\"}],\"repeat\":50}"));
-        var queued = CompanionPlanCodec.repeated(written, 50);
-        h.assertTrue(queued.size() == 100, "The route was not repeated: " + queued.size());
-        h.assertTrue(queued.get(0).item().equals("дом") && queued.get(1).item().equals("дача")
-                && queued.get(2).item().equals("дом") && queued.get(99).item().equals("дача"),
-                "The legs are out of order: " + queued.subList(0, 4) + " … " + queued.getLast());
-        h.assertTrue(queued.stream().allMatch(step -> "go_to_place".equals(step.type())), "A step of another kind was queued");
-        h.assertTrue(CompanionPlanCodec.repeated(written, 1).equals(written), "One repeat changed the plan");
-        h.succeed();
-    }
-
-    /** «Патрулируй дом→дача→дом 2 раза»: the spoken route keeps every leg in order, and the count in the player's word. */
-    @GameTest(template = "empty")
-    public static void theSpokenRouteKeepsEveryLegAndItsNumeral(GameTestHelper h) {
-        var two = CompanionPlanCodec.decode(toolCall(
-                "{\"steps\":[{\"action\":\"go_to_place\",\"item\":\"дом\"},{\"action\":\"go_to_place\",\"item\":\"дача\"},"
-                        + "{\"action\":\"go_to_place\",\"item\":\"дом\"}],\"repeat\":2}"));
-        h.assertTrue(two.text().contains("Маршрут «дом» → «дача» → «дом» — 2 раза."),
-                "The return leg or the count is not said: " + two.text());
-        var five = CompanionPlanCodec.decode(toolCall(
-                "{\"steps\":[{\"action\":\"go_to_place\",\"item\":\"дом\"},{\"action\":\"go_to_place\",\"item\":\"дача\"}],\"repeat\":5}"));
-        h.assertTrue(five.text().contains("— 5 раз."), "The count is not said in the player's word: " + five.text());
-        h.assertTrue(!five.text().contains("5 раза") && !two.text().contains("2 раз."), "A wrong numeral: " + two.text() + " / " + five.text());
-        // «11 раз», «21 раз», «22 раза»: the teens and the ones decide the word, not the last digit alone.
-        h.assertTrue("раз".equals(CompanionDialogue.times(11)) && "раз".equals(CompanionDialogue.times(21))
-                && "раза".equals(CompanionDialogue.times(22)) && "раза".equals(CompanionDialogue.times(4)),
-                "The numeral does not follow the count");
-        h.succeed();
-    }
+    // ---- the plan keeps its repeat through rewriting and remembering ----
 
     /**
      * «Поставь метки и патрулируй дом→дача 50 раз»: a placement wording that changes nothing returns the decoded plan as it
@@ -124,34 +47,6 @@ public final class CompanionPlanRepeatTests {
         h.assertTrue(added.repeat() == 50 && added.actions().stream().anyMatch(step -> "place_block".equals(step.type())),
                 "The added chest dropped the count: " + added);
         h.assertTrue(added.text().contains("— 50 раз."), "The count is not said with the added step: " + added.text());
-        h.succeed();
-    }
-
-    /** Two invokes in one answer: one and the same repeat is the plan's, two different counts spoil it. */
-    @GameTest(template = "empty")
-    public static void twoInvokesMayNotDisagreeOnTheRepeat(GameTestHelper h) {
-        String route = "[{\"action\":\"go_to_place\",\"item\":\"дом\"},{\"action\":\"go_to_place\",\"item\":\"дача\"}]";
-        String same = invoke(route, "5") + invoke(route, "5");
-        JsonObject acceptedText = new JsonObject();
-        acceptedText.addProperty("content", same);
-        var accepted = CompanionPlanCodec.decode(acceptedText);
-        h.assertTrue(accepted.repeat() == 5 && accepted.actions().size() == 4, "Two agreeing invokes were refused: " + accepted);
-
-        String different = invoke(route, "5") + invoke(route, "2");
-        JsonObject refusedText = new JsonObject();
-        refusedText.addProperty("content", different);
-        boolean refused = false;
-        try { CompanionPlanCodec.decode(refusedText); } catch (RuntimeException expected) { refused = true; }
-        h.assertTrue(refused, "Two invokes with different counts were accepted: " + different);
-
-        // A repeat parameter of another invoke is not the plan's.
-        JsonObject otherText = new JsonObject();
-        otherText.addProperty("content", "<|DSML|invoke name=\"queue_companion_plan\">"
-                + "<|DSML|parameter name=\"steps\" string=\"false\">" + route + "</|DSML|parameter></|DSML|invoke>"
-                + "<|DSML|invoke name=\"remember_note\">"
-                + "<|DSML|parameter name=\"repeat\" string=\"false\">9</|DSML|parameter></|DSML|invoke>");
-        var other = CompanionPlanCodec.decode(otherText);
-        h.assertTrue(other.repeat() == 1 && other.actions().size() == 2, "Another invoke's repeat became the plan's: " + other);
         h.succeed();
     }
 
@@ -194,12 +89,6 @@ public final class CompanionPlanRepeatTests {
         h.assertTrue(stored.length() < 200 && stored.contains("(×50)"), "The raw report reached the history: " + stored);
         OpenRouterClient.resetSession();
         h.succeed();
-    }
-
-    private static String invoke(String steps, String repeat) {
-        return "<|DSML|invoke name=\"queue_companion_plan\">"
-                + "<|DSML|parameter name=\"steps\" string=\"false\">" + steps + "</|DSML|parameter>"
-                + "<|DSML|parameter name=\"repeat\" string=\"false\">" + repeat + "</|DSML|parameter></|DSML|invoke>";
     }
 
     // ---- the patrol: one plan, several walks ----

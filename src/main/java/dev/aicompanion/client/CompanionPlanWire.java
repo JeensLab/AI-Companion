@@ -11,10 +11,12 @@ import java.util.regex.Pattern;
 
 /** Reads a model reply in any of its wire formats (tool calls, DSML invoke, JSON envelope, plain text) into a plan and its words. */
 final class CompanionPlanWire {
+    /** The DSML markup that wraps a fallback tool call; the rest of each pattern reads one invoke or parameter. */
+    private static final String DSML_TAG = "\\|DSML\\|";
     /** One invoke of the plan tool: its parameters are read inside its own tags, so another invoke's repeat is not taken for this plan's. */
-    private static final Pattern DSML_INVOKE = Pattern.compile("(?s)<\\|DSML\\|invoke\\s+name=\"" + Pattern.quote(CompanionPlanCodec.TOOL_NAME) + "\"[^>]*>(.*?)</\\|DSML\\|invoke>");
-    private static final Pattern DSML_STEPS = Pattern.compile("(?s)<\\|DSML\\|parameter\\s+name=\"steps\"[^>]*>(.*?)</\\|DSML\\|parameter>");
-    private static final Pattern DSML_REPEAT = Pattern.compile("(?s)<\\|DSML\\|parameter\\s+name=\"repeat\"[^>]*>(.*?)</\\|DSML\\|parameter>");
+    private static final Pattern DSML_INVOKE = Pattern.compile("(?s)<" + DSML_TAG + "invoke\\s+name=\\\"" + Pattern.quote(CompanionPlanCodec.TOOL_NAME) + "\\\"[^>]*>(.*?)</" + DSML_TAG + "invoke>");
+    private static final Pattern DSML_STEPS = Pattern.compile("(?s)<" + DSML_TAG + "parameter\\s+name=\\\"steps\\\"[^>]*>(.*?)</" + DSML_TAG + "parameter>");
+    private static final Pattern DSML_REPEAT = Pattern.compile("(?s)<" + DSML_TAG + "parameter\\s+name=\\\"repeat\\\"[^>]*>(.*?)</" + DSML_TAG + "parameter>");
 
     private CompanionPlanWire() { }
 
@@ -24,22 +26,26 @@ final class CompanionPlanWire {
     static Extraction extract(JsonObject message) {
         List<PlannedAction> actions = new ArrayList<>();
         int repeat = 1;
+
         if (message.has("tool_calls") && message.get("tool_calls").isJsonArray()) {
             Planned calls = toolPlans(message.getAsJsonArray("tool_calls"));
             actions.addAll(calls.actions());
             repeat = mergedRepeat(repeat, calls.repeat());
         }
+
         String raw = textContent(message.get("content"));
         Planned embedded = embeddedPlans(raw);
         if (actions.isEmpty()) {
             actions.addAll(embedded.actions());
             if (!embedded.actions().isEmpty()) repeat = mergedRepeat(repeat, embedded.repeat());
         }
+
         String reply = plainReply(raw);
         if (actions.isEmpty()) {
             Extraction envelope = jsonEnvelope(raw, repeat);
             if (envelope != null) return envelope;
         }
+
         return new Extraction(List.copyOf(actions), repeat, reply);
     }
 
@@ -78,8 +84,8 @@ final class CompanionPlanWire {
 
     /** The reply words with the DSML markup and a leading assistant label stripped. */
     private static String plainReply(String raw) {
-        return raw.replaceAll("(?s)<\\|DSML\\|invoke\\b.*?</\\|DSML\\|invoke>", "")
-                .replaceAll("</?\\|DSML\\|[^>]*>", "").trim().replaceFirst("(?i)^assistant\\s*:\\s*", "").trim();
+        return raw.replaceAll("(?s)<" + DSML_TAG + "invoke\\b.*?</" + DSML_TAG + "invoke>", "")
+                .replaceAll("</?" + DSML_TAG + "[^>]*>", "").trim().replaceFirst("(?i)^assistant\\s*:\\s*", "").trim();
     }
 
     /** A JSON envelope reply, or null when the text is no envelope with steps. */
