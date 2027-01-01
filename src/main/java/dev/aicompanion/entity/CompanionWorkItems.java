@@ -105,8 +105,7 @@ final class CompanionWorkItems {
     }
 
     static String blocks(int count) {
-        int last = count % 10, tens = count % 100;
-        return count + (last == 1 && tens != 11 ? " блок" : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? " блока" : " блоков");
+        return dev.aicompanion.client.CompanionNumbers.blocks(count);
     }
     int countCarried(net.minecraft.world.item.Item item) {
         int count = 0;

@@ -44,6 +44,23 @@ public final class CompanionNumbers {
 
     private CompanionNumbers() { }
 
+    /** «1 блок», «3 блока», «5 блоков»: the Russian form of a count, one place for the whole mod. */
+    public static String plural(int count, String one, String few, String many) {
+        int last = count % 10, tens = count % 100;
+        return last == 1 && tens != 11 ? one : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? few : many;
+    }
+
+    /** The same for counts that outgrow an int, as the world clock counts ticks. */
+    public static String plural(long count, String one, String few, String many) {
+        long last = count % 10, tens = count % 100;
+        return last == 1 && tens != 11 ? one : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? few : many;
+    }
+
+    /** «1 блок», «3 блока», «200 блоков». */
+    public static String blocks(int count) {
+        return count + " " + plural(count, "блок", "блока", "блоков");
+    }
+
     /** ponytail: about what a tree of the overworld gives, so three trees may come out as four; the way up is an order that counts felled trees. */
     static final int LOGS_A_TREE = 5;
 

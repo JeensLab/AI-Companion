@@ -124,9 +124,9 @@ public final class CompanionLeaves {
     }
 
     /** A leaf order's refusals: no leaf of any tree he can come at, a crown above him that only soil would let him reach, or one too high for even a full column. */
-    private static final String NO_LEAVES = "Рядом листвы не вижу.";
-    private static final String NO_SOIL_FOR_LEAVES = "До листвы не достану — дай земли.";
-    private static final String TOO_HIGH_FOR_A_COLUMN = "До листвы не достану даже со столбом.";
+    private static final String NO_LEAVES = dev.aicompanion.CompanionFailureMessages.NO_LEAVES;
+    private static final String NO_SOIL_FOR_LEAVES = dev.aicompanion.CompanionFailureMessages.NO_SOIL_FOR_LEAVES;
+    private static final String TOO_HIGH_FOR_A_COLUMN = dev.aicompanion.CompanionFailureMessages.TOO_HIGH_FOR_A_COLUMN;
 
     /**
      * Why the leaves cannot be got, with the count he already holds: «У меня 15 из 16 — рядом листвы не вижу.» A leaf order short

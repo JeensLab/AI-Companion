@@ -295,7 +295,6 @@ public final class CompanionEndPortal {
     }
 
     private static String eyes(int count) {
-        int tens = count % 100, ones = count % 10;
-        return count + (tens >= 11 && tens <= 14 ? " очей" : ones == 1 ? " око" : ones >= 2 && ones <= 4 ? " ока" : " очей");
+        return count + " " + dev.aicompanion.client.CompanionNumbers.plural(count, "око", "ока", "очей");
     }
 }

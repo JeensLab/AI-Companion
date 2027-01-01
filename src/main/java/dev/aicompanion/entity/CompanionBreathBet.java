@@ -219,8 +219,7 @@ public final class CompanionBreathBet {
 
     /** Accusative, as after «засёк» and «рекорд в»: 1 секунду, 2 секунды, 5 секунд, 11 секунд, 21 секунду. */
     public static String seconds(int count) {
-        int tens = count % 100, ones = count % 10;
-        return count + (tens >= 11 && tens <= 14 ? " секунд" : ones == 1 ? " секунду" : ones >= 2 && ones <= 4 ? " секунды" : " секунд");
+        return count + " " + dev.aicompanion.client.CompanionNumbers.plural(count, "секунду", "секунды", "секунд");
     }
 
     private static String aid(ServerPlayer player) {

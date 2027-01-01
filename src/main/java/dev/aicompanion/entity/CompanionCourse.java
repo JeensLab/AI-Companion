@@ -794,7 +794,6 @@ public final class CompanionCourse {
 
     /** «1 блок», «3 блока», «200 блоков». */
     static String blocksWord(int count) {
-        int last = count % 10, tens = count % 100;
-        return last == 1 && tens != 11 ? "блок" : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? "блока" : "блоков";
+        return dev.aicompanion.client.CompanionNumbers.plural(count, "блок", "блока", "блоков");
     }
 }

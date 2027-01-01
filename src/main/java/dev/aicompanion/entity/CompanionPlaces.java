@@ -232,7 +232,7 @@ final class CompanionPlaces {
             if (!marks.isEmpty()) entries.add("метки: " + String.join("; ", marks.stream()
                     .map(mark -> "«" + mark.name() + "» на " + mark.pos().toShortString() + " в " + CompanionWorldNames.worldName(mark.dimension())).toList()));
         }
-        String structures = entries.isEmpty() ? "известных рабочих мест нет" : "Известные места: " + String.join("; ", entries);
+        String structures = entries.isEmpty() ? "известных рабочих мест нет" : dev.aicompanion.CompanionReport.KNOWN_PLACES + " " + String.join("; ", entries);
         if (!landscapeUnderstanding) return structures + ", понимание ландшафта выключено";
         String kinds = landscapeKinds();
         return structures + (kinds.isEmpty() ? ", дорожных находок в этом измерении пока не записано" : ", по пути в этом измерении видел " + kinds);

@@ -36,15 +36,12 @@ final class CompanionStepReport {
     static int felled(String report) { return sum(Pattern.compile("(?iu)срубил (\\d+)").matcher(report).results()); }
 
     static String logs(int count) {
-        int last = count % 10, tens = count % 100;
-        return count + (last == 1 && tens != 11 ? " бревно" : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? " бревна" : " брёвен");
+        return count + " " + CompanionNumbers.plural(count, "бревно", "бревна", "брёвен");
     }
 
     /** «лист», «листа», «листьев»: how a Russian player counts leaves. */
     static String leavesWord(int count) {
-        int lastTwo = count % 100, last = count % 10;
-        if (lastTwo >= 11 && lastTwo <= 14) return "листьев";
-        return last == 1 ? "лист" : last >= 2 && last <= 4 ? "листа" : "листьев";
+        return CompanionNumbers.plural(count, "лист", "листа", "листьев");
     }
 
     /** «Набрал 37 брёвен из 48. »: what an order of wood gave before the trees ran out; empty when that was nothing or all. */

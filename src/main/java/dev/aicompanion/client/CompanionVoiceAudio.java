@@ -30,7 +30,7 @@ import org.lwjgl.openal.AL10;
 public final class CompanionVoiceAudio {
     private static final List<Voice> ACTIVE = new ArrayList<>();
     private static final CompanionWarningTurns WARNINGS = new CompanionWarningTurns();
-    private static boolean hushed;
+    private static final CompanionVoiceHush HUSH = new CompanionVoiceHush();
     private CompanionVoiceAudio() { }
     public static CompanionEntity speaker() {
         Minecraft client = Minecraft.getInstance();
@@ -45,10 +45,7 @@ public final class CompanionVoiceAudio {
     }
     /** Push-to-talk held: he falls silent, so the microphone hears the player and not his voice from the speakers (#261). */
     public static void hush(boolean on) {
-        if (hushed == on) return;
-        hushed = on;
-        if (!on) return;
-        cut("voice_hushed");
+        HUSH.set(on, () -> cut("voice_hushed"));
     }
     /** He is saying something now, a warning out of turn included. Client thread. */
     static boolean speaking() {
@@ -96,7 +93,7 @@ public final class CompanionVoiceAudio {
             Minecraft.getInstance().execute(new Runnable() { @Override public void run() {
                 var client = Minecraft.getInstance(); var speaker = speaker();
                 if (turn == Turn.AFTER_WARNING && WARNINGS.holds(client::tell, this)) { dev.aicompanion.CompanionDiagnostics.event(null, "voice_waits_for_warning"); return; }
-                if (hushed) { dev.aicompanion.CompanionDiagnostics.event(null, "voice_hushed", "cut", 0, "skipped", true); done.complete(null); return; }
+                if (HUSH.skipsPlayback()) { dev.aicompanion.CompanionDiagnostics.event(null, "voice_hushed", "cut", 0, "skipped", true); done.complete(null); return; }
                 if (done.isDone() || client.level != world || !audible(speaker) || !speaker.getUUID().equals(speakerId)
                         || client.options.getSoundSourceVolume(SoundSource.VOICE) == 0 || client.options.getSoundSourceVolume(SoundSource.MASTER) == 0) { done.complete(null); return; }
                 try {

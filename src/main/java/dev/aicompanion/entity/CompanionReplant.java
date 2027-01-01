@@ -205,8 +205,7 @@ final class CompanionReplant {
     /** The end of the request's report: how many stumps got a sapling, or nothing. */
     String report() {
         if (planted == 0) return "";
-        int last = planted % 10, tens = planted % 100;
-        String word = last == 1 && tens != 11 ? "саженец" : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? "саженца" : "саженцев";
+        String word = dev.aicompanion.client.CompanionNumbers.plural(planted, "саженец", "саженца", "саженцев");
         return " На месте срубленных деревьев посадил " + planted + " " + word + ".";
     }
 }

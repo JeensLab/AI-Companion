@@ -149,9 +149,9 @@ final class CompanionCampfireAudio {
             reported = wanted;
             boolean here = inClientFolder(wanted);
             // A built-in recording is in the JAR of every build that has it: this client's mod is older than the server's, and no folder helps.
-            String said = wanted.startsWith("aicompanion:guitar_builtin/") ? "Встроенной записи нет на клиенте: обновите мод до версии сервера."
+            String said = wanted.startsWith(dev.aicompanion.AICompanionMod.MOD_ID + ":" + CompanionMusicLibrary.BUILTIN_DIR) ? "Встроенной записи нет на клиенте: обновите мод до версии сервера."
                     : here ? "Запись ещё не загружена: перечитайте ресурсы (F3+T)."
-                    : "Этой песни нет на клиенте: на сервере она есть, в вашей папке config/aicompanion/music — нет.";
+                    : "Этой песни нет на клиенте: на сервере она есть, в вашей папке config/" + CompanionMusicLibrary.FOLDER + " — нет.";
             client.gui.getChat().addMessage(Component.literal(said + (tune.isEmpty() ? "" : " Пока звучит прежняя песня.")));
         }
         // Asked on every tick while the server names that tune, and the line below looks through the whole folder.
@@ -209,7 +209,7 @@ final class CompanionCampfireAudio {
      *  (aicompanion:guitar_folder/…), not the game's own music. */
     private static boolean isGuitarId(ResourceLocation id) {
         return dev.aicompanion.AICompanionMod.MOD_ID.equals(id.getNamespace())
-                && (id.getPath().startsWith("guitar_builtin/") || id.getPath().startsWith("guitar_folder/"));
+                && (id.getPath().startsWith(CompanionMusicLibrary.BUILTIN_DIR) || id.getPath().startsWith(CompanionMusicLibrary.FOLDER_DIR));
     }
 
     /** Whether a tune's sound id is a guitar recording, whose stream proves the file was opened. */

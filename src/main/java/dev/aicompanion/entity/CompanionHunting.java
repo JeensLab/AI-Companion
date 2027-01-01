@@ -452,10 +452,9 @@ final class CompanionHunting {
 
     /** «Добыл 3 коровы: в сумке прибавилось 5 «Сырая говядина», 2 «Кожа».» — counted in the bag, not promised. */
     private String gameReport(boolean all) {
-        int last = w.gameKills % 10, tens = w.gameKills % 100;
         // «Любые», but all of one kind: say which («добыл 1 свинью», not «1 животное»).
         var named = w.game != null ? w.game : w.gameKinds.size() == 1 ? w.gameKinds.iterator().next() : null;
-        String animals = named != null ? named.count(w.gameKills) : w.gameKills + " " + (last == 1 && tens != 11 ? "животное" : "животных");
+        String animals = named != null ? named.count(w.gameKills) : w.gameKills + " " + dev.aicompanion.client.CompanionNumbers.plural(w.gameKills, "животное", "животных", "животных");
         String shut = all || penned.isEmpty() ? "" : " " + CompanionGame.PENNED + " " + penned.size() + " — не трогаю, пока калитка закрыта.";
         if (w.gameKills == 0) return CompanionWork.NOTHING_HUNTED + " из " + w.gameWanted + "." + shut;
         java.util.Map<net.minecraft.world.item.Item, Integer> now = new java.util.LinkedHashMap<>();

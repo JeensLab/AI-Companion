@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
 public final class CompanionMusicLibrary {
     private static final Logger LOGGER = LogUtils.getLogger();
     /** The player's folder, beside the game's config: config/aicompanion/music. */
-    public static final String FOLDER = "aicompanion/music";
+    public static final String FOLDER = dev.aicompanion.AICompanionMod.MOD_ID + "/music";
     /**
      * The note the mod keeps in the folder, rewritten on every start so it always matches this build: what to put there, how the
      * mood is written, and that on a server the same recordings are needed on both sides.
@@ -116,7 +116,10 @@ public final class CompanionMusicLibrary {
     /** The file names of the recordings in the JAR, in assets/aicompanion/sounds/guitar_builtin: the mood is the number they start with. */
     private static final List<String> BUILTIN = List.of("150_recuerdos", "300_romance", "400_canon", "450_fugue_143", "500_fugue_144",
             "700_noi", "850_gavotte");
-    private static final String BUILTIN_DIR = "guitar_builtin/";
+    /** The path of the recordings bundled in the JAR, inside the mod's sounds namespace. */
+    public static final String BUILTIN_DIR = "guitar_builtin/";
+    /** The path of the player's recordings, inside the mod's sounds namespace. */
+    public static final String FOLDER_DIR = "guitar_folder/";
 
     /** The built-in recordings, read from the JAR once: the same on the server and on every client, and declared in the JAR's sounds.json. */
     private static List<Track> builtin() { return Builtin.TRACKS; }
@@ -128,11 +131,11 @@ public final class CompanionMusicLibrary {
         private static List<Track> load() {
             List<Track> tracks = new ArrayList<>();
             for (String base : BUILTIN) {
-                String resource = "/assets/aicompanion/sounds/" + BUILTIN_DIR + base + ".ogg";
+                String resource = "/assets/" + dev.aicompanion.AICompanionMod.MOD_ID + "/sounds/" + BUILTIN_DIR + base + ".ogg";
                 try (var in = CompanionMusicLibrary.class.getResourceAsStream(resource)) {
                     int ticks = in == null ? -1 : ticks(in.readAllBytes());
                     if (ticks < 20) throw new IOException("not a readable Ogg Vorbis recording");
-                    tracks.add(new Track(base + ".ogg", "aicompanion:" + BUILTIN_DIR + base, title(base), ticks, moodOf(base)));
+                    tracks.add(new Track(base + ".ogg", dev.aicompanion.AICompanionMod.MOD_ID + ":" + BUILTIN_DIR + base, title(base), ticks, moodOf(base)));
                 } catch (IOException error) {
                     warn(resource, "the built-in recording " + resource + " cannot be read, skipped: " + error);
                 }
@@ -185,7 +188,7 @@ public final class CompanionMusicLibrary {
                 warn(file.toAbsolutePath().toString(), name + " is not a readable Ogg Vorbis recording, skipped");
                 continue;
             }
-            tracks.add(new Track(relative(dir, file), "aicompanion:guitar_folder/" + unique(clean(base), keys),
+            tracks.add(new Track(relative(dir, file), dev.aicompanion.AICompanionMod.MOD_ID + ":" + FOLDER_DIR + unique(clean(base), keys),
                     title(base), ticks, moodOf(base)));
         }
         // What was found, in one line: the folder is the player's own, added to the built-in recordings.

@@ -193,7 +193,7 @@ final class CompanionGatherGoals {
                     if (c.gathering.range().home()) return;
                     String accessNote = unreachableLogs.isEmpty() ? "Текущее дерево закончил." : "До части брёвен не удалось добраться, поэтому оставил их.";
                     finish("Закончил сбор: срубил " + gathered + " брёвен (цель была " + c.requestedLogs + "). "
-                            + accessNote + " У меня в сумке: " + c.getStoredItemsSummary() + ".");
+                            + accessNote + " " + dev.aicompanion.CompanionReport.IN_MY_BAG + " " + c.getStoredItemsSummary() + ".");
                 } else if (!heldByFoes.isEmpty() || c.loot.leftToFoes(logItems())) {
                     c.getEntityData().set(CompanionEntity.DATA_LAST_TASK_RESULT, heldByFoes.isEmpty() ? "Бревно лежит у врагов, пережду и подберу."
                             : "У дерева слишком много врагов, пережду и попробую снова.");
@@ -210,14 +210,14 @@ final class CompanionGatherGoals {
                     }
                     c.gathering.noTreeFound = gathered == 0; finish((kind != null ? (gathered == 0 ? unreachableLogs.isEmpty() ? kind.none() : kind.outOfReach()
                         : "Сбор завершён раньше цели: срубил " + gathered + " из " + c.requestedLogs + " брёвен " + kind.genitive()
-                        + (unreachableLogs.isEmpty() ? ", больше рядом не нашёл. " : ", до остальных не добрался. ") + "У меня в сумке: " + c.getStoredItemsSummary() + ".")
+                        + (unreachableLogs.isEmpty() ? ", больше рядом не нашёл. " : ", до остальных не добрался. ") + dev.aicompanion.CompanionReport.IN_MY_BAG + " " + c.getStoredItemsSummary() + ".")
                         : gathered == 0
                         ? c.autonomy.running() ? "В " + CompanionAutonomy.LEASH + " блоках от рабочего места не нашёл доступных деревьев."
                         : "Сбор завершён: в пределах " + CompanionLogSearch.radius(c) + " блоков не нашёл доступных деревьев."
                         : "Сбор завершён раньше цели: срубил " + gathered + " из " + c.requestedLogs + " брёвен; "
                         + (unreachableLogs.isEmpty() ? "рядом больше нет доступных брёвен. "
                         : "оставшиеся брёвна не удалось достать по пути. ")
-                        + "У меня в сумке: " + c.getStoredItemsSummary() + ".") + c.gathering.farNote()); }
+                        + dev.aicompanion.CompanionReport.IN_MY_BAG + " " + c.getStoredItemsSummary() + ".") + c.gathering.farNote()); }
                 return;
             }
             noLogsTicks = 0;
