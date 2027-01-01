@@ -48,7 +48,7 @@ final class CompanionGathering {
     }
 
     void startGatheringLogsForWork(int count) {
-        noTreeFound = treesHeld = false;
+        noTreeFound = treesHeld = builtLeft = false;
         c.loot.beginCollection();
         c.woodTaskVersion++;
         c.temporaryPillar.requestCleanup();
@@ -113,6 +113,9 @@ final class CompanionGathering {
 
     /** The last gathering of logs ended because it found no tree, not for another reason (a stop, a limit): the plan gives up wood only on that. */
     boolean noTreeFound;
+    /** That gathering left logs of buildings with nothing else out of reach: said with its refusal. */
+    boolean builtLeft;
+    String builtNote() { return builtLeft ? " Брёвна построек не разбираю." : ""; }
     /** Its time ran out at trees with too many foes by them (CompanionDanger): said as it is, and no reason to give up wood. */
     boolean treesHeld;
     static final String TREES_HELD = "У деревьев слишком много врагов, близко не подойти.";
