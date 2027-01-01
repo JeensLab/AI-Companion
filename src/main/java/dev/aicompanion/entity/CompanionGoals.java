@@ -73,7 +73,7 @@ public final class CompanionGoals {
     boolean waitsForResume() { return (state == State.PAUSED_PLAYER || state == State.BLOCKED) && attempts < MAX_ATTEMPTS && failures < MAX_FAILURES; }
 
     public CompanionActionResult resume() {
-        if (state == null) return CompanionActionResult.failed("У меня нет сохранённой цели. Попроси сделать нам каменные кирки.");
+        if (state == null) return CompanionActionResult.failed("Продолжать нечего: ни прерванного дела, ни цели у меня нет. Скажи, что сделать.");
         if (state == State.COMPLETED || state == State.CANCELLED || state == State.UNSUPPORTED) return CompanionActionResult.ok(status());
         if (attempts >= MAX_ATTEMPTS || failures >= MAX_FAILURES) return CompanionActionResult.blocked("Лимит попыток исчерпан. " + reason + wayOut());
         if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked(CompanionActionResult.BUSY);
