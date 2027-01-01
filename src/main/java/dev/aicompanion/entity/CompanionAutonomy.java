@@ -301,8 +301,8 @@ public final class CompanionAutonomy {
     private boolean explain;
     private static final Map<String, String> REASONS = Map.of(
             "not_following", "Пока охраняю тебя. Скажи «прекрати защищать» — займусь делом.",
-            "monsters", "Рядом монстры — сначала прикрою тебя, делом займусь потом.",
-            "player_fighting", "Ты в бою — сначала прикрою тебя, делом займусь потом.",
+            "monsters", "Рядом монстры — прикрываю тебя, делом займусь потом.",
+            "player_fighting", "Ты в бою — прикрываю тебя, делом займусь потом.",
             "campfire", "Играю на гитаре — делом займусь потом.",
             "new_year", "У нас снежный бой, дела потом.");
 
