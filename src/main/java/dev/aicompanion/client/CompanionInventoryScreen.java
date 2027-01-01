@@ -112,8 +112,8 @@ public final class CompanionInventoryScreen extends AbstractContainerScreen<Comp
     @Override protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
         graphics.drawString(font, menu.getCompanion() == null ? "Компаньон" : menu.getCompanion().getName().getString(), 12, 8, 0xF1F5FA, false);
         graphics.drawString(font, "Броня", 12, 23, 0xB4C0D2, false);
-        graphics.drawString(font, "Правая", 120 - font.width("Правая") / 2, 23, 0xB4C0D2, false);
-        graphics.drawString(font, "Левая", 156 - font.width("Левая") / 2, 23, 0xB4C0D2, false);
+        graphics.drawString(font, "Правая", 117 - font.width("Правая") / 2, 23, 0xB4C0D2, false);
+        graphics.drawString(font, "Левая", 159 - font.width("Левая") / 2, 23, 0xB4C0D2, false);
         graphics.drawString(font, "Сумка компаньона", 12, 79, 0xF1F5FA, false);
         graphics.drawString(font, "Твой инвентарь", 12, 152, 0xF1F5FA, false);
         if (menu.getCompanion() != null) {
