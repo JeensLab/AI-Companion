@@ -20,7 +20,7 @@ public final class CompanionDialogue {
                 .replaceAll("\\{[^{}]*\"(?:action|steps)\"[^{}]*}", "")).replaceAll("[ \\t]+", " ").trim();
     }
 
-    private static final Pattern ID = Pattern.compile("\\b([a-z0-9_.-]+):([a-z0-9/._-]+)");
+    private static final Pattern ID = Pattern.compile("\\b" + CompanionPlanCodec.ITEM_ID.pattern());
 
     /** «minecraft:crafting_table» becomes «Верстак»: a friend says the name, not the ID (game log 22.10). */
     static String names(String text) {
