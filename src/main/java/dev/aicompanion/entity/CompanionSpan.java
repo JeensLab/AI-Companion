@@ -25,6 +25,8 @@ final class CompanionSpan {
     private static final int DROP = 4;
     /** Ticks on the way without a step or a block laid. */
     private static final int STILL = 100;
+    /** The player this far from where the bridge led has gone elsewhere. */
+    private static final int GONE = 8;
     /** How far aside he goes for an open way up, and how high such a way is at most. */
     private static final int ASIDE = 10, HIGH = 32;
 
@@ -34,6 +36,8 @@ final class CompanionSpan {
     private BlockPos at;
     /** The last cell of the walk over a bridge that is none of it; null: the walk is aside, under a ceiling. */
     private BlockPos shore;
+    /** Where the player was when a ghast drove him off the bridge to him; null on the way to a portal. Once he has gone elsewhere there is nothing to wait for. */
+    private BlockPos toPlayer;
     /** Since when a ghast holds him off the bridge (0: none does, kept past the rescue it ended: {@link #heldOff}), and when one was last about. */
     private long driven, seen;
     /** A ghast that has shot him, not only been seen. */
@@ -60,6 +64,8 @@ final class CompanionSpan {
     boolean heldOff(ServerLevel level) {
         long now = level.getGameTime();
         if (driven == 0 || now - driven > CompanionCrossing.BESIEGED || shore == null || !c.blockPosition().closerThan(shore, 4)) return false;
+        var player = c.getOwnerPlayer();
+        if (toPlayer != null && player != null && !player.blockPosition().closerThan(toPlayer, GONE)) return false;
         if (now - seen >= 10 && about(level)) seen = now;
         return now - seen < CompanionCrossing.QUIET;
     }
@@ -121,6 +127,7 @@ final class CompanionSpan {
             if (!bridge && c.onGround()) shore = c.blockPosition();
             if (!bridge || now % 10 != 0 || !CompanionCrossing.ghast(level, c)) return false;
             driven = seen = now; told = false;
+            toPlayer = c.work.course.sites.climb.leadsTo(to) ? null : to.immutable();
             nav.stop();
             c.work.course.say("Гаст, а я на мосту " + (c.work.course.sites.climb.leadsTo(to) ? "к порталу" : "к товарищу") + ", тут как в тире. Отхожу назад, пережду и потом дострою.", "Гаст! Отхожу с моста назад, пережду.");
         }
