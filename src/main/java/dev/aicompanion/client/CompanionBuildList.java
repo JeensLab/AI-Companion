@@ -52,7 +52,7 @@ final class CompanionBuildList {
                 String heading = KIND_NAMES.getOrDefault(group, display(group));
                 lines.add("дом".equals(group) ? Line.dimensionsHeading(heading) : Line.heading(heading, ACCENT));
             }
-            String label = tier == 0 ? display(name) : tier + ". " + building.englishName();
+            String label = (tier == 0 ? "" : tier + ". ") + display(name);
             lines.add(new Line(name, label, dimensions(building), ItemStack.EMPTY, INK, ""));
         }
         return List.copyOf(lines);
