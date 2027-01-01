@@ -81,7 +81,7 @@ public final class CompanionAgendaDiamonds {
         int counted = Math.max(taken, -goal.handed);
         goal.handed += counted;
         // The step of the mine under way counts what it dug, not what is left of it in the bag.
-        c.work.expedition.startDiamonds -= counted;
+        c.work.expedition.diamondsTaken(counted);
         goal.bagTouched = true;
         // That a hand-over was begun stays known: a throw of the rest the player asks for by word counts by it.
         goal.counter(CompanionAgenda.HAND_OVER)[1] = 0; goal.counters.remove(CompanionAgenda.STORE_HOME);

@@ -78,7 +78,7 @@ final class CompanionExpeditionRetreat {
         List<BlockPos> way = CompanionMineWay.out(mine, level, owner.blockPosition());
         // The cells past the entrance: in a mine started again under the ground the way goes on there, by the old stairs, to the surface.
         int past = way.size() - CompanionMineWay.up(mine, level, owner.blockPosition()).size(), end = way.size() - 1;
-        int at = hounded || w.expedition.fight.struckFromAfar() ? closest(way, owner.blockPosition()) : CompanionExpeditionRecord.nearest(way, owner.blockPosition(), CompanionMineSite.NEAR_STAND);
+        int at = hounded || w.expedition.fight().struckFromAfar() ? closest(way, owner.blockPosition()) : CompanionExpeditionRecord.nearest(way, owner.blockPosition(), CompanionMineSite.NEAR_STAND);
         plugCell = mine.stands().size() >= 2 ? mine.stands().get(1) : null;
         int hold = plugCell == null ? end : end - 1 - past;
         // At the entrance already, or past it on the way to the surface: no plug of the new stairs behind him, on up.
@@ -96,9 +96,9 @@ final class CompanionExpeditionRetreat {
      * ({@link CompanionExpeditionShelter#hold}); he rests shut in. True when that is the plan.
      */
     private boolean shelter(boolean hounded) {
-        if (!w.expedition.fight.wounded()) return false;
+        if (!w.expedition.fight().wounded()) return false;
         List<BlockPos> route = shelter.route();
-        int at = hounded || w.expedition.fight.struckFromAfar() ? closest(route, owner.blockPosition()) : CompanionExpeditionRecord.nearest(route, owner.blockPosition(), CompanionMineSite.NEAR_STAND);
+        int at = hounded || w.expedition.fight().struckFromAfar() ? closest(route, owner.blockPosition()) : CompanionExpeditionRecord.nearest(route, owner.blockPosition(), CompanionMineSite.NEAR_STAND);
         int hold = shelter.hold(route, at);
         if (hold < 0) return false;
         shelterRoute = route;

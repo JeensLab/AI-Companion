@@ -305,7 +305,7 @@ final class CompanionExpeditionFight {
             if (!owner.isWithinMeleeAttackRange(foe)) continue;
             // Sheltering he goes down his stairs: the foe in his way is the one below him.
             int foes = CompanionExpeditionRetreat.closest(way, foe.blockPosition());
-            if (w.expedition.retreat.sheltering() ? foes < his : foes > his) return false;
+            if (w.expedition.retreat().sheltering() ? foes < his : foes > his) return false;
             near++;
         }
         return near > 1;

@@ -207,12 +207,12 @@ public final class CompanionMineOldTunnelTests {
         h.onEachTick(() -> {
             if (!begun[0]) {
                 if (!c.onGround()) return;
-                c.work.expedition.retreat.begin("проверка", false);
+                c.work.expedition.retreat().begin("проверка", false);
                 begun[0] = true;
             }
-            c.work.expedition.retreat.tick(h.getLevel());
-            if (c.work.expedition.retreat.leaving()) return;
-            h.assertTrue(c.blockPosition().distSqr(goal) <= 2, "Stopped at " + c.blockPosition() + ", expected " + goal + ": " + c.work.expedition.retreat.text());
+            c.work.expedition.retreat().tick(h.getLevel());
+            if (c.work.expedition.retreat().leaving()) return;
+            h.assertTrue(c.blockPosition().distSqr(goal) <= 2, "Stopped at " + c.blockPosition() + ", expected " + goal + ": " + c.work.expedition.retreat().text());
             h.succeed();
         });
     }
@@ -244,7 +244,7 @@ public final class CompanionMineOldTunnelTests {
         CompanionEntity c = startedAgain(h, mine, end);
         c.setItem(1, new ItemStack(Items.IRON_PICKAXE));
         c.setItem(2, new ItemStack(Items.IRON_SHOVEL));
-        CompanionExpeditionDig dig = c.work.expedition.dig;
+        CompanionExpeditionDig dig = c.work.expedition.dig();
         CompanionExpeditionClimb climb = new CompanionExpeditionClimb(c.work, dig, new CompanionExpeditionSupply(c.work, dig));
         int rock = rock(h);
         boolean[] begun = {false};
@@ -278,12 +278,12 @@ public final class CompanionMineOldTunnelTests {
         h.onEachTick(() -> {
             if (!begun[0]) {
                 if (!c.onGround()) return;
-                c.work.expedition.retreat.begin("проверка", false);
+                c.work.expedition.retreat().begin("проверка", false);
                 begun[0] = true;
             }
-            c.work.expedition.retreat.tick(h.getLevel());
-            if (c.work.expedition.retreat.leaving()) return;
-            h.assertTrue(c.blockPosition().distSqr(surface) <= 2, "Stopped at " + c.blockPosition().subtract(foot).toShortString() + ": " + c.work.expedition.retreat.text());
+            c.work.expedition.retreat().tick(h.getLevel());
+            if (c.work.expedition.retreat().leaving()) return;
+            h.assertTrue(c.blockPosition().distSqr(surface) <= 2, "Stopped at " + c.blockPosition().subtract(foot).toShortString() + ": " + c.work.expedition.retreat().text());
             h.succeed();
         });
     }
@@ -327,14 +327,14 @@ public final class CompanionMineOldTunnelTests {
         h.onEachTick(() -> {
             if (!begun[0]) {
                 if (!c.onGround()) return;
-                c.work.expedition.retreat.begin("проверка", false);
+                c.work.expedition.retreat().begin("проверка", false);
                 begun[0] = true;
             }
-            c.work.expedition.retreat.tick(h.getLevel());
+            c.work.expedition.retreat().tick(h.getLevel());
             burnt[0] |= c.isInLava();
-            if (c.isAlive() && c.work.expedition.retreat.leaving() && ++ticks[0] < PATIENCE) return;
+            if (c.isAlive() && c.work.expedition.retreat().leaving() && ++ticks[0] < PATIENCE) return;
             String text = hazard + " last=" + last + " alive=" + c.isAlive() + " burnt=" + burnt[0] + " at " + c.blockPosition().subtract(foot).toShortString()
-                    + " from the old foot: " + c.work.expedition.retreat.text();
+                    + " from the old foot: " + c.work.expedition.retreat().text();
             h.assertTrue(c.isAlive() && !burnt[0], text);
             if (hazard == Hazard.NONE) h.assertTrue(c.blockPosition().distSqr(surface) <= 2, text);
             else h.assertTrue(c.blockPosition().getX() > end.getX() && text.contains(CompanionExpeditionRetreat.SHELTERED), text);

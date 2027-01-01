@@ -4,9 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.Level;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -18,57 +16,60 @@ final class CompanionExpedition {
     enum Ending { FOUND, SUPPLIES, BLOCKED, TIMEOUT, RETREAT }
 
     /** Extra time past the step's end for a cave episode under way to close its breach; a reserve used up ends the step anyway. */
-    static final int CAVE_RESERVE = 20 * 60;
+    private static final int CAVE_RESERVE = 20 * 60;
     /** The most time the creeper guard may add to one step: a creeper that never leaves cannot hold the step open for ever. */
-    static final int GUARD_RESERVE = 20 * 120;
-    static final int STEP_TICKS = 20 * 540, LIGHT_CLIMB_RETRY = 600;
-    static final int SOFT_RETRIES = 3, WALK_RETRY = 40, OWN_STEPS = 4, MAX_TURNS = 8, FAR_ENTRANCE = 64, CLIMB_TICKS = 20 * 120, MAX_FRESH = 2;
+    private static final int GUARD_RESERVE = 20 * 120;
+    private static final int STEP_TICKS = 20 * 540, LIGHT_CLIMB_RETRY = 600;
+    private static final int SOFT_RETRIES = 3, WALK_RETRY = 40, CLIMB_TICKS = 20 * 120, MAX_FRESH = 2;
+    static final int OWN_STEPS = 4, MAX_TURNS = 8, FAR_ENTRANCE = 64;
     /** Liquid under the way down: this many stands back up, a level way this long off to the side, at most this many times a step. */
-    static final int WATER_RISE = 4, DRIFT = 16, MAX_DRIFTS = 3;
+    private static final int WATER_RISE = 4, DRIFT = 16, MAX_DRIFTS = 3;
     /** Within this many blocks of the entrance he walks down his own stairs from it instead of searching a route to their far bottom. */
     static final int NEAR_ENTRANCE = 16;
     /** Wear of the iron pickaxe kept for the diamond itself, and how near a diamond in sight must be to spend the rest on rock. */
     static final int DIAMOND_IRON = 4, DIAMOND_SIGHT = 8;
     static final double ENTRANCE_NEAR = 1.0;
-    static final String NO_WAY_HERE = "Отсюда не свернуть и наверх не выйти.";
+    private static final String NO_WAY_HERE = "Отсюда не свернуть и наверх не выйти.";
     /** The item of an order that is only the way up his own stairs, for a goal whose step needs the surface (wood) while he is deep in the mine. */
     static final String SURFACE = "surface";
 
-    final CompanionWork w;
-    final CompanionEntity owner;
-    final CompanionExpeditionDig dig;
-    final CompanionExpeditionClimb climb;
-    final CompanionExpeditionWalk lead;
-    final CompanionExpeditionOre ore;
-    final CompanionExpeditionCave cave;
-    final CompanionExpeditionDanger hazard;
-    final CompanionExpeditionRetreat retreat;
-    final CompanionExpeditionBacktrack backtrack;
-    final CompanionExpeditionDigOut digOut;
-    final CompanionExpeditionSupply supply;
-    final CompanionExpeditionPlugOut plugOut;
-    final CompanionExpeditionBench bench;
-    final CompanionExpeditionStock stock;
-    final CompanionExpeditionWade wade;
-    final CompanionExpeditionSurvey survey;
-    final CompanionExpeditionFight fight;
-    List<BlockPos> route = List.of();
-    CompanionExpeditionStep plan;
-    ExpeditionStage stage = ExpeditionStage.LOCATE;
-    boolean active, hadStone, unheld, joining, atFoot, towardOrigin, surfaceOnly, wetTurn;
-    long stepEnd, nextLightClimb;
+    private final CompanionWork w;
+    private final CompanionEntity owner;
+    private final CompanionExpeditionDig dig;
+    private final CompanionExpeditionClimb climb;
+    private final CompanionExpeditionWalk lead;
+    private final CompanionExpeditionOre ore;
+    private final CompanionExpeditionCave cave;
+    private final CompanionExpeditionDanger hazard;
+    private final CompanionExpeditionRetreat retreat;
+    private final CompanionExpeditionBacktrack backtrack;
+    private final CompanionExpeditionDigOut digOut;
+    private final CompanionExpeditionSupply supply;
+    private final CompanionExpeditionPlugOut plugOut;
+    private final CompanionExpeditionBench bench;
+    private final CompanionExpeditionStock stock;
+    private final CompanionExpeditionWade wade;
+    private final CompanionExpeditionSurvey survey;
+    private final CompanionExpeditionFight fight;
+    private final ExpeditionStage.Context context;
+    private List<BlockPos> route = List.of();
+    private CompanionExpeditionStep plan;
+    private ExpeditionStage stage = ExpeditionStage.LOCATE;
+    private boolean active, hadStone, unheld, joining, atFoot, towardOrigin, surfaceOnly, wetTurn;
+    private long stepEnd, nextLightClimb;
     /** The surface entrance of the mine whose way up ended closed: kept over the steps (not cleared by {@link #reset}) until a climb gets out, so only a stop that came again climbs into the same trap. */
-    BlockPos noWayUpFrom;
+    private BlockPos noWayUpFrom;
     /** The walk to the stairs' foot began under the ground off the stairs, so surfacing on the way is no arrival at them. */
-    boolean joinedBelow;
-    long credited;
-    int startDiamonds; int progress, stairSteps, turns, routeIndex, softFails, fresh;
+    private boolean joinedBelow;
+    private long credited;
+    private int startDiamonds;
+    private int progress, stairSteps, turns, routeIndex, softFails, fresh;
     /** Landings left of the level way off from liquid under the stairs, and how many such ways this step has dug ({@link #wetTurn}: the last turn was for liquid). */
-    int drift, drifts;
-    BlockPos stand, head, sealCell;
+    private int drift, drifts;
+    private BlockPos stand, head, sealCell;
     /** The stairs' own direction while a way off liquid runs to a side: they go on in it once that way ends. */
-    Direction dir, tunnel, driftAlong;
-    String tunnelWhy = "", digOutWhy = "", resurfaceWhy;
+    private Direction dir, tunnel, driftAlong;
+    private String tunnelWhy = "", digOutWhy = "", resurfaceWhy;
 
     CompanionExpedition(CompanionWork w) {
         this.w = w;
@@ -89,10 +90,19 @@ final class CompanionExpedition {
         this.bench = new CompanionExpeditionBench(w);
         this.stock = new CompanionExpeditionStock(w, dig);
         this.survey = new CompanionExpeditionSurvey(owner);
+        this.context = new ExpeditionContext();
     }
 
+    CompanionExpeditionDig dig() { return dig; }
+    CompanionExpeditionCave cave() { return cave; }
+    CompanionExpeditionRetreat retreat() { return retreat; }
+    CompanionExpeditionFight fight() { return fight; }
+
+    /** Diamonds taken out of the bag by hand or handed over: the step counts what it dug, so these are not counted as found. */
+    void diamondsTaken(int counted) { startDiamonds -= counted; }
+
     /** What the stall watchdog sees move: blocks broken, steps finished, plugs placed in a cave, health regained while resting. */
-    int progress() { return progress + dig.broken + dig.walked + lead.sealed() + cave.progress() + bench.progress() + stock.progress() + supply.progress() + stage.progressContribution(this); }
+    int progress() { return progress + dig.broken + dig.walked + lead.sealed() + cave.progress() + bench.progress() + stock.progress() + supply.progress() + stage.progressContribution(context); }
 
     boolean active() { return active; }
 
@@ -112,12 +122,12 @@ final class CompanionExpedition {
     long stepEnd() { return stepEnd; }
 
     /** The climb is cutting its way out of rock: the self-rescue may work. */
-    boolean cuttingOut() { return active && stage.cuttingOut(this); }
+    boolean cuttingOut() { return active && stage.cuttingOut(context); }
 
     /** The whole time of a climb from now on: a cut out of a pit can start with that time nearly gone. */
     void climbTime() { holdStep(CLIMB_TICKS); }
 
-    void holdStep(long ticks) {
+    private void holdStep(long ticks) {
         stepEnd = Math.max(stepEnd, owner.level().getGameTime() + ticks);
         w.deadline = Math.max(w.deadline, stepEnd + 40);
     }
@@ -159,7 +169,7 @@ final class CompanionExpedition {
      * The same stop came again: not the chain of the last order once more, but the next way of getting on. First the stairs anew from the spot, the
      * refusals forgotten and the dangers kept; with no side for that, and at the next repeat, the way up whatever it takes, to a new mine on the surface.
      */
-    void changeWay(ServerLevel level) {
+    private void changeWay(ServerLevel level) {
         int repeats = w.mine.stopRepeats();
         BlockPos here = CompanionExpeditionRecord.standingCell(level, owner);
         if (repeats < 1 || repeats > CompanionMineSite.STOP_WAYS || !CompanionExpeditionRecord.deep(level, w.mine, here)) return;
@@ -171,7 +181,9 @@ final class CompanionExpedition {
             owner.workStatus("Снова встал на том же месте: начинаю лестницу заново отсюда, в другую сторону.");
         } else leaveForSurface(level, NO_WAY_HERE, true);
     }
+
     String leftOpen() { return cave.leftOpen(); }
+
     void reset() {
         cave.remember(); dig.reset();
         climb.reset();
@@ -200,7 +212,7 @@ final class CompanionExpedition {
     }
 
     /** The game time of the next try after a failed walk to the stairs. */
-    long walkAgain;
+    private long walkAgain;
 
     void tick(ServerLevel level) {
         if (!active) return;
@@ -231,7 +243,7 @@ final class CompanionExpedition {
         // A bench he set down on a step shuts the stairs: it comes up before anything else, a retreat apart.
         if (stage.benchAllowed() && bench.tick(level)) return;
         // The first tick locates the mine and then takes his hands for a craft: with a mob on him at low health the climb comes first, not ten ticks later.
-        String danger = stage.checksHazard(level, this) ? hazard.now() : null;
+        String danger = stage.checksHazard(level, context) ? hazard.now() : null;
         if (danger != null) { startRetreat(level, danger); return; }
         if (plan == null && digging && ore.pending() && mineOre(level, stage.oreMode())) return;
         if (plan == null && stage.shapesStock() && stock.tick(level, stand, dir, List.of())) return;
@@ -247,22 +259,22 @@ final class CompanionExpedition {
         }
         if (plan == null) supply.arm(level);
         if (stage.wades() && wade.stuck(progress(), plan != null && plan.busy(owner.level().getGameTime()), plan == null && stage.branch())) { w.mine.underwaterStalled(); wade.reset(); restartHere("Застрял в воде на своей лестнице."); return; }
-        stage.tick(this, level);
+        stage.tick(context, level);
     }
 
     /** Stone from the walls where he stands, for the plugs of a cave: true while it is being cut. */
-    boolean cutStone() {
-        Direction along = stage.cuttingDirection(this);
+    private boolean cutStone() {
+        Direction along = stage.cuttingDirection(context);
         return stock.tick((ServerLevel) owner.level(), owner.blockPosition(), along, plan == null ? List.of() : plan.cells());
     }
 
     /** The rest of the step is the climb and the rest at the entrance: the step's time and the order's deadline grow to hold them. */
-    void startRetreat(ServerLevel level, String why) {
+    private void startRetreat(ServerLevel level, String why) {
         // A repeat danger from a cave with health to spare is not climbed away from again: he backs up the stairs and turns off.
         hazard.reset();
         boolean bareHanded = cave.bareHanded();
         boolean again = why.equals(CompanionExpeditionDanger.CAVE_DANGER) && (w.mine.retreats() >= 1 || bareHanded) && owner.getHealth() > CompanionCaveSense.HEALTH_WARY;
-        CompanionExpeditionRecord.rememberMove(w.mine, stage.moveTunnel(this), plan, stand, dir);
+        CompanionExpeditionRecord.rememberMove(w.mine, stage.moveTunnel(context), plan, stand, dir);
         plan = null;
         cave.close();
         lead.clear();
@@ -285,7 +297,7 @@ final class CompanionExpedition {
         stage = ExpeditionStage.RETREAT;
     }
 
-    boolean mineOre(ServerLevel level, CompanionExpeditionOre.Mode mode) {
+    private boolean mineOre(ServerLevel level, CompanionExpeditionOre.Mode mode) {
         CompanionExpeditionOre.Result result = ore.step(level, mode);
         if (result == CompanionExpeditionOre.Result.FULL) end(Ending.BLOCKED, CompanionExpeditionDig.BAG_FULL);
         return result != CompanionExpeditionOre.Result.NONE;
@@ -293,29 +305,24 @@ final class CompanionExpedition {
 
     /** True when a fight would draw him into a cave the mine has opened: see {@link CompanionExpeditionCave#shuns}. */
     boolean shuns(net.minecraft.world.entity.LivingEntity target) {
-        return active && stage.shuns(this, target);
+        return active && stage.shuns(context, target);
     }
 
-    int gained() { return w.items.countCarried(Items.DIAMOND) - startDiamonds; }
+    private int gained() { return w.items.countCarried(Items.DIAMOND) - startDiamonds; }
 
-
-
-    boolean reachedDepth(ServerLevel level) {
+    private boolean reachedDepth(ServerLevel level) {
         return stand.getY() <= CompanionExpeditionIron.depth(w, level);
     }
 
-
     /** The stairs end here: back up them to a stand with a side to turn off to, or start again where he stands. */
-    void startBacktrack(String why) {
+    private void startBacktrack(String why) {
         if (!backtrack.begin((ServerLevel) owner.level())) { restartHere(why + "."); return; }
         stage = ExpeditionStage.BACKTRACK;
         owner.workStatus("Лестница упёрлась, поднимаюсь по ней и сверну в сторону.");
     }
 
-
-
     /** The stairs are lost: the mine starts again where he stands, if the ground there allows and the restarts are not used up. */
-    void restartHere(String why) {
+    private void restartHere(String why) {
         ServerLevel level = (ServerLevel) owner.level();
         BlockPos here = CompanionExpeditionRecord.standingCell(level, owner);
         Direction side = CompanionExpeditionRecord.restartSide(level, w.mine, here);
@@ -335,7 +342,7 @@ final class CompanionExpedition {
     }
 
     /** No side is left where he stands: back to the entrance on the surface, once, to begin stairs to a side not tried from it. */
-    void restartAtOrigin(ServerLevel level, String why) {
+    private void restartAtOrigin(ServerLevel level, String why) {
         // A walk to the entrance that failed once is not tried again through yet another restart: the order ends instead of burning them all.
         Direction side = towardOrigin || !CompanionExpeditionRecord.originNear(w.mine, FAR_ENTRANCE) ? null : CompanionExpeditionRecord.originSide(level, w.mine);
         if (side == null) {
@@ -354,7 +361,7 @@ final class CompanionExpedition {
      * False when there is no way up or the surface starts are used up; on the surface already, the new mine starts at once.
      * {@code anyway}: a stop that came again, with no recorded way the whole way to the entrance is opened or cut, and a climb that ended closed is no reason not to try: it may have been elsewhere.
      */
-    boolean leaveForSurface(ServerLevel level, String why, boolean anyway) {
+    private boolean leaveForSurface(ServerLevel level, String why, boolean anyway) {
         CompanionMineSite mine = w.mine;
         if (!mine.exists() || mine.origin() == null || fresh >= MAX_FRESH) return false;
         if (owner.getY() >= mine.origin().getY() - CompanionMineSite.UNDERGROUND_DEPTH) return startOnSurface(level, false);
@@ -370,11 +377,11 @@ final class CompanionExpedition {
         return true;
     }
 
-    BlockPos top() { return w.mine.origin() != null ? w.mine.origin() : w.mine.entrance(); }
+    private BlockPos top() { return w.mine.origin() != null ? w.mine.origin() : w.mine.entrance(); }
 
-    boolean noWayUp() { return w.mine.exists() && noWayUpFrom != null && noWayUpFrom.equals(top()); }
+    private boolean noWayUp() { return w.mine.exists() && noWayUpFrom != null && noWayUpFrom.equals(top()); }
 
-    void climbed(ServerLevel level) {
+    private void climbed(ServerLevel level) {
         // A climb that ended closed, still under the ground, is no way up: the next lack of light digs on instead of walking into the same trap.
         if (!CompanionExpeditionRecord.belowTop(level, w.mine, owner.blockPosition(), top())) noWayUpFrom = null;
         else if (climb.text().contains(CompanionExpeditionClimb.CLOSED)) noWayUpFrom = top().immutable();
@@ -390,7 +397,7 @@ final class CompanionExpedition {
     }
 
     /** On the surface with the old entrance out of reach: the mine begins at another entrance near him, on a side not tried from the first one. */
-    boolean startOnSurface(ServerLevel level, boolean lookFarther) {
+    private boolean startOnSurface(ServerLevel level, boolean lookFarther) {
         CompanionMineSite mine = w.mine;
         BlockPos here = owner.blockPosition();
         // Open ground below the entrance is the surface too, as the climb that brought him there counts it.
@@ -415,7 +422,7 @@ final class CompanionExpedition {
     }
 
     /** No side and no way to the entrance: the last restart, past the cap, here or, if his own plugs wall him in, below the ring he digs out of. */
-    boolean startDigOut() {
+    private boolean startDigOut() {
         if (!digOut.begin()) return false;
         dropPlan();
         stage = ExpeditionStage.DIG_OUT;
@@ -423,8 +430,7 @@ final class CompanionExpedition {
         return true;
     }
 
-
-    void dropPlan() {
+    private void dropPlan() {
         plan = null;
         sealCell = null;
         lead.clear();
@@ -432,13 +438,13 @@ final class CompanionExpedition {
         dig.reset();
     }
 
-    void restartAt(ServerLevel level, BlockPos at, Direction side, int index) { restartAt(level, at, side, index, false); }
+    private void restartAt(ServerLevel level, BlockPos at, Direction side, int index) { restartAt(level, at, side, index, false); }
 
-    void restartAt(ServerLevel level, BlockPos at, Direction side, int index, boolean keepCaves) {
+    private void restartAt(ServerLevel level, BlockPos at, Direction side, int index, boolean keepCaves) {
         dropPlan();
         cave.restarting(at); w.mine.restart(at, side, keepCaves);
         w.mine.buried(!CompanionExpeditionRecord.underSky(level, at.above()));
-        route = new ArrayList<>(List.of(at));
+        route = List.of(at);
         routeIndex = index;
         // New stairs owe nothing to a way off liquid of the old ones (its landings left, its direction).
         tunnel = driftAlong = null;
@@ -447,10 +453,7 @@ final class CompanionExpedition {
         stage = ExpeditionStage.CHECK_NEAR;
     }
 
-
-
-
-    void advance() {
+    private void advance() {
         switch (plan.tick((ServerLevel) owner.level())) {
             case WORKING -> { }
             case DONE -> arrived();
@@ -477,7 +480,7 @@ final class CompanionExpedition {
         }
     }
 
-    void arrived() {
+    private void arrived() {
         CompanionExpeditionStep done = plan;
         plan = null;
         progress++;
@@ -491,7 +494,7 @@ final class CompanionExpedition {
                 stairSteps++;
                 wetTurn = false;
                 owner.workStatus("Спускаюсь по лестнице: ступень " + stairSteps + ", ноги на высоте " + stand.getY() + ".");
-                if (reachedDepth((ServerLevel) owner.level())) { stage = ExpeditionStage.BRANCH; stage.enterBranch(this); }
+                if (reachedDepth((ServerLevel) owner.level())) enterBranchStage();
             }
             case LANDING -> {
                 dir = done.turn;
@@ -513,12 +516,12 @@ final class CompanionExpedition {
         }
     }
 
-    void blocked() {
+    private void blocked() {
         CompanionExpeditionStep failed = plan;
         plan = null;
         // Liquid a turn gets round (a pocket by the step) costs a landing, as before; met on that landing or right after it, it lies under the stairs.
         boolean wet = failed.kind != CompanionExpeditionStep.Kind.TUNNEL && failed.liquid;
-        if (wet && (wetTurn || failed.kind == CompanionExpeditionStep.Kind.LANDING) && stage.moveOffLiquid(this)) return;
+        if (wet && (wetTurn || failed.kind == CompanionExpeditionStep.Kind.LANDING) && stage.moveOffLiquid(context)) return;
         wetTurn |= wet;
         // A way off liquid that meets rock it cannot pass ends where it is: the stairs go on from there in their own direction.
         if (drift > 0 && failed.lasting) { drift = 0; dir = driftAlong; driftAlong = null; return; }
@@ -545,12 +548,23 @@ final class CompanionExpedition {
         }
     }
 
+    /** Liquid a turn does not get round: a few stands back up, then a level way off to the side out from over the stairs. */
+    private boolean startLiquidDetour() {
+        if (stage != ExpeditionStage.DESCEND || drifts >= MAX_DRIFTS || !backtrack.beginAway((ServerLevel) owner.level(), WATER_RISE, DRIFT)) return false;
+        drifts++;
+        drift = 0;
+        if (driftAlong == null) driftAlong = dir;
+        stage = ExpeditionStage.BACKTRACK;
+        owner.workStatus("Под лестницей вода или лава: поднимаюсь на пару ступеней и копаю ход в сторону.");
+        return true;
+    }
+
     /** Underground in the dark with no torch and nothing to make one of: the next stretch would be dug unlit, so the way up for supplies is taken. */
-    boolean outOfLight(ServerLevel level) {
+    private boolean outOfLight(ServerLevel level) {
         return w.items.countCarried(Items.TORCH) == 0 && underground() && !supply.canMakeTorch() && owner.lighting().dark(level);
     }
 
-    void climbForSupplies(String why) {
+    private void climbForSupplies(String why) {
         climbTime();
         stage = ExpeditionStage.CLIMB;
         resurfaceWhy = null;
@@ -558,7 +572,7 @@ final class CompanionExpedition {
     }
 
     /** The way up for light is only taken when the climb can really start; with none he digs on, and the way is looked for again after a while; nor when the surface had no coal the last time he looked: there is no light to fetch up there. */
-    boolean climbForLight() {
+    private boolean climbForLight() {
         if (noWayUp() || w.mine.noCoalAbove()) return false;
         climb.begin(CompanionExpeditionClimb.NO_TORCHES, owner.blockPosition());
         if (!climb.walking()) { climb.reset(); return false; }
@@ -568,7 +582,12 @@ final class CompanionExpedition {
         return true;
     }
 
-    void end(Ending ending, String why) {
+    private void enterBranchStage() {
+        stage = ExpeditionStage.BRANCH;
+        stage.enterBranch(context);
+    }
+
+    private void end(Ending ending, String why) {
         dig.flush();
         if (ending == Ending.FOUND) w.mine.retreatsForgotten();
         String text = CompanionExpeditionReport.of(w, gained(), stairSteps) + (cave.notes().isEmpty() ? "" : " " + cave.notes()) + " " + why + rememberStop(ending);
@@ -585,11 +604,83 @@ final class CompanionExpedition {
     }
 
     /** Keeps the stop for the next order, and says so when every way from it was tried. */
-    String rememberStop(Ending ending) {
+    private String rememberStop(Ending ending) {
         if (surfaceOnly || ending == Ending.RETREAT) { w.mine.stopForgotten(); return ""; }
         BlockPos here = owner.blockPosition();
         if (ending == Ending.FOUND || gained() > 0 || !CompanionExpeditionRecord.deep((ServerLevel) owner.level(), w.mine, here)) { w.mine.stopForgotten(); return ""; }
         w.mine.stopped(here, ending.ordinal());
         return w.mine.stopFinal() ? " Лестницу заново отсюда и подъём наверх уже пробовал: сам отсюда не выберусь." : "";
+    }
+
+    /** Lets the stage objects work through a narrow contract while the expedition keeps its state private. */
+    private final class ExpeditionContext implements ExpeditionStage.Context {
+        @Override public CompanionWork work() { return w; }
+        @Override public CompanionEntity owner() { return owner; }
+        @Override public CompanionExpeditionDig dig() { return dig; }
+        @Override public CompanionExpeditionClimb climb() { return climb; }
+        @Override public CompanionExpeditionWalk lead() { return lead; }
+        @Override public CompanionExpeditionOre ore() { return ore; }
+        @Override public CompanionExpeditionCave cave() { return cave; }
+        @Override public CompanionExpeditionRetreat retreat() { return retreat; }
+        @Override public CompanionExpeditionBacktrack backtrack() { return backtrack; }
+        @Override public CompanionExpeditionDigOut digOut() { return digOut; }
+        @Override public CompanionExpeditionSupply supply() { return supply; }
+        @Override public CompanionExpeditionPlugOut plugOut() { return plugOut; }
+        @Override public CompanionExpeditionWade wade() { return wade; }
+        @Override public CompanionExpeditionSurvey survey() { return survey; }
+        @Override public CompanionExpeditionFight fight() { return fight; }
+
+        @Override public void end(Ending ending, String why) { CompanionExpedition.this.end(ending, why); }
+        @Override public void enter(ExpeditionStage next) { CompanionExpedition.this.stage = next; }
+        @Override public void enterBranch() { enterBranchStage(); }
+        @Override public void advance() { CompanionExpedition.this.advance(); }
+        @Override public void startBacktrack(String why) { CompanionExpedition.this.startBacktrack(why); }
+        @Override public void restartHere(String why) { CompanionExpedition.this.restartHere(why); }
+        @Override public void restartAt(ServerLevel level, BlockPos at, Direction side, int index) { CompanionExpedition.this.restartAt(level, at, side, index); }
+        @Override public boolean leaveForSurface(ServerLevel level, String why, boolean anyway) { return CompanionExpedition.this.leaveForSurface(level, why, anyway); }
+        @Override public boolean mineOre(ServerLevel level, CompanionExpeditionOre.Mode mode) { return CompanionExpedition.this.mineOre(level, mode); }
+        @Override public boolean reachedDepth(ServerLevel level) { return CompanionExpedition.this.reachedDepth(level); }
+        @Override public BlockPos top() { return CompanionExpedition.this.top(); }
+        @Override public void climbed(ServerLevel level) { CompanionExpedition.this.climbed(level); }
+
+        @Override public boolean surfaceOnly() { return CompanionExpedition.this.surfaceOnly; }
+        @Override public boolean hadStone() { return CompanionExpedition.this.hadStone; }
+        @Override public boolean joining() { return CompanionExpedition.this.joining; }
+        @Override public boolean joinedBelow() { return CompanionExpedition.this.joinedBelow; }
+        @Override public void clearJoin() { CompanionExpedition.this.joining = CompanionExpedition.this.joinedBelow = false; }
+        @Override public void joinFromBelow() { CompanionExpedition.this.joining = CompanionExpedition.this.joinedBelow = true; }
+        @Override public void startJoining() { CompanionExpedition.this.joining = true; }
+        @Override public List<BlockPos> route() { return CompanionExpedition.this.route; }
+        @Override public void route(List<BlockPos> cells) { CompanionExpedition.this.route = List.copyOf(cells); }
+        @Override public int routeIndex() { return CompanionExpedition.this.routeIndex; }
+        @Override public void routeIndex(int index) { CompanionExpedition.this.routeIndex = index; }
+        @Override public long walkAgain() { return CompanionExpedition.this.walkAgain; }
+        @Override public void waitWalk(ServerLevel level) { CompanionExpedition.this.walkAgain = level.getGameTime() + WALK_RETRY; }
+        @Override public boolean softFailOverLimit() { return ++CompanionExpedition.this.softFails > SOFT_RETRIES; }
+        @Override public void clearSoftFails() { CompanionExpedition.this.softFails = 0; }
+        @Override public BlockPos sealCell() { return CompanionExpedition.this.sealCell; }
+        @Override public void sealCell(BlockPos cell) { CompanionExpedition.this.sealCell = cell; }
+        @Override public void clearSealCell() { CompanionExpedition.this.sealCell = null; }
+
+        @Override public boolean hasPlan() { return CompanionExpedition.this.plan != null; }
+        @Override public void plan(CompanionExpeditionStep next) { CompanionExpedition.this.plan = next; }
+        @Override public int drift() { return CompanionExpedition.this.drift; }
+        @Override public int turns() { return CompanionExpedition.this.turns; }
+        @Override public void resetTurnsAndSoftFails() { CompanionExpedition.this.turns = CompanionExpedition.this.softFails = 0; }
+        @Override public void resumeDrift() { if (CompanionExpedition.this.driftAlong != null) CompanionExpedition.this.drift = DRIFT; }
+        @Override public BlockPos stand() { return CompanionExpedition.this.stand; }
+        @Override public void stand(BlockPos at) { CompanionExpedition.this.stand = at; }
+        @Override public Direction dir() { return CompanionExpedition.this.dir; }
+        @Override public void dir(Direction direction) { CompanionExpedition.this.dir = direction; }
+        @Override public Direction tunnel() { return CompanionExpedition.this.tunnel; }
+        @Override public void tunnel(Direction direction) { CompanionExpedition.this.tunnel = direction; }
+        @Override public BlockPos head() { return CompanionExpedition.this.head; }
+        @Override public void head(BlockPos at) { CompanionExpedition.this.head = at; }
+        @Override public String tunnelWhy() { return CompanionExpedition.this.tunnelWhy; }
+        @Override public void tunnelWhy(String why) { CompanionExpedition.this.tunnelWhy = why; }
+        @Override public boolean atFoot() { return CompanionExpedition.this.atFoot; }
+        @Override public void atFoot(boolean at) { CompanionExpedition.this.atFoot = at; }
+        @Override public String digOutWhy() { return CompanionExpedition.this.digOutWhy; }
+        @Override public boolean startLiquidDetour() { return CompanionExpedition.this.startLiquidDetour(); }
     }
 }

@@ -192,7 +192,7 @@ final class CompanionCreeperGuard {
     private boolean engaged() {
         if (!owner.work.expedition.active() || !owner.equipment.hasMeleeWeapon()) return false;
         return !owner.level().getEntitiesOfClass(Monster.class, owner.getBoundingBox().inflate(ON_HIM),
-                foe -> !(foe instanceof Creeper) && owner.distanceTo(foe) <= ON_HIM && owner.work.expedition.fight.engages(foe)).isEmpty();
+                foe -> !(foe instanceof Creeper) && owner.distanceTo(foe) <= ON_HIM && owner.work.expedition.fight().engages(foe)).isEmpty();
     }
 
     /** A creeper that can hurt him stands in sight within this many blocks, foe or not: a pickup or a torch must not take his turn then. */
@@ -239,7 +239,7 @@ final class CompanionCreeperGuard {
         int path = -1;
         // Neither the melee goal nor the work (with the fight's hold) runs while the guard holds the turn, so they cannot bring a weapon out for it.
         if (fighting || dashing) {
-            owner.work.expedition.fight.fightBegan();
+            owner.work.expedition.fight().fightBegan();
             owner.selectWeaponForCombat();
             path = escape.plan((ServerLevel) owner.level(), threats((ServerLevel) owner.level()), watched, wall.way((ServerLevel) owner.level()));
         }
