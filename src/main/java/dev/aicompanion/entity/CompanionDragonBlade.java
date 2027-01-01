@@ -374,7 +374,8 @@ public final class CompanionDragonBlade {
             }
             if (ok && clear(px, pz, tx, tz)) { cells.add(to); return cells; }
         }
-        return java.util.List.of(to);
+        // Both ways are shut: while it breathes he stays where he is safe, straight is under its wings and through what lies there.
+        return java.util.List.of(waiting && waitOk(c.getBoundingBox()) ? c.position() : to);
     }
 
     void tick() {

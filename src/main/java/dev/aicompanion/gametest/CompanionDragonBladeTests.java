@@ -7,6 +7,8 @@ import dev.aicompanion.entity.CompanionEndCrystals;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -61,6 +63,7 @@ public final class CompanionDragonBladeTests {
     @AfterBatch(batch = "blade_step") public static void afterStep(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_askew") public static void afterAskew(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_behind") public static void afterBehind(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_shut") public static void afterShut(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_takeoff") public static void afterTakeoff(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_flames") public static void afterFlames(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_gear") public static void afterGear(ServerLevel level) { clean(level); }
@@ -157,6 +160,30 @@ public final class CompanionDragonBladeTests {
             h.assertTrue(h.getTick() > 760, "Not yet");
             h.assertTrue(dragon.getHealth() <= dragon.getMaxHealth() - 12, "The dragon has " + dragon.getHealth() + " after the third breath; he is " + away(h, c) + " from the portal at " + h.relativeVec(c.position()));
         });
+    }
+
+    /** Both ways round it are shut by clouds that lie, and it breathes: he stays where he is safe, and does not go straight under its wings. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "blade_shut")
+    public static void bothWaysRoundShutHeWaitsOutTheBreathWhereHeIs(GameTestHelper h) {
+        arena(h);
+        raise(h);
+        CompanionEntity c = oleg(h, true);
+        Vec3 behind = h.absoluteVec(new Vec3(20.5, FLOOR + 1, 1.5));
+        c.moveTo(behind.x, behind.y, behind.z);
+        EnderDragon dragon = sitting(h);
+        for (double x : new double[]{9, 31}) {
+            Vec3 at = h.absoluteVec(new Vec3(x, FLOOR + 1, 9));
+            AreaEffectCloud cloud = new AreaEffectCloud(h.getLevel(), at.x, at.y, at.z);
+            cloud.setParticle(ParticleTypes.DRAGON_BREATH);
+            cloud.setRadius(4);
+            cloud.setDuration(600);
+            cloud.setRadiusPerTick(3F / 600);
+            cloud.addEffect(new MobEffectInstance(MobEffects.HARM, 1, 1));
+            h.getLevel().addFreshEntity(cloud);
+        }
+        keepSitting(h, dragon, () -> h.getTick() % 265 < 200 ? EnderDragonPhase.SITTING_FLAMING : h.getTick() % 265 < 225 ? EnderDragonPhase.SITTING_SCANNING : EnderDragonPhase.SITTING_ATTACKING);
+        unhurt(h, dragon, c);
+        h.runAtTickTime(200, h::succeed);
     }
 
     private static void unhurt(GameTestHelper h, EnderDragon dragon, CompanionEntity c) {
