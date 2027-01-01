@@ -101,6 +101,40 @@ public final class CompanionNotTheHouseTests {
         });
     }
 
+    /** The breaking is said: five of the standing ones are broken, no more. */
+    @GameTest(template = "way_wide", timeoutTicks = 12000)
+    public static void toldToBreakPlanksHeBreaksTheStandingOnes(GameTestHelper h) { breaks(h, "сломай 5 дубовых досок", 5); }
+
+    /** «Сломай дубовые доски» breaks one, as on main. */
+    @GameTest(template = "way_wide", timeoutTicks = 12000)
+    public static void toldToBreakOakPlanksHeBreaksOne(GameTestHelper h) { breaks(h, "сломай дубовые доски", 1); }
+
+    /** The model's plan for a breaking order takes the standing ones; for «добудь» it stays as it is. */
+    @GameTest(template = "empty")
+    public static void theModelsPlanKeepsTheBreakingSaid(GameTestHelper h) {
+        var step = new dev.aicompanion.client.PlannedAction("obtain_item", 0, 5, "minecraft:oak_planks");
+        for (String phrase : List.of("сломай 5 досок", "Олег, разбери-ка вон те доски", "добудь 5 досок", "не ломай дом, добудь 5 досок", "сломай дверь и добудь 5 досок")) {
+            String slot = CompanionPlanRequirements.apply(phrase, new CompanionReply("Хорошо", List.of(step)), RU).actions().getFirst().slot();
+            boolean breaking = !phrase.contains("добудь");
+            h.assertTrue(breaking == "standing".equals(slot), "«" + phrase + "» got the slot " + slot);
+        }
+        h.succeed();
+    }
+
+    private static void breaks(GameTestHelper h, String phrase, int count) {
+        flat(h);
+        CompanionEntity c = spawn(h);
+        List<BlockPos> house = house(h, c);
+        var future = say(h, c, phrase);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            long gone = house.stream().filter(pos -> h.getBlockState(pos).isAir()).count();
+            h.assertTrue(gone == count, gone + " blocks are broken: " + report);
+            h.assertTrue(count(c, Items.OAK_PLANKS) == count, "In the bag " + count(c, Items.OAK_PLANKS) + ": " + report);
+        });
+    }
+
     private static List<BlockPos> house(GameTestHelper h, CompanionEntity c) {
         c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
         List<BlockPos> walls = new ArrayList<>();

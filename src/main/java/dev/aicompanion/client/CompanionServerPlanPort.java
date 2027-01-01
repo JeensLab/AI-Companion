@@ -460,17 +460,21 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // from the spruce (the owner, 17.11). «Листва» is no item of its own: else the leaf block of a tree he can really
             // gather from, whatever species grows here (CompanionLeaves).
             net.minecraft.server.level.ServerLevel level = (net.minecraft.server.level.ServerLevel) companion.level();
-            if ("obtain_item".equals(action.type()) && action.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE) {
+            if (action.ofStanding()) {
                 var counts = dev.aicompanion.entity.CompanionGroupLookup.visibleCounts(companion, action.item());
                 counts.entrySet().removeIf(entry -> entry.getValue() <= 0);
                 if (counts.isEmpty()) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Не нашёл рядом подходящих блоков.");
                 // «Все такие блоки»: only the blocks that stand, of every member of the kind, with no craft ahead of them.
                 java.util.List<PlannedAction> all = new java.util.ArrayList<>();
+                int still = action.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE ? Integer.MAX_VALUE : action.count();
                 for (var entry : counts.entrySet()) {
+                    int take = Math.min(still, entry.getValue());
+                    if (take <= 0) break;
+                    still -= take;
                     // A step gathers at most a stack: more that stands is taken in several.
-                    for (int left = entry.getValue(); left > 0; left -= 64)
+                    for (int left = take; left > 0; left -= 64)
                         all.add(new PlannedAction("gather_block", 0, Math.min(64, left), entry.getKey()));
-                    all.add(new PlannedAction("verify_item", 0, entry.getValue(), entry.getKey()));
+                    all.add(new PlannedAction("verify_item", 0, take, entry.getKey()));
                 }
                 return new CompanionPlanRunner.Expansion(java.util.List.copyOf(all), null);
             }

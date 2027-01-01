@@ -30,12 +30,24 @@ public final class CompanionPlanRequirements {
         decoded = CompanionWorkCommands.grindAsSaid(request, decoded);
         // The same order is the engine's own work, never only a sentence (owner, 27.11).
         decoded = obtainAfterWords(request, decoded, names);
+        decoded = breakStanding(request, decoded);
         // An order still answered with words only says so in the log, after the step it could have got is looked for (owner, 24.11).
         orderWithoutStep("", request, decoded, names);
         CompanionReply reply = forPlayer(asAsked(request, decoded));
         // A repeated route may also contain one-time steps added here, such as placing a chest.
         CompanionPlanCodec.requireValidSteps(reply.actions());
         return goOnBeside(request, reply);
+    }
+
+    /** «Сломай 5 досок» planned as obtain_item: the breaking was said, so the planks that stand are meant (432). */
+    private static CompanionReply breakStanding(String request, CompanionReply decoded) {
+        if (request == null || decoded.actions().size() != 1) return decoded;
+        PlannedAction step = decoded.actions().getFirst();
+        String text = request.toLowerCase(Locale.ROOT);
+        if (!"obtain_item".equals(step.type()) || step.count() < 1 || !CompanionWorkCommands.planks(step.item())
+                || !text.matches("(?sU).*\\b(?:сломай|ломай|разломай|выломай|разбей|разбери)(?:-?ка)?\\b.*")
+                || text.matches("(?sU).*\\b(?:не|нельзя|(?:до|да)будь|раздобудь|принеси|притащи)\\b.*")) return decoded;
+        return new CompanionReply(decoded.text(), List.of(new PlannedAction(step.type(), step.seconds(), step.count(), step.item(), PlannedAction.STANDING, step.location())), decoded.repeat());
     }
 
     /**
