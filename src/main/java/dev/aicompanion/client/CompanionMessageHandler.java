@@ -29,31 +29,33 @@ final class CompanionMessageHandler {
      */
     static boolean handle(String text, String trace, String again, long recording, BooleanSupplier craftReply, Supplier<ItemStack> sample,
                           Consumer<String> localOrder) {
-        boolean answer = CompanionWholeStockQuestion.heard(text, companionName());
-        if (!answer && craftReply.getAsBoolean()) return true;
-        if (!answer && CompanionActivityClient.answer(text, trace)) return true;
-        if (!answer && trySampleOrder(text, trace, sample.get())) return true;
-        String action = answer ? null : companionAction(text, again);
-        CompanionMemoryFlow.playerSaid(text, action);
-        if (clarifyResources(text, trace)) return true;
-        if (CompanionIdentity.isNameQuestion(text)) { replyWithName(text, trace); return true; }
-        if (answerDream(action, text, trace)) return true;
-        if (answerWorldClock(action, text, trace)) return true;
-        if (answerMemoryCommand(action, trace)) return true;
-        if (answerAbilities(action, text, trace)) return true;
-        if (answerFact(action, text, trace)) return true;
-        if (CompanionWhereGoingClient.answer(action, text, trace)) return true;
-        if (answerGoOn(action, text, trace, recording)) return true;
-        if (clarifyPlace(action, text, trace)) return true;
-        if (answerPlaceForget(action, text, trace)) return true;
-        if (action != null && Minecraft.getInstance().getConnection() != null) {
-            if (CompanionGhostPlacement.offer(action)) return true;
-            if (refusedAway(text, action, trace, recording)) return true;
-            localOrder.accept(action);
-            return true;
-        }
-        // For an unknown pickup name the model picks from nearby drops, without planning a whole order.
-        return pickupByMeaning(text, trace) || hushInFight(text, trace);
+        return CompanionMessageRouter.handle(text, trace, again, recording, new CompanionMessageRouter.Port() {
+            @Override public boolean stockAnswer(String said) { return CompanionWholeStockQuestion.heard(said, companionName()); }
+            @Override public boolean craftReply() { return craftReply.getAsBoolean(); }
+            @Override public ItemStack sample() { return sample.get(); }
+            @Override public boolean activityAnswer(String said, String at) { return CompanionActivityClient.answer(said, at); }
+            @Override public boolean sampleOrder(String said, String at, ItemStack stack) { return trySampleOrder(said, at, stack); }
+            @Override public String action(String said, String word) { return companionAction(said, word); }
+            @Override public void playerSaid(String said, String order) { CompanionMemoryFlow.playerSaid(said, order); }
+            @Override public boolean clarifyResources(String said, String at) { return CompanionMessageHandler.clarifyResources(said, at); }
+            @Override public boolean nameQuestion(String said) { return CompanionIdentity.isNameQuestion(said); }
+            @Override public void replyWithName(String said, String at) { CompanionMessageHandler.replyWithName(said, at); }
+            @Override public boolean answerDream(String order, String said, String at) { return CompanionMessageHandler.answerDream(order, said, at); }
+            @Override public boolean answerWorldClock(String order, String said, String at) { return CompanionMessageHandler.answerWorldClock(order, said, at); }
+            @Override public boolean answerMemory(String order, String at) { return CompanionMessageHandler.answerMemoryCommand(order, at); }
+            @Override public boolean answerAbilities(String order, String said, String at) { return CompanionMessageHandler.answerAbilities(order, said, at); }
+            @Override public boolean answerFact(String order, String said, String at) { return CompanionMessageHandler.answerFact(order, said, at); }
+            @Override public boolean whereGoing(String order, String said, String at) { return CompanionWhereGoingClient.answer(order, said, at); }
+            @Override public boolean goOn(String order, String said, String at, long rec) { return CompanionMessageHandler.answerGoOn(order, said, at, rec); }
+            @Override public boolean clarifyPlace(String order, String said, String at) { return CompanionMessageHandler.clarifyPlace(order, said, at); }
+            @Override public boolean placeForget(String order, String said, String at) { return CompanionMessageHandler.answerPlaceForget(order, said, at); }
+            @Override public boolean connected() { return Minecraft.getInstance().getConnection() != null; }
+            @Override public boolean ghostOffer(String order) { return CompanionGhostPlacement.offer(order); }
+            @Override public boolean refusedAway(String said, String order, String at, long rec) { return CompanionChatScreen.refusedAway(said, order, at, rec); }
+            @Override public void localOrder(String order) { localOrder.accept(order); }
+            @Override public boolean pickupByMeaning(String said, String at) { return CompanionChatScreen.pickupByMeaning(said, at); }
+            @Override public boolean hushInFight(String said, String at) { return CompanionMessageHandler.hushInFight(said, at); }
+        });
     }
 
     /**
@@ -95,23 +97,23 @@ final class CompanionMessageHandler {
     }
 
     private static boolean answerDream(String action, String text, String trace) {
-        String question = dev.aicompanion.dream.Dreams.QUESTION;
-        if (!question.equals(action) && !(question + " help").equals(action)) return false;
+        if (!CompanionDreamRoute.handles(action)) return false;
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
         var player = client.player;
-        if (server == null || player == null) return false;
+        if (!CompanionDreamRoute.available(server, player)) return false;
         boolean enabled = OpenRouterConfig.DREAMS.get();
         var id = player.getUUID();
         server.execute(() -> {
             var online = server.getPlayerList().getPlayer(id);
             if (online == null) return;
-            dev.aicompanion.dream.Dreams.configure(online, enabled);
-            String line = dev.aicompanion.dream.Dreams.answer(online, action);
+            String line = CompanionDreamRoute.answer(online, action, enabled);
             client.execute(() -> {
-                if (client.player != player || client.getSingleplayerServer() != server) return;
-                OpenRouterClient.recordLocalExchange(text, line);
-                addVoiceReply(line, trace, "local_dream");
+                if (!CompanionDreamRoute.current(player, client.player, server, client.getSingleplayerServer())) return;
+                CompanionDreamRoute.deliver(text, line, trace, new CompanionDreamRoute.ReplySink() {
+                    @Override public void recordExchange(String said, String answer) { OpenRouterClient.recordLocalExchange(said, answer); }
+                    @Override public void reply(String answer, String at, String kind) { addVoiceReply(answer, at, kind); }
+                });
             });
         });
         return true;

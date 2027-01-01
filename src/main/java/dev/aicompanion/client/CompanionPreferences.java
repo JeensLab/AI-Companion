@@ -59,7 +59,7 @@ public final class CompanionPreferences {
             }));
             var companion = CompanionEvents.getOwnedCompanion(player);
             player.getPersistentData().putBoolean(CompanionChunks.CHUNK_LOADING_ENABLED, chunks);
-            dev.aicompanion.dream.Dreams.configure(player, dreams, dreamInterval);
+            CompanionDreamRoute.configure(player, dreams, dreamInterval);
             dev.aicompanion.entity.CompanionActivityOffers.setEnabled(player, activityOffers);
             dev.aicompanion.entity.CompanionPlayerDeaths.setEnabled(player, deathPlaces);
             dev.aicompanion.entity.CompanionPortalLeg.setOn(player, OpenRouterConfig.PORTAL_ROAD.get());

@@ -15,6 +15,8 @@ public final class CompanionActivityOfferSession {
     private static final Pattern LED = Pattern.compile("(?!.*да ладно)(?:(?:" + YES + ") )*(?:(?:пошли|пойдем|идем|веди|погнали|проводи)"
             + "(?: (?:меня|нас))?(?: (?:домой|до дома))?|домой)(?: пожалуйста)?");
     public static final int ANSWER_TICKS = 20 * 60;
+    /** Offers are considered every this many world ticks. */
+    public static final int CHECK_TICKS = 20;
     private static final int RETRY_TICKS = 20 * 30;
     private long dueAt, answerUntil = -1;
     private int interval, missed;
