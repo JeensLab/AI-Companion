@@ -31,11 +31,14 @@ import java.util.function.Supplier;
 
 /** Model client with constrained tool calls for in-game plans. */
 public final class OpenRouterClient {
-    private static final String OPENROUTER = "https://openrouter.ai/api/v1";
+    /** Base URL of OpenRouter, shared with the model catalogue. */
+    public static final String OPENROUTER_BASE = "https://openrouter.ai/api/v1";
     /** OpenCode Go asks clients to identify themselves and to keep one session id per conversation. */
     private static volatile String opencodeSession = java.util.UUID.randomUUID().toString();
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     private static final List<JsonObject> HISTORY = new ArrayList<>();
+    /** The entries put in by {@link #restoreTalk}; turning long-term memory off takes only these back. */
+    private static final Set<JsonObject> RESTORED = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private static final Set<String> ALLOWED_ACTIONS = CompanionPlanCodec.ACTIONS;
 
     private OpenRouterClient() {
@@ -63,7 +66,7 @@ public final class OpenRouterClient {
     public static URI endpoint(String configured) {
         String base = configured == null ? "" : configured.trim();
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
-        if (base.isEmpty()) base = OPENROUTER;
+        if (base.isEmpty()) base = OPENROUTER_BASE;
         try {
             URI uri = new URI(base);
             if (("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())) && uri.getHost() != null) {
@@ -152,7 +155,7 @@ public final class OpenRouterClient {
     /** A new world is a new conversation: history is dropped and every request begun earlier loses the right to write into it. */
     public static void resetSession() {
         opencodeSession = java.util.UUID.randomUUID().toString();
-        synchronized (HISTORY) { HISTORY.clear(); generation++; CompanionMemoryFlow.reset(); }
+        synchronized (HISTORY) { HISTORY.clear(); RESTORED.clear(); generation++; CompanionMemoryFlow.reset(); }
         CompanionWholeStockQuestion.forget();
         dropAsked();
     }
@@ -201,8 +204,19 @@ public final class OpenRouterClient {
             while (!older.isEmpty() && !"user".equals(older.get(0).get("role").getAsString())) older.remove(0);
             if (older.isEmpty()) return true;
             if (HISTORY.isEmpty() || !"system".equals(HISTORY.get(0).get("role").getAsString())) HISTORY.add(0, message("system", system.get()));
+            RESTORED.addAll(older);
             HISTORY.addAll(1, older);
             return true;
+        }
+    }
+
+    /** Turning long-term memory off takes back the talk restored from memory; lines said in this session stay. */
+    static void forgetRestoredTalk() {
+        synchronized (HISTORY) {
+            if (RESTORED.isEmpty()) return;
+            HISTORY.removeIf(RESTORED::contains);
+            RESTORED.clear();
+            restoredGeneration = -1;
         }
     }
 
@@ -272,6 +286,7 @@ public final class OpenRouterClient {
         CompanionWholeStockQuestion.forget();
         synchronized (HISTORY) {
             HISTORY.removeIf(entry -> !"system".equals(entry.get("role").getAsString()));
+            RESTORED.clear();
             generation++;
             restoredGeneration = generation;
         }

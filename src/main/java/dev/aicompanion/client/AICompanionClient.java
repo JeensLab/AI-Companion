@@ -89,6 +89,7 @@ public final class AICompanionClient {
         modEventBus.addListener(this::registerGuiLayers);
         modEventBus.addListener(this::addPackFinders);
         CompanionMarker.init();
+        CompanionAmbientClient.initJokeFiles();
         NeoForge.EVENT_BUS.addListener(CompanionHealthPlate::place);
         NeoForge.EVENT_BUS.addListener(CompanionHealthPlate::draw);
         NeoForge.EVENT_BUS.addListener(CompanionDreamHearts::render);
@@ -146,6 +147,7 @@ public final class AICompanionClient {
      * unchanged folder costs nothing.
      */
     private void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        CompanionAmbientClient.initJokeFiles();
         var server = Minecraft.getInstance().getSingleplayerServer();
         // The seed too: a deleted world and a new one of the same name share the folder.
         CompanionChatScreen.enterWorld(server == null ? null : server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)

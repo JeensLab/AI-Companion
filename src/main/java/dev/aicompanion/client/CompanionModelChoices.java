@@ -8,14 +8,10 @@ import com.google.gson.JsonParser;
 
 import java.net.URI;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * What «Выбрать» next to «Модель» offers: the models we measured on the mod's own requests, then OpenRouter's live
@@ -32,22 +28,25 @@ public final class CompanionModelChoices {
     public static final int LIVE_LIMIT = 10;
     /** Dollars per million tokens: above these a chatty companion costs the player noticeably. */
     private static final double MAX_PROMPT = 0.5, MAX_COMPLETION = 1.5;
-    private static final URI CATALOGUE = URI.create("https://openrouter.ai/api/v1/models?supported_parameters=tools");
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    private static final String CATALOGUE_PATH = "/models?supported_parameters=tools";
     /** One request per game session; a failed one is forgotten, so reopening the list asks again. */
-    private static CompletableFuture<List<Choice>> cached;
+    private static final ModelCatalogueClient SHARED = new ModelCatalogueClient(
+            HttpClient.newBuilder().connectTimeout(ModelCatalogueClient.CONNECT_TIMEOUT).build(), catalogueUri());
 
     private CompanionModelChoices() { }
 
-    /** The live part, off the game thread; empty without network or on a broken reply — the verified ones still show. */
-    static synchronized CompletableFuture<List<Choice>> fetch() {
-        if (cached == null || (cached.isDone() && cached.join().isEmpty())) {
-            HttpRequest request = HttpRequest.newBuilder(CATALOGUE).timeout(Duration.ofSeconds(15)).GET().build();
-            cached = HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString())
-                    .thenApply(response -> response.statusCode() == 200 ? live(response.body()) : List.<Choice>of())
-                    .exceptionally(failure -> List.of());
-        }
-        return cached;
+    /** The catalogue endpoint built from the client's OpenRouter base URL. */
+    public static URI catalogueUri() {
+        return URI.create(OpenRouterClient.OPENROUTER_BASE + CATALOGUE_PATH);
+    }
+
+    public static ModelCatalogueClient client() { return SHARED; }
+
+    /** What the screen shows: the verified models always, then whatever live models are known (never null). */
+    public static List<Choice> displayedWith(List<Choice> live) {
+        List<Choice> all = new ArrayList<>(VERIFIED);
+        if (live != null) all.addAll(live);
+        return List.copyOf(all);
     }
 
     public static List<Choice> live(String body) {

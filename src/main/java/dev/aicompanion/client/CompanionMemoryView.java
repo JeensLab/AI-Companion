@@ -19,10 +19,32 @@ public final class CompanionMemoryView {
 
     private static volatile Digest current = Digest.EMPTY;
     private static final AtomicLong forgets = new AtomicLong();
+    private static final AtomicLong memoryEpochs = new AtomicLong();
+    private static final Object SETTINGS = new Object();
+    private static volatile boolean longTermMemory = true;
 
     private CompanionMemoryView() { }
 
     public static Digest current() { return current; }
+
+    /** Taken before a digest is pulled; the setting epoch of the same sync travels with the digest. */
+    public static long memoryEpoch() { return memoryEpochs.get(); }
+
+    /**
+     * The client sync hands the current value of the long-term memory switch here. A change bumps the epoch so a digest
+     * pulled before it is dropped; turning memory off also clears the view and the talk restored from memory.
+     */
+    public static void longTermMemory(boolean enabled) {
+        synchronized (SETTINGS) {
+            if (longTermMemory == enabled) return;
+            longTermMemory = enabled;
+            memoryEpochs.incrementAndGet();
+            if (!enabled) {
+                current = Digest.EMPTY;
+                OpenRouterClient.forgetRestoredTalk();
+            }
+        }
+    }
 
     static void clear() { current = Digest.EMPTY; }
 
@@ -41,11 +63,27 @@ public final class CompanionMemoryView {
 
     public static void deliver(long session, Digest digest, boolean enabled) { deliver(session, forgetEpoch(), digest, enabled); }
 
-    /** Runs on the client thread; a digest of an earlier session, or pulled before the last forgetting, is dropped. */
+    /** Runs on the client thread; a digest of an earlier session, or pulled before the last forgetting or memory switch, is dropped. */
     public static void deliver(long session, long pulledAtEpoch, Digest digest, boolean enabled) {
-        if (session != OpenRouterClient.generation() || pulledAtEpoch < forgets.get()) return;
-        current = digest;
-        if (enabled) OpenRouterClient.restoreTalk(session, digest.talk());
+        deliver(session, pulledAtEpoch, memoryEpochs.get(), digest, enabled);
+    }
+
+    /**
+     * Runs on the client thread; a digest of an earlier session, pulled before the last forgetting, or pulled under an
+     * older long-term-memory switch value is dropped. With memory off the view stays empty and the talk restored from
+     * memory is removed from the history, so it is never sent again.
+     */
+    public static void deliver(long session, long pulledAtEpoch, long memoryEpoch, Digest digest, boolean enabled) {
+        synchronized (SETTINGS) {
+            if (session != OpenRouterClient.generation() || pulledAtEpoch < forgets.get() || memoryEpoch != memoryEpochs.get()) return;
+            if (!longTermMemory) {
+                current = Digest.EMPTY;
+                OpenRouterClient.forgetRestoredTalk();
+                return;
+            }
+            current = digest;
+            if (enabled) OpenRouterClient.restoreTalk(session, digest.talk());
+        }
     }
 
     /** The answer to «что ты обо мне помнишь», told from the digest only. */
