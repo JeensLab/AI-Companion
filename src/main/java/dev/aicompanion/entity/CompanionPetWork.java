@@ -464,7 +464,7 @@ final class CompanionPetWork {
     private boolean availableBait(ItemEntity drop) {
         return drop.isAlive() && kind.accepts(drop.getItem()) && owner.loot.isLoose(drop)
                 && !drop.getPersistentData().getBoolean(CompanionPlayersThings.MARK)
-                && !drop.getPersistentData().getBoolean("aicompanion:gift")
+                && !drop.getPersistentData().getBoolean(CompanionData.GIFT)
                 && owner.canStore(drop.getItem().copyWithCount(1));
     }
 

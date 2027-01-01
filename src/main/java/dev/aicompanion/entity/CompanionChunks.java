@@ -87,7 +87,7 @@ public final class CompanionChunks {
             var player = server.getPlayerList().getPlayer(companion.getOwnerId());
             if (companion.isAlive()) remember(companion, level);
             if (player == null) continue;
-            if (!companion.isAlive()) { player.getPersistentData().remove("aicompanion:last_chunk"); continue; }
+            if (!companion.isAlive()) { player.getPersistentData().remove(CompanionData.LAST_CHUNK); continue; }
             here.add(companion.getUUID());
             if (!companion.loadsChunks() || !enabled(player)) continue;
             live.add(companion.getUUID());
@@ -122,9 +122,9 @@ public final class CompanionChunks {
             UUID id = data.getUUID("aicompanion:canonical_companion");
             if (CompanionOtherAccount.settle(player, id, server.isSingleplayerOwner(player.getGameProfile())) || here.contains(id)) continue;
             Set<GlobalPos> places = new HashSet<>(CompanionLastChunks.get(server).of(id));
-            ResourceLocation dimension = ResourceLocation.tryParse(data.getString("aicompanion:last_dimension"));
-            if (dimension != null && data.contains("aicompanion:last_chunk"))
-                places.add(GlobalPos.of(ResourceKey.create(Registries.DIMENSION, dimension), new ChunkPos(data.getLong("aicompanion:last_chunk")).getWorldPosition()));
+            ResourceLocation dimension = ResourceLocation.tryParse(data.getString(CompanionData.LAST_DIMENSION));
+            if (dimension != null && data.contains(CompanionData.LAST_CHUNK))
+                places.add(GlobalPos.of(ResourceKey.create(Registries.DIMENSION, dimension), new ChunkPos(data.getLong(CompanionData.LAST_CHUNK)).getWorldPosition()));
             boolean seen = SEEN.contains(id);
             // With «Работа вдали» off too, but once: until it is known that he exists.
             if (enabled(player) || !seen) for (GlobalPos place : places) {
@@ -154,8 +154,8 @@ public final class CompanionChunks {
         if (player == null) return;
         var data = player.getPersistentData();
         if (!data.hasUUID("aicompanion:canonical_companion") || !data.getUUID("aicompanion:canonical_companion").equals(companion.getUUID())) return;
-        data.putString("aicompanion:last_dimension", level.dimension().location().toString());
-        data.putLong("aicompanion:last_chunk", companion.chunkPosition().toLong());
+        data.putString(CompanionData.LAST_DIMENSION, level.dimension().location().toString());
+        data.putLong(CompanionData.LAST_CHUNK, companion.chunkPosition().toLong());
     }
     public static int ticketCount(UUID id) { Lease lease = LEASES.get(id); return lease == null ? 0 : lease.chunks.size(); }
     /** The chunk the disk has him in, or null. */

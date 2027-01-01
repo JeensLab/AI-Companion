@@ -822,7 +822,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean boatCrossing() { return boatCrossingOn; }
     public void setBoatCrossing(boolean on) {
         boatCrossingOn = on;
-        if (!on && work.rowing != null) work.finish(CompanionActionResult.cancelled("Самостоятельная переправа выключена. Остановился."));
+        if (!on && work.rowing != null) work.finish(CompanionActionResult.cancelled(CompanionSettingsText.BOAT_CROSSING_OFF));
     }
     /** Whether a hurtful fall the bucket does not catch is caught in a boat from his bag (the player can turn it off in the settings). */
     public boolean boatClutch() { return boatClutchOn; }
@@ -932,7 +932,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     public CompanionActionResult rememberPlace(String name) { return rememberPlace(name, null); }
     CompanionActionResult rememberPlace(String name, CompanionAskedPoint said) {
-        if (!markersEnabled) return CompanionActionResult.failed("Метки на карте выключены.");
+        if (!markersEnabled) return CompanionActionResult.failed(CompanionMarkers.OFF);
         if (!(level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для метки нужен загруженный мир.");
         if (getOwnerId() == null) return CompanionActionResult.failed("У меня нет хозяина, метку запоминать не для кого.");
         String clean = CompanionMarkerNames.nameIn(name);
@@ -990,7 +990,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                             + CompanionWorldNames.worldName(marker.dimension()) + "), пешком отсюда туда не дойти.");
                 return new PlaceTarget(marker.pos(), marker.name(), false, "", null);
             }
-        } else if (!homeWord) return PlaceTarget.refused("Метки на карте выключены.");
+        } else if (!homeWord) return PlaceTarget.refused(CompanionMarkers.OFF);
         if (!homeWord) return PlaceTarget.refused(CompanionMarkers.unknown(name, CompanionMarkers.get(level.getServer()).all(getOwnerId())));
         // The player's word outranks what he worked out himself: a home named in another world is still the home, and the
         // walk home cannot cross. Said as it is, even when a build of the player's stands here (CompanionPlaces.home()).

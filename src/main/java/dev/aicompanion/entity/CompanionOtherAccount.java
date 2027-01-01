@@ -17,7 +17,7 @@ import java.util.UUID;
  * gives its player the old character with the registration, while the companion still answers to the old account and obeys nobody.
  */
 final class CompanionOtherAccount {
-    private static final String REGISTERED = "aicompanion:canonical_companion", CHUNK = "aicompanion:last_chunk", DIMENSION = "aicompanion:last_dimension";
+    private static final String REGISTERED = "aicompanion:canonical_companion";
 
     private CompanionOtherAccount() { }
 
@@ -61,10 +61,10 @@ final class CompanionOtherAccount {
                     .getCompound("NeoForgeData");
         } catch (Exception noneOrDamaged) { return false; }
         // Without a place to look for him he could be waited for for ever (CompanionLost.check).
-        if (!file.hasUUID(REGISTERED) || !file.contains(CHUNK) || !file.contains(DIMENSION)) return false;
+        if (!file.hasUUID(REGISTERED) || !file.contains(CompanionData.LAST_CHUNK) || !file.contains(CompanionData.LAST_DIMENSION)) return false;
         UUID own = file.getUUID(REGISTERED);
         if (own.equals(registered) || memorial.isDead(own) || memorial.lost().contains(own)) return false;
-        for (String key : new String[]{REGISTERED, CHUNK, DIMENSION}) data.put(key, file.get(key).copy());
+        for (String key : new String[]{REGISTERED, CompanionData.LAST_CHUNK, CompanionData.LAST_DIMENSION}) data.put(key, file.get(key).copy());
         return true;
     }
 

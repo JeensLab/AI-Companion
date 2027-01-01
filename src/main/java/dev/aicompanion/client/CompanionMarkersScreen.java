@@ -3,6 +3,7 @@ package dev.aicompanion.client;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionMarkerBoard;
 import dev.aicompanion.entity.CompanionMarkerNames;
+import dev.aicompanion.entity.CompanionMarkers;
 import dev.aicompanion.client.settings.CompanionMenuPage;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -94,7 +95,7 @@ public final class CompanionMarkersScreen extends CompanionMenuPage {
     private void refresh() {
         var server = minecraft.getSingleplayerServer();
         if (server == null || minecraft.player == null) {
-            notice = "Список меток доступен в одиночном мире.";
+            notice = CompanionMarkers.SINGLEPLAYER_ONLY;
             setPlaces(List.of());
             return;
         }
@@ -151,7 +152,7 @@ public final class CompanionMarkersScreen extends CompanionMenuPage {
 
     private void addHere() {
         var server = minecraft.getSingleplayerServer();
-        if (server == null || minecraft.player == null) { notice = "Список меток доступен в одиночном мире."; return; }
+        if (server == null || minecraft.player == null) { notice = CompanionMarkers.SINGLEPLAYER_ONLY; return; }
         String wanted = name.getValue().trim();
         String refusal = CompanionMarkerNames.refusal(wanted);
         if (!refusal.isEmpty()) { notice = refusal; return; }
@@ -170,7 +171,7 @@ public final class CompanionMarkersScreen extends CompanionMenuPage {
     private void saveSelected() {
         if (selected == null) { notice = "Сначала выбери метку кнопкой «Изменить»."; return; }
         var server = minecraft.getSingleplayerServer();
-        if (server == null || minecraft.player == null) { notice = "Список меток доступен в одиночном мире."; return; }
+        if (server == null || minecraft.player == null) { notice = CompanionMarkers.SINGLEPLAYER_ONLY; return; }
         BlockPos point = CompanionMarkerBoard.typed(x.getValue(), y.getValue(), z.getValue());
         if (point == null) { notice = "Впиши все три координаты."; return; }
         var playerId = minecraft.player.getUUID();

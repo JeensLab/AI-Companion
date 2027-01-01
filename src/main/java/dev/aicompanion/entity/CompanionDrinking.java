@@ -32,9 +32,9 @@ import net.minecraft.world.phys.Vec3;
 public final class CompanionDrinking {
     /** The kinds he knows, told by the effect in the bottle. The ids are those a potion is ordered by ({@code potion:healing}). */
     public enum Kind {
-        HEALING("potion:healing", "лечения", "лечение", MobEffects.HEAL),
-        FIRE_RESISTANCE("potion:fire_resistance", "огнестойкости", "огнестойкость", MobEffects.FIRE_RESISTANCE),
-        STRENGTH("potion:strength", "силы", "силу", MobEffects.DAMAGE_BOOST);
+        HEALING(CompanionPotion.HEALING.gift(), "лечения", "лечение", MobEffects.HEAL),
+        FIRE_RESISTANCE(CompanionPotion.FIRE_RESISTANCE.gift(), "огнестойкости", "огнестойкость", MobEffects.FIRE_RESISTANCE),
+        STRENGTH(CompanionPotion.STRENGTH.gift(), "силы", "силу", MobEffects.DAMAGE_BOOST);
 
         final String id, genitive, drunk;
         final Holder<MobEffect> effect;

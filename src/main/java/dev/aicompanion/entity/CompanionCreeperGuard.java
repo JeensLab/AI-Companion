@@ -251,11 +251,25 @@ final class CompanionCreeperGuard {
             retreats++;
             lastRetreat = now;
         }
-        owner.workStatus(shielded ? "Крипер поджёг фитиль, прикрываюсь щитом." : leading ? "Увожу крипера от дома." : mayStrike ? "Бью крипера и отскакиваю от взрыва."
-                : fighting ? "Крипер поджёг фитиль, отхожу, потом добью." : "Рядом крипер, " + (cells.isEmpty() ? "ухожу от него." : "закрываю проход блоком."));
-        event(shielded ? "shield" : leading ? "lead" : mayStrike ? "strike_first" : fighting ? "retreat" : dashing ? "dash" : cells.isEmpty() ? "flee" : "block",
-                watched, path, "cells", cells);
+        GuardState state = shielded ? GuardState.SHIELD : leading ? GuardState.LEAD : mayStrike ? GuardState.STRIKE : fighting ? GuardState.RETREAT
+                : dashing ? GuardState.DASH : cells.isEmpty() ? GuardState.FLEE : GuardState.BLOCK;
+        owner.workStatus(state.message);
+        event(state.code, watched, path, "cells", cells);
         if (!shielded && !fighting && !leading && cells.isEmpty()) leaveLootAfterFlees(now);
+    }
+
+    /** The guard's state this tick: one value for the words he says and the event's code. */
+    enum GuardState {
+        SHIELD("shield", "Крипер поджёг фитиль, прикрываюсь щитом."),
+        LEAD("lead", "Увожу крипера от дома."),
+        STRIKE("strike_first", "Бью крипера и отскакиваю от взрыва."),
+        RETREAT("retreat", "Крипер поджёг фитиль, отхожу, потом добью."),
+        DASH("dash", "Рядом крипер, ухожу от него."),
+        FLEE("flee", "Рядом крипер, ухожу от него."),
+        BLOCK("block", "Рядом крипер, закрываю проход блоком.");
+
+        final String code, message;
+        GuardState(String code, String message) { this.code = code; this.message = message; }
     }
 
     /** A creeper that stays by the things he goes for, with nothing to meet it, would have him step away and come back for ever: the things are let lie. */

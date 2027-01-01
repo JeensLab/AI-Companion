@@ -16,7 +16,7 @@ final class CompanionBoatMarker {
 
     static Destination resolve(CompanionEntity owner, ServerPlayer player, String aim) {
         String said = aim.substring(PREFIX.length());
-        if (!owner.markersEnabled()) return refused("Метки на карте выключены.");
+        if (!owner.markersEnabled()) return refused(CompanionMarkers.OFF);
         var markers = CompanionMarkers.get(player.serverLevel().getServer());
         var matches = markers.matching(player.getUUID(), said);
         if (matches.isEmpty()) return refused(CompanionMarkers.unknown(said, markers.all(player.getUUID())));

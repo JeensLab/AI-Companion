@@ -316,12 +316,8 @@ final class CompanionPickable {
 
     /** The plainest tool that takes the block for its drop: none where a hand does. */
     static ItemStack tool(BlockState state) {
-        for (ItemStack candidate : new ItemStack[]{new ItemStack(Items.WOODEN_SHOVEL), new ItemStack(Items.WOODEN_AXE),
-                new ItemStack(Items.WOODEN_HOE), new ItemStack(Items.WOODEN_PICKAXE)}) {
-            if (state.requiresCorrectToolForDrops() ? candidate.isCorrectToolForDrops(state) : candidate.getDestroySpeed(state) > 1)
-                return candidate;
-        }
-        return ItemStack.EMPTY;
+        return firstTool(state, new ItemStack(Items.WOODEN_SHOVEL), new ItemStack(Items.WOODEN_AXE),
+                new ItemStack(Items.WOODEN_HOE), new ItemStack(Items.WOODEN_PICKAXE));
     }
 
     /** The same tool with Silk Touch: the block itself instead of its drop, where the game gives it so. */
@@ -334,10 +330,14 @@ final class CompanionPickable {
 
     /** The strongest tool of the game's, for the question of what a block gives at all, never what he makes. */
     static ItemStack anyTool(BlockState state) {
-        for (ItemStack candidate : new ItemStack[]{new ItemStack(Items.DIAMOND_SHOVEL), new ItemStack(Items.DIAMOND_AXE),
-                new ItemStack(Items.DIAMOND_HOE), new ItemStack(Items.DIAMOND_PICKAXE)}) {
+        return firstTool(state, new ItemStack(Items.DIAMOND_SHOVEL), new ItemStack(Items.DIAMOND_AXE),
+                new ItemStack(Items.DIAMOND_HOE), new ItemStack(Items.DIAMOND_PICKAXE));
+    }
+
+    /** The first of these tools that takes the block for its drop, else empty. */
+    private static ItemStack firstTool(BlockState state, ItemStack... candidates) {
+        for (ItemStack candidate : candidates)
             if (state.requiresCorrectToolForDrops() ? candidate.isCorrectToolForDrops(state) : candidate.getDestroySpeed(state) > 1) return candidate;
-        }
         return ItemStack.EMPTY;
     }
 }

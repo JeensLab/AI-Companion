@@ -102,6 +102,31 @@ public final class CompanionLooseTests {
         });
     }
 
+    /**
+     * The last loose block can be the one under his feet: the search skips the block he stands on, so he steps aside and digs
+     * it from the neighbouring standable cell instead of standing there unable to finish the order.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void lastLooseBlockUnderHisFeetIsDugFromBeside(GameTestHelper helper) {
+        CompanionEntity companion = setupClear(helper); companion.setItem(0, new ItemStack(Items.OAK_LOG, 2));
+        BlockPos sole = new BlockPos(19, 1, 20);
+        helper.setBlock(sole, Blocks.SAND);
+        BlockPos on = helper.absolutePos(sole);
+        companion.teleportTo(on.getX() + .5, on.getY() + 1, on.getZ() + .5);
+        boolean[] steppedOff = {false};
+        helper.onEachTick(() -> {
+            if (companion.getX() < on.getX() || companion.getX() >= on.getX() + 1 || companion.getZ() < on.getZ() || companion.getZ() >= on.getZ() + 1) steppedOff[0] = true;
+        });
+        var started = CompanionEvents.executeAction(owner(helper, companion), "gather_loose", "minecraft:sand", 1);
+        helper.assertTrue(started.success(), "Sand order rejected: " + started.message());
+        helper.succeedWhen(() -> {
+            helper.assertTrue(!companion.isGatheringTask() && companion.didLastTaskSucceed(), diagnostic(companion));
+            helper.assertTrue(steppedOff[0], "He did not step off the block under his feet");
+            helper.assertTrue(helper.getBlockState(sole).isAir(), "The sand under his feet was not dug: " + helper.getBlockState(sole));
+            helper.assertTrue(count(companion, Items.SAND) >= 1, diagnostic(companion));
+        });
+    }
+
     /** Sand over their heads falls on them once its support is gone, so it stays while they stand under it. */
     @GameTest(template = "tall_tree", timeoutTicks = 1200)
     public static void sandOverheadIsNotDugWhileTheyStandUnderIt(GameTestHelper helper) {

@@ -10,6 +10,7 @@ import dev.aicompanion.entity.CompanionPickUp;
 import dev.aicompanion.entity.CompanionMarkerBoard;
 import dev.aicompanion.entity.CompanionPet;
 import dev.aicompanion.entity.CompanionPlayerDeaths;
+import dev.aicompanion.entity.CompanionSettingsText;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -295,7 +296,7 @@ public final class CompanionChatScreen extends Screen {
         if (CompanionLocalCommands.GUITAR_MOOD_HELP.equals(command)) {
             String answer = OpenRouterConfig.PLAYS_BY_THE_FIRE.get()
                     ? "Такого настроения в моём списке нет. Могу сыграть погрустнее, повеселее или что-нибудь из Майнкрафта."
-                    : "Играть у костра выключено в настройках поведения.";
+                    : CompanionSettingsText.CAMPFIRE_OFF;
             OpenRouterClient.recordSpokenLine(answer);
             addVoiceReply(answer, trace, "guitar_mood_help");
             return;

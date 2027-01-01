@@ -355,7 +355,7 @@ final class CompanionHandOver {
         entity.setDeltaMovement(toward.x, .2, toward.z);
         entity.setPickUpDelay(10);
         entity.setTarget(player.getUUID()); // only the player can pick it up
-        entity.getPersistentData().putBoolean("aicompanion:gift", true);
+        entity.getPersistentData().putBoolean(CompanionData.GIFT, true);
         return entity;
     }
 

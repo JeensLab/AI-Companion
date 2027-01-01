@@ -434,7 +434,7 @@ public final class CompanionPillarTests {
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void foundationBudgetAllowsSixteenSupports(GameTestHelper helper) {
         CompanionEntity companion = flat(helper);
-        companion.temporaryPillar().tickToward(helper.absolutePos(new BlockPos(10, 10, 8)), false, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
+        companion.temporaryPillar().tickBlock(helper.absolutePos(new BlockPos(10, 10, 8)), CompanionPillar.MAX_FOUNDATION_SUPPORTS);
         helper.assertTrue(companion.temporaryPillar().attemptBudget() == 400,
                 "The foundation budget for sixteen supports is " + companion.temporaryPillar().attemptBudget() + ", not 400");
         helper.succeed();

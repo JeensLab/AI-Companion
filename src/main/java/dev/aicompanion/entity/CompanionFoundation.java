@@ -98,7 +98,7 @@ public final class CompanionFoundation {
         this.enabled = enabled;
         if (!enabled && work.job == CompanionWork.Job.FOUNDATION) {
             supply = null;
-            work.park(CompanionActionResult.blocked("Фундаменты выключены в настройках стройки."));
+            work.park(CompanionActionResult.blocked(CompanionSettingsText.FOUNDATIONS_OFF));
         }
     }
 
@@ -282,7 +282,7 @@ public final class CompanionFoundation {
     }
 
     void tick(ServerLevel level) {
-        if (!enabled) { work.finish(false, "Фундаменты выключены в настройках стройки."); return; }
+        if (!enabled) { work.finish(false, CompanionSettingsText.FOUNDATIONS_OFF); return; }
         if (supply != null) endSupply("");
         if (owner.temporaryPillar.isRecovering() || !owner.onGround() && !owner.isInWater() && !climbing) return;
         clear.removeIf(pos -> usable(level, pos) && level.isEmptyBlock(pos));
@@ -340,7 +340,7 @@ public final class CompanionFoundation {
                     return;
                 }
                 climbing = true;
-                var climb = owner.temporaryPillar.tickToward(target, false, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
+                var climb = owner.temporaryPillar.tickBlock(target, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
                 if (climb == CompanionPillar.Outcome.FAILED && owner.temporaryPillar.failureReason().contains("земли в сумке")) {
                     int height = Math.clamp(target.getY() - owner.getBlockY(), 1, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
                     int needed = Math.max(1, height - CompanionTools.soil(owner));

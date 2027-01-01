@@ -41,7 +41,7 @@ final class CompanionRoomEntry {
 
     /** «Заходи»: the room the player stands in, or an honest refusal; the walk itself is the come order's. Null when it begins. */
     static CompanionActionResult begin(CompanionWork work, ServerLevel level) {
-        if (!work.owner.roomShelter.enabled) return CompanionActionResult.blocked("Понимание помещений выключено в настройках.");
+        if (!work.owner.roomShelter.enabled) return CompanionActionResult.blocked(CompanionSettingsText.ROOM_ENTRY_OFF);
         work.roomEntry = find(work, level, work.owner.getOwnerPlayer());
         if (work.roomEntry == null) return CompanionActionResult.failed("Не вижу, в какое помещение к тебе зайти.");
         work.job = CompanionWork.Job.COME;
@@ -74,7 +74,7 @@ final class CompanionRoomEntry {
             return;
         }
         if (!companion.roomShelter.enabled) {
-            finish(CompanionActionResult.blocked("Понимание помещений выключено в настройках."));
+            finish(CompanionActionResult.blocked(CompanionSettingsText.ROOM_ENTRY_OFF));
             return;
         }
         if (player == null || !room.cells().contains(player.blockPosition())) {

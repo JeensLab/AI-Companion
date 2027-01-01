@@ -28,6 +28,10 @@ import java.util.UUID;
  */
 public final class CompanionMarkers extends SavedData {
     public static final int MOST = 20;
+    /** The player's switch «Ходить к именованным меткам» is off. */
+    public static final String OFF = "Метки на карте выключены.";
+    /** The marker list lives with the single-player world's server. */
+    public static final String SINGLEPLAYER_ONLY = "Список меток доступен в одиночном мире.";
     private static final String DATA_NAME = "aicompanion_markers";
     private static final Factory<CompanionMarkers> FACTORY = new Factory<>(CompanionMarkers::new, CompanionMarkers::load, null);
 

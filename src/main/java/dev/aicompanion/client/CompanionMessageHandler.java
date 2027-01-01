@@ -4,6 +4,7 @@ import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionMarkerBoard;
+import dev.aicompanion.entity.CompanionMarkers;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
 
@@ -183,7 +184,7 @@ final class CompanionMessageHandler {
         var server = minecraft.getSingleplayerServer();
         var player = minecraft.player;
         if (server == null || player == null) {
-            String answer = "Список меток доступен в одиночном мире.";
+            String answer = CompanionMarkers.SINGLEPLAYER_ONLY;
             OpenRouterClient.recordLocalExchange(text, answer);
             addVoiceReply(answer, trace, "local_place_forget");
             return true;

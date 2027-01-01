@@ -140,7 +140,7 @@ public final class CompanionPicking {
         Predicate<BlockPos> site = kept(c, level);
         return CompanionMiningNavigation.oneLook(c, () -> find(c, level, here, site, Set.of(), new HashSet<>(), false, false, false) != null
                 // A crown above every stand cell is still his when the soil for the column can be dug about him (the owner, 18.11).
-                || find(c, level, here, site, Set.of(), new HashSet<>(), true, false, false) != null && soilAbout(c, level));
+                || find(c, level, here, site, Set.of(), new HashSet<>(), true, false, false) != null && CompanionReach.soilAbout(c, level));
     }
     /**
      * The leaf block the picking can really work from: the nearest leaf of any tree in his search that he can stand by
@@ -162,7 +162,7 @@ public final class CompanionPicking {
     static BlockPos nearestLeaf(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> all, boolean naturalOnly) {
         if (all.isEmpty()) return null;
         Predicate<BlockPos> site = sites(c, level);
-        boolean dug = soilAbout(c, level);
+        boolean dug = CompanionReach.soilAbout(c, level);
         for (boolean natural : naturalOnly ? new boolean[]{true} : new boolean[]{true, false})
             for (boolean soil : new boolean[]{false, true}) {
                 if (soil && !dug) continue;
@@ -202,7 +202,7 @@ public final class CompanionPicking {
      */
     private static boolean enough(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> from, boolean natural, int count) {
         Predicate<BlockPos> site = sites(c, level);
-        boolean dug = soilAbout(c, level);
+        boolean dug = CompanionReach.soilAbout(c, level);
         int found = 0;
         for (BlockPos pos : CompanionLogSearch.find(level, c.blockPosition(), c.searchRadius, BlockTags.LEAVES)) {
             BlockState state = level.getBlockState(pos);
@@ -224,27 +224,6 @@ public final class CompanionPicking {
             if (found == null) found = find(c, level, from, dry, passed, lavaKept, dug, naturalOnly, false);
             return found != null || from.stream().noneMatch(s -> s.block() == Blocks.CLAY) ? found : find(c, level, from, site, passed, lavaKept, false, naturalOnly, true); // wet clay last
         });
-    }
-
-    /** Whether a block of soil stands within the reach the dig works in, where he may take it: the dig's own rule, the site of a building and all (CompanionDigGoal). */
-    static boolean soilAbout(CompanionEntity c, ServerLevel level) {
-        BlockPos origin = c.blockPosition();
-        for (BlockPos pos : CompanionLogSearch.find(level, origin, 12, BlockTags.DIRT)) {
-            if (!c.leashAllows(pos) || !CompanionGround.SOIL.matches(level.getBlockState(pos))) continue;
-            if (pos.getY() < origin.getY() - 1 || pos.getY() > origin.getY() + 5 || pos.distSqr(origin) > 12 * 12) continue;
-            if (!CompanionGround.SOIL.safeCell(level, pos, c) || !exposed(level, pos)) continue;
-            return true;
-        }
-        return false;
-    }
-
-    /** A face of the block open to the air: the dig takes only a block he can come at from a stand. */
-    static boolean exposed(ServerLevel level, BlockPos pos) {
-        for (Direction side : Direction.values()) {
-            BlockPos beside = pos.relative(side);
-            if (level.hasChunkAt(beside) && level.getBlockState(beside).getCollisionShape(level, beside).isEmpty()) return true;
-        }
-        return false;
     }
 
     /**
@@ -283,7 +262,7 @@ public final class CompanionPicking {
         }
         // No soil he can really dig (the dig's own reach, not the search radius of the order): the leaf is passed over for the
         // one beside it, as it was — a leaf on a stone shelf with the dirt twenty blocks off (the owner, 18.11).
-        if (!soilAbout(c, level)) return 0;
+        if (!CompanionReach.soilAbout(c, level)) return 0;
         for (BlockPos found : candidates) {
             if (steps == CompanionPillar.LEAF_SUPPORTS) break; // no column is longer
             if (!low(c, level, found)) steps = Math.max(steps, c.temporaryPillar.columnSteps(found));
@@ -298,7 +277,7 @@ public final class CompanionPicking {
      */
     static boolean soilForACrown(CompanionEntity c, ServerLevel level) {
         List<CompanionPickable.Source> all = allowed(level, CompanionPickable.leaves(level));
-        if (all.isEmpty() || soilAbout(c, level)) return false;
+        if (all.isEmpty() || CompanionReach.soilAbout(c, level)) return false;
         Predicate<BlockPos> site = sites(c, level);
         return CompanionObsidian.nearest(c, level, DEPTH, state -> gives(all, state) > 0, pos ->
                 c.errand.within(pos) && takes(level, pos, site) && grounded(c, level, pos) && !lavaBeside(level, pos)
@@ -573,7 +552,7 @@ public final class CompanionPicking {
         // With the way on, a block in the air is climbed by the way's own column: the real order proves it. A leaf crown keeps
         // main's short six-step climb, as it did before the way.
         CompanionPillar.Outcome outcome = leafOrder
-                ? c.temporaryPillar.tickToward(target, false)
+                ? c.temporaryPillar.tickBlock(target)
                 : c.temporaryPillar.tickTowardWay(target, c.temporaryPillar.waySpan());
         if (outcome == CompanionPillar.Outcome.FAILED) return false;
         if (outcome == CompanionPillar.Outcome.READY) { stands = Set.of(c.blockPosition()); return true; }
@@ -620,7 +599,7 @@ public final class CompanionPicking {
 
     /** Whether a block that gives dirt is about him now: looked for once, the soil a crown's column is dug from. */
     private boolean soilAbout(ServerLevel level) {
-        if (!soilAboutKnown) { soilAbout = soilAbout(c, level); soilAboutKnown = true; }
+        if (!soilAboutKnown) { soilAbout = CompanionReach.soilAbout(c, level); soilAboutKnown = true; }
         return soilAbout;
     }
 

@@ -413,7 +413,7 @@ public final class CompanionRoute {
     }
 
     private int tickWay(CompanionPillar pillar, BlockPos block) {
-        CompanionPillar.Outcome outcome = pillar.tickToward(block, false, pillar.waySpan());
+        CompanionPillar.Outcome outcome = pillar.tickBlock(block, pillar.waySpan());
         if (outcome == CompanionPillar.Outcome.FAILED) {
             String why = pillar.failureReason();
             // A column that stood but cannot serve this block comes down (its foot was planned for another block): the block is

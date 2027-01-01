@@ -623,7 +623,8 @@ public final class CompanionBoatCrossing {
             return;
         }
         Vec3 bank = CompanionBoatRoute.bank(owner, level, seat.position(), search.bankDirection());
-        if (bank == null || bank.distanceToSqr(search.landing()) > 2.25) {
+        Vec3 shore = search.landing();
+        if (bank == null || shore == null || bank.distanceToSqr(shore) > 2.25) {
             work.finish(false, "У выбранного берега теперь нельзя безопасно выйти.");
             return;
         }
@@ -738,7 +739,7 @@ public final class CompanionBoatCrossing {
 
     private boolean valid(ServerLevel level) {
         if (!owner.boatCrossing()) {
-            work.finish(CompanionActionResult.cancelled("Самостоятельная переправа выключена. Остановился."));
+            work.finish(CompanionActionResult.cancelled(CompanionSettingsText.BOAT_CROSSING_OFF));
             return false;
         }
         if (level.getGameTime() > work.deadline) {
