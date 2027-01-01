@@ -253,7 +253,7 @@ final class CompanionBag {
     }
 
     /** The obtain order for this item is over: its starting count is no longer kept. */
-    public void endObtain(String item) { obtainBaselines.remove(item == null ? "" : item.trim()); }
+    public void endObtain(String item) { breaksPlanks = false; obtainBaselines.remove(item == null ? "" : item.trim()); }
 
     /**
      * What the running order for this item itself brought: the bag now, less what it held when the order began. A member of a
@@ -349,7 +349,7 @@ final class CompanionBag {
                 wanted -> standing.test(wanted) ? available(serverLevel, wanted, targetOwn.test(wanted)) : new CompanionReach.Available(0, 0),
                 wanted -> whyNot(serverLevel, wanted, targetOwn.test(wanted)),
                 wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel)
-                        : new ItemStack(wanted).is(net.minecraft.tags.ItemTags.PLANKS) ? breaksPlanks ? CompanionObsidian.Loose.NONE : CompanionPickUp.only(c, serverLevel, wanted) : CompanionObsidian.loose(c, serverLevel, wanted),
+                        : new ItemStack(wanted).is(net.minecraft.tags.ItemTags.PLANKS) ? breaksPlanks || !c.pickUpNearby() ? CompanionObsidian.Loose.NONE : CompanionPickUp.only(c, serverLevel, wanted) : CompanionObsidian.loose(c, serverLevel, wanted),
                 newOnly, barren);
     }
 

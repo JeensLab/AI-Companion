@@ -114,16 +114,20 @@ public final class CompanionNotTheHouseTests {
     @GameTest(template = "empty")
     public static void theModelsPlanKeepsTheBreakingSaid(GameTestHelper h) {
         for (String phrase : List.of("сломай 5 досок", "Олег, разбери-ка вон те доски", "сломай 5 досок и принеси мне", "можешь сломать 5 дубовых досок?",
-                "не могу пройти, сломай доски", "снеси пять досок")) h.assertTrue(standing(phrase), "«" + phrase + "» breaks nothing");
+                "не могу пройти, сломай доски", "снеси пять досок",
+                "сломай, пожалуйста, двадцать досок", "ну сломай ещё 5 досок", "сломай вот ту доску", "сломай 5 досок, дверь не трогай", "можно разобрать мои старые доски?")) h.assertTrue(standing(phrase), "«" + phrase + "» breaks nothing");
         for (String phrase : List.of("добудь 5 досок", "не ломай доски", "сломай дверь и добудь 5 досок", "сломай дерево и сделай 20 досок", "сломай дуб, мне нужны 20 досок",
-                "сломай сундук и дай мне 20 досок", "разбери старую лодку на доски", "сломай доски, но дом не трогай"))
+                "сломай сундук и дай мне 20 досок", "разбери старую лодку на доски", "сломай доски, но дом не трогай",
+                "не надо ломать доски, добудь 20 досок из дерева", "нельзя ломать доски дома, добудь 20 досок", "не вздумай ломать доски, принеси 20 досок из леса",
+                "ломать доски не надо, добудь 20", "хватит ломать доски, добудь 20 досок", "зачем ломать доски, добудь 20 досок", "не нужно сломать доски",
+                "сломай доски, но стены не ломай", "сломай стену из досок", "перестань ломать доски"))
             h.assertTrue(!standing(phrase), "«" + phrase + "» breaks the house");
         h.succeed();
     }
 
     private static boolean standing(String phrase) {
         var steps = List.of(new PlannedAction("obtain_item", 0, 5, "minecraft:oak_planks"), new PlannedAction("give_items", 0, 5, "minecraft:oak_planks"));
-        return CompanionPlanRequirements.apply(phrase, new CompanionReply("Хорошо", steps), RU).actions().getFirst().slot().equals(PlannedAction.STANDING);
+        return CompanionPlanRequirements.apply(phrase, new CompanionReply("Хорошо", steps), RU).actions().stream().anyMatch(step -> PlannedAction.STANDING.equals(step.slot()));
     }
 
     /** Stopped on the way and told to go on, he breaks the rest of the five, not five more. */

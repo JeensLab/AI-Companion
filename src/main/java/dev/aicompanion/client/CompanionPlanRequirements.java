@@ -39,16 +39,25 @@ public final class CompanionPlanRequirements {
         return goOnBeside(request, reply);
     }
 
-    /** «Сломай», «можешь разобрать»… with the planks right after it: between them only a number, a measure, a pronoun and the words of which planks. */
-    private static final java.util.regex.Pattern BREAK_PLANKS = java.util.regex.Pattern.compile("(?<!\\bне )\\b(?:(?:с|раз|от|вы)?лома(?:й|ть|ешь)|разбе(?:й|ри)|разби(?:ть|рай)|разобрать|снеси|снести|разрушь|разрушить)(?:-?ка)?"
-            + "(?: (?:\\d+|мне|нам|вон|вот|там|тут|эти|те|все|пожалуйста|один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|пару|несколько"
-            + "|штук\\p{L}*|блок\\p{L}*|\\p{L}+(?:ые|ие|ых|их))){0,5} дос(?:ки|ок|ку)\\b", java.util.regex.Pattern.UNICODE_CHARACTER_CLASS);
+    /** A part of the phrase that is, whole, the order to break planks: «сломай вон те 5 досок», «можешь разобрать доски». A ban, a question why or a wish of something else is not. */
+    private static final java.util.regex.Pattern BREAK_PLANKS = java.util.regex.Pattern.compile("(?:(?:олег|ну|а|и|давай|слушай|тогда|ты) )*"
+            + "(?:(?:(?:с|раз|от|вы)?ломай|разбей|разбери|снеси|разрушь)(?:-?ка)?|(?:можешь|сможешь|можно|надо|нужно) (?:(?:с|раз|от|вы)?ломать|разбить|разобрать|снести|разрушить))"
+            + "(?: (?:\\d+|мне|нам|вон|вот|там|тут|эти|те|эту|ту|мои|еще|только|один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|сорок|сто|\\p{L}+(?:дцать|десять|десят)|десять"
+            + "|пару|несколько|стака?|штук\\p{L}*|блок\\p{L}*|\\p{L}+(?:ые|ие|ых|их|ую))){0,6} дос(?:ки|ок|ку)(?: (?:рядом|тут|там|здесь|мне))*", java.util.regex.Pattern.UNICODE_CHARACTER_CLASS);
+    /** Another part that asks for planks some other way, or spares the build. */
+    private static final java.util.regex.Pattern NOT_THE_STANDING = java.util.regex.Pattern.compile("\\b(?:(?:до|да)будь|раздобудь|принеси|притащи|дай|сделай|скрафти|нужн\\p{L}+) .*\\bдос(?:ки|ок|ку)\\b"
+            + "|\\b(?:наруби|напили|сруби)|\\b(?:дом|стен|построй)\\p{L}* не |\\bне (?:трогай|ломай|разбирай)\\p{L}* .*\\b(?:дом|стен|построй)", java.util.regex.Pattern.UNICODE_CHARACTER_CLASS);
 
-    /** A breaking order planned as obtain_item: the planks that stand are meant (432). «Сломай дерево и сделай 20 досок» breaks no planks. */
+    /** A breaking order planned as obtain_item: the planks that stand are meant (432). Any phrase not understood so leaves the builds alone. */
     private static CompanionReply breakStanding(String request, CompanionReply decoded) {
         if (request == null || decoded.actions().stream().noneMatch(CompanionPlanRequirements::getsPlanks)) return decoded;
-        String text = request.toLowerCase(Locale.ROOT).replace('ё', 'е').replaceAll("\\s+", " ");
-        if (!BREAK_PLANKS.matcher(text).find() || text.matches("(?sU).*\\bне (?:трогай|ломай|разбирай)\\b.*")) return decoded;
+        String text = request.toLowerCase(Locale.ROOT).replace('ё', 'е').replaceAll("(?U)[,\\s]*\\bпожалуйста\\b[,\\s]*", " ").replaceAll("\\s+", " ").trim();
+        boolean breaks = false;
+        for (String part : text.split("[,.;:!?…—]+\\s*| - | (?:и|но|а) ")) {
+            if (BREAK_PLANKS.matcher(part.trim()).matches()) breaks = true;
+            else if (NOT_THE_STANDING.matcher(part).find()) return decoded;
+        }
+        if (!breaks) return decoded;
         return new CompanionReply(decoded.text(), decoded.actions().stream().map(step -> !getsPlanks(step) ? step
                 : new PlannedAction(step.type(), step.seconds(), step.count(), step.item(), PlannedAction.STANDING, step.location(), step.interrupted(), step.continuation())).toList(), decoded.repeat());
     }
