@@ -1,6 +1,11 @@
 package dev.aicompanion.entity;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
@@ -64,6 +69,60 @@ final class CompanionWorkOre {
     static int oreDelivered(CompanionWork w) {
         if (w.ore == null) return 0;
         return Math.max(w.oreMined, oreGained(w));
+    }
+    /**
+     * The count this stage must bring: the missing ingots while iron is prepared (raw iron only — an ore block under Silk
+     * Touch is no ingot), else the player's own number from the drops and blocks the order gave, with the stock it began with.
+     */
+    static boolean requestMet(CompanionWork w) {
+        int target = w.ironPrep ? w.oreWanted : w.oreRequested;
+        if (w.oreWanted == CompanionOreMining.ALL || target <= 0) return false;
+        if (w.ironPrep) return w.items.countCarried(w.ore.drop) >= target;
+        int raw = w.oreBatch ? oreGained(w) : oreHeld(w);
+        int stock = w.oreBatch ? 0 : Math.max(0, raw - oreGained(w));
+        return stock + oreDelivered(w) >= target;
+    }
+    /** Re-counts the promise from what the order gave, the stock, drops on the ground and visible ore; true when the bag meets it. */
+    static boolean recountPromise(CompanionWork w, int onGround, int available) {
+        int gained = oreGained(w);
+        int held = w.oreBatch ? 0 : oreHeld(w);
+        int stock = Math.max(0, held - gained);
+        int delivered = oreDelivered(w);
+        int bag = stock + Math.max(delivered, gained);
+        int known = stock + Math.max(delivered, gained + onGround);
+        int promised = bag + onGround + available == 0 && w.orePromised ? w.oreWanted
+                : orePromise(w, w.oreRequested, known, available);
+        w.oreWanted = w.orePromised ? Math.max(w.oreWanted, promised) : promised;
+        w.orePromised = true;
+        return bag >= w.oreWanted;
+    }
+    /**
+     * What the ore's drops put into the bag, as the player reads it: the raw item when it came, else the items the ore really
+     * gave — the block itself under Silk Touch, the nuggets of nether gold. The zero of the usual item stays when nothing came.
+     */
+    static String dropsGainedText(CompanionWork w, int gained, Map<Item, Integer> oreDrops) {
+        if (gained > 0 || oreDrops.isEmpty()) return rawGainedText(w, gained);
+        List<String> parts = new ArrayList<>();
+        for (var drop : oreDrops.entrySet()) {
+            int gain = Math.max(0, w.items.countCarried(drop.getKey()) - drop.getValue());
+            if (gain > 0) parts.add(gain + " «" + CompanionWork.itemName(drop.getKey()) + "»");
+        }
+        return parts.isEmpty() ? rawGainedText(w, gained)
+                : "«" + w.ore.oreName + "»: в сумке прибавилось " + String.join(", ", parts) + ".";
+    }
+    private static String rawGainedText(CompanionWork w, int gained) {
+        return "«" + w.ore.oreName + "»: в сумке прибавилось " + gained + " «" + CompanionWork.itemName(w.ore.drop) + "».";
+    }
+    /** Keeps blocks already known across a re-look (the rest of a vein the break opened); returns how many the new look did not see. */
+    static int keepKnownOre(CompanionWork w, List<BlockPos> candidates, List<BlockPos> kept, ServerLevel level) {
+        if (kept == null) return 0;
+        Set<BlockPos> seen = new HashSet<>(candidates);
+        int extra = 0;
+        for (BlockPos pos : kept) {
+            if (!w.ore.is(level.getBlockState(pos)) || !w.owner.errand.within(pos) || w.oreRejected.contains(pos) || !seen.add(pos)) continue;
+            candidates.add(pos); extra++;
+        }
+        return extra;
     }
     static String dropId(CompanionWork w) { return w.ore == null ? "" : BuiltInRegistries.ITEM.getKey(w.ore.drop).toString(); }
     static boolean orePromiseMet(CompanionWork w) {
