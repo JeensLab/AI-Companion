@@ -64,9 +64,14 @@ public final class CompanionGrinding {
     public static final String UNNAMED = "grind:unnamed", BARE = "grind:bare", ASK = "grind:ask";
     /** Every thing a grindstone takes: what {@link #BARE} looks through. */
     static final String ANY = "*";
+    /** The player's switch «Чинить вещи и снимать чары». */
+    private boolean on = true;
 
     /** Made with the work, before its owner is set: the owner is read when used. */
     CompanionGrinding(CompanionWork w) { this.w = w; }
+
+    /** The player's switch for repairs and grinding, sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.work.grinding.on = on; }
 
     /** A thing of his: in a slot of the bag, or worn or held. */
     record Held(int slot, EquipmentSlot worn, ItemStack stack) {
@@ -156,6 +161,7 @@ public final class CompanionGrinding {
      * pair of the most worn kind always (the player asked), the loss said. The result stays where one of the two was worn or held.
      */
     static CompanionActionResult repair(CompanionEntity c, String kind) {
+        if (!c.work.grinding.on) return c.recordActionResult(CompanionActionResult.failed("Починка у меня выключена в настройках."));
         if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Не могу чинить без загруженного мира.");
         CompanionItemWords.Forms asked = words(kind);
         List<Held> all = things(c, kind).stream().filter(held -> held.stack.isDamageableItem() && held.stack.getCount() == 1).toList();
@@ -276,6 +282,7 @@ public final class CompanionGrinding {
 
     /** «Сними чары»: null when the work may start, else why not. */
     CompanionActionResult begin(String kind, int count, String unsaid) {
+        if (!on) return CompanionActionResult.failed("Снятие чар у меня выключено в настройках.");
         CompanionEntity c = w.owner;
         this.kind = kind; this.count = Math.max(1, count); grindstone = null; ownTried = false;
         if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Не могу без загруженного мира.");

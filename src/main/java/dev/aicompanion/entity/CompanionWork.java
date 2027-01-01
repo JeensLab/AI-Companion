@@ -105,6 +105,8 @@ public final class CompanionWork {
     /** Ticks in a row the stone choice has waited on its searches: past STONE_CHOICE_TICKS the own stairs are tried first. */
     int choosingTicks;
     static final int STONE_CHOICE_TICKS = 100;
+    /** The player's switch «Рыбачить»: off, no fishing order, invitation or trip starts. */
+    boolean fishingOn = true;
     Job job;
     Phase phase;
     Phase afterWood;
@@ -553,7 +555,7 @@ public final class CompanionWork {
                 sample = new CompanionSampleSearch(this, BuiltInRegistries.ITEM.get(key), player.blockPosition());
                 job = Job.TAKE; phase = Phase.STORE;
             }
-            case "sort_chests" -> { job = Job.SORT; phase = Phase.SORT; }
+            case "sort_chests" -> { CompanionActionResult refusal = sorting.refusal(); if (refusal != null) return refusal; job = Job.SORT; phase = Phase.SORT; }
             case "place_chest" -> { job = Job.PLACE_CHEST; phase = Phase.STORE; }
             case "place_block" -> {
                 var id = ResourceLocation.tryParse(item);
@@ -606,6 +608,7 @@ public final class CompanionWork {
                 gameForFood = CompanionGame.foodRun(item);
             }
             case "smelt_items" -> {
+                if (!owner.batches().on()) return CompanionActionResult.failed("Плавка у меня выключена в настройках.");
                 smelt = CompanionSmelting.resolve(level, item, items.carriedItems());
                 if (smelt == null && CompanionGame.ANY_MEAT.equals(item)) return CompanionActionResult.shortage("У меня нет сырого мяса, жарить нечего.");
                 if (smelt == null) return CompanionActionResult.failed("Это в печи не переплавляется: в рецептах мира такой плавки нет.");

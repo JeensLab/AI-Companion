@@ -42,7 +42,7 @@ import java.util.Set;
  * stops the fall as it does a player's (LivingEntity.checkFallDamage looks for water before it counts the fall). Not in the Nether,
  * where water boils away.
  */
-final class CompanionWaterBucket {
+public final class CompanionWaterBucket {
     /** The least health a landing must cost him to be worth the bucket, unless it kills him (decided 05.11: two hearts). */
     static final int WORTH = 4;
     /**
@@ -83,6 +83,10 @@ final class CompanionWaterBucket {
     private long saidAt = Long.MIN_VALUE / 2;
     /** Whether he puts out a fire on him himself (the player's setting «Тушится сам», not saved); off, he burns as before. */
     boolean extinguishOn = true;
+    /** Whether a hurtful fall is caught with his water bucket (the player's setting «Спасаться ведром воды при падении»). */
+    boolean clutchOn = true;
+    /** Whether he hides from a shooter he cannot reach (the player's setting «Укрываться от стрелка, которого не достать»). */
+    boolean coverOn = true;
     /** The water he is going back for, and his looks for a way to it. */
     private Pool fetching;
     private int noWay;
@@ -92,6 +96,10 @@ final class CompanionWaterBucket {
     final CompanionShooters shooters;
 
     CompanionWaterBucket(CompanionEntity c) { this.c = c; shooters = new CompanionShooters(c); }
+
+    /** The player's switches for the falling bucket and the cover from a shooter, sent by the client like the others. */
+    public static void setClutch(CompanionEntity c, boolean on) { c.waterBucket.clutchOn = on; }
+    public static void setCover(CompanionEntity c, boolean on) { c.waterBucket.coverOn = on; }
 
     /**
      * Water of his: where, when he poured it, how long it stands, whether it put out a fire rather than caught a fall, whether he has
@@ -114,6 +122,7 @@ final class CompanionWaterBucket {
         if (!(c.level() instanceof ServerLevel level) || !c.isAlive()) return;
         settle(level);
         if (douse(level)) return;
+        if (!clutchOn) return;
         if (c.onGround() || c.isInWater() || c.isPassenger() || c.isFallFlying() || c.getDeltaMovement().y >= 0
                 || level.dimensionType().ultraWarm()) return;
         int slot = waterBucket();
@@ -187,6 +196,7 @@ final class CompanionWaterBucket {
      * below that it is not poured for) and his eyes are in reach of the ground the tick he lands in; at 25 blocks and more he comes down near four a tick, and one fall in four lands from too high up (fromHighUpHePoursOnlyWithinReach).
      */
     boolean catches(ServerLevel level, double height, BlockPos ground) {
+        if (!clutchOn) return false;
         double feet = height, motion = -c.getGravity() * .98;
         float fall = 0;
         while (feet + motion > 0) {

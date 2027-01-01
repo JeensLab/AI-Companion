@@ -75,6 +75,12 @@ public final class CompanionFishing {
     /** Made with the work, before its owner is set: the owner is read at the order. */
     CompanionFishing(CompanionWork w) { this.w = w; }
 
+    /** The player's switch for fishing, sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.work.fishingOn = on; }
+
+    /** Whether fishing is allowed at all (an order, an invitation or a trip of his own). */
+    public static boolean allowed(CompanionEntity c) { return c.work.fishingOn; }
+
     /** Still water under the open air: a source with air over it. */
     private static boolean surface(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
@@ -105,6 +111,7 @@ public final class CompanionFishing {
 
     /** {@code count} more fish in his bag, {@link #ALL} until he is stopped. Null when the work may start, else why not. */
     CompanionActionResult begin(String id, int count) {
+        if (!w.fishingOn) return CompanionActionResult.failed("Рыбалка у меня выключена в настройках.");
         c = w.owner;
         ResourceLocation key = id == null || id.isBlank() || ANY.equals(id) ? null : ResourceLocation.tryParse(id);
         Item asked = key == null ? null : BuiltInRegistries.ITEM.getOptional(key).orElse(null);

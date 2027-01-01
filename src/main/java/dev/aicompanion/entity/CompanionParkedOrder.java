@@ -276,6 +276,7 @@ final class CompanionParkedOrder {
      * {@code output}: the product the player named, empty for any.
      */
     CompanionActionResult collectOrphan(boolean tell, String output) {
+        if (!owner.batches().on()) return CompanionActionResult.failed("Плавка у меня выключена в настройках.");
         long batch = owner.level() instanceof net.minecraft.server.level.ServerLevel level ? owner.batches().orphanHere(level, output) : -1;
         if (batch < 0) return null;
         if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked(CompanionActionResult.BUSY);

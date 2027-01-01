@@ -612,6 +612,72 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.clock_answers")
             .define("clockAnswers", true);
 
+    /** Whether he hides from a shooter he cannot reach (CompanionCover). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue COVER = BUILDER
+            .comment("Hide behind cover from a shooter he cannot reach with his blade or bow, and step back when there is none. Off: he stays in the open as before.")
+            .translation("config.aicompanion.cover")
+            .define("companionCover", true);
+    /** Whether a hurtful fall is caught with his water bucket (CompanionWaterBucket). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue WATER_BUCKET_CLUTCH = BUILDER
+            .comment("Catch a hurtful fall with his water bucket and scoop it back. Off: the bucket does not catch falls; putting out a fire on himself keeps its own switch.")
+            .translation("config.aicompanion.water_bucket_clutch")
+            .define("waterBucketClutch", true);
+    /** Whether he shoots the End's crystals on the pillars himself (CompanionEndCrystals). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DRAGON_CRYSTALS = BUILDER
+            .comment("In the fight with the Ender Dragon, shoot the crystals on the pillars himself. Off: the crystals are the player's; shooting and hitting the dragon keep their own switches.")
+            .translation("config.aicompanion.dragon_crystals")
+            .define("dragonCrystals", true);
+    /** Whether he scouts traders and trades with villagers (CompanionTrading, CompanionScouting). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue TRADING = BUILDER
+            .comment("Look for traders and trade with villagers on order. Off: such orders are refused and activity offers do not propose a trader round.")
+            .translation("config.aicompanion.trading")
+            .define("trading", true);
+    /** Whether he builds animal pens and breeds animals (CompanionPen, CompanionBreeding). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue PEN_AND_BREEDING = BUILDER
+            .comment("Build animal pens and breed animals on order. Off: such orders are refused.")
+            .translation("config.aicompanion.pen_and_breeding")
+            .define("penAndBreeding", true);
+    /** Whether he smelts and cooks in furnaces and collects the batches himself (CompanionFurnaceBatches). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue SMELTING = BUILDER
+            .comment("Smelt and cook in furnaces and collect the finished batches by himself. Off: smelting orders are refused and no batch is collected automatically.")
+            .translation("config.aicompanion.smelting")
+            .define("smelting", true);
+    /** Whether he sorts things into chests (CompanionSorting). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue SORTING = BUILDER
+            .comment("Sort things into chests on order. Off: such orders are refused.")
+            .translation("config.aicompanion.sorting")
+            .define("sorting", true);
+    /** Whether he opens the End portal with his eyes of ender (CompanionEndPortal). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue END_PORTAL = BUILDER
+            .comment("Open the End portal with his eyes of ender on order. Off: such orders are refused.")
+            .translation("config.aicompanion.end_portal")
+            .define("endPortal", true);
+    /** Whether he builds iron or snow golems (CompanionGolem). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue GOLEM_BUILD = BUILDER
+            .comment("Build iron or snow golems on order. Off: such orders are refused.")
+            .translation("config.aicompanion.golem_build")
+            .define("golemBuild", true);
+    /** Whether he repairs tools and grinds enchantments off (CompanionGrinding). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue GRINDING = BUILDER
+            .comment("Repair things and grind enchantments off on order. Off: such orders are refused.")
+            .translation("config.aicompanion.grinding")
+            .define("grinding", true);
+    /** Whether he works the composter (CompanionComposting). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue COMPOSTING = BUILDER
+            .comment("Put plants into a composter and take bone meal out on order. Off: such orders are refused.")
+            .translation("config.aicompanion.composting")
+            .define("composting", true);
+    /** Whether he fishes (CompanionFishing). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue FISHING = BUILDER
+            .comment("Fish with a rod on order, accept invitations to fish and go fishing by himself. Off: no fishing at all.")
+            .translation("config.aicompanion.fishing")
+            .define("fishing", true);
+    /** Whether he eats and heals from food (CompanionEating). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue EATING = BUILDER
+            .comment("Eat from his bag on order and by himself when hurt, and heal from a full stomach. Off: he neither eats nor heals that way; drinking potions keeps its own switch.")
+            .translation("config.aicompanion.eating")
+            .define("eating", true);
+
     public static final ModConfigSpec SPEC = BUILDER.build();
 
     private OpenRouterConfig() {

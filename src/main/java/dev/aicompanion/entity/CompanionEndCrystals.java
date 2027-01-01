@@ -104,6 +104,8 @@ public final class CompanionEndCrystals {
     private final Set<UUID> notFromHere = new HashSet<>();
     private BlockPos tried;
     private final List<String> said = new ArrayList<>();
+    /** The player's switch «Сбивать кристаллы Края»: off, the crystals are the player's. */
+    private boolean on = true;
 
     CompanionEndCrystals(CompanionEntity c) { this.c = c; dragon = new CompanionDragonArrows(c); blade = new CompanionDragonBlade(c); cage = new CompanionCrystalCage(c); hand = new CompanionCrystalBlow(c); }
 
@@ -115,6 +117,9 @@ public final class CompanionEndCrystals {
 
     /** The player's switch for breaking a crystal by hand, sent by the client like the others. */
     public static void setByHand(CompanionEntity c, boolean on) { c.endCrystals.hand.setOn(on); }
+
+    /** The player's switch «Сбивать кристаллы Края», sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.endCrystals.on = on; }
 
     private String state() {
         return "fight=" + fight + ", stopped=" + stopped + ", crystal=" + (crystal == null ? "-" : crystal.blockPosition().toShortString())
@@ -140,7 +145,7 @@ public final class CompanionEndCrystals {
      * can try stands. Not following the player (told to stay or to guard), only while an arrow gets to it from where he is.
      */
     boolean wanted() {
-        if (!hisFight()) { cage.release(); hand.release(); return false; }
+        if (!on || !hisFight()) { cage.release(); hand.release(); return false; }
         ServerLevel level = (ServerLevel) c.level();
         // The crystals are looked over with the flight, not every tick: the box is some four hundred chunks wide, and a flight that
         // fails flies all its pitches. So also with no crystal at hand (guarding a walking player, none to be hit from here).

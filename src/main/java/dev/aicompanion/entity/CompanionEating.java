@@ -4,10 +4,15 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 
-final class CompanionEating {
+public final class CompanionEating {
     final CompanionEntity c;
+    /** The player's switch «Есть и лечиться едой». */
+    boolean on = true;
 
     CompanionEating(CompanionEntity c) { this.c = c; drinking = new CompanionDrinking(c); }
+
+    /** The player's switch for eating and healing by food, sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.meals.on = on; }
     final CompanionDrinking drinking;
 
     void tickEating() {
@@ -27,7 +32,8 @@ final class CompanionEating {
         if (c.inventoryViewers > 0 || !c.isAlive()) return;
         float missing = c.getMaxHealth() - c.getHealth();
         // Fed, out of a fight for ten seconds: slowly better, as a player with a full stomach.
-        if (missing >= 1 && c.satiety > 0 && c.tickCount - c.lastHurtTick > 200 && c.tickCount % 80 == 0) { c.heal(1); c.satiety--; }
+        if (on && missing >= 1 && c.satiety > 0 && c.tickCount - c.lastHurtTick > 200 && c.tickCount % 80 == 0) { c.heal(1); c.satiety--; }
+        if (!on) { drinking.auto(serverLevel); return; }
         boolean expedition = c.work.expedition.active();
         // An empty stomach does not heal the wound by itself: the retreat's rest eats up to the fit health, however small the wound.
         // A caged crystal that waits for whole health does not wait for the stomach either: it heals no part of one, and nothing at all under blows.
@@ -93,6 +99,7 @@ final class CompanionEating {
      * he says that. The player's food carried from the chests is not touched; a meal already begun is the answer.
      */
     CompanionActionResult order() {
+        if (!on) return CompanionActionResult.failed("Еда у меня выключена в настройках.");
         if (drinking.active()) return CompanionActionResult.blocked("Сначала допью.");
         if (c.eatTicks > 0) {
             // The order's own meal is already awaited: asking again must not wipe its answer.

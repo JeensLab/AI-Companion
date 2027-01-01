@@ -361,10 +361,10 @@ public final class CompanionAutonomy {
         boolean coal = dig && available(Deed.COAL, now) && reserve(stack -> stack.is(ItemTags.COALS)) < COAL_RESERVE && oreNear(level, CompanionOre.Kind.COAL);
         boolean iron = dig && available(Deed.IRON, now) && reserve(stack -> stack.is(Items.RAW_IRON) || stack.is(Items.IRON_INGOT)) < IRON_RESERVE && oreNear(level, CompanionOre.Kind.IRON);
         if (!hasPickaxe() && (stone || coal || iron) && available(Deed.PICK, now)) return Deed.PICK;
-        if (available(Deed.COOK, now) && rawMeat() > 0 && !owner.batches().smelting(level, CompanionAutonomy::isMeat)
+        if (owner.batches().on() && available(Deed.COOK, now) && rawMeat() > 0 && !owner.batches().smelting(level, CompanionAutonomy::isMeat)
                 && (stone() >= CompanionCraftCosts.stoneCost("minecraft:furnace") || carries(Items.FURNACE) || ownFurnaceNear(level, center()))) return Deed.COOK;
         if (coal && hasPickaxe() && CompanionTools.count(owner, ItemTags.COALS) < COAL_STOCK) return Deed.COAL;
-        if (available(Deed.SMELT_IRON, now) && count(Items.RAW_IRON) > 0 && !owner.batches().smelting(level, item -> item == Items.RAW_IRON)
+        if (owner.batches().on() && available(Deed.SMELT_IRON, now) && count(Items.RAW_IRON) > 0 && !owner.batches().smelting(level, item -> item == Items.RAW_IRON)
                 && (stone() >= 8 || carries(Items.FURNACE) || ownFurnaceNear(level, center()))) return Deed.SMELT_IRON;
         if (available(Deed.IRON_PICK, now) && count(Items.IRON_INGOT) >= 3 && !hasIronPickaxe()) return Deed.IRON_PICK;
         // His fighting kit (owner 02.12, 03.12): a stone sword when he has no blade; iron goes to the pickaxe first, then the shield,
@@ -400,7 +400,7 @@ public final class CompanionAutonomy {
     }
 
     private boolean fishingReady(ServerLevel level, long now) {
-        if (fishingMinutes == 0 || now < nextFishing || !available(Deed.FISH, now)
+        if (!CompanionFishing.allowed(owner) || fishingMinutes == 0 || now < nextFishing || !available(Deed.FISH, now)
                 || count(Items.FISHING_ROD) == 0 || freeSlots() < 2 || owner.isInWater() || !owner.onGround()) return false;
         var player = owner.getOwnerPlayer();
         if (player == null || owner.distanceToSqr(player) > 12 * 12) return false;
@@ -463,6 +463,7 @@ public final class CompanionAutonomy {
      * «Стоп» keeps him standing; a following, a call or a walk does not. False: nothing was tried.
      */
     boolean collectOrphan(long batch) {
+        if (!owner.batches().on()) return false;
         long now = owner.level().getGameTime();
         if (deed != null || starting || chopHelp.helping() || playerStopped() || !available(Deed.COLLECT, now) || !(owner.level() instanceof ServerLevel level)) return false;
         ServerPlayer player = owner.getOwnerPlayer();

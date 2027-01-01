@@ -116,11 +116,17 @@ public final class CompanionGolem {
     private Set<BlockPos> stands = Set.of();
     private Path path;
     private int legs;
+    /** The player's switch «Строить голема». */
+    private boolean on = true;
 
     CompanionGolem(CompanionWork w) { this.w = w; this.c = w.owner; }
 
+    /** The player's switch for building golems, sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.work.golem.on = on; }
+
     /** Null when the work may start, else why not: the kind, the world, a place, or what the body or the head lacks (a shortage). */
     CompanionActionResult begin(String item) {
+        if (!on) return CompanionActionResult.failed("Постройка голема у меня выключена в настройках.");
         reset();
         Kind kind = Kind.of(item);
         if (kind == null) return CompanionActionResult.failed("Не понял, какого голема делать: железного или снежного.");

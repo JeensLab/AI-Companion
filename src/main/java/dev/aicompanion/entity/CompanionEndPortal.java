@@ -51,12 +51,18 @@ public final class CompanionEndPortal {
     private boolean wet, byLava;
     /** Frames he could not come to: the others are filled before he says so. */
     private final List<BlockPos> unreached = new ArrayList<>();
+    /** The player's switch «Открывать портал Края». */
+    private boolean on = true;
 
     /** Made with the work, before its owner is set: the owner is read when used. */
     CompanionEndPortal(CompanionWork w) { this.w = w; }
 
+    /** The player's switch for the End portal, sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.work.endPortal.on = on; }
+
     /** null when the work may start, else the answer: why not, or that the portal is open already. */
     CompanionActionResult begin() {
+        if (!on) return CompanionActionResult.failed("Портал Края у меня выключен в настройках.");
         CompanionEntity c = w.owner;
         ring = List.of(); frame = null; put = 0; nextAt = 0; spawner = null; broke = false; missed = false; wet = false; byLava = false;
         unreached.clear();

@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
  * already) are walked up to and each is fed its food from the bag with the offering gesture and the item really taken; the game
  * itself does the rest (they walk to each other and a calf is born). Nothing is made up: no food, no pair or no calf is said so.
  */
-final class CompanionBreeding {
+public final class CompanionBreeding {
     /** From his eye to the animal: a hand's reach, over a fence too. */
     private static final double REACH = 3.0;
     /** After the last feeding the calves are waited for this long. */
@@ -55,11 +55,17 @@ final class CompanionBreeding {
     private final Set<UUID> babiesBefore = new HashSet<>(), parents = new HashSet<>();
     private final Map<UUID, Long> skipped = new HashMap<>();
     private final Map<Item, Integer> used = new LinkedHashMap<>();
+    /** The player's switch «Строить загон и разводить животных». */
+    private boolean on = true;
 
     CompanionBreeding(CompanionWork w) { this.w = w; }
 
+    /** The player's switch for pens and breeding, sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.work.breeding.on = on; }
+
     /** Null if the order is taken. */
     CompanionActionResult begin(String item, int count) {
+        if (!on) return CompanionActionResult.failed("Разведение животных у меня выключено в настройках.");
         CompanionGame.Kind requested = CompanionGame.Kind.of(item);
         if (requested == null && !CompanionGame.anyKind(item)) return CompanionActionResult.failed("Не понял, каких животных разводить: коров, овец, свиней, кур или кроликов.");
         if (count < 1 || count > CompanionGame.MAX_PEN) return CompanionActionResult.failed("За раз развожу от 1 до " + CompanionGame.MAX_PEN + " пар.");

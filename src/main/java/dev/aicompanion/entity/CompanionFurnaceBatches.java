@@ -106,8 +106,16 @@ public final class CompanionFurnaceBatches {
     private final List<String> lostNotes = new ArrayList<>();
     /** Whether the request queue holds a request, running or waiting its turn: he does not go for orphans then. Read on the server thread. */
     private BooleanSupplier queueBusy = () -> false;
+    /** The player's switch «Плавить и готовить в печах». */
+    private boolean on = true;
 
     CompanionFurnaceBatches(CompanionEntity owner) { this.owner = owner; }
+
+    /** The player's switch for smelting, its orders and its automatic collection, sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.batches.on = on; }
+
+    /** Whether smelting and its collection are allowed at all. */
+    boolean on() { return on; }
 
     public void queueBusy(BooleanSupplier busy) { queueBusy = busy; }
 
@@ -210,7 +218,7 @@ public final class CompanionFurnaceBatches {
      * afresh, since the once-a-second reading may come after the decision for the same second.
      */
     boolean ownReadyWaiting(ServerLevel level) {
-        if (queueBusy.getAsBoolean()) return false;
+        if (!on || queueBusy.getAsBoolean()) return false;
         for (Batch batch : List.copyOf(batches.values())) {
             if (!batch.orphan || batch.dimension != level.dimension() || batch.failures >= MAX_COLLECT_FAILURES) continue;
             refresh(batch, level);
@@ -228,6 +236,7 @@ public final class CompanionFurnaceBatches {
 
     /** Once a second: reads the furnaces of loaded chunks; the ones that are not ticking keep their clock still. */
     void tick(ServerLevel here) {
+        if (!on) return;
         for (Batch batch : List.copyOf(batches.values())) {
             ServerLevel level = here.getServer().getLevel(batch.dimension);
             if (level != null && takenAway(batch, level)) batches.remove(batch.id);
@@ -595,6 +604,7 @@ public final class CompanionFurnaceBatches {
 
     /** Why a collection cannot even begin; null when it can. */
     String collectRefusal(String item) {
+        if (!on) return "Плавка у меня выключена в настройках.";
         Batch batch = find(item);
         if (batch == null) return "Партии плавки нет: её уже забрали или отпустили.";
         if (owner.level().dimension() != batch.dimension) return "Печи этой партии в другом измерении, отсюда за ними не сходить.";

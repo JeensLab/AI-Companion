@@ -65,9 +65,14 @@ public final class CompanionComposting {
     /** The composter he left full (level 7) a moment ago: only there an empty one later means a hopper took his bone meal. */
     private BlockPos ripening;
     private long nextAt;
+    /** The player's switch «Работать с компостером». */
+    private boolean on = true;
 
     /** Made with the work, before its owner is set: the owner is read when used. */
     CompanionComposting(CompanionWork w) { this.w = w; }
+
+    /** The player's switch for the composter, sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.work.composting.on = on; }
 
     private static boolean matches(ItemStack stack, String what) {
         if (stack.isEmpty() || ComposterBlock.getValue(stack) <= 0) return false;
@@ -115,6 +120,7 @@ public final class CompanionComposting {
     CompanionActionResult begin(String item, int count) { return begin(item, count, false); }
 
     CompanionActionResult begin(String item, int count, boolean meal) {
+        if (!on) return CompanionActionResult.failed("Компостер у меня выключен в настройках.");
         CompanionEntity c = w.owner;
         this.meal = meal;
         what = meal || item == null || item.isBlank() ? "scrap" : item;
