@@ -237,7 +237,6 @@ public final class CompanionBenchTests {
         h.succeed();
     }
 
-
     /**
      * A bow with enchantments or a name is not spent as a plain ingredient, as the game's recipe book does not spend it: a plain one is
      * taken, worn or not, or made of sticks and string, and with neither the craft is refused and nothing leaves the bag.

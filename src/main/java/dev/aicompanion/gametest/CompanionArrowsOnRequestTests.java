@@ -147,7 +147,6 @@ public final class CompanionArrowsOnRequestTests {
         });
     }
 
-
     private static ServerPlayer owner(GameTestHelper h, CompanionEntity c) { return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()); }
 
     private static int atPlayer(GameTestHelper h, ServerPlayer owner, Item item) {

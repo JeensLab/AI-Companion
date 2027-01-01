@@ -164,18 +164,18 @@ public final class CompanionBiomeWalkTests {
         var threads = java.lang.management.ManagementFactory.getThreadMXBean();
         h.succeedWhen(() -> {
             if (kind[0] < kinds.size()) {
-            var site = kinds.get(kind[0]);
-            long began = System.nanoTime(), busy = threads.getCurrentThreadCpuTime();
-            if (search[0] == null) search[0] = new CompanionBiomeSearch(site, site.similar(), BlockPos.ZERO, List.of(), false, real, -64, 320);
-            var result = search[0].step(h.getLevel());
-            long took = System.nanoTime() - began;
-            worst[0] = Math.max(worst[0], took); total[0] += took; ticks[0]++;
-            busiest[0] = Math.max(busiest[0], threads.getCurrentThreadCpuTime() - busy);
-            if (result != null) {
-                if (!result.pieces().isEmpty()) found[0]++;
-                AICompanionMod.LOGGER.info("Biome search {}: {} ticks, {} ms, found {}", site.item, ticks[0], total[0] / 1_000_000, !result.pieces().isEmpty());
-                search[0] = null; kind[0]++; ticks[0] = 0; total[0] = 0;
-            }
+                var site = kinds.get(kind[0]);
+                long began = System.nanoTime(), busy = threads.getCurrentThreadCpuTime();
+                if (search[0] == null) search[0] = new CompanionBiomeSearch(site, site.similar(), BlockPos.ZERO, List.of(), false, real, -64, 320);
+                var result = search[0].step(h.getLevel());
+                long took = System.nanoTime() - began;
+                worst[0] = Math.max(worst[0], took); total[0] += took; ticks[0]++;
+                busiest[0] = Math.max(busiest[0], threads.getCurrentThreadCpuTime() - busy);
+                if (result != null) {
+                    if (!result.pieces().isEmpty()) found[0]++;
+                    AICompanionMod.LOGGER.info("Biome search {}: {} ticks, {} ms, found {}", site.item, ticks[0], total[0] / 1_000_000, !result.pieces().isEmpty());
+                    search[0] = null; kind[0]++; ticks[0] = 0; total[0] = 0;
+                }
             }
             h.assertTrue(kind[0] == kinds.size(), "Still reading");
             // The clock of the wall also counts the time a busy machine keeps the thread waiting; the bound is on its own.
