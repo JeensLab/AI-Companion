@@ -144,7 +144,7 @@ public final class CompanionDragonBlade {
         boolean breath = dragon != null && c.dragonBreath.ram.flaming();
         if (breath != waiting) { waiting = breath; stand = wayFor = null; lookedAt = -LOOK_EVERY; }
         // Off its seat: the next landing starts over, and its part is looked for anew (a head's of the last one says nothing of the room left).
-        if (dragon == null) reach = null;
+        if (dragon == null) { reach = null; notStraight = otherSide = false; }
         // The blow is the player's for the landing it was left to them at (also one he was not asked through, under «стоп»), and while they stay near.
         else if (yieldedAt >= 0 && (yieldedAt <= c.dragonBreath.ram.offSeatAt() || !playerNear())) yieldedAt = -1;
         String why = !on ? "switched off" : dragon == null ? "not sitting" : c.dragonBreath.ram.flames() >= LEAVES_AT_FLAME ? "flames"
@@ -385,9 +385,9 @@ public final class CompanionDragonBlade {
     /** The height his feet come to at x, z from the height y, up by a jump or down by a safe drop; NaN with a wall or a hole there. */
     private double footing(double x, double y, double z) {
         double half = c.getBbWidth() / 2, top = Double.NEGATIVE_INFINITY;
-        for (VoxelShape shape : c.level().getBlockCollisions(c, new AABB(x - half, y - DROP, z - half, x + half, y + JUMP, z + half)))
+        for (VoxelShape shape : c.level().getBlockCollisions(c, new AABB(x - half, y - DROP - .01, z - half, x + half, y + JUMP, z + half)))
             top = Math.max(top, shape.max(Direction.Axis.Y));
-        boolean stands = top >= y - DROP && top <= y + JUMP && c.level().noCollision(c, new AABB(x - half, top, z - half, x + half, top + c.getBbHeight(), z + half));
+        boolean stands = top >= y - DROP - .01 && top <= y + JUMP && c.level().noCollision(c, new AABB(x - half, top, z - half, x + half, top + c.getBbHeight(), z + half));
         return stands ? top : Double.NaN;
     }
 
