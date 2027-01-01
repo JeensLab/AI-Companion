@@ -62,7 +62,7 @@ final class CompanionLandmarkGuide {
             work.finish(CompanionActionResult.blocked(CompanionPlayerDeaths.DISABLED));
             return;
         }
-        if (c.fighting()) { divingSince = -1; return; }
+        if (c.social.fightHolds()) { divingSince = -1; return; }
         boolean underwater = death != null && level.hasChunkAt(viewpoint) && level.getFluidState(viewpoint).is(FluidTags.WATER)
                 && level.getFluidState(viewpoint.above()).is(FluidTags.WATER);
         double reach = underwater ? .9 : 1.6;
