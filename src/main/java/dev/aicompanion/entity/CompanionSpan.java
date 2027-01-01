@@ -10,7 +10,7 @@ import net.minecraft.world.level.pathfinder.Path;
 
 /**
  * The last piece of the way to the player: he is as high as the player (often on a column of his own, CompanionRecovery) with a drop or lava between
- * them and no way round. As a player does it, a bridge of his own blocks, laid as where he leads (CompanionCrossing). In game 30.12, under a Nether
+ * them and no way round. As a player does it, a bridge of his own blocks, laid as where he leads (CompanionCrossing), and left for a ghast as there. In game 30.12, under a Nether
  * fortress: up twenty blocks by himself, and then he stood on top of his column eight blocks from the player. And before the climb: from under the
  * very floor the player stands on, where a column ends at the ceiling, aside to where the way up is open.
  */
@@ -25,7 +25,6 @@ final class CompanionSpan {
     private static final int DROP = 4;
     /** Ticks on the way without a step or a block laid. */
     private static final int STILL = 100;
-    private static final int GHAST = 48;
     /** How far aside he goes for an open way up, and how high such a way is at most. */
     private static final int ASIDE = 10, HIGH = 32;
 
@@ -33,10 +32,18 @@ final class CompanionSpan {
     private boolean tried, triedAside, outside, walking;
     private int still, left, height;
     private BlockPos at;
+    /** The last cell of the walk over a bridge that is none of it; null: the walk is aside, under a ceiling. */
+    private BlockPos shore;
+    /** Since when a ghast holds him off the bridge (0: none does), and when one was last about. */
+    private long driven, seen;
+    /** A ghast that has shot him, not only been seen. */
+    private Ghast foe;
+    /** Waited a ghast out: the bridge begun goes on, whether or not there is still a drop beside him. */
+    private boolean resume;
 
     CompanionSpan(CompanionEntity c) { this.c = c; }
 
-    void begin() { tried = triedAside = outside = walking = false; }
+    void begin() { tried = triedAside = outside = walking = resume = false; driven = 0; foe = null; }
 
     boolean walking() { return walking; }
 
@@ -47,6 +54,8 @@ final class CompanionSpan {
     boolean tick(ServerLevel level, BlockPos to) {
         var nav = (CompanionNavigation) c.getNavigation();
         if (walking) {
+            if (shore != null && driven(level)) return true;
+            if (!walking) return false;
             int carried = CompanionLava.plugsCarried(c);
             if (!c.blockPosition().equals(at) || carried != left) { at = c.blockPosition(); left = carried; still = 0; }
             walking = !nav.isDone() && ++still < STILL;
@@ -66,7 +75,39 @@ final class CompanionSpan {
         if (takes == 0 || takes > Math.min(FAR, CompanionLava.plugsCarried(c))) return false;
         c.workStatus(c.work.course.sites.climb.leadsTo(to) ? "Кладу мост к порталу." : "Кладу к тебе мост.");
         nav.moveTo(way, 1);
+        // Gone on after a ghast from wherever he was: back is still where the bridge began.
+        if (!resume || shore == null) shore = c.blockPosition();
         return set();
+    }
+
+    /** As CompanionCrossing.driven: a ghast in sight while he is on the bridge, back along it; none for a while, on with it. True while he is driven off. */
+    private boolean driven(ServerLevel level) {
+        var nav = (CompanionNavigation) c.getNavigation();
+        long now = level.getGameTime();
+        boolean bridge = CompanionCrossing.overSea(level, c.blockPosition());
+        if (driven == 0) {
+            if (!bridge && c.onGround()) shore = c.blockPosition();
+            if (!bridge || now % 10 != 0 || !CompanionCrossing.ghast(level, c)) return false;
+            driven = seen = now;
+            nav.stop();
+            c.work.course.say("Гаст, а я на мосту к товарищу, тут как в тире. Отхожу назад, пережду и потом дострою.", "Гаст! Отхожу с моста назад, пережду.");
+        }
+        if (bridge && c.getTarget() instanceof Ghast) c.setTarget(null);
+        if (c.waterBucket.shooters.latest() instanceof Ghast by) foe = by;
+        boolean about = foe != null && foe.isAlive() && foe.level() == level && foe.distanceToSqr(c) <= CompanionCrossing.GHAST * CompanionCrossing.GHAST;
+        if (now % 10 == 0 && (about || CompanionCrossing.ghast(level, c))) seen = now;
+        if (now - seen >= CompanionCrossing.QUIET) {
+            walking = tried = false; resume = true; driven = 0;
+            nav.forget();
+        } else if (now - driven > CompanionCrossing.BESIEGED) {
+            walking = false; driven = 0;
+            c.work.course.say("Гаст не улетает и не даёт достелить мост к товарищу.", "Гаст не даёт положить мост.");
+            return false;
+        } else if (nav.isDone() && (c.getBlockX() != shore.getX() || c.getBlockZ() != shore.getZ())) {
+            Path back = nav.search(Set.of(shore), 0);
+            if (back != CompanionNavigation.BUSY && back != null) nav.moveTo(back, 1);
+        }
+        return true;
     }
 
     private boolean set() {
@@ -92,6 +133,7 @@ final class CompanionSpan {
         if (way == null) return false;
         c.work.route.walk(way);
         outside = true;
+        shore = null;
         return set();
     }
 
@@ -126,8 +168,8 @@ final class CompanionSpan {
         int up = to.getY() - feet.getY(), across = Math.max(Math.abs(to.getX() - feet.getX()), Math.abs(to.getZ() - feet.getZ()));
         // The player has a floor under him: one who flies gets no bridge into the air.
         return c.lavaBridgeOn && c.buildWay() && c.getTarget() == null && up <= (portal ? LAST : 1) && up >= -BELOW && across >= NEAR && across <= FAR
-                && !CompanionBridge.missing(level, to.below()) && (portal || edge(level, feet))
-                && level.getEntitiesOfClass(Ghast.class, c.getBoundingBox().inflate(GHAST), ghast -> ghast.isAlive() && c.hasLineOfSight(ghast)).isEmpty();
+                && !CompanionBridge.missing(level, to.below()) && (portal || resume || edge(level, feet))
+                && !CompanionCrossing.ghast(level, c);
     }
 
     /** A drop or lava right beside him: no wall to dig through and no ledge to step off. */
