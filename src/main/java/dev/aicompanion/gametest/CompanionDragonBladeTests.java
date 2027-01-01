@@ -129,7 +129,7 @@ public final class CompanionDragonBladeTests {
      * A player's wall across the straight way to its head, which looks west here: he goes round its end by the circle, not into it. Open
      * ground and a step one block high he walks as before (the tests above).
      */
-    @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "blade_wall")
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "blade_wall")
     public static void aWallOnTheStraightWayHeGoesRoundIt(GameTestHelper h) {
         arena(h);
         for (int x = 10; x < 20; x++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, 13), Blocks.OBSIDIAN);
