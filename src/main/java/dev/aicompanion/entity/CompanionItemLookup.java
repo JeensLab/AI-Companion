@@ -148,10 +148,41 @@ public final class CompanionItemLookup {
                 else rest.add(part);
             }
             if (!block) continue;
+            if (whole(said, rest) < 1 - 1e-9) continue;
             int score = score(said, rest);
-            if (score > best) { best = score; picked = item; }
+            if (score > best || picked == null) { best = score; picked = item; }
         }
         return picked == null ? null : BuiltInRegistries.ITEM.getKey(picked).toString();
+    }
+
+    /**
+     * The block a bare word names when no item is named by that word itself: «аметист» is «Аметистовый блок», the block that
+     * stands in the world and gives its shards when broken — never the budding amethyst, whose name the word leaves half said
+     * and which gives nothing when broken, nor a shard («осколок аметиста» says its own whole name and stays the shard). A
+     * player who says a material's name means the material as it lies there, and the block of it is that material.
+     *
+     * Null for a word the game's names answer whole («тыква», «лазурит»), for a phrase of several words («осколок аметиста»),
+     * and for a word no block answers («кура»).
+     */
+    public static String blockOfWord(String phrase, Function<Item, String> names) {
+        if (words(phrase).size() != 1) return null;
+        if (namedWhole(phrase, names)) return null;
+        return blockFor(phrase, names);
+    }
+
+    /** Whether one of the game's names is exactly the phrase: «тыква» names the gourd itself, «аметист» no item at all. */
+    public static boolean namedWhole(String phrase, Function<Item, String> names) {
+        List<String> said = words(phrase);
+        if (said.isEmpty()) return false;
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (item == Items.AIR) continue;
+            String name = names.apply(item);
+            if (name == null || name.isBlank()) continue;
+            List<String> parts = words(name);
+            // The same words, every one of them answered: «Тыква» is «тыква», «Семена тыквы» is not.
+            if (parts.size() == said.size() && whole(said, parts) >= 1 - 1e-9) return true;
+        }
+        return false;
     }
 
     /**
@@ -209,7 +240,7 @@ public final class CompanionItemLookup {
     public static String groupFor(String phrase, Function<Item, String> names) {
         List<String> said = words(phrase);
         if (said.size() != 1) return null;
-        List<Item> tied = resolve(phrase, names);
+        List<Item> tied = exactly(phrase, names);
         if (tied.size() < 2) return kindFor(phrase);
         java.util.Set<TagKey<Item>> common = null;
         for (Item item : tied) {
@@ -309,6 +340,33 @@ public final class CompanionItemLookup {
     }
 
     /** The items a tag names («#minecraft:fences» every fence), in the registry's own order; empty for an unknown tag. */
+    /**
+     * The member of a kind a craft can make of what he carries («сделай забор»: the fence whose planks and sticks are there),
+     * or null when the kind names nothing. The chain is asked only where no recipe of the member is known at all.
+     */
+    public static String craftableMember(CompanionEntity c, String group, int count) {
+        String fallback = null;
+        for (Item member : members(group)) {
+            String id = BuiltInRegistries.ITEM.getKey(member).toString();
+            var plan = c.obtainPlan(id, Math.max(1, count), false, true, java.util.Set.of());
+            if (plan.refused()) continue;
+            if (fallback == null) fallback = id;
+            // The kind that can be made of what he carries first: birch planks make a birch fence, not an oak one.
+            if (plan.steps().stream().noneMatch(step -> java.util.Set.of("gather_wood", "gather_block", "gather_stone", "gather_dirt",
+                    "gather_loose", "mine_ore", "hunt_animals").contains(step.type()))) return id;
+        }
+        return fallback;
+    }
+
+    /** The member of a kind he carries now («принеси калитку»: the gate in the bag is the one handed over), or null. */
+    public static String carriedMember(CompanionEntity c, String group) {
+        for (Item member : members(group)) {
+            String id = BuiltInRegistries.ITEM.getKey(member).toString();
+            if (c.carriedCount(id) > 0) return id;
+        }
+        return null;
+    }
+
     public static List<Item> members(String tag) {
         ResourceLocation id = ResourceLocation.tryParse(tag.startsWith("#") ? tag.substring(1) : tag);
         if (id == null) return List.of();

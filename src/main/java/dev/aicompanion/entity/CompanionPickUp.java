@@ -321,6 +321,7 @@ public final class CompanionPickUp {
         return new CompanionObsidian.Loose(count, 0, false);
     }
 
+
     /** How many items those drops hold: «Лежит рядом: курица (2), но сумка полна.» */
     static int total(List<ItemEntity> drops) {
         int count = 0;

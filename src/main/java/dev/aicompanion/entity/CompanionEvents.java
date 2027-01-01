@@ -43,7 +43,6 @@ public final class CompanionEvents {
             AICompanionMod.LOGGER.warn("Tables of what blocks and monsters give were not built at start", e);
         }
     }
-
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) { CompanionLost.find(player); resolveCanonical(player, true); }
     }
@@ -54,7 +53,6 @@ public final class CompanionEvents {
         // All of the mod's own: the registration, and what the player switched off.
         for (String key : old.getAllKeys()) if (key.startsWith("aicompanion:")) data.put(key, old.get(key).copy());
     }
-
     public static void onEntityJoin(EntityJoinLevelEvent event) {
         CompanionPetBonds.joined(event);
         if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.AbstractHorse horse)
@@ -81,19 +79,16 @@ public final class CompanionEvents {
             }
         }
     }
-
     public static void onPetDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
         if (event.isCanceled()) return;
         CompanionPetBonds.died(event);
         if (event.getEntity() instanceof net.minecraft.world.entity.animal.horse.AbstractHorse horse && horse.level() instanceof ServerLevel level)
             CompanionHorseBonds.died(level, horse);
     }
-
     public static void onEntityLeave(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event) {
         if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.AbstractHorse horse)
             CompanionHorseBonds.observe(level, horse);
     }
-
     static CompanionEntity loadedCompanion(ServerLevel level, UUID owner, UUID previous) {
         var player = level.getServer().getPlayerList().getPlayer(owner);
         UUID id = player != null && player.getPersistentData().hasUUID(CANONICAL_COMPANION)
@@ -101,7 +96,6 @@ public final class CompanionEvents {
         return id != null && level.getEntity(id) instanceof CompanionEntity companion
                 && companion.isAlive() && owner.equals(companion.getOwnerId()) ? companion : null;
     }
-
     public static boolean answerSampleCraft(ServerPlayer player, UUID companionId, long workId, boolean craft) {
         var companion = loadedCompanion(player.serverLevel(), player.getUUID(), companionId);
         return companion != null && companion.getUUID().equals(companionId) && companion.work.sample != null
@@ -393,6 +387,12 @@ public final class CompanionEvents {
                 yield status != null ? status : CompanionActionResult.ok(companion.goals().state() == null ? "Долгой цели нет, и заказа на кирки тоже." : companion.goals().status());
             }
             case "craft_item" -> {
+                // «Сделай забор»: a bare kind is made as the member of it the chain can make of what he carries.
+                if (item.startsWith("#")) {
+                    String member = CompanionItemLookup.craftableMember(companion, item, count);
+                    if (member == null) yield CompanionActionResult.failed("Не понял, какой предмет нужен.");
+                    item = member;
+                }
                 boolean anew = dev.aicompanion.client.PlannedAction.FOR_PLAYER.equals(slot), more = dev.aicompanion.client.PlannedAction.FOR_PLAYER_MORE.equals(slot);
                 // For the player, only what was made for them and still not given counts; for himself, a second single thing right after the first.
                 if (anew && companion.owed(item) >= count) yield companion.recordActionResult(CompanionActionResult.ok("«" + CompanionWork.itemName(item) + "» для тебя уже сделал, лежит у меня."));
