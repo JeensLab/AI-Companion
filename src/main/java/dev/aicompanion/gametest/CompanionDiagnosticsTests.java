@@ -8,6 +8,7 @@ import dev.aicompanion.DiagnosticSink;
 import dev.aicompanion.FileDiagnosticSink;
 import dev.aicompanion.MemoryDiagnosticSink;
 import dev.aicompanion.SecretRedactor;
+import dev.aicompanion.entity.CompanionMemory;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -37,6 +38,13 @@ public final class CompanionDiagnosticsTests {
     private static final String GOOGLE_SECRET = "AIzaSyD-1234567890abcdef";
     private static final String OPENAI_SECRET = "sk-proj-1234567890abcdefghij";
     private static final String URL_SECRET = "url_secret_123456";
+    private static final String OPENROUTER_UPPER = "SK-OR-V1-OPENROUTERUPPER";
+    private static final String OPENROUTER_MIXED = "Sk-or-v1-OpenRouterMixed";
+    private static final String OPENROUTER_ESCAPED = "JSON error body\\nsk-or-v1-openrouter-escaped";
+    private static final String OPENROUTER_ENCODED = "Bearer%20sk-or-v1-openrouter-encoded";
+    private static final String OPENROUTER_PREFIXED = "my_sk-or-v1-openrouter-prefixed";
+    private static final String OPENROUTER_GLUED = "xsk-or-v1-openrouter-glued";
+    private static final String OPENROUTER_SHORT = "sk-or-v1-a";
     private static final String BEARER_SECRET = "bearerToken123456";
     private static final String ENTITY_ID = "53767c0f-5e96-43b8-84dd-f8d9daf2f039";
     private static final String MODEL_NAME = "deepseek/deepseek-v4-flash";
@@ -58,6 +66,13 @@ public final class CompanionDiagnosticsTests {
                     "github", GITHUB_SECRET,
                     "google", GOOGLE_SECRET,
                     "openai", OPENAI_SECRET,
+                    "openRouterUpper", OPENROUTER_UPPER,
+                    "openRouterMixed", OPENROUTER_MIXED,
+                    "openRouterEscaped", OPENROUTER_ESCAPED,
+                    "openRouterEncoded", OPENROUTER_ENCODED,
+                    "openRouterPrefixed", OPENROUTER_PREFIXED,
+                    "openRouterGlued", OPENROUTER_GLUED,
+                    "openRouterShort", OPENROUTER_SHORT,
                     "url", "https://example.test/v1?api_key=" + URL_SECRET + "&x=1",
                     "exact", EXACT_SECRET,
                     "bearer", "Bearer " + BEARER_SECRET,
@@ -101,6 +116,20 @@ public final class CompanionDiagnosticsTests {
                     "Error text after API-ключ was changed: " + parsed.get("errorKey"));
             h.assertTrue(parsed.get("bearerColon").getAsString().equals("Bearer [REDACTED]"),
                     "Bearer token with a colon was only partly masked: " + parsed.get("bearerColon"));
+            h.assertTrue(parsed.get("openRouterUpper").getAsString().equals(CompanionMemory.MASK),
+                    "Uppercase OpenRouter key was not masked: " + parsed.get("openRouterUpper"));
+            h.assertTrue(parsed.get("openRouterMixed").getAsString().equals(CompanionMemory.MASK),
+                    "Mixed-case OpenRouter key was not masked: " + parsed.get("openRouterMixed"));
+            h.assertTrue(parsed.get("openRouterEscaped").getAsString().equals("JSON error body\\n" + CompanionMemory.MASK),
+                    "OpenRouter key after a literal \\n was not masked: " + parsed.get("openRouterEscaped"));
+            h.assertTrue(parsed.get("openRouterEncoded").getAsString().equals("Bearer%20" + CompanionMemory.MASK),
+                    "URL-encoded OpenRouter key was not masked: " + parsed.get("openRouterEncoded"));
+            h.assertTrue(parsed.get("openRouterPrefixed").getAsString().equals("my_" + CompanionMemory.MASK),
+                    "Prefixed OpenRouter key was not masked: " + parsed.get("openRouterPrefixed"));
+            h.assertTrue(parsed.get("openRouterGlued").getAsString().equals("x" + CompanionMemory.MASK),
+                    "Glued OpenRouter key was not masked: " + parsed.get("openRouterGlued"));
+            h.assertTrue(parsed.get("openRouterShort").getAsString().equals(CompanionMemory.MASK),
+                    "Truncated OpenRouter key was not masked: " + parsed.get("openRouterShort"));
             h.assertTrue(!journal.contains("tail567890"), "Bearer token tail leaked into the journal");
             h.assertTrue(parsed.get("scope") == null, "The leak probe took the startup row");
             for (String line : Files.readAllLines(directory.resolve("companion-latest.jsonl"))) {

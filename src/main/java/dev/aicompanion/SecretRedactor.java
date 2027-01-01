@@ -22,6 +22,8 @@ public final class SecretRedactor {
     private static final Pattern CREDENTIAL_ASSIGNMENT = Pattern.compile(
             "(?iu)((?<![\\p{L}\\d])(?:" + SecretPatterns.SECRET_WORDS + "|" + SecretPatterns.KEY_WORDS + ")(?![\\p{L}\\d])\\s*(?:[:=]|[–—-]|-{1,2})\\s*)"
                     + "(?!\\[REDACTED\\]|\\[скрыто\\])[^\\s&]+");
+    /** OpenRouter keys stay masked in every casing and context, including escapes, URL encoding, glued prefixes and truncated tails. */
+    private static final Pattern OPENROUTER_KEY = Pattern.compile("(?i)sk-or-v1-[a-z0-9_-]+");
     private final Set<String> secrets = new CopyOnWriteArraySet<>();
 
     /** Registers exact secret values, including the credential part of a pasted Authorization prefix. */
@@ -44,6 +46,7 @@ public final class SecretRedactor {
         masked = AUTH_HEADER.matcher(masked).replaceAll("$1 " + REDACTED);
         masked = URL_SECRET.matcher(masked).replaceAll("$1" + REDACTED);
         masked = SecretPatterns.TOKEN.matcher(masked).replaceAll(MASK);
+        masked = OPENROUTER_KEY.matcher(masked).replaceAll(MASK);
         masked = CREDENTIAL_ASSIGNMENT.matcher(masked).replaceAll("$1" + MASK);
         return masked.length() <= MAX_FIELD ? masked : masked.substring(0, MAX_FIELD) + " [truncated]";
     }
