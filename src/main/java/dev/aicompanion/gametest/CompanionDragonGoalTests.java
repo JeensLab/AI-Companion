@@ -199,6 +199,108 @@ public final class CompanionDragonGoalTests {
         h.runAtTickTime(400, () -> h.succeedIf(() -> h.assertTrue(s.state().equals(TOGETHER) && s.count(Items.ARROW) == 64, "Went for arrows: " + s.count(Items.ARROW) + " " + s.told())));
     }
 
+    /** Short of arrows with nothing to make them of, put off; a chicken and gravel come about, and he gets more before the dragon. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 6000)
+    public static void theArrowsShortAreGotWhereThereIsGravelAndAChicken(GameTestHelper h) { moreArrows(h, false); }
+
+    /** «Стоп» in the middle of that go holds the goal, and «продолжай» has him finish it. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 6000)
+    public static void stopInTheMiddleOfTheGoForArrowsAndGoOn(GameTestHelper h) { moreArrows(h, true); }
+
+    private static void moreArrows(GameTestHelper h, boolean stop) {
+        var s = shortOfArrows(h, 60);
+        int[] step = {0};
+        long[] at = {0};
+        h.onEachTick(() -> {
+            h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told());
+            if (step[0] == 0 && s.state().equals(TOGETHER) && s.saved().getBoolean("BowPutOff")) {
+                for (int x = 20; x < 24; x++) for (int z = 14; z < 18; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.GRAVEL);
+                s.c.setItem(12, new ItemStack(Items.FEATHER, 16));
+                h.spawn(EntityType.CHICKEN, 12, 1, 22).setNoAi(true);
+                s.goal().restOver();
+                step[0] = 1;
+            } else if (step[0] == 1 && !s.saved().getBoolean("BowPutOff") && CompanionAgenda.running(s.p.getUUID())) {
+                if (stop) {
+                    s.order("stop");
+                    h.assertTrue(s.goal().state() == CompanionAgenda.State.HELD, "Stop did not hold the goal: " + s.told());
+                }
+                step[0] = 2; at[0] = h.getTick();
+            } else if (step[0] == 2 && stop && h.getTick() == at[0] + 60) {
+                h.assertTrue(s.goal().state() == CompanionAgenda.State.HELD && s.count(Items.ARROW) == 60, "Went on after «стоп»: " + s.told());
+                s.order("goal_resume");
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 2 && s.count(Items.ARROW) >= 64, "Step " + step[0] + ", arrows " + s.count(Items.ARROW) + ": " + s.told());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** No gravel anywhere: more feathers are a reason for a few goes and no more, and the goal goes on with the arrows it has. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 4000)
+    public static void theGoesForArrowsNotToBeGotRunOut(GameTestHelper h) {
+        var s = shortOfArrows(h, 48);
+        int[] goes = {0}, feathers = {4}, quiet = {0};
+        // Counted from the wait on: the one more go at the portal is behind him by then.
+        boolean[] putOff = {false}, waits = {false};
+        h.onEachTick(() -> {
+            h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told());
+            boolean now = s.saved().getBoolean("BowPutOff");
+            waits[0] |= now && s.state().equals(TOGETHER);
+            if (waits[0] && putOff[0] && !now) goes[0]++;
+            putOff[0] = now;
+            if (!now || !s.state().equals(TOGETHER) || h.getTick() % 40 != 0) return;
+            s.c.setItem(12, new ItemStack(Items.FEATHER, feathers[0]++));
+            s.goal().restOver();
+            quiet[0]++;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(quiet[0] > 12 && goes[0] == 3 && s.state().equals(TOGETHER), "Goes " + goes[0] + " after " + quiet[0] + " finds: " + s.told());
+            h.assertTrue(s.count(Items.ARROW) == 48, "Arrows " + s.count(Items.ARROW));
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** With 64 arrows a chicken and feathers are no reason to leave the road. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 3000)
+    public static void arrowsEnoughAreNotGoneForAgain(GameTestHelper h) {
+        var s = shortOfArrows(h, 64);
+        int[] waited = {0};
+        h.onEachTick(() -> {
+            if (waited[0] == 0 && !(s.state().equals(TOGETHER) && s.saved().getBoolean("BowPutOff")) || waited[0] > 100) return;
+            if (waited[0]++ == 0) {
+                s.c.setItem(12, new ItemStack(Items.FEATHER, 16));
+                h.spawn(EntityType.CHICKEN, 12, 1, 22).setNoAi(true);
+            }
+            s.goal().restOver();
+            h.assertTrue(s.state().equals(TOGETHER) && s.saved().getBoolean("BowPutOff"), "Went for arrows: " + s.told());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(waited[0] > 100, "Waited " + waited[0] + ": " + s.told());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** A bow, that many arrows and sticks, no flint and no feathers, by a lit portal. */
+    private static Scene shortOfArrows(GameTestHelper h, int arrows) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, arrows));
+        s.c.setItem(10, new ItemStack(Items.STICK, 16));
+        CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
+        s.start();
+        return s;
+    }
+
+    /** At the End's door short of arrows, with the makings in the bag, they are made up first. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 2400)
+    public static void atTheEndsDoorTheArrowsShortAreMadeUp(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 48));
+        s.c.setItem(10, new ItemStack(Items.STICK, 16)); s.c.setItem(11, new ItemStack(Items.FEATHER, 16)); s.c.setItem(12, new ItemStack(Items.FLINT, 16));
+        s.start();
+        come(s, "set_out", "trip:nether", "trip:fortress", "eyes", "trip:stronghold");
+        set(s, "bowPutOff", true);
+        h.succeedWhen(() -> h.assertTrue(s.count(Items.ARROW) == 96, "Arrows " + s.count(Items.ARROW) + ": " + s.told()));
+    }
+
     private static void set(Scene s, String name, Object value) {
         try {
             var field = CompanionAgendaData.Goal.class.getDeclaredField(name);

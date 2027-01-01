@@ -16,6 +16,7 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -51,6 +52,8 @@ final class CompanionAgendaTogether {
     private static final String NETHER = "trip:nether", FORTRESS = "trip:fortress", STRONGHOLD = "trip:stronghold", END = "trip:end";
     /** Blocks from a piece of a fortress that count as being at it; ticks he leaves the hunt alone after one that failed or was called off; string of a bow. */
     private static final int NEAR = 16, REST_TICKS = 20 * 60, BOW_STRING = 3;
+    /** Goes for the rest of the arrows after they were put off; feathers in the bag worth a go with no chicken about. */
+    private static final int ARROW_TRIES = 3, FEATHERS = 4;
     /** A fortress floor this far over his feet is one he has to climb to; blocks over the column's own that a bridge to the player takes. */
     private static final int UP = 4, BRIDGE = 8;
     /** What there is to say of blazes over him; a request for blocks not yet answered; blocks to spare that answer it for good. */
@@ -79,7 +82,7 @@ final class CompanionAgendaTogether {
     static void led(Goal goal, CompanionEntity c) {
         goal.restUntil = c.level().getGameTime() + REST_TICKS;
         // A try the player cut short failed at nothing: it comes back after the rest.
-        if (goal.reached.remove(BOW_AGAIN)) { goal.bowPutOff = true; goal.bowStock = 0; goal.bowPrey = false; }
+        if (goal.reached.remove(BOW_AGAIN)) { goal.bowPutOff = true; goal.bowStock = 0; goal.bowPrey = false; goal.arrowTries = Math.max(0, goal.arrowTries - 1); }
     }
 
     /**
@@ -173,8 +176,8 @@ final class CompanionAgendaTogether {
             return false;
         }
         // Tried again for something new since it failed, not for what was there then: more string or wood in the bag, or a spider come about.
-        // ponytail: a cell freed in a full bag is no news and arrows alone are not watched for, «продолжай» does it; a spider that comes and
-        // goes out of sight is new each time, a try a minute at most.
+        // ponytail: a cell freed in a full bag is no news, «продолжай» does it; a spider that comes and goes out of sight is new each time, a try
+        // a minute at most.
         if (goal.bowPutOff && facts.home() && !goal.reached.contains(NETHER) && c.level().getGameTime() >= goal.restUntil && facts.carried(Items.BOW) == 0) {
             boolean prey = facts.prey(Items.STRING);
             int stock = bowStock(facts);
@@ -183,6 +186,7 @@ final class CompanionAgendaTogether {
             // Some of it spent on other steps: what comes after counts from what is left.
             goal.bowStock = Math.min(goal.bowStock, stock);
         }
+        moreArrows(goal, c, facts);
         if (at != null && at.key().equals(goal.announced) && (!facts.home() || goal.reached.contains(SET_OUT) && !goal.reached.contains(BOW_AGAIN)) && handy(goal, c, at, facts).isEmpty()) {
             tellOfTheBlazes(data, goal, c, at, facts);
             return false;
@@ -204,10 +208,15 @@ final class CompanionAgendaTogether {
         if (milestone.kind() != Kind.BOW) return true;
         goal.bowPutOff = true;
         CompanionFacts facts = CompanionFacts.of(c);
-        goal.bowStock = bowStock(facts); goal.bowPrey = facts.prey(Items.STRING);
+        boolean bow = facts.carried(Items.BOW) > 0;
+        goal.bowStock = bow ? arrowStock(facts) : bowStock(facts); goal.bowPrey = bow ? chickens(c) : facts.prey(Items.STRING);
+        goal.bowPlace = c.blockPosition();
         // With a bow and some arrows he is not without a bow: only the rest of the arrows waits.
-        int arrows = facts.carried(Items.BOW) > 0 ? facts.carried(Items.ARROW) : 0;
-        if (!why.equals(goal.said)) c.autonomySay((arrows > 0 ? "Стрел у меня " + arrows + (CompanionAgendaWaits.fullBag(why) ? ", а сумка полна." : ", больше пока не набрать.") : "Лук пока отложу: " + why) + " Займусь остальным.");
+        int arrows = bow ? facts.carried(Items.ARROW) : 0;
+        String line = (arrows > 0 ? "Стрел у меня " + arrows + (CompanionAgendaWaits.fullBag(why) ? ", а сумка полна." : ", больше пока не набрать.") : "Лук пока отложу: " + why) + " Займусь остальным.";
+        // A go made again that ends the same way is not told again.
+        if (!line.equals(goal.bowLine)) c.autonomySay(line);
+        goal.bowLine = line;
         goal.said = why;
         // Named as the next step already: a «Дальше: …» in the same second would talk over the line above.
         Milestone next = CompanionAgenda.next(goal, facts);
@@ -227,12 +236,41 @@ final class CompanionAgendaTogether {
     }
 
     /**
-     * Before they set out through the portal the bow put off, and at the End's door with nothing to shoot with, is tried once more: a full bag
+     * With a bow and short of arrows, at home: put off, they are gone for again only where something has changed (more makings in the two hands
+     * and the bag, chickens come about, or a place well away from the last go) and feathers are to be had, a few times at most.
+     */
+    private static void moreArrows(Goal goal, CompanionEntity c, CompanionFacts facts) {
+        if (!goal.bowPutOff || !facts.home() || goal.arrowTries >= ARROW_TRIES || c.level().getGameTime() < goal.restUntil
+                || facts.carried(Items.BOW) == 0 || facts.carried(Items.ARROW) >= CompanionMilestones.ARROWS_ENOUGH) return;
+        boolean chickens = chickens(c);
+        if (!chickens) goal.bowPrey = false;
+        int stock = arrowStock(facts), far = 2 * c.getSearchRadius();
+        if ((chickens || facts.carried(Items.FEATHER) >= FEATHERS)
+                && (stock > goal.bowStock || chickens && !goal.bowPrey || goal.bowPlace != null && !goal.bowPlace.closerThan(c.blockPosition(), far))) {
+            goal.arrowTries++;
+            goal.bowPutOff = false; goal.reached.add(BOW_AGAIN);
+        }
+        goal.bowStock = Math.min(goal.bowStock, stock);
+    }
+
+    /** What of an arrow is not to be had anywhere and he carries: wood is. */
+    private static int arrowStock(CompanionFacts facts) {
+        return facts.carried(item -> item == Items.FEATHER || item == Items.FLINT || item == Items.GRAVEL);
+    }
+
+    private static boolean chickens(CompanionEntity c) {
+        int radius = c.getSearchRadius();
+        return c.level() instanceof ServerLevel level && !level.getEntitiesOfClass(Animal.class, c.getBoundingBox().inflate(radius, 12, radius),
+                animal -> CompanionGame.huntable(animal, CompanionGame.Kind.CHICKEN) && c.fairTarget(animal, false)).isEmpty();
+    }
+
+    /**
+     * Before they set out through the portal the bow put off, and at the End's door short of arrows, is tried once more: a full bag
      * or bare ground is often behind him by then. True when the bow is the goal's next step.
      */
     static boolean bowOnceMore(Goal goal, Milestone next, CompanionFacts facts) {
         boolean end = next.key().equals(END);
-        if (!facts.home() || !end && !next.key().equals(NETHER) || !(end ? lack(facts) != null : goal.bowPutOff) || !goal.bowTried.add(next.key())) return false;
+        if (!facts.home() || !end && !next.key().equals(NETHER) || !(end ? facts.carried(Items.BOW) == 0 || facts.carried(Items.ARROW) < CompanionMilestones.ARROWS_ENOUGH : goal.bowPutOff) || !goal.bowTried.add(next.key())) return false;
         goal.bowPutOff = false; goal.reached.add(BOW_AGAIN);
         return true;
     }
@@ -244,7 +282,7 @@ final class CompanionAgendaTogether {
 
     /** «Продолжай»: the put off is tried again, and at home what he makes alone is looked over, unless they stand at the End's portal already. */
     static void again(Goal goal, CompanionEntity c) {
-        goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.blazesSaid = 0; goal.bowTried.clear();
+        goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.bowLine = ""; goal.arrowTries = 0; goal.blazesSaid = 0; goal.bowTried.clear();
         if (c.level().dimension() != Level.OVERWORLD) return;
         // They set out by the player's own word too, with no step of the goal that said so (game 30.12: from the open portal up for cobblestone).
         if (goal.reached.contains(STRONGHOLD)) goal.reached.add(SET_OUT); else goal.reached.remove(SET_OUT);

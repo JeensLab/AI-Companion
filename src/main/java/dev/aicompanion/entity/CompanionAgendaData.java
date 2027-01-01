@@ -113,6 +113,10 @@ public final class CompanionAgendaData extends SavedData {
         /** The string and wood he carried, and whether a spider was about, when the bow was last put off. Not saved: a reload tries again. */
         int bowStock;
         boolean bowPrey;
+        /** Where he stood then, the goes for more arrows made since, and the line last said of it. Not saved: a reload counts anew. */
+        BlockPos bowPlace;
+        int arrowTries;
+        String bowLine = "";
         /** Where the bow put off has had its one more try (CompanionAgendaTogether.bowOnceMore). Not saved: a reload tries again. */
         final Set<String> bowTried = new LinkedHashSet<>();
         /** The last line of the waiting together; he hunts for the eyes again from this game time. Not saved: a reload tries again. */
