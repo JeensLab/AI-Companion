@@ -345,24 +345,27 @@ public final class CompanionDialogue {
 
     /**
      * Steps not done, said once each (game log 23.10: «сложить вещи в сундук» four times — one store step per tool). Storing
-     * named items is one phrase: «сложить в сундук «Каменная кирка», «Каменный топор»».
+     * named items is one phrase per destination: «сложить в сундук «Каменная кирка», «Каменный топор»».
      */
     public static String describeAll(List<PlannedAction> steps) {
         List<String> parts = new java.util.ArrayList<>();
-        List<String> stored = new java.util.ArrayList<>();
-        int storeAt = -1;
+        var stored = new java.util.HashMap<String, java.util.Set<String>>();
         String kinds = CompanionOreReport.allKinds(steps);
         for (PlannedAction step : steps) {
             if ("store_items".equals(step.type()) && step.item().contains(":")) {
-                if (storeAt < 0) { storeAt = parts.size(); parts.add(""); }
-                String name = "«" + itemName(step.item()) + "»";
-                if (!stored.contains(name)) stored.add(name);
+                String destination = switch (step.location()) {
+                    case "home" -> "отнести домой";
+                    case "inside_house" -> "сложить в сундук в доме";
+                    default -> "сложить " + CompanionContainers.into(step.location());
+                };
+                if (!stored.containsKey(destination)) parts.add(destination);
+                stored.computeIfAbsent(destination, key -> new java.util.LinkedHashSet<>()).add("«" + itemName(step.item()) + "»");
                 continue;
             }
             String said = kinds != null && CompanionOreReport.forAll(step) ? kinds : describe(step);
             if (!parts.contains(said)) parts.add(said);
         }
-        if (storeAt >= 0) parts.set(storeAt, "сложить в сундук " + String.join(", ", stored));
+        parts.replaceAll(part -> stored.containsKey(part) ? part + " " + String.join(", ", stored.get(part)) : part);
         return String.join(", ", parts);
     }
 

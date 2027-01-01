@@ -46,6 +46,20 @@ import java.util.List;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionContainerTests {
+    @GameTest(template = "empty")
+    public static void unfinishedDepositsKeepTheirOwnDestinations(GameTestHelper h) {
+        var barrel = new PlannedAction("store_items", 0, 1, "minecraft:stone", "auto", "minecraft:barrel");
+        var second = new PlannedAction("store_items", 0, 1, "minecraft:coal", "auto", "minecraft:barrel");
+        var marker = new PlannedAction("store_items", 0, 1, "minecraft:stone", "auto", CompanionContainers.MARKER + "дача");
+        var home = new PlannedAction("store_items", 0, 1, "minecraft:coal", "auto", "home");
+        var inside = new PlannedAction("store_items", 0, 1, "minecraft:stone", "auto", "inside_house");
+        String stone = "«" + CompanionDialogue.itemName(barrel.item()) + "»", coal = "«" + CompanionDialogue.itemName(second.item()) + "»";
+        String skipped = CompanionDialogue.describeAll(List.of(barrel, marker, barrel, second, home, inside));
+        h.assertValueEqual(skipped, "сложить в бочку " + stone + ", " + coal + ", сложить в сундук у метки «дача» " + stone
+                + ", отнести домой " + coal + ", сложить в сундук в доме " + stone, "Mixed up the skipped deposits");
+        h.succeed();
+    }
+
     private static final BlockPos NEAR = new BlockPos(22, 1, 16);
 
     @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "containers_take_barrel")
