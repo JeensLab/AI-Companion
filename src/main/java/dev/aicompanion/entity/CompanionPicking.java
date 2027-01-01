@@ -360,8 +360,9 @@ public final class CompanionPicking {
     static BlockPos find(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, Predicate<BlockPos> site,
                                  Set<BlockPos> passed, Set<BlockPos> lava, boolean dugSoil, boolean naturalOnly, boolean standOnly) {
         int depth = c.buildWay() && !sources.stream().allMatch(source -> CompanionPickable.stone(source.block())) ? Math.max(DEPTH, c.temporaryPillar.waySpan()) : DEPTH;
+        Predicate<BlockPos> timber = CompanionBuildings.timber(level, c);
         return CompanionObsidian.nearest(c, level, depth, state -> gives(sources, state) > 0, pos -> {
-            if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !c.work.dive.allows(level, pos) || !atHand(c, level, pos, dugSoil, standOnly)
+            if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !c.work.dive.allows(level, pos) || timber.test(pos) || !atHand(c, level, pos, dugSoil, standOnly)
                     || naturalOnly && setDown(level.getBlockState(pos)) || !grounded(c, level, pos)) return false;
             if (!lavaBeside(level, pos)) return true;
             lava.add(pos.immutable());

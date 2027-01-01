@@ -2,8 +2,10 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -11,8 +13,13 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayDeque;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Telling a player's building from nature (review 22.10, К2: a log cabin was «trees», a cobblestone wall was «stone»).
@@ -20,6 +27,43 @@ import java.util.Set;
  */
 final class CompanionBuildings {
     private CompanionBuildings() { }
+
+    /** How long a verdict of {@link #timber} stands: a search is asked again every tick, a village's houses are not read each time. */
+    private static final int VERDICT_TICKS = 100;
+
+    /** The verdicts of one companion, cell by cell, and when and where they were started. */
+    private static final class Verdicts {
+        final Map<BlockPos, Boolean> built = new HashMap<>();
+        ResourceKey<Level> dimension;
+        long since;
+    }
+
+    private static final Map<UUID, Verdicts> VERDICTS = new LinkedHashMap<>(16, .75F, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<UUID, Verdicts> eldest) { return size() > 64; }
+    };
+
+    /**
+     * Whether a cell is a log of a building, for the searches for blocks (gather_block: game log 01.01, a village house taken apart
+     * for its posts): the same verdict as woodcutting's, reached once for each connected group, only for the cells asked about, and
+     * kept for a few seconds. Server thread only.
+     */
+    static Predicate<BlockPos> timber(ServerLevel level, CompanionEntity owner) {
+        return pos -> {
+            if (!level.getBlockState(pos).is(BlockTags.LOGS)) return false;
+            Verdicts verdicts = VERDICTS.computeIfAbsent(owner.getUUID(), id -> new Verdicts());
+            long now = level.getGameTime();
+            if (verdicts.dimension != level.dimension() || now < verdicts.since || now - verdicts.since > VERDICT_TICKS) {
+                verdicts.built.clear(); verdicts.dimension = level.dimension(); verdicts.since = now;
+            }
+            Boolean known = verdicts.built.get(pos);
+            if (known != null) return known;
+            var group = CompanionLogSearch.connected(level, pos, BlockTags.LOGS);
+            boolean built = builtLogs(level, owner, group) || owner.ownPlacesOnly() && decorated(level, group);
+            for (BlockPos log : group) verdicts.built.put(log, built);
+            verdicts.built.put(pos.immutable(), built);
+            return built;
+        };
+    }
 
     /** Blocks nobody finds in the wild next to logs or stone: made at a bench or placed by hand. */
     static boolean crafted(BlockState state) {

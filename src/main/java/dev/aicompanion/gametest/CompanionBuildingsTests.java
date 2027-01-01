@@ -268,6 +268,46 @@ public final class CompanionBuildingsTests {
         });
     }
 
+    /** Game log 01.01: «добудь 40 дубовых брёвен» in a village took the posts of a house, and its roof hung in the air. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void oakLogsAreNotGatheredFromAHouse(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        house(h, 9, 9);
+        int house = count(h, Blocks.OAK_LOG);
+        for (int y = 1; y <= 4; y++) h.setBlock(new BlockPos(24, y, 24), Blocks.OAK_LOG);
+        CompanionEntity c = spawn(h);
+        h.assertTrue(c.startWork("gather_block", "minecraft:oak_log", 40).success(), "Order not accepted: " + c.getLastTaskResult());
+        h.succeedWhen(() -> {
+            h.assertTrue(count(h, Blocks.OAK_LOG) >= house, "The house was taken apart: " + (house - count(h, Blocks.OAK_LOG)) + " logs gone");
+            h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still gathering: " + c.getLastTaskResult());
+            h.assertTrue(count(h, Blocks.OAK_LOG) == house && carried(c, Items.OAK_LOG) == 4, "Did not get the tree: " + c.getLastTaskResult());
+        });
+    }
+
+    /** The same order with nothing but the house about: refused, as with no such block near. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void withOnlyAHouseAboutThereAreNoOakLogs(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        house(h, 9, 9);
+        int house = count(h, Blocks.OAK_LOG);
+        CompanionEntity c = spawn(h);
+        c.startWork("gather_block", "minecraft:oak_log", 4);
+        h.succeedWhen(() -> {
+            h.assertTrue(count(h, Blocks.OAK_LOG) == house && carried(c, Items.OAK_LOG) == 0, "The house was taken apart");
+            h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still gathering: " + c.getLastTaskResult());
+            h.assertTrue(!c.didLastTaskSucceed() && c.getLastTaskResult().contains("не нашёл"), c.getLastTaskResult());
+        });
+    }
+
+    /** A house as the plains build it: log posts at the corners, cobblestone and plank walls between them, no crown near. */
+    private static void house(GameTestHelper h, int west, int north) {
+        for (int x = 0; x <= 4; x++) for (int z = 0; z <= 4; z++) for (int y = 1; y <= 3; y++) {
+            boolean corner = (x == 0 || x == 4) && (z == 0 || z == 4), wall = x == 0 || x == 4 || z == 0 || z == 4;
+            if (corner) h.setBlock(new BlockPos(west + x, y, north + z), Blocks.OAK_LOG);
+            else if (wall && !(x == 2 && z == 4 && y <= 2)) h.setBlock(new BlockPos(west + x, y, north + z), y == 1 ? Blocks.COBBLESTONE : Blocks.OAK_PLANKS);
+        }
+    }
+
     /** A bed as the villages lay it: a 7 by 7 frame of logs, farmland inside, water down the middle, wheat on it. */
     private static void garden(GameTestHelper h, int west, int north, Block log) {
         for (int x = 0; x <= 6; x++) for (int z = 0; z <= 6; z++) {
