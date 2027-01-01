@@ -745,6 +745,7 @@ public final class CompanionWork {
         if (job != null && results.lastId() != taskId && reportsResult()) {
             var cancelled = CompanionActionResult.cancelled(job == Job.GUIDE ? "Остановился по дороге к знакомому месту." : job == Job.HOUSE && templateJob && templateHouse.stopReason != null ? templateHouse.stopReason + houseNote() : "Работа прервана. Уже полученные вещи сохранены." + sorting.stopNote(job == Job.SORT) + furnaces.furnaceNote() + houseNote() + expedition.leftOpen());
             owner.noteDeed("Прервал: " + jobName() + " — остановили или дали другое дело." + furnaces.furnaceNote(), false);
+            if (!owner.autonomy.running() && !owner.goals.ownsWork(taskId)) owner.parked.dropped(jobName(), taskId);
             // What already went into the chests of the home stays there: the diamond goal reads it from the evidence, as from a finished store.
             if (chests.homeOnly && job == Job.STORE && transferred > 0) cancelled = cancelled.withEvidence(homeStoreEvidence());
             results.record(taskId, cancelled);
@@ -818,7 +819,7 @@ public final class CompanionWork {
                 // A full bag is said as it is, not as «no wood».
                 if (CompanionEntity.FULL_BAG_FOR_LOGS.equals(owner.getLastTaskResult())) { finish(false, CompanionEntity.FULL_BAG_FOR_LOGS); return; }
                 if (job == Job.WOOD && CompanionWoodKind.of(requestedItem) != null) { finish(owner.gathering.woodEnd(true, owner.getLastTaskResult())); return; }
-                finish(owner.gathering.woodEnd(job == Job.WOOD, (owner.gathering.noTreeFound ? "Не нашёл доступного дерева для подготовки. Вещи сохранил." : "Не хватило доступного дерева для подготовки. Вещи сохранил.") + (job == Job.HOUSE ? " Начатый дом можно достроить позже." : "") + owner.gathering.farNote())); return;
+                finish(owner.gathering.woodEnd(job == Job.WOOD, (owner.gathering.noTreeFound ? "Не нашёл доступного дерева для подготовки. Вещи сохранил." : "Не хватило доступного дерева для подготовки. Вещи сохранил.") + (job == Job.HOUSE ? " Начатый дом можно достроить позже." : "") + owner.gathering.builtNote() + owner.gathering.farNote())); return;
             }
             phase = afterWood; resetTarget();
         }
@@ -858,7 +859,7 @@ public final class CompanionWork {
                 String answer = survey.tick(owner);
                 if (answer != null) finish(true, answer);
             }
-            case COURSE -> course.tick(level);
+            case COURSE -> { CompanionLootRubble.leads(owner, level); course.tick(level); }
             case GUIDE -> guide.tick(level);
             case CAVE_EXIT -> caveExit.tick(level);
             case ROW -> rowing.tick(level);
