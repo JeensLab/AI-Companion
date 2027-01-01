@@ -44,12 +44,14 @@ public final class CompanionJumpCritTests {
     public static void aZombieThatComesAtHimTakesCrits(GameTestHelper h) {
         CompanionEntity c = armed(h);
         Zombie zombie = dummy(h, MIDDLE + 3, MIDDLE);
+        zombie.setNoAi(false);
         zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(0);
+        zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
         zombie.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
         // Three blows must not kill it: a killing blow takes only what health is left, a crit of 9 counted as less.
         zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(40);
         zombie.setHealth(40);
-        // The coming on is scripted and the random draws are fixed: the crit is judged by the blows alone.
+        // Awake so the step back sees a foe, held still so the coming on is scripted: the crit is judged by the blows alone.
         c.getRandom().setSeed(0);
         zombie.getRandom().setSeed(0);
         long begun = h.getTick();

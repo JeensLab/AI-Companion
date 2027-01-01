@@ -12,12 +12,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -295,7 +295,7 @@ public final class CompanionMobDropsTests {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
             // Every spider leaves a string as it falls: he was back and struck them.
-            h.assertTrue((count(c, Items.STRING) >= 1 || report.contains("Убил 6")) && count(c, Items.BREAD) < 8, "String " + count(c, Items.STRING) + ", bread " + count(c, Items.BREAD) + ": " + report);
+            h.assertTrue(count(c, Items.STRING) >= 1 && count(c, Items.BREAD) < 8, "String " + count(c, Items.STRING) + ", bread " + count(c, Items.BREAD) + ": " + report);
         });
     }
 
