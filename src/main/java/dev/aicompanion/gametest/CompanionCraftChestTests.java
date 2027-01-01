@@ -259,7 +259,7 @@ public final class CompanionCraftChestTests {
     public static void chainOfACraftTakesItsWoodFromTheChest(GameTestHelper h) {
         CompanionEntity companion = spawn(h);
         h.setBlock(new BlockPos(8, 1, 10), Blocks.CRAFTING_TABLE);
-        for (int z = 6; z <= 9; z++) h.setBlock(new BlockPos(3, 1, z), Blocks.COAL_ORE);
+        for (int z = 5; z <= 10; z++) h.setBlock(new BlockPos(3, 1, z), Blocks.COAL_ORE); // two to spare
         Container chest = chest(h, STORE, new ItemStack(Items.OAK_LOG, 11));
         var run = run(h, companion, List.of(new PlannedAction("craft_item", 0, 16, "minecraft:torch")), new AtomicBoolean());
         h.succeedWhen(() -> {
