@@ -103,7 +103,7 @@ final class CompanionLoot {
             item.getPersistentData().remove(GIVEN_UP);
             patience.restart(); patience.forget(item.getUUID());
             pending.add(item.getUUID()); born.put(item.getUUID(), level.getGameTime());
-            leftToFoes.remove(item.getUUID()); shunned.remove(item.getUUID()); // asked for: let lie no longer
+            leftToFoes.remove(item.getUUID()); if (shunned.remove(item.getUUID()) != null) retry(item.getUUID()); // asked for: let lie no longer
             sites.addLast(new Site(item.blockPosition(), List.of(item.getItem().copy()), level.getGameTime() + 20 * 300));
         }
         while (sites.size() > 256) sites.removeFirst();
@@ -569,7 +569,7 @@ final class CompanionLoot {
                 // A drop below him that no walk reaches is his own stair down to it (PATH7, #105): cells of his soil laid one
                 // below and one aside, he steps down to the drop, and the way back takes every cell up again. Only when no stair
                 // can be laid is the drop given up (the owner, 12.12: a leaf thirty below the platform was «no way to it»).
-                CompanionDescent.Outcome down = CompanionLootRubble.leftWhileLeading(owner, target) ? CompanionDescent.Outcome.FAILED : owner.temporaryDescent.tickTowardCell(target);
+                CompanionDescent.Outcome down = CompanionLootRubble.leftWhileLeading(owner, target, born.getOrDefault(target.getUUID(), 0L)) ? CompanionDescent.Outcome.FAILED : owner.temporaryDescent.tickTowardCell(target);
                 if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; return; }
                 if (down == CompanionDescent.Outcome.READY) {
                     // His body touches the drop: stay on the stair while the pickup takes it (the item has a pickup delay
@@ -786,7 +786,7 @@ final class CompanionLoot {
             // Given up from one spot only: four blocks away the drop is tried again.
             BlockPos from = unreachableFrom.get(id);
             if (from == null || owner.blockPosition().distSqr(from) < 4 * 4) return false;
-            unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id);
+            retry(id);
         }
         if (retryAt.getOrDefault(id, 0L) > level.getGameTime()) return false;
         // Floating in the water is taken like one on the ground: he swims to it, as a player does.
@@ -859,8 +859,8 @@ final class CompanionLoot {
     void shun(long until) { for (UUID id : pending) shunned.put(id, until); pause(); }
     /** One drop of his left lying until the given game time; the others are his pickup as before. */
     void shun(UUID id, long until) { shunned.put(id, until); }
+    private void retry(UUID id) { unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); }
     void beginCollection() { collecting = true; shunned.clear(); leavesCleared.clear(); unreachable.clear(); unreachableFrom.clear(); attempts.clear(); retryAt.clear(); }
-    void reconsider() { if (collecting) beginCollection(); } // tried anew, but «стой» stays «стой»
-    void resumeCollection() { collecting = true; }
+    void reconsider() { if (collecting) beginCollection(); } void resumeCollection() { collecting = true; } // tried anew, but «стой» stays «стой»
     void cancel() { collecting = false; shunned.clear(); leftToFoes.clear(); leavesCleared.clear(); pending.clear(); unreachable.clear(); unreachableFrom.clear(); born.clear(); attempts.clear(); retryAt.clear(); sites.clear(); rescanUntil = 0; pause(); }
 }

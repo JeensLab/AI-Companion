@@ -853,7 +853,7 @@ public final class CompanionWork {
                 String answer = survey.tick(owner);
                 if (answer != null) finish(true, answer);
             }
-            case COURSE -> course.tick(level);
+            case COURSE -> { owner.loot.patience.ledAt = level.getGameTime(); course.tick(level); }
             case GUIDE -> guide.tick(level);
             case CAVE_EXIT -> caveExit.tick(level);
             case ROW -> rowing.tick(level);

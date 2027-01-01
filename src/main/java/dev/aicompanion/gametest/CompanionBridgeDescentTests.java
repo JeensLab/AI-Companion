@@ -237,31 +237,68 @@ public final class CompanionBridgeDescentTests {
         });
     }
 
-    /** Led to a portal (game 1.01), he left the player for over a minute: a stair of thirty steps down to a drop. Leading, he lets it lie, and told to pick it up after that he goes. */
-    @GameTest(template = "way_high", skyAccess = true, timeoutTicks = 900)
+    /** Live, 01.01: leading the player to a portal he went thirty steps down for a fallen thing. He leads on; told to pick it up where he left it, he goes. */
+    @GameTest(template = "way_high", timeoutTicks = 2400, skyAccess = true)
     public static void leadingThePlayerHeLaysNoStairDownToADrop(GameTestHelper h) {
+        ItemEntity[] drop = {null};
+        long[] walk = {0}, order = {0};
+        CompanionEntity c = led(h, 14, 1, drop, walk);
+        BlockPos[] leftAt = {null};
+        boolean[] asked = {false}, owed = {false};
+        h.onEachTick(() -> {
+            if (asked[0]) return;
+            h.assertTrue(c.getTemporaryDescentCount() == 0, "A stair at tick " + h.getTick() + ": " + report(c));
+            // The drops he has not given up are in his state, each by its offset from him: this one, 26 below.
+            boolean owes = c.watchDetail().matches("(?s).*loot=\\S*,-2\\d\\.\\d,.*");
+            owed[0] |= owes;
+            if (leftAt[0] == null && owed[0] && !owes) leftAt[0] = c.blockPosition();
+        });
+        h.runAtTickTime(210, () -> {
+            h.assertTrue(leftAt[0] != null && drop[0].isAlive() && !c.hasActiveWorkOrder() && done(c, walk[0]), "Did not lead to the end: " + report(c));
+            asked[0] = true;
+            c.teleportTo(leftAt[0].getX() + .5, leftAt[0].getY(), leftAt[0].getZ() + .5);
+            CompanionActionResult told = CompanionEvents.executeAction(ownerOf(h, c), "pick_up", "minecraft:oak_leaves", 1);
+            h.assertTrue(told.success(), "Not told to pick it up: " + told.message());
+            order[0] = c.activeWorkId();
+        });
+        h.succeedWhen(() -> h.assertTrue(asked[0] && count(c, Items.OAK_LEAVES) == 1 && done(c, order[0]), "Did not fetch it when told: " + report(c)));
+    }
+
+    /** The walk is over before the drop seen on it has come to rest (review #862): no stair down on his own after it either. */
+    @GameTest(template = "way_high", timeoutTicks = 500, skyAccess = true)
+    public static void theWalkOverHeGoesForNoDropSeenOnIt(GameTestHelper h) {
+        ItemEntity[] drop = {null};
+        long[] walk = {0};
+        CompanionEntity c = led(h, 2, 3, drop, walk);
+        h.onEachTick(() -> h.assertTrue(c.getTemporaryDescentCount() == 0, "A stair at tick " + h.getTick() + ": " + report(c)));
+        h.runAtTickTime(400, () -> h.succeedIf(() -> h.assertTrue(drop[0].isAlive() && !c.hasActiveWorkOrder() && done(c, walk[0]), "Still at something: " + report(c))));
+    }
+
+    /** He leads that many blocks along the platform away from a leaf lying 26 below its edge, his to pick up from that tick of the walk. */
+    private static CompanionEntity led(GameTestHelper h, int blocks, int seenAt, ItemEntity[] drop, long[] walk) {
         CompanionEntity c = platform(h, true);
         box(h, 0, 34, 10, 9, 34, 20, Blocks.STONE);
-        ItemEntity drop = leafBelow(h);
-        c.claimDrops(java.util.List.of(drop));
-        var player = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        drop[0] = leafBelow(h);
+        box(h, 18, 5, 11, 26, 8, 19, Blocks.STONE);
+        drop[0].teleportTo(drop[0].getX(), drop[0].getY() + 4, drop[0].getZ());
+        c.setPickUpNearby(true, 32);
         // Away from the drop, along the platform: the batch may have turned the scene round.
         BlockPos from = h.absolutePos(new BlockPos(20, 35, 15)), to = h.absolutePos(new BlockPos(3, 35, 15));
         String way = net.minecraft.core.Direction.getNearest(to.getX() - from.getX(), 0, to.getZ() - from.getZ()).getName();
-        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", way, 17).success(), "No walk: " + c.getLastTaskResult());
-        boolean[] led = {false}, asked = {false};
-        h.onEachTick(() -> {
-            if (asked[0]) return;
-            led[0] |= c.distanceToSqr(from.getCenter()) > 12 * 12;
-            h.assertTrue(c.getTemporaryDescentCount() == 0, "A stair at tick " + h.getTick() + ": " + report(c));
-        });
-        h.runAtTickTime(600, () -> {
-            h.assertTrue(led[0] && drop.isAlive() && !c.hasActiveWorkOrder(), "Never led away from it: " + report(c));
-            asked[0] = true;
-            c.teleportTo(from.getX() + .5, from.getY(), from.getZ() + .5);
-            c.claimDrops(java.util.List.of(drop)); // as an order to pick it up does
-        });
-        h.succeedWhen(() -> h.assertTrue(asked[0] && c.getTemporaryDescentCount() > 0, "Does not go for it when told: " + report(c)));
+        CompanionActionResult started = CompanionEvents.executeAction(ownerOf(h, c), "walk_heading", way, blocks);
+        h.assertTrue(started.success(), "No walk: " + started.message());
+        walk[0] = c.activeWorkId();
+        h.runAtTickTime(seenAt, () -> c.claimDrops(java.util.List.of(drop[0])));
+        return c;
+    }
+
+    private static boolean done(CompanionEntity c, long order) {
+        CompanionActionResult result = c.workResult(order);
+        return result != null && result.status() == CompanionActionResult.Status.SUCCESS;
+    }
+
+    private static net.minecraft.server.level.ServerPlayer ownerOf(GameTestHelper h, CompanionEntity c) {
+        return (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
     }
 
     /** The same drop with «Строить себе путь» off: no stair, and the drop is given up honestly as before. */

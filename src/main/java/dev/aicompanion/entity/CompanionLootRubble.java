@@ -36,13 +36,17 @@ final class CompanionLootRubble {
         return player != null && player.level() == c.level() && item.distanceToSqr(player) > BEHIND * BEHIND;
     }
 
+    private static final int LEFT_LYING = 20 * 300;
+
     /**
      * Leading the player he lays no stair down to a drop (game 1.01: thirty steps, over a minute away from the player), nor turns back for it
-     * from where he has led them, till he is asked for it. What a death left he fetches all the same.
+     * from where he has led them, the walk over or not, till he is asked for it. What a death left he fetches all the same.
      */
-    static boolean leftWhileLeading(CompanionEntity c, ItemEntity item) {
-        if (c.work.job != CompanionWork.Job.COURSE || ofDeath(item) || !farBelow(item, c.getY())) return false;
-        c.loot.shun(item.getUUID(), c.level().getGameTime() + 20 * 300);
+    static boolean leftWhileLeading(CompanionEntity c, ItemEntity item, long seenAt) {
+        long now = c.level().getGameTime(), ledAt = c.loot.patience.ledAt;
+        // Seen on the walk, asked about after it: the drop has to come to rest first.
+        if (ledAt == 0 || seenAt > ledAt || now - ledAt >= LEFT_LYING || ofDeath(item) || !farBelow(item, c.getY())) return false;
+        c.loot.shun(item.getUUID(), now + LEFT_LYING);
         return true;
     }
 
