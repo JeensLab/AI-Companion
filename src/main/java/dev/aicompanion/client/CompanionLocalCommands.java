@@ -508,6 +508,7 @@ public final class CompanionLocalCommands {
 
     /** The last commands: stay, guard, follow, summon, roam and equipment. Null goes to the model. */
     private static String routeTail(String normalized, String companionName) {
+        String told = withoutTrailingAddress(withoutAddress(normalized, companionName), companionName);
         // «Не стой столбом» is no order; in «стой, не иди туда» only the negated verb is cut out, the rest is read below.
         normalized = normalized.replaceAll("(?U)\\bне\\s+(стой|останься|жди|защищай|защити|прикрывай|помогай|(?:пре)?следуй(?:те)?|иди|пойдем|пошли|приди|подойди|вернись|появись|телепортируйся)\\b", " ");
         if (normalized.matches("(?sU).*\\b(стой|останься|жди)\\b.*")
