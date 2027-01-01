@@ -125,6 +125,8 @@ final class CompanionOreMining {
         if (order == homeWork) return;
         homeWork = order; home = w.owner.blockPosition(); pitStand = lastPitStand = null; pitSteps = dugCells = 0; noWalkHome = null; opened = bagFull = false;
         w.oreWaitAnswers = 0;
+        // Every order starts its own wait for the last drop: the ticks a previous order stood waiting are not this one's.
+        w.oreLootWait = 0;
     }
 
     /** The pickaxe this ore needs: the best carried one that really drops it, otherwise made the usual way. */
@@ -160,7 +162,7 @@ final class CompanionOreMining {
             w.goalOre = w.ore; w.goalOreWanted = w.oreWanted; w.goalOreMined = w.oreMined; w.goalOreDropsBefore = w.oreDropsBefore; w.goalOreExit = w.oreExit;
         }
         w.ore = CompanionOre.Kind.IRON; w.oreWanted = missing; w.oreMined = w.oreFound = w.oreUnreachable = w.orePickaxeAttempts = 0;
-        w.oreDone = w.oreChoosing = w.oreLootRetried = false; w.oreSearch = null; w.oreCandidates = null; w.oreRejected.clear(); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreNoReturn.clear(); w.oreTunnel.clear(); w.oreExit = null;
+        w.oreDone = w.oreChoosing = w.oreLootRetried = false; w.oreLootWait = 0; w.oreSearch = null; w.oreCandidates = null; w.oreRejected.clear(); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreNoReturn.clear(); w.oreTunnel.clear(); w.oreExit = null;
         w.oreDropsBefore = w.items.countCarried(Items.RAW_IRON);
         w.orePromised = false;
         w.ironPrep = true; w.phase = CompanionWork.Phase.ORE_PICK; w.resetTarget();
@@ -172,7 +174,7 @@ final class CompanionOreMining {
         w.ironPrep = false;
         if (w.goalOre != null) {
             w.ore = w.goalOre; w.oreWanted = w.goalOreWanted; w.oreMined = w.goalOreMined; w.oreDropsBefore = w.goalOreDropsBefore;
-            w.oreFound = w.oreUnreachable = w.orePickaxeAttempts = 0; w.oreDone = w.oreChoosing = w.oreLootRetried = false; w.orePromised = false;
+            w.oreFound = w.oreUnreachable = w.orePickaxeAttempts = 0; w.oreDone = w.oreChoosing = w.oreLootRetried = false; w.oreLootWait = 0; w.orePromised = false;
             w.oreSearch = null; w.oreCandidates = null; w.oreRejected.clear(); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreNoReturn.clear(); w.oreTunnel.clear(); w.oreExit = w.goalOreExit; w.goalOre = null;
         }
         w.phase = CompanionWork.Phase.IRON; w.resetTarget();
@@ -213,8 +215,9 @@ final class CompanionOreMining {
         // His own way down is being walked: no next ore and no walk until it is down (the pickup waits for the same descent).
         if (w.owner.temporaryPillar.isRecovering() || w.owner.temporaryBridge.isRecovering()) return;
         // The bag answers, not the blocks broken: the drop it gained in the promise met is the order done (the owner, 26.11:
-        // the ore mined, its drop picked up, and «с этим пока не справился»).
-        if (w.oreDone || w.oreMined >= w.oreWanted || CompanionWorkOre.oreOrderMet(w)) { finishMine(level); return; }
+        // the ore mined, its drop picked up, and «с этим пока не справился»). What the world gave is promised separately: ore
+        // opened by a break or in the vein is still taken while the player's own number is not met.
+        if (w.oreDone || requestMet()) { finishMine(level); return; }
         // The drop of the ore just broken is taken first: a player picks up what he cut free before the next swing, and the
         // pickup has its own priority — the mine waits for it here rather than starting the next block over the drop (the
         // owner, 1.12: «должен как сломает сразу идти подбирать а не тупить»). A drop the pickup gave up is no wait.
@@ -235,7 +238,7 @@ final class CompanionOreMining {
                 int onGround = CompanionPickUp.lying(level, w.owner.blockPosition(), w.owner.pickUpRadius(), w.dropId(), w.owner.getOwnerId());
                 // The autonomy's own deed is a batch: what he holds is no part of its promise.
                 int held = w.oreBatch ? 0 : w.oreHeld();
-                int available = w.oreSearch.boxCount(level, pos -> w.owner.errand.within(pos));
+                int available = w.oreSearch.visibleCount(level, pos -> w.owner.errand.within(pos));
                 w.oreWanted = CompanionWork.orePromise(w.oreRequested, held, onGround, available);
                 w.orePromised = true;
                 // The search has now said what the world gives: an order the bag already meets in that promise is done without a
@@ -250,7 +253,7 @@ final class CompanionOreMining {
                 if (w.oreChoosing) { w.owner.workStatus("Ищу подход к «" + w.ore.oreName + "»."); return; }
                 // A block broken since the last look may have opened the line to more ore: look again, once per such break, while the order is short.
                 // The zone and the depth stay those of the round's own first look (the order's start, or where the iron stage began); only the eyes are where he stands now.
-                if (opened && w.oreMined < w.oreWanted) {
+                if (opened && !requestMet()) {
                     opened = false;
                     w.oreSearch = new CompanionOre.Search(level, w.oreSearch.origin(), w.owner, w.owner.getSearchRadius(), CompanionOre.MAX_DROP + 1, w.ore);
                     w.oreCandidates = null;
@@ -262,7 +265,7 @@ final class CompanionOreMining {
             if (!w.oreTunnel.isEmpty()) return;
         }
         BlockState state = level.getBlockState(w.target);
-        if (!w.ore.isSource(level, state)) { w.resetTarget(); return; }
+        if (!w.ore.is(state)) { w.resetTarget(); return; }
         if (!opensSafely(level, w.target, false)) { rejectOre(); return; }
         if (!safeOreSwing(level, w.target)) return;
         if (w.items.prepareMiningTool(state)) return;
@@ -291,6 +294,12 @@ final class CompanionOreMining {
         if (harvestOreCell(level, w.target)) w.resetTarget();
     }
 
+    /** The player's own number is in the bag: the order is complete, whatever the promise cut it down to. */
+    private boolean requestMet() {
+        if (w.oreWanted == ALL || w.oreRequested <= 0) return false;
+        return w.oreBatch ? CompanionWorkOre.oreGained(w) >= w.oreRequested : CompanionWorkOre.oreHeld(w) >= w.oreRequested;
+    }
+
     /** The next ore that can really be reached: in sight from a standing place, or behind a short safe tunnel. A few per tick. */
     /**
      * Like stone: ore he can hit from here first, then the ore nearest on foot (one route search for the nearest ones in
@@ -302,7 +311,7 @@ final class CompanionOreMining {
             BlockPos candidate = iterator.next();
             if (w.oreRejected.contains(candidate) || !w.owner.leashAllows(candidate)
                     || w.owner.autonomy().running() && candidate.getY() < w.owner.autonomy().center().getY() - CompanionOre.MAX_DROP
-                    || !level.hasChunkAt(candidate) || !w.ore.isSource(level, level.getBlockState(candidate))) { iterator.remove(); continue; }
+                    || !level.hasChunkAt(candidate) || !w.ore.is(level.getBlockState(candidate))) { iterator.remove(); continue; }
             if (!opensSafely(level, candidate, false)) { w.oreRejected.add(candidate); iterator.remove(); continue; }
             // Neither on foot nor by a tunnel from here — but a block in the air still has a way of its own (a column, a floor
             // across the gap, PATH7): the last-resort answer below decides it, so it is not rejected here. The gold ore of a
@@ -475,13 +484,13 @@ final class CompanionOreMining {
                 // Nothing more to dig for the order, and the way out does not fit either: it ends where he stands.
                 if (w.oreDone) { finishOre(); return false; }
                 // Stone or soil on the way to an ore: that one is left, the ore that needs no digging may still fit.
-                if (!w.ore.isSource(level, state)) { if (w.target != null) noRoom.add(w.target.immutable()); rejectOre(); return false; }
+                if (!w.ore.is(state)) { if (w.target != null) noRoom.add(w.target.immutable()); rejectOre(); return false; }
                 // All of it ends where the room for the ore does: done, with what he got.
                 if (w.oreMined > 0) { bagFull = w.oreDone = true; w.oreTunnel.clear(); w.resetTarget(); return false; }
             }
             w.finish(false, BAG_FULL); return false;
         }
-        if (w.ore.isSource(level, state)) {
+        if (w.ore.is(state)) {
             // The first ore of the order (or of a stage of it): what its drops are worth in the bag now is the base for «lost».
             if (w.oreMined == 0) oreDrops.clear();
             for (ItemStack drop : drops) oreDrops.putIfAbsent(drop.getItem(), w.items.countCarried(drop.getItem()));
@@ -506,7 +515,7 @@ final class CompanionOreMining {
         opened = true;
         CompanionLava.plug(w.owner, level, lava);
         CompanionLava.plug(w.owner, level, water);
-        if (w.ore.isSource(level, state)) {
+        if (w.ore.is(state)) {
             w.oreMined++;
             if (w.oreWanted == ALL) w.deadline = Math.max(w.deadline, level.getGameTime() + 20 * 600);
             w.owner.observeEvent("ore", "Добыл блок руды «" + w.ore.oreName + "», подбираю выпавшее. Работа ещё может продолжаться.");

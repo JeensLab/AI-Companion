@@ -168,6 +168,55 @@ public final class CompanionTickCostTests {
         h.succeed();
     }
 
+    /**
+     * Ore hanging over a deep gap: no stand can walk to its drop. One tick of that order must not walk the whole reachable region
+     * for every stand again (and again while a bridge is laid): the answer is remembered and one failed walk covers its component.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void anOreBehindAGapDoesNotWalkToItsDropEveryTick(GameTestHelper h) {
+        ground(h);
+        for (int x = 17; x <= 21; x++) for (int z = 12; z <= 18; z++) for (int y = 2; y <= 5; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        h.setBlock(new BlockPos(19, 6, 14), Blocks.COAL_ORE);
+        CompanionEntity c = spawn(h);
+        var owner = h.makeMockServerPlayerInLevel();
+        owner.teleportTo(c.getX() - 3, c.getY(), c.getZ() - 3);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        long[] lastWalk = {0}, maxWalk = {0}, totalWalk = {0}, lastCalls = {0};
+        int[] ticks = {0};
+        h.runAfterDelay(3, () -> h.assertTrue(c.startWork("mine_ore", "minecraft:coal_ore", 1).success(), "Ore order not accepted: " + c.getLastTaskResult()));
+        h.onEachTick(() -> {
+            if (h.getTick() <= 3) { lastWalk[0] = CompanionMiningNavigation.walkCells; lastCalls[0] = CompanionMiningNavigation.dropCalls; return; }
+            long walked = CompanionMiningNavigation.walkCells - lastWalk[0];
+            maxWalk[0] = Math.max(maxWalk[0], walked); totalWalk[0] += walked; lastWalk[0] = CompanionMiningNavigation.walkCells;
+            ticks[0]++;
+            if (ticks[0] < 60) return;
+            long calls = CompanionMiningNavigation.dropCalls - lastCalls[0];
+            AICompanionMod.LOGGER.info("ore-gap tick cost: max walk {} cells, total {} in {} ticks, dropTaken calls {}",
+                    maxWalk[0], totalWalk[0], ticks[0], calls);
+            h.assertTrue(maxWalk[0] <= 4000, "One tick of an ore behind a gap walked " + maxWalk[0] + " cells");
+            h.succeed();
+        });
+    }
+
+    /** The facts of a diamond goal look for coal no farther than the player's eyes, not over the whole sixty-four block setting. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 100)
+    public static void theDiamondGoalFactsLookForCoalOnlyInSight(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        h.setBlock(new BlockPos(22, 2, 64), Blocks.COAL_ORE);
+        h.runAfterDelay(2, () -> {
+            long before = CompanionOre.sectionsRead, scanned = CompanionOre.sectionsScanned, start = System.nanoTime();
+            boolean seen = CompanionFacts.of(c).coalInSight();
+            long took = System.nanoTime() - start, read = CompanionOre.sectionsRead - before, checked = CompanionOre.sectionsScanned - scanned;
+            AICompanionMod.LOGGER.info("coal-in-sight look: {} sections checked, {} read, {} us, seen {}", checked, read, took / 1_000, seen);
+            h.assertTrue(seen, "Coal two blocks off was not seen");
+            h.assertTrue(checked <= 80, "A look for coal checked " + checked + " sections in one tick");
+            h.succeed();
+        });
+    }
+
     private static void ground(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= 20; y++)
             h.setBlock(new BlockPos(x, y, z), y == 0 ? Blocks.BEDROCK : y < GROUND ? Blocks.DIRT : y == GROUND ? Blocks.GRASS_BLOCK : Blocks.AIR);

@@ -53,12 +53,6 @@ public final class CompanionOre {
             this.word = word; this.oreName = oreName; this.genitive = genitive; this.blocks = blocks; this.sample = sample; this.drop = drop; this.pickaxe = pickaxe;
         }
         public boolean is(BlockState state) { return state.is(blocks); }
-        /** Ore of the kind, or a storage block of its drop (a redstone block is nine redstone): what the mine may take for it. */
-        boolean isSource(ServerLevel level, BlockState state) {
-            if (is(state)) return true;
-            for (CompanionPickable.Source source : CompanionPickable.storage(level, drop)) if (state.is(source.block())) return true;
-            return false;
-        }
         /** Nether gold ore breaks with any pickaxe; the iron one is for the overworld gold (review 22.10, М9). */
         private boolean netherGold(net.minecraft.world.level.Level level) { return this == GOLD && level.dimension() == net.minecraft.world.level.Level.NETHER; }
         Block sampleIn(net.minecraft.world.level.Level level) { return netherGold(level) ? Blocks.NETHER_GOLD_ORE : sample; }
@@ -202,6 +196,8 @@ public final class CompanionOre {
     static final int RAYS_PER_LOOK = 64;
     /** A block turns at most three faces to the eye, one per axis: a ray for each. */
     private static final int RAYS_PER_BLOCK = 3;
+    /** Sections checked by the scanner in any construction so far: counted for the GameTests of what one look costs a tick. */
+    static long sectionsRead, sectionsScanned;
 
 
     /** One look for ore from one place: {@link #visible} block by block, the caller's nearest first, until {@link #RAYS_PER_LOOK} rays are cast. */
@@ -314,16 +310,18 @@ public final class CompanionOre {
             this.radius = Math.clamp(radius, 8, CompanionEntity.MAX_SEARCH_RADIUS);
             int depth = Math.clamp(cap, 8, CompanionEntity.MAX_SEARCH_RADIUS);
             minY = Math.max(level.getMinBuildHeight(), origin.getY() - depth);
-            // Up he looks as far as his eyes reach, from the higher of the zone's centre and where he stands: a hill is no ceiling of his sight.
-            maxY = Math.min(level.getMaxBuildHeight() - 1, Math.max(origin.getY(), who.getBlockY()) + depth);
+            // Up he looks as far as his eyes reach, from the higher of the zone's centre and where he stands: a hill is no ceiling
+            // of his sight, and the depth of a short ore order never cuts what his eyes see above him.
+            maxY = Math.min(level.getMaxBuildHeight() - 1, Math.max(origin.getY(), who.getBlockY()) + Math.max(SIGHT, depth));
             int across = this.radius + 1;
             for (int cx = (origin.getX() - across) >> 4; cx <= (origin.getX() + across) >> 4; cx++)
                 for (int cz = (origin.getZ() - across) >> 4; cz <= (origin.getZ() + across) >> 4; cz++) {
                     var chunk = level.getChunkSource().getChunkNow(cx, cz);
                     if (chunk == null) continue;
                     for (int index = level.getSectionIndex(minY); index <= level.getSectionIndex(maxY); index++) {
+                        sectionsScanned++;
                         var section = chunk.getSection(index);
-                        if (!section.hasOnlyAir() && section.maybeHas(state -> kind.isSource(level, state))) pending.add(new Section(cx, cz, index));
+                        if (!section.hasOnlyAir() && section.maybeHas(kind::is)) pending.add(new Section(cx, cz, index));
                     }
                 }
         }
@@ -336,9 +334,10 @@ public final class CompanionOre {
                 var chunk = level.getChunkSource().getChunkNow(next.cx, next.cz);
                 if (chunk == null) continue;
                 var section = chunk.getSection(next.index);
+                sectionsRead++;
                 int bottom = level.getSectionYFromSectionIndex(next.index) << 4;
                 for (int y = Math.max(minY, bottom); y <= Math.min(maxY, bottom + 15); y++) for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
-                    if (!kind.isSource(level, section.getBlockState(x, y & 15, z))) continue;
+                    if (!kind.is(section.getBlockState(x, y & 15, z))) continue;
                     BlockPos pos = new BlockPos((next.cx << 4) + x, y, (next.cz << 4) + z);
                     if (covers(pos) && eye.distanceToSqr(pos.getCenter()) <= (long) reach() * reach()) unchecked.add(pos);
                 }
@@ -360,21 +359,18 @@ public final class CompanionOre {
             Look look = new Look(level, eye, reach());
             for (; next < unchecked.size() && !look.spent(); next++) {
                 BlockPos pos = unchecked.get(next);
-                if (kind.isSource(level, level.getBlockState(pos)) && look.sees(pos)) found.add(pos);
+                if (kind.is(level.getBlockState(pos)) && look.sees(pos)) found.add(pos);
             }
             return next >= unchecked.size();
         }
 
         /** The ore found in sight that is still there, nearest the start first. */
         public List<BlockPos> results(ServerLevel level) {
-            return found.stream().filter(pos -> kind.isSource(level, level.getBlockState(pos))).sorted(Comparator.comparingDouble(pos -> pos.distSqr(origin))).limit(512).toList();
+            return found.stream().filter(pos -> kind.is(level.getBlockState(pos))).sorted(Comparator.comparingDouble(pos -> pos.distSqr(origin))).limit(512).toList();
         }
+        /** The ore of the kind he really sees in the search box: the promise of what the world gives, never what lies hidden in rock. */
         public int visibleCount(ServerLevel level, java.util.function.Predicate<BlockPos> within) {
-            return (int) found.stream().filter(within).filter(pos -> kind.isSource(level, level.getBlockState(pos))).count();
-        }
-        /** The ore of the kind in the search box, seen or not, nearest first not asked: the promise of what the world gives. */
-        int boxCount(ServerLevel level, java.util.function.Predicate<BlockPos> within) {
-            return (int) unchecked.stream().filter(within).filter(pos -> kind.isSource(level, level.getBlockState(pos))).count();
+            return (int) found.stream().filter(within).filter(pos -> kind.is(level.getBlockState(pos))).count();
         }
         /** How far from the origin he looks across: the general search radius, capped by the setting. */
         public int radius() { return radius; }
@@ -387,7 +383,7 @@ public final class CompanionOre {
         /** Ore of the kind in sight within the radius (dry: with no liquid beside it): all sections read at once, then one look, the nearest first. */
         boolean anyInSight(ServerLevel level, boolean dry) {
             while (!read(level)) { /* the sections are few, a radius this small is read in one go */ }
-            List<BlockPos> candidates = unchecked.stream().filter(pos -> kind.isSource(level, level.getBlockState(pos)) && (!dry || !liquidNear(level, pos))).toList();
+            List<BlockPos> candidates = unchecked.stream().filter(pos -> kind.is(level.getBlockState(pos)) && (!dry || !liquidNear(level, pos))).toList();
             return new Look(level, who.getEyePosition(), reach()).nearest(candidates) != null;
         }
     }

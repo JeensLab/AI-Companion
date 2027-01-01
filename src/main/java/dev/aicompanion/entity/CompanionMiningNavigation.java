@@ -129,8 +129,37 @@ final class CompanionMiningNavigation {
      * stand, or the stand walks to a cell where it is. A drop on a portal frame is seen from a cell two blocks off while its
      * pickup is a step to the frame's foot; a drop across a gap is no pickup from the near bank until a floor is laid.
      */
-    static boolean dropTaken(CompanionEntity owner, BlockPos block, BlockPos stand) {
+    static boolean dropTaken(CompanionEntity owner, BlockPos block, BlockPos stand) { return dropTaken(owner, block, stand, null); }
+
+    /** The ore route's own jump: a drop up to three above the stand, its column clear, as a player jumps for a portal's top corner. */
+    static boolean dropTakenForOre(CompanionEntity owner, BlockPos block, BlockPos stand) { return dropTakenForOre(owner, block, stand, null); }
+
+    /** The same for a group of stands of one ore, with one walk covering a component nobody can get to the drop from. */
+    static boolean dropTakenForOre(CompanionEntity owner, BlockPos block, BlockPos stand, Set<BlockPos> dead) {
+        return dropTaken(owner, block, stand, dead) || jumpCollectable(owner.level(), block, stand);
+    }
+
+    /**
+     * The same for one block when its stands are tried together: a stand nobody can walk to the drop from is no answer for the
+     * next stand, and the answer of the block and the stand is kept for a moment while a bridge is being laid.
+     */
+    private static boolean dropTaken(CompanionEntity owner, BlockPos block, BlockPos stand, Set<BlockPos> dead) {
         ServerLevel level = (ServerLevel) owner.level();
+        long now = level.getGameTime();
+        var work = owner.work;
+        if (work.dropAnswersAt == Long.MIN_VALUE || now - work.dropAnswersAt >= CompanionWork.DROP_ANSWER_TICKS) {
+            work.dropAnswers.clear(); work.dropAnswersAt = now;
+        }
+        dropCalls++;
+        var key = new CompanionWork.DropSpot(block.asLong(), stand.asLong());
+        Boolean known = work.dropAnswers.get(key);
+        if (known != null) return known;
+        boolean answer = dead != null && dead.contains(stand) ? false : dropTakenNow(owner, level, block, stand, dead);
+        work.dropAnswers.put(key, answer);
+        return answer;
+    }
+
+    private static boolean dropTakenNow(CompanionEntity owner, ServerLevel level, BlockPos block, BlockPos stand, Set<BlockPos> dead) {
         if (dropCollectable(level, block, stand)) return true;
         if (!dropWalkable(level, block)) return false;
         BlockPos rest = dropRest(level, block);
@@ -140,7 +169,20 @@ final class CompanionMiningNavigation {
             BlockPos spot = new BlockPos(rest.getX() + dx, rest.getY() - dy, rest.getZ() + dz);
             if ((spot.equals(stand) || spot.equals(block) || standable(owner, spot)) && dropCollectable(level, block, spot)) spots.add(spot);
         }
-        return !spots.isEmpty() && canWalkToDrop(owner, stand, spots, block);
+        return !spots.isEmpty() && canWalkToDrop(owner, stand, spots, block, dead);
+    }
+
+    /** A drop up to three over the feet with its column clear from the stand: the ore route's jump, as a player's for a portal corner. */
+    private static boolean jumpCollectable(net.minecraft.world.level.Level level, BlockPos block, BlockPos stand) {
+        BlockPos rest = dropRest(level, block);
+        if (rest == null) return false;
+        int dy = rest.getY() - stand.getY();
+        if (dy < 0 || dy > 3 || Math.abs(rest.getX() - stand.getX()) > 1 || Math.abs(rest.getZ() - stand.getZ()) > 1) return false;
+        for (int up = 1; up <= dy; up++) {
+            BlockPos over = stand.above(up);
+            if (!level.hasChunkAt(over) || !level.getBlockState(over).getCollisionShape(level, over).isEmpty()) return false;
+        }
+        return true;
     }
 
     /**
@@ -157,8 +199,9 @@ final class CompanionMiningNavigation {
         if (rest == null) return false;
         int dy = rest.getY() - stand.getY();
         if (Math.abs(rest.getX() - stand.getX()) > 1 || Math.abs(rest.getZ() - stand.getZ()) > 1) return false;
-        // A drop up to three over the feet is taken with a jump (a portal's top corner on the frame, three above the ground).
-        if (dy >= 0 && dy <= 3) return true;
+        // A drop up to two over the feet is taken from here; the jump of three is the ore route's own (a portal's top corner on
+        // the frame, three above the ground), so a stone block on top of a roof is never chosen for a jump he cannot make.
+        if (dy >= 0 && dy <= 2) return true;
         if (dy != -1) return false;
         // A step down into the cell the drop lies in: room for a body there once the block is gone, and for the head on the way
         // in (walking in at his own level and then dropping a block).
@@ -325,7 +368,12 @@ final class CompanionMiningNavigation {
      * walk: the drop of a walk is three blocks at most.
      */
     static boolean canWalkToDrop(CompanionEntity owner, BlockPos from, Set<BlockPos> cells, BlockPos removed) {
-        return walksFrom(owner, from, cells::contains, removed, null, true);
+        return canWalkToDrop(owner, from, cells, removed, null);
+    }
+
+    /** The same with the cells a failed walk has already proven unable to get to the drop: tried no walk again. */
+    static boolean canWalkToDrop(CompanionEntity owner, BlockPos from, Set<BlockPos> cells, BlockPos removed, Set<BlockPos> dead) {
+        return walksFrom(owner, from, cells::contains, removed, null, true, dead);
     }
 
     private static boolean canWalkBackUp(CompanionEntity owner, BlockPos from, int toY, BlockPos removed, BlockPos filled) {
@@ -354,11 +402,12 @@ final class CompanionMiningNavigation {
         open.add(from.immutable()); seen.add(from.immutable());
         while (!open.isEmpty() && seen.size() < 3000) {
             BlockPos at = open.removeFirst();
+            walkCells++;
             if (goal.test(at)) return true;
             for (Direction side : Direction.Plane.HORIZONTAL) for (int dy = 1; dy >= -3; dy--) {
                 BlockPos next = at.relative(side).above(dy);
                 if (Math.abs(next.getX() - from.getX()) > 24 || Math.abs(next.getZ() - from.getZ()) > 24) { cut = true; continue; }
-                if (seen.contains(next)) continue;
+                if (seen.contains(next) || dead != null && dead.contains(next)) continue;
                 // Up a step needs the head room over the cell he steps from; down, the cells he passes on the way down.
                 if (dy == 1 && (at.above(2).equals(filled) || solid(owner, at.above(2), removed))) continue;
                 if (dy < 0) {
@@ -423,6 +472,8 @@ final class CompanionMiningNavigation {
 
     /** Cells measured so far: counted for the GameTest of what an order costs, read by nothing else. */
     static int measured;
+    /** Cells walked by the reachability walks and calls of dropTaken: counted for the GameTest of what a tick costs. */
+    static long walkCells, dropCalls;
 
     private static double measureStand(CompanionEntity owner, BlockPos pos) {
         measured++;

@@ -218,9 +218,9 @@ public final class CompanionPortalOreTests {
         });
     }
 
-    /** A corner five above the ground with no soil in the bag: refused honestly, the exact count and the reason named. */
+    /** A corner past the hands and hidden from him (on its own tower): it is no part of the promise, and the exact count he got is said. */
     @GameTest(template = "empty", timeoutTicks = 3600)
-    public static void aCornerPastTheHandsIsRefusedWithItsReason(GameTestHelper h) {
+    public static void aCornerPastTheHandsIsNotCountedInThePromise(GameTestHelper h) {
         // A bedrock floor: no soil in the bag and nothing to dig for a step, so the block five above really is out of reach.
         scene(h, Blocks.BEDROCK);
         // Seven above the ground, on its own tower: the eye cannot reach it from any stand the ground gives.
@@ -234,15 +234,12 @@ public final class CompanionPortalOreTests {
             h.assertTrue(!c.hasActiveWorkOrder(), "The order never ended: " + c.getLastTaskResult());
             h.assertBlockPresent(Blocks.GOLD_ORE, high);
             String said = c.getLastTaskResult();
-            // The count is what he really got, and the reason is named: a refusal that says a number it did not reach is the
-            // owner's own complaint. How many of the eight corners the ground gives is the scene's own business (bedrock leaves
-            // nothing to dig a step from), so only the honesty is pinned here.
+            // The promise is what he sees: the hidden tower corner is not counted, so the order is done with the eight corners the
+            // ground gives and says the exact count it got, never «8 из 9» or «9» over a block he did not promise.
             int taken = mined(h, corners());
             h.assertTrue(taken >= 4, "Fewer than four corners were mined from the ground: " + taken + ", " + said);
-            h.assertTrue(said.contains(taken + " из 9"), "The order does not say the exact count it got: " + said);
-            h.assertTrue(said.contains("не нашёл безопасного хода") || said.contains("не хватает земли")
-                            || said.contains("Больше доступной руды"),
-                    "The refusal does not name the reason: " + said);
+            h.assertTrue(said.contains("Добыл " + taken), "The order does not say the exact count it got: " + said);
+            h.assertTrue(!said.contains("из 9"), "The hidden corner was promised: " + said);
         });
     }
 

@@ -24,7 +24,7 @@ final class CompanionWorkOre {
         int held = held(w, level, kind.drop);
         CompanionOre.Search search = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), CompanionOre.MAX_DROP + 1, kind);
         for (int share = 0; share < 64 && !search.scan(level); share++) { }
-        int found = search.boxCount(level, pos -> w.owner.errand.within(pos));
+        int found = search.visibleCount(level, pos -> w.owner.errand.within(pos));
         String drop = BuiltInRegistries.ITEM.getKey(kind.drop).toString();
         int onGround = CompanionPickUp.lying(level, w.owner.blockPosition(), w.owner.pickUpRadius(), drop, w.owner.getOwnerId());
         return orePromise(w, count, held, onGround, found);
