@@ -4,9 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
@@ -455,13 +453,7 @@ final class CompanionHouse {
                 level.setBlock(second, beside, 3);
                 return Result.failed("Не получилось установить дверь или кровать. Материалы сохранил.");
             }
-            owner.animateAction(1, step.pos, material);
-            owner.rememberPlaced(step.pos);
-            material.shrink(1);
-            owner.setChanged();
-            owner.swing(InteractionHand.MAIN_HAND);
-            var sound = step.state.getSoundType();
-            level.playSound(null, step.pos, sound.getPlaceSound(), SoundSource.BLOCKS, .65F, 1F);
+            CompanionPlacement.playedPlacement(level, owner, step.pos, step.state, material, true, false, CompanionPlacement.PLACE_PITCH);
             placed.set(target); skipAffordable = false; room.placed();
             owner.workStatus("Строю " + label() + ": " + placed.cardinality() + " из " + steps.size() + " блоков. Место: " + base.toShortString() + ".");
             target = -1; path = null; cooldown = 5; unreachable.clear(); forgetColumns();

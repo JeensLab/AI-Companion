@@ -111,6 +111,36 @@ public final class CompanionAbilitiesTests {
         h.succeed();
     }
 
+    /** The field, portal and generator switches each hide only their own phrase; the rest of the list stays. */
+    @GameTest(template = "empty")
+    public static void theFieldPortalAndGeneratorPhrasesFollowTheirSwitches(GameTestHelper h) {
+        String command = CompanionLocalCommands.route("расскажи все умения", "Олег");
+        Set<String> all = new HashSet<>(items(CompanionAbilities.answer(command)));
+        boolean loaded = dev.aicompanion.OpenRouterConfig.SPEC.isLoaded();
+        if (!loaded) net.neoforged.fml.config.ConfigTracker.acceptSyncedConfig(
+                net.neoforged.fml.config.ModConfigs.getModConfigs(AICompanionMod.MOD_ID).getFirst(), new byte[0]);
+        try {
+            hidesOnly(h, command, all, dev.aicompanion.OpenRouterConfig.FARMING, abilityWithAction("farm_crops").phrase());
+            hidesOnly(h, command, all, dev.aicompanion.OpenRouterConfig.PORTAL_BUILD, abilityWithAction("build_portal").phrase());
+            hidesOnly(h, command, all, dev.aicompanion.OpenRouterConfig.COBBLE_GEN, abilityWithAction("build_cobble_gen").phrase());
+        } finally {
+            if (!loaded) dev.aicompanion.OpenRouterConfig.SPEC.acceptConfig(null);
+        }
+        h.succeed();
+    }
+
+    private static void hidesOnly(GameTestHelper h, String command, Set<String> all, net.neoforged.neoforge.common.ModConfigSpec.BooleanValue setting, String gone) {
+        boolean before = setting.get();
+        try {
+            setting.set(false);
+            Set<String> now = new HashSet<>(items(CompanionAbilities.answer(command))), removed = new HashSet<>(all);
+            removed.removeAll(now);
+            h.assertTrue(removed.equals(Set.of(gone)) && now.size() == all.size() - 1, "The switch removes: " + removed);
+        } finally {
+            setting.set(before);
+        }
+    }
+
     @GameTest(template = "empty")
     public static void tenAbilitiesOnRequest(GameTestHelper h) {
         String command = CompanionLocalCommands.route("расскажи 10 умений", "Олег");

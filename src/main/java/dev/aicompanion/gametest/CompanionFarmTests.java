@@ -53,6 +53,24 @@ public final class CompanionFarmTests {
     @net.minecraft.gametest.framework.AfterBatch(batch = "farm")
     public static void afterFarm(net.minecraft.server.level.ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
+    /** The field switch off: every farm order is refused at once, nothing is tilled or sown, the hoe, seeds and meal stay in the bag. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "farm")
+    public static void switchedOffFarmingRefusesEveryFieldOrder(GameTestHelper h) {
+        ground(h); pond(h, 16, 16);
+        CompanionEntity companion = spawn(h, 12, 12, 10, 10, 16);
+        give(companion, new ItemStack(Items.WOODEN_HOE), new ItemStack(Items.WHEAT_SEEDS, 8), new ItemStack(Items.BONE_MEAL, 4));
+        dev.aicompanion.entity.CompanionFarming.setOn(companion, false);
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        for (String[] order : new String[][]{{"farm_crops", "minecraft:wheat_seeds", "3"}, {"harvest_crops", "any", "1"}, {"use_bone_meal", "", "1"}}) {
+            CompanionActionResult refused = CompanionEvents.executeAction(player, order[0], order[1], Integer.parseInt(order[2]));
+            h.assertTrue(!refused.success() && refused.message().contains("выключена"), order[0] + " -> " + refused.message());
+        }
+        h.assertTrue(!companion.isWorking() && blocks(h, GROUND, Blocks.FARMLAND).isEmpty() && blocks(h, GROUND + 1, Blocks.WHEAT).isEmpty()
+                && count(companion, Items.WOODEN_HOE) == 1 && count(companion, Items.WHEAT_SEEDS) == 8 && count(companion, Items.BONE_MEAL) == 4,
+                "The switched-off order changed something: " + companion.getStoredItemsSummary());
+        h.succeed();
+    }
+
     /** The ordinary field: eight wheat seeds and a hoe, a pond near by. Every tile tilled, sown, hydrated; the hoe worn; no water made. */
     @GameTest(template = "tall_tree", timeoutTicks = 1500, batch = "farm")
     public static void aFieldBesideAPondIsTilledAndSown(GameTestHelper h) {

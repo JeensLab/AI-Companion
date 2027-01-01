@@ -36,7 +36,7 @@ import java.util.function.Predicate;
  * over it is mined, as the water runs into the hole and sets the lava under it before the drop falls; a dry one over lava or beside it
  * is left (its drop would burn).
  */
-final class CompanionObsidian {
+public final class CompanionObsidian {
     static final String NO_PICKAXE = "Обсидиан берёт только алмазная кирка — дай мне её.";
     static final String NETHER = "В Незере обсидиан не сделать: вода здесь испаряется.";
     static final String END = "В Энде обсидиан не сделать: лавы здесь нет.";
@@ -46,6 +46,7 @@ final class CompanionObsidian {
     static final String NOT_SET = "Лава не застыла — обсидиан не вышел.";
     static final String FULL_BAG = "Сумка забита — некуда сложить обсидиан.";
     static final String WATER_LEFT = "Не дотянулся до своей воды — осталась у лавы.";
+    private static final String OFF = "Добыча обсидиана у меня выключена в настройках.";
     /** A player's reach for a block, as his bucket has it (CompanionWaterBucket); a cell to stand at keeps a margin. */
     private static final double REACH = 4.5;
     /** Lava and obsidian above and below his feet that are looked at (blocks), as water is (CompanionWaterFill). */
@@ -77,10 +78,12 @@ final class CompanionObsidian {
     private final CompanionEntity c;
     final CompanionLavaSeen seen;
     private final CompanionObsidianFlood flood;
+
+    public static void setOn(CompanionEntity companion, boolean on) { companion.work.obsidian.on = on; }
     /** Obsidian wanted, in his bag at the order, blocks mined for it (picked up or not), pours and walks so far. */
     private int wanted, before, mined, pours, legs;
     private long nextLook, settleAt;
-    private boolean retried;
+    private boolean retried, on = true;
     /** The obsidian he mines; the cell over lava he goes to pour into; his water standing; the cells to stand at for either. */
     private BlockPos target, aim, water;
     /** The hole his own lava goes into, his water over it, the stage of it, when the water was poured, blocks made of buckets, and the lava of a block that did not set. */
@@ -214,6 +217,7 @@ final class CompanionObsidian {
 
     /** mine_obsidian: {@code count} more obsidian in his bag. Null when the work may start, else why not. */
     CompanionActionResult begin(int count) {
+        if (!on) return CompanionActionResult.failed(OFF);
         String refusal = refusal(c.level(), w.items.carriedItems());
         if (refusal != null) return CompanionActionResult.failed(refusal);
         reset();
@@ -285,7 +289,7 @@ final class CompanionObsidian {
                 if (taken <= 0) {
                     // The loose pickup may have taken this very drop in the same tick (his own tick runs before the work's):
                     // the bucket is in his bag, not left for a full one.
-                    if (slot(drop.getItem().getItem()) >= 0) { reset(); return true; }
+                    if (CompanionContainers.slotOf(c, drop.getItem().getItem()) >= 0) { reset(); return true; }
                     end(false, bagFullLying(drop.getItem().is(Items.LAVA_BUCKET), drop.getItem().is(Items.WATER_BUCKET)) + short_(got()));
                     return true;
                 }
@@ -324,7 +328,7 @@ final class CompanionObsidian {
     private boolean needed(ItemEntity drop) {
         if (!drop.isAlive()) return false;
         Item item = drop.getItem().getItem();
-        return item == Items.LAVA_BUCKET && slot(Items.LAVA_BUCKET) < 0 || item == Items.WATER_BUCKET && slot(Items.WATER_BUCKET) < 0;
+        return item == Items.LAVA_BUCKET && CompanionContainers.slotOf(c, Items.LAVA_BUCKET) < 0 || item == Items.WATER_BUCKET && CompanionContainers.slotOf(c, Items.WATER_BUCKET) < 0;
     }
 
     /** The nearest bucket lying about him that he still needs and has not given up, or null. */
@@ -550,8 +554,8 @@ final class CompanionObsidian {
                 // What he mined and has not picked up yet is picked up before he says how far he got.
                 if (mined > got) { collect(level, got); return; }
                 // No lava here to cool: with his own bucket of lava and his water he makes the obsidian where he stands.
-                boolean lavaOfHis = slot(Items.LAVA_BUCKET) >= 0;
-                if (lavaOfHis && slot(Items.WATER_BUCKET) >= 0) { madeStep = MADE_DIG; return; }
+                boolean lavaOfHis = CompanionContainers.slotOf(c, Items.LAVA_BUCKET) >= 0;
+                if (lavaOfHis && CompanionContainers.slotOf(c, Items.WATER_BUCKET) >= 0) { madeStep = MADE_DIG; return; }
                 // The one that is missing is named, never the lava he holds: with his own lava and no water, the water is what he lacks.
                 // The order stops there (the next one plans the water first), as it does when nothing is left to pour.
                 if (lavaOfHis) { end(false, noWater(level, got)); return; }
@@ -568,7 +572,7 @@ final class CompanionObsidian {
             }
             seen.stop(); aim = lava.above(); stands = CompanionWaterFill.standsFor(c, level, List.of(aim)); legs = 0; path = null;
         }
-        int slot = slot(Items.WATER_BUCKET);
+        int slot = CompanionContainers.slotOf(c, Items.WATER_BUCKET);
         // Planned again, obtain_item gets water first (his was left, or a fall took it): no BLOCKED here.
         if (slot < 0) { if (!c.waterBucket.dousing()) end(CompanionActionResult.failed(noWater(level, got))); return; }
         if (!inReach(level, aim)) {
@@ -611,7 +615,7 @@ final class CompanionObsidian {
             }
             case MADE_LAVA -> {
                 // No lava of his left: the pour step says how far he got. The dug hole is filled back: no block is to be made in it.
-                if (slot(Items.LAVA_BUCKET) < 0) {
+                if (CompanionContainers.slotOf(c, Items.LAVA_BUCKET) < 0) {
                     holeCell = made; holeFloor = madeFloor; holeDrop = madeFloorDrop;
                     madeFloor = null; madeFloorDrop = null;
                     made = null; madeStep = 0; reset(); return;
@@ -636,7 +640,7 @@ final class CompanionObsidian {
                     }
                     return;
                 }
-                int slot = slot(Items.LAVA_BUCKET);
+                int slot = CompanionContainers.slotOf(c, Items.LAVA_BUCKET);
                 ItemStack bucket = c.getItem(slot);
                 c.getLookControl().setLookAt(Vec3.atCenterOf(made));
                 if (!((BucketItem) bucket.getItem()).emptyContents(null, level, made, null, bucket)) {
@@ -665,9 +669,9 @@ final class CompanionObsidian {
                     made = null; madeStep = MADE_DIG; reset(); return;
                 }
                 // No water left for the lava he has already poured: the lava is his, so it goes back into the empty bucket of the pour (end).
-                if (slot(Items.WATER_BUCKET) < 0) { if (!c.waterBucket.dousing()) abandonMade(CompanionActionResult.failed(NO_WATER + short_(got))); return; }
+                if (CompanionContainers.slotOf(c, Items.WATER_BUCKET) < 0) { if (!c.waterBucket.dousing()) abandonMade(CompanionActionResult.failed(NO_WATER + short_(got))); return; }
                 if (!inReach(level, made.above()) && !walkTo(level, made.above())) return;
-                int slot = slot(Items.WATER_BUCKET);
+                int slot = CompanionContainers.slotOf(c, Items.WATER_BUCKET);
                 if (slot < 0) { abandonMade(CompanionActionResult.failed(NO_WATER + short_(got))); return; }
                 ItemStack bucket = c.getItem(slot);
                 c.getLookControl().setLookAt(Vec3.atCenterOf(made.above()));
@@ -763,7 +767,7 @@ final class CompanionObsidian {
             c.workStatus("Отхожу от ямки.");
             if (walk()) return true;
         }
-        int slot = holeDrop == null ? -1 : slot(holeDrop);
+        int slot = holeDrop == null ? -1 : CompanionContainers.slotOf(c, holeDrop);
         // The drop the dig gave is gone (burnt, spent): the hole stays rather than a block from nothing.
         if (holeDrop != null && slot < 0) { holeCell = null; holeFloor = null; holeDrop = null; reset(); return false; }
         if (slot >= 0) c.removeItem(slot, 1);
@@ -949,15 +953,9 @@ final class CompanionObsidian {
 
     /** One tick of the walk to the stand cells: false when there is no way (or no progress after {@link #LEGS} walks). */
     private boolean walk() {
-        CompanionRoute route = w.route;
-        if (path != null && !route.legOver()) return true;
-        if (stands.isEmpty() || ++legs > LEGS) return false;
-        CompanionRoute.Reach reach = route.cells(stands, 0);
-        if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) { legs--; return true; }
-        if (!reach.found()) return false;
-        path = reach.path();
-        route.walk(path);
-        return true;
+        CompanionRoute.Walk step = w.route.tick(stands, path, legs, LEGS);
+        path = step.path(); legs = step.legs();
+        return step.keep();
     }
 
     /**
@@ -995,15 +993,8 @@ final class CompanionObsidian {
         return best;
     }
 
-    private int slot(net.minecraft.world.item.Item item) {
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) return slot;
-        return -1;
-    }
-
     private void event(String name, Object... fields) {
-        Object[] head = {"at", c.blockPosition().toShortString(), "got", got(), "wanted", wanted};
-        Object[] all = java.util.Arrays.copyOf(head, head.length + fields.length);
-        System.arraycopy(fields, 0, all, head.length, fields.length);
-        dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), name, all);
+        dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), name,
+                new Object[]{"at", c.blockPosition().toShortString(), "got", got(), "wanted", wanted}, fields);
     }
 }

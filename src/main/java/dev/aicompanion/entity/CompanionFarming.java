@@ -51,9 +51,10 @@ import java.util.Set;
  * nearest the player; a chain's harvest («meal:») does the same to young crops when the ripe ones are too few.
  * How much farm_crops sows (a number, or all the seeds of the bag) and what it reports is CompanionSowing's.
  */
-final class CompanionFarming {
+public final class CompanionFarming {
     /** The field is looked for this far from the player at most: the whole search radius would be a world to scan. */
     static final int SCAN_RADIUS = 32;
+    private static final String OFF = "Работа на грядках у меня выключена в настройках.";
     /** Vanilla hydration: water this far sideways, at the level of the farmland or a block above it. */
     private static final int WET = 4;
     /** Grass is torn out for seeds within this far of the field, at most so many times and so long (a seed falls once in eight). */
@@ -76,8 +77,9 @@ final class CompanionFarming {
 
     final CompanionWork w;
     final CompanionSowing sowing = new CompanionSowing(this);
+    public static void setOn(CompanionEntity companion, boolean on) { companion.work.farming.on = on; }
     private Stage stage = Stage.LOOK;
-    private boolean harvest;
+    private boolean harvest, on = true;
     /** use_bone_meal (on a sapling), and whether young crops get his bone meal (that order, or a chain's harvest). */
     private boolean feed, tree, meal, grown, mealShort, stemFed;
     private int ripened, meals;
@@ -100,6 +102,7 @@ final class CompanionFarming {
 
     /** Checks the order and forgets the one before; the problem in words, or null. */
     String begin(String action, String item, int count) {
+        if (!on) return OFF;
         harvest = "harvest_crops".equals(action);
         feed = "use_bone_meal".equals(action);
         meal = feed || item != null && item.startsWith(MEAL);

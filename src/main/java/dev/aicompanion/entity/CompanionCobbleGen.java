@@ -5,7 +5,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -19,7 +18,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
@@ -40,7 +38,7 @@ import java.util.function.Predicate;
  * filled at water about first, or a block of his ice is set and broken (ticket 02). The next step is read from the world
  * every tick: stopped half way, nothing is built twice and no bucket is lost.
  */
-final class CompanionCobbleGen {
+public final class CompanionCobbleGen {
     static final String NO_LAVA = "Нужно ведро лавы.";
     static final String NO_WATER = "Нужна вода: ведро воды или лёд.";
     static final String NO_WALL = "Нечем сделать бортики — нужны блоки (булыжник или земля).";
@@ -52,21 +50,77 @@ final class CompanionCobbleGen {
     static final String NOT_POURED = "Не получилось вылить ведро — ведро осталось при мне.";
     static final String BLOCKED = "В канале кто-то стоит или лежит выкопанное — не могу лить.";
     static final String NO_STONE = "Лава и вода стоят, а булыжник не появился.";
+    private static final String OFF = "Генератор булыжника у меня выключен в настройках.";
     /** A player's reach for a block, as his bucket has it (CompanionObsidian). */
     private static final double REACH = 4.5;
     /** How far from the player the stone cell may lie (blocks), and how many levels of ground above and below the player's are looked at. */
     private static final int SITE = 8, BELOW = 2, ABOVE = 1;
-    /** The hardest ground he digs (deepslate); walks to one place before it is passed over; ticks the dug blocks' drops are waited for and the stone is. */
-    private static final float HARDEST = 3;
+    /** The hardest ground he digs is {@link CompanionBlockBreaking#HARDEST}; walks to one place before it is passed over; ticks the dug blocks' drops are waited for and the stone is. */
     private static final int LEGS = 8, PICK_TICKS = 200, GROW_TICKS = 200;
     /** How far lava sets fire, around and above (vanilla LavaFluid.randomTick); the shape is {@link #fireReaches}. */
     private static final int FIRE = 3;
 
     private static final net.minecraft.world.level.BlockGetter EMPTY = net.minecraft.world.level.EmptyBlockGetter.INSTANCE;
 
+    private boolean on = true;
+
+    public static void setOn(CompanionEntity companion, boolean on) { companion.work.cobbleGen.on = on; }
+
+    /** One step of the generator: its cell, what doing it needs of the work around it and the doing itself. */
+    private sealed interface Step {
+        BlockPos cell();
+        /** Digging out a cell of the row or cutting a plant over the lava: the drop wait starts over. */
+        default boolean digging() { return false; }
+        /** Pouring a fluid: not from over the row, and the cell had to be seen before the pour. */
+        default boolean pouring() { return false; }
+        /** The lava of the row: its clash check is the lava's own. */
+        default boolean lava() { return false; }
+        /** A block of a wall: he steps out of the cell he stands in first. */
+        default boolean inWall() { return false; }
+        /** His own drops picked up where they lie: done from where he is, not walked to. */
+        default boolean inHand() { return false; }
+        void execute(ServerLevel level, CompanionCobbleGen work);
+    }
+    private record DigStep(BlockPos cell) implements Step {
+        public boolean digging() { return true; }
+        public void execute(ServerLevel level, CompanionCobbleGen work) { work.dig(level, cell, "Копаю канал для генератора."); }
+    }
+    /** The grass and plants the lava's fire would catch, cut as he cuts the channel. */
+    private record ClearStep(BlockPos cell) implements Step {
+        public boolean digging() { return true; }
+        public void execute(ServerLevel level, CompanionCobbleGen work) { work.dig(level, cell, "Срезаю траву у генератора."); }
+    }
+    private record PickStep(BlockPos cell) implements Step {
+        public boolean inHand() { return true; }
+        public void execute(ServerLevel level, CompanionCobbleGen work) { work.pick(level, cell); }
+    }
+    private record WallStep(BlockPos cell) implements Step {
+        public boolean inWall() { return true; }
+        public void execute(ServerLevel level, CompanionCobbleGen work) { work.wall(level, cell); }
+    }
+    private record WaterStep(BlockPos cell) implements Step {
+        public boolean pouring() { return true; }
+        public void execute(ServerLevel level, CompanionCobbleGen work) { work.pour(level, Items.WATER_BUCKET, work.plan.water()); }
+    }
     /** ICE: a block of ice set in the water's cell; MELT: that ice broken, which leaves a source as it does for a player. */
-    private enum Kind { DIG, CLEAR, PICK, WALL, WATER, ICE, MELT, LAVA }
-    private record Step(Kind kind, BlockPos cell) { }
+    private record IceStep(BlockPos cell) implements Step {
+        public boolean pouring() { return true; }
+        public void execute(ServerLevel level, CompanionCobbleGen work) {
+            ItemStack ice = ItemStack.EMPTY;
+            for (ItemStack stack : work.w.items.carriedItems()) if (stack.is(Items.ICE)) ice = stack;
+            if (ice.isEmpty()) { work.w.finish(false, NO_WATER); return; }
+            work.place(level, cell, ice, NO_WATER);
+        }
+    }
+    private record MeltStep(BlockPos cell) implements Step {
+        public boolean pouring() { return true; }
+        public void execute(ServerLevel level, CompanionCobbleGen work) { work.melt(level, cell); }
+    }
+    private record LavaStep(BlockPos cell) implements Step {
+        public boolean pouring() { return true; }
+        public boolean lava() { return true; }
+        public void execute(ServerLevel level, CompanionCobbleGen work) { work.pour(level, Items.LAVA_BUCKET, work.plan.lava()); }
+    }
 
     /**
      * The row: lava at {@code lava}, the stone grows at {@code lava + along}, the hole's cell at +2, water at +3, all on the ground's
@@ -114,6 +168,7 @@ final class CompanionCobbleGen {
 
     /** Null when the work may start, else why not: the buckets, the world, a place, blocks for the walls. {@code item} "ice": the water fetch gave up, no second one. */
     CompanionActionResult begin(String item) {
+        if (!on) return CompanionActionResult.failed(OFF);
         reset();
         if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для работы нужен загруженный мир.");
         if (level.dimensionType().ultraWarm()) return CompanionActionResult.failed(NETHER);
@@ -136,7 +191,7 @@ final class CompanionCobbleGen {
             plan = null;
             return CompanionActionResult.shortage(NO_WATER).withEvidence(new CompanionActionResult.Evidence(0, "build_cobble_gen", "minecraft:water_bucket", 1, null, null, null));
         }
-        event("cobble_gen_site", "lava", plan.lava().toShortString(), "along", plan.along(), "walls", needed(level, plan));
+        w.event("cobble_gen_site", "lava", plan.lava().toShortString(), "along", plan.along(), "walls", needed(level, plan));
         return null;
     }
 
@@ -153,39 +208,25 @@ final class CompanionCobbleGen {
         if (level.getBlockState(plan.stone()).is(Blocks.COBBLESTONE) && lava(level) && water(level)) { done(level); return; }
         Step step = next(level);
         if (step == null) return;
-        if (step.kind() == Kind.DIG || step.kind() == Kind.CLEAR) { pickingSince = 0; retried = false; }
-        if (step.kind() == Kind.PICK) { pick(level, step.cell()); return; }
+        if (step.digging()) { pickingSince = 0; retried = false; }
+        if (step.inHand()) { step.execute(level, this); return; }
         // Pouring from a cell over the row would be standing over the lava: out of its columns, with the cell in his reach and sight.
-        boolean pouring = step.kind() == Kind.WATER || step.kind() == Kind.ICE || step.kind() == Kind.MELT || step.kind() == Kind.LAVA;
+        boolean pouring = step.pouring();
         // A wall is not set in the cell he stands in: he steps out of it first.
-        boolean inWall = step.kind() == Kind.WALL && c.getBoundingBox().intersects(new AABB(step.cell()));
+        boolean inWall = step.inWall() && c.getBoundingBox().intersects(new AABB(step.cell()));
         if (pouring && plan.over(c.blockPosition()) || inWall || !inReach(level, step.cell())) {
             c.workStatus("Иду строить генератор.");
             if (!step.cell().equals(aimed)) { aimed = step.cell(); stands = standsFor(level, step.cell(), pouring); legs = 0; path = null; }
             // Come to a place it is still not seen from (a block set since hides it): that place is no good any more.
             if (path != null && w.route.legOver() && stands.remove(c.blockPosition())) path = null;
-            if (!walk()) { event("cobble_gen_no_way", "step", step, "stands", stands.size(), "legs", legs, "why", why); w.finish(false, NO_WAY); }
+            if (!walk()) { w.event("cobble_gen_no_way", "step", step, "stands", stands.size(), "legs", legs, "why", why); w.finish(false, NO_WAY); }
             return;
         }
         w.route.stop();
-        if (pouring && !clear(level, step.kind())) return;
+        if (pouring && !clear(level, step.lava())) return;
         blockedSince = 0;
         w.progressed();
-        switch (step.kind()) {
-            case DIG -> dig(level, step.cell(), "Копаю канал для генератора.");
-            case CLEAR -> dig(level, step.cell(), "Срезаю траву у генератора.");
-            case WALL -> wall(level, step.cell());
-            case WATER -> pour(level, Items.WATER_BUCKET, plan.water());
-            case ICE -> {
-                ItemStack ice = ItemStack.EMPTY;
-                for (ItemStack stack : w.items.carriedItems()) if (stack.is(Items.ICE)) ice = stack;
-                if (ice.isEmpty()) { w.finish(false, NO_WATER); return; }
-                place(level, step.cell(), ice, NO_WATER);
-            }
-            case MELT -> melt(level, step.cell());
-            case LAVA -> pour(level, Items.LAVA_BUCKET, plan.lava());
-            case PICK -> { }
-        }
+        step.execute(level, this);
     }
 
     /**
@@ -200,44 +241,44 @@ final class CompanionCobbleGen {
                 if (!level.getFluidState(cell).isEmpty()) { w.finish(false, TAKEN); return null; }
                 // His ice set for the water stays to be broken (MELT), not dug out as ground.
                 if (state.isAir() || cell.equals(plan.water()) && state.is(Blocks.ICE)) continue;
-                if (!diggable(state, level, cell)) { w.finish(false, TAKEN); return null; }
-                return new Step(Kind.DIG, cell);
+                if (!CompanionBlockBreaking.diggable(c, state, level, cell)) { w.finish(false, TAKEN); return null; }
+                return new DigStep(cell);
             }
-            if (!lying(level).isEmpty() && (pickingSince == 0 || level.getGameTime() - pickingSince <= PICK_TICKS)) return new Step(Kind.PICK, plan.stone());
+            if (!lying(level).isEmpty() && (pickingSince == 0 || level.getGameTime() - pickingSince <= PICK_TICKS)) return new PickStep(plan.stone());
             for (BlockPos wall : plan.walls()) if (!level.getBlockState(wall).isCollisionShapeFullBlock(level, wall)) {
                 if (!CompanionPortalBuild.free(level, wall)) { w.finish(false, TAKEN); return null; }
-                return new Step(Kind.WALL, wall);
+                return new WallStep(wall);
             }
         }
         if (!water(level)) {
-            if (level.getBlockState(plan.water()).is(Blocks.ICE)) return new Step(Kind.MELT, plan.water());
-            return new Step(w.items.countCarried(Items.WATER_BUCKET) > 0 ? Kind.WATER : Kind.ICE, plan.water());
+            if (level.getBlockState(plan.water()).is(Blocks.ICE)) return new MeltStep(plan.water());
+            return w.items.countCarried(Items.WATER_BUCKET) > 0 ? new WaterStep(plan.water()) : new IceStep(plan.water());
         }
         if (!lava(level)) {
             // Wild plants within the lava's fire range are cut, as a player clears the grass before he sets lava.
             for (BlockPos cell : flammable(level, plan.lava())) {
                 if (!level.getFluidState(cell).isEmpty()) continue;
-                return new Step(Kind.CLEAR, cell);
+                return new ClearStep(cell);
             }
             // What lies where the lava goes would burn: picked up first (a short while, then the work ends).
             if (!lyingIn(level, plan.lava(), plan.stone()).isEmpty()) {
                 if (pickingSince == 0) pickingSince = level.getGameTime();
                 if (level.getGameTime() - pickingSince > PICK_TICKS) { w.finish(false, BLOCKED); return null; }
-                return new Step(Kind.PICK, plan.stone());
+                return new PickStep(plan.stone());
             }
             // What holds the lava in, again: a wall or a floor broken since the water went in (a creeper, the player) would let it out.
             for (BlockPos wall : plan.walls()) {
                 if (wall.distManhattan(plan.lava()) != 1 && wall.distManhattan(plan.stone()) != 1 || level.getBlockState(wall).isCollisionShapeFullBlock(level, wall)) continue;
                 if (!CompanionPortalBuild.free(level, wall)) { w.finish(false, TAKEN); return null; }
-                return new Step(Kind.WALL, wall);
+                return new WallStep(wall);
             }
             for (BlockPos floor : List.of(plan.lava().below(), plan.stone().below()))
                 if (!level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)) { w.finish(false, TAKEN); return null; }
-            return new Step(Kind.LAVA, plan.lava());
+            return new LavaStep(plan.lava());
         }
         // Both stand: the lava runs into the stone's cell, meets the water that fell into the hole next to it, and sets.
         if (grownFrom == 0) grownFrom = level.getGameTime();
-        if (level.getGameTime() - grownFrom > GROW_TICKS) { event("cobble_gen_no_stone", "stone", level.getBlockState(plan.stone())); w.finish(false, NO_STONE); return null; }
+        if (level.getGameTime() - grownFrom > GROW_TICKS) { w.event("cobble_gen_no_stone", "stone", level.getBlockState(plan.stone())); w.finish(false, NO_STONE); return null; }
         c.workStatus("Жду, пока образуется булыжник.");
         return null;
     }
@@ -253,7 +294,7 @@ final class CompanionCobbleGen {
 
     private void done(ServerLevel level) {
         BlockPos stone = plan.stone();
-        event("cobble_gen_done", "stone", stone.toShortString());
+        w.event("cobble_gen_done", "stone", stone.toShortString());
         reset();
         w.finish(true, "Готово, генератор у " + stone.getX() + ", " + stone.getY() + ", " + stone.getZ() + ".");
     }
@@ -271,8 +312,8 @@ final class CompanionCobbleGen {
      * No one stands where the fluid goes (lava: its cell and the stone's; water: the pit, its own cell and the hole): a player or a mob
      * in the channel would be burnt or drowned. Waits a while, then the work ends.
      */
-    private boolean clear(ServerLevel level, Kind kind) {
-        BlockPos[] cells = kind == Kind.LAVA ? new BlockPos[]{plan.lava(), plan.stone()} : new BlockPos[]{plan.pit(), plan.water(), plan.hole()};
+    private boolean clear(ServerLevel level, boolean lava) {
+        BlockPos[] cells = lava ? new BlockPos[]{plan.lava(), plan.stone()} : new BlockPos[]{plan.pit(), plan.water(), plan.hole()};
         boolean occupied = false;
         for (BlockPos cell : cells) occupied |= !level.getEntitiesOfClass(LivingEntity.class, new AABB(cell), LivingEntity::isAlive).isEmpty();
         if (!occupied) return true;
@@ -303,7 +344,7 @@ final class CompanionCobbleGen {
         CompanionTools.wearOnBreak(tool, level, state, cell, c);
         c.dropHarvest(cell, drops);
         c.putToolAway();
-        event("cobble_gen_dug", "cell", cell.toShortString(), "block", BuiltInRegistries.BLOCK.getKey(state.getBlock()));
+        w.event("cobble_gen_dug", "cell", cell.toShortString(), "block", BuiltInRegistries.BLOCK.getKey(state.getBlock()));
     }
 
     /** A block of his own set where fluid would run out, as a player sets one. */
@@ -324,13 +365,7 @@ final class CompanionCobbleGen {
         Item item = stack.getItem();
         if (!c.getMainHandItem().is(item) && !c.equipForWork(BuiltInRegistries.ITEM.getKey(item).toString()).success()) { w.finish(false, none); return; }
         ItemStack held = c.getMainHandItem();
-        if (!held.is(item) || !level.setBlock(cell, state, 3)) { w.finish(false, TAKEN); return; }
-        c.animateAction(1, cell, held);
-        held.shrink(1);
-        c.setChanged();
-        c.swing(InteractionHand.MAIN_HAND);
-        level.playSound(null, cell, state.getSoundType().getPlaceSound(), SoundSource.BLOCKS, .65F, 1F);
-        level.gameEvent(c, GameEvent.BLOCK_PLACE, cell);
+        if (!held.is(item) || !CompanionPlacement.placeHeldBlock(level, c, cell, state, held, false, true, CompanionPlacement.PLACE_PITCH)) { w.finish(false, TAKEN); return; }
         w.cooldown = 4;
     }
 
@@ -348,7 +383,7 @@ final class CompanionCobbleGen {
         held = c.getMainHandItem();
         if (!held.isEmpty()) CompanionTools.wearOnBreak(held, level, Blocks.ICE.defaultBlockState(), cell, c);
         w.cooldown = 8;
-        event("cobble_gen_melted", "cell", cell.toShortString());
+        w.event("cobble_gen_melted", "cell", cell.toShortString());
     }
 
     /** His bucket emptied into the cell as a player's is; the empty one stays in the bag (or the hand) the full one came from. */
@@ -368,7 +403,7 @@ final class CompanionCobbleGen {
         c.setChanged();
         w.cooldown = 8;
         c.workStatus(full == Items.LAVA_BUCKET ? "Лью лаву." : "Лью воду.");
-        event("cobble_gen_poured", "cell", cell.toShortString(), "bucket", BuiltInRegistries.ITEM.getKey(full));
+        w.event("cobble_gen_poured", "cell", cell.toShortString(), "bucket", BuiltInRegistries.ITEM.getKey(full));
     }
 
     // ---- the place ----
@@ -403,7 +438,7 @@ final class CompanionCobbleGen {
         for (BlockPos cell : p.dig()) {
             if (!level.hasChunkAt(cell)) return -1;
             BlockState state = level.getBlockState(cell);
-            if (site.test(cell) || !CompanionPortalBuild.natural(state, false) || !diggable(state, level, cell)) return -1;
+            if (site.test(cell) || !CompanionPortalBuild.natural(state, false) || !CompanionBlockBreaking.diggable(c, state, level, cell)) return -1;
         }
         // Only the lava's own cell sets fire: what runs into the stone's cell sets into cobblestone at once (beside the water), never ticks as lava.
         if (ignites(level, site, p.lava())) return -1;
@@ -500,15 +535,6 @@ final class CompanionCobbleGen {
 
     private static float hardness(ItemStack stack) { return ((BlockItem) stack.getItem()).getBlock().defaultDestroyTime(); }
 
-    /** A plain block he breaks in a few seconds with what he carries: no chest or furnace, no fluid. */
-    private boolean diggable(BlockState state, ServerLevel level, BlockPos cell) {
-        float hardness = state.getDestroySpeed(level, cell);
-        if (hardness < 0 || hardness > HARDEST || state.hasBlockEntity() || !state.getFluidState().isEmpty()) return false;
-        if (!state.requiresCorrectToolForDrops()) return true;
-        for (ItemStack stack : w.items.carriedItems()) if (stack.isCorrectToolForDrops(state)) return true;
-        return false;
-    }
-
     // ---- the walk ----
 
     /** Cells he can reach this one from; to pour, not over the row (he would stand over the lava). */
@@ -531,22 +557,9 @@ final class CompanionCobbleGen {
 
     /** One tick of the walk to the stand cells: false when there is no way (or no progress after {@link #LEGS} walks). */
     private boolean walk() {
-        CompanionRoute route = w.route;
-        if (path != null && !route.legOver()) return true;
-        if (stands.isEmpty() || ++legs > LEGS) { why = stands.isEmpty() ? "no stand" : "legs"; return false; }
-        CompanionRoute.Reach reach = route.cells(stands, 0);
-        why = reach.reason();
-        if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) { legs--; return true; }
-        if (!reach.found()) return false;
-        path = reach.path();
-        route.walk(path);
-        return true;
-    }
-
-    private void event(String name, Object... fields) {
-        Object[] head = {"at", c.blockPosition().toShortString()};
-        Object[] all = java.util.Arrays.copyOf(head, head.length + fields.length);
-        System.arraycopy(fields, 0, all, head.length, fields.length);
-        dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), name, all);
+        CompanionRoute.Walk step = w.route.tick(stands, path, legs, LEGS);
+        path = step.path(); legs = step.legs();
+        if (step.why() != null) why = step.why();
+        return step.keep();
     }
 }

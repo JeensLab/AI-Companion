@@ -46,6 +46,21 @@ public final class CompanionObsidianTests {
     private static final String OBSIDIAN = "minecraft:obsidian";
     private static final int GROUND = 5;
 
+    /** The obsidian switch off: the order is refused at once, nothing is mined or poured and his pickaxe and water stay. */
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void switchedOffObsidianMiningRefusesTheOrder(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.WATER_BUCKET));
+        dev.aicompanion.entity.CompanionObsidian.setOn(c, false);
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var refused = CompanionEvents.executeAction(player, "mine_obsidian", "", 1);
+        h.assertTrue(!refused.success() && refused.message().contains("выключена"), refused.message());
+        h.assertTrue(!c.isWorking() && count(c, Items.DIAMOND_PICKAXE) == 1 && count(c, Items.WATER_BUCKET) == 1, "Touched: " + c.getStoredItemsSummary());
+        h.succeed();
+    }
+
     /**
      * obtain_item minecraft:obsidian is one step of its own, after a bucket of water if he has none. Refused at once, before a bucket
      * is made: without a diamond or netherite pickaxe (he does not go for diamonds), in the Nether (water boils) and in the End (no lava).

@@ -488,7 +488,7 @@ public final class CompanionNewYear {
             aim = aim.add(side.scale(c.getRandom().nextBoolean() ? 1.4 : -1.4));
         }
         if (someoneBetween(level, player, from, aim)) return false;
-        int slot = slot(Items.SNOWBALL);
+        int slot = CompanionContainers.slotOf(c, Items.SNOWBALL);
         ItemStack held = c.getItem(slot);
         var ball = new Thrown(level, c);
         ball.setItem(held.copyWithCount(1));
@@ -595,11 +595,6 @@ public final class CompanionNewYear {
         ItemStack stack = c.getItem(slot);
         stack.shrink(1);
         if (stack.isEmpty()) c.setItem(slot, ItemStack.EMPTY);
-    }
-
-    private int slot(net.minecraft.world.item.Item item) {
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) return slot;
-        return -1;
     }
 
     private int count(net.minecraft.world.item.Item item) {

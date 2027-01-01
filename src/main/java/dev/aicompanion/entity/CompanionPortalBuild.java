@@ -46,7 +46,7 @@ import java.util.function.Predicate;
  * The frame is read from the world, so an interrupted build resumes where it stopped.
  * The player's blocks stay; obsidian in a chest by the frame is taken from it; he never steps into the portal.
  */
-final class CompanionPortalBuild {
+public final class CompanionPortalBuild {
     static final String THERE = "Рядом уже есть портал.";
     static final String DONE = "Портал готов.";
     static final String LED = "Пришли — вот портал.";
@@ -66,6 +66,7 @@ final class CompanionPortalBuild {
     static final String FLUID = "К рамке подтекает вода или лава — место не годится.";
     static final String NO_OBSIDIAN = "Обсидиан кончился, а рамка не достроена.";
     static final String PORTAL = "minecraft:nether_portal";
+    private static final String OFF = "Постройка портала у меня выключена в настройках.";
     /** A frame without its corners. */
     static final int OBSIDIAN = 10;
     /** A lit portal this near the player is his way to the Nether already; the frame goes up this near him (blocks). */
@@ -74,8 +75,7 @@ final class CompanionPortalBuild {
     private static final int FAR = 150, LAG = 16, LEAD_WAIT = 20 * 60;
     /** Ground levels looked at below and above the ground under the player. */
     private static final int BELOW = 3, ABOVE = 3;
-    /** The hardest ground he digs out for the bottom of the frame (deepslate); harder is no place for it. */
-    private static final float HARDEST = 3;
+    /** The hardest ground he digs out for the bottom of the frame is {@link CompanionBlockBreaking#HARDEST}. */
     /** No chest this near the frame: the portal would stand in the way to it (blocks). */
     private static final int CHESTS = 2;
     /** A chest with a fire charge is looked for this near the frame (blocks). */
@@ -92,8 +92,45 @@ final class CompanionPortalBuild {
     /** What he props the top with besides planks and logs: blocks that come back as they were when broken (glass would not, review 09.11). */
     private static final Set<Item> PROPS = Set.of(Items.DIRT, Items.COARSE_DIRT, Items.COBBLESTONE, Items.COBBLED_DEEPSLATE, Items.NETHERRACK);
 
-    private enum Kind { DIG, PROP, OBSIDIAN, CLEAR, PICK, FETCH, TAKE, LIGHT }
-    private record Step(Kind kind, BlockPos cell) { }
+    private boolean on = true;
+
+    public static void setOn(CompanionEntity companion, boolean on) { companion.work.portal.on = on; }
+
+    /** One step of the build: its cell, whether he walks to it himself, and the doing itself. */
+    private sealed interface Step {
+        BlockPos cell();
+        /** The steps he walks to himself, not to a cell of the frame: what lies in it, and the chest with a charge or with obsidian. */
+        default boolean selfWalk() { return false; }
+        void execute(ServerLevel level, CompanionPortalBuild work);
+    }
+    private record DigStep(BlockPos cell) implements Step {
+        public void execute(ServerLevel level, CompanionPortalBuild work) { work.dig(level, cell); }
+    }
+    /** What stands inside the frame: the prop under a top block too. */
+    private record ClearStep(BlockPos cell) implements Step {
+        public void execute(ServerLevel level, CompanionPortalBuild work) { work.dig(level, cell); }
+    }
+    private record PropStep(BlockPos cell) implements Step {
+        public void execute(ServerLevel level, CompanionPortalBuild work) { work.prop(level, cell); }
+    }
+    private record ObsidianStep(BlockPos cell) implements Step {
+        public void execute(ServerLevel level, CompanionPortalBuild work) { work.set(level, cell, Items.OBSIDIAN); }
+    }
+    private record PickStep(BlockPos cell) implements Step {
+        public boolean selfWalk() { return true; }
+        public void execute(ServerLevel level, CompanionPortalBuild work) { work.pick(level, cell); }
+    }
+    private record FetchStep(BlockPos cell) implements Step {
+        public boolean selfWalk() { return true; }
+        public void execute(ServerLevel level, CompanionPortalBuild work) { work.fetch(level, cell); }
+    }
+    private record TakeStep(BlockPos cell) implements Step {
+        public boolean selfWalk() { return true; }
+        public void execute(ServerLevel level, CompanionPortalBuild work) { work.take(level, cell); }
+    }
+    private record LightStep(BlockPos cell) implements Step {
+        public void execute(ServerLevel level, CompanionPortalBuild work) { work.light(level); }
+    }
 
     private final CompanionWork w;
     private final CompanionEntity c;
@@ -158,6 +195,7 @@ final class CompanionPortalBuild {
      */
     CompanionActionResult begin(String item) {
         if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для работы нужен загруженный мир.");
+        if (!on) return CompanionActionResult.failed(OFF);
         reset();
         if (level.dimension() == Level.END) return CompanionActionResult.failed(END);
         if (level.dimension() != Level.OVERWORLD && level.dimension() != Level.NETHER) return CompanionActionResult.failed(ELSEWHERE);
@@ -175,7 +213,7 @@ final class CompanionPortalBuild {
                 int far = (int) Math.round(Math.sqrt(portal.distSqr(center)));
                 c.autonomySay("Портал уже есть — " + CompanionWorkItems.blocks(far) + " " + CompanionPortalFrames.where(center, portal)
                         + ". Пойдём, отведу. Нужен здесь — скажи «построй новый портал».", true);
-                event("portal_lead", "portal", portal.toShortString(), "far", far);
+                w.event("portal_lead", "portal", portal.toShortString(), "far", far);
                 return null;
             }
         }
@@ -205,7 +243,7 @@ final class CompanionPortalBuild {
         if (standing == null && !propped(level)) return CompanionActionResult.failed(NO_PROP);
         stands = standing != null ? CompanionPortalFrames.stands(c, standing) : standsFor(level, frame);
         if (stands.isEmpty()) return CompanionActionResult.failed(NO_WAY);
-        event("portal_site", "frame", frame.base().toShortString(), "along", frame.along(), "front", frame.front(), "need", need, "searchMs", (System.nanoTime() - started) / 1_000_000);
+        w.event("portal_site", "frame", frame.base().toShortString(), "along", frame.along(), "front", frame.front(), "need", need, "searchMs", (System.nanoTime() - started) / 1_000_000);
         return null;
     }
 
@@ -232,7 +270,7 @@ final class CompanionPortalBuild {
         Step step = next(level);
         if (step == null) return;
         // The steps he walks to himself, not to a cell of the frame: what lies in it, and the chest with a charge or with obsidian.
-        boolean selfWalk = step.kind() == Kind.PICK || step.kind() == Kind.FETCH || step.kind() == Kind.TAKE;
+        boolean selfWalk = step.selfWalk();
         if (!selfWalk) { pickingSince = 0; retried = false; }
         // Out of the frame, with the cell in his reach and sight: from inside it the fire would take him to the Nether. What lies in
         // the frame he steps in for, the frame not lit yet.
@@ -242,19 +280,11 @@ final class CompanionPortalBuild {
             c.workStatus("Иду строить портал.");
             // Come to a place it is still not seen from (a column set since hides it): that place is no good any more.
             if (path != null && w.route.legOver() && stands.remove(c.blockPosition())) path = null;
-            if (!walk(stands)) { event("portal_no_way", "step", step); w.finish(false, NO_WAY); }
+            if (!walk(stands)) { w.event("portal_no_way", "step", step); w.finish(false, NO_WAY); }
             return;
         }
         if (!selfWalk) w.route.stop();
-        switch (step.kind()) {
-            case DIG, CLEAR -> dig(level, step.cell());
-            case PROP -> prop(level, step.cell());
-            case OBSIDIAN -> set(level, step.cell(), Items.OBSIDIAN);
-            case PICK -> pick(level, step.cell());
-            case FETCH -> fetch(level, step.cell());
-            case TAKE -> take(level, step.cell());
-            case LIGHT -> light(level);
-        }
+        step.execute(level, this);
     }
 
     /**
@@ -292,7 +322,7 @@ final class CompanionPortalBuild {
             w.finish(false, "Не могу пройти к порталу. Он вон там: " + leadTo.toShortString() + ".");
         } else if (step == CompanionTravel.Step.NEAR) {
             w.route.legsEnd(true);
-            event("portal_led", "portal", leadTo.toShortString());
+            w.event("portal_led", "portal", leadTo.toShortString());
             w.finish(true, LED);
         }
     }
@@ -307,7 +337,7 @@ final class CompanionPortalBuild {
         for (BlockPos cell : frame.inside()) if (!level.getFluidState(cell).isEmpty()) { w.finish(false, FLUID); return null; }
         for (BlockPos ground : List.of(frame.cell(1, 0), frame.cell(2, 0))) {
             if (!level.getFluidState(ground).isEmpty()) { w.finish(false, FLUID); return null; }
-            if (!level.getBlockState(ground).isAir() && !level.getBlockState(ground).is(Blocks.OBSIDIAN)) return new Step(Kind.DIG, ground);
+            if (!level.getBlockState(ground).isAir() && !level.getBlockState(ground).is(Blocks.OBSIDIAN)) return new DigStep(ground);
         }
         for (BlockPos cell : frame.obsidian()) {
             if (level.getBlockState(cell).is(Blocks.OBSIDIAN)) continue;
@@ -316,31 +346,31 @@ final class CompanionPortalBuild {
                 // His bag first; empty, obsidian in a chest near the frame is walked for before the plan is asked for more.
                 if (w.items.countCarried(Items.OBSIDIAN) == 0) {
                     BlockPos chest = obsidianChest(level, frame.fire());
-                    if (chest != null) return new Step(Kind.TAKE, chest);
+                    if (chest != null) return new TakeStep(chest);
                     if (remaining(level) > 0) { w.finish(false, NO_OBSIDIAN); return null; }
                 }
-                return new Step(Kind.OBSIDIAN, cell);
+                return new ObsidianStep(cell);
             }
             BlockPos under = cell.below();
-            if (frame.inside().contains(under) && level.getBlockState(under).isAir()) return new Step(Kind.PROP, under);
+            if (frame.inside().contains(under) && level.getBlockState(under).isAir()) return new PropStep(under);
             w.finish(false, TAKEN);
             return null;
         }
         for (BlockPos cell : frame.inside()) {
             BlockState state = level.getBlockState(cell);
             if (state.isAir()) continue;
-            if (!free(level, cell) && !diggable(state, level, cell)) { w.finish(false, TAKEN); return null; }
-            return new Step(Kind.CLEAR, cell);
+            if (!free(level, cell) && !CompanionBlockBreaking.diggable(c, state, level, cell)) { w.finish(false, TAKEN); return null; }
+            return new ClearStep(cell);
         }
         List<ItemEntity> lying = lying(level);
-        if (!lying.isEmpty()) return new Step(Kind.PICK, lying.getFirst().blockPosition());
+        if (!lying.isEmpty()) return new PickStep(lying.getFirst().blockPosition());
         // No flint and steel he can strike: a charge of his bag lights it, one in a chest near is walked for first.
         if (!lighter() && w.items.countCarried(Items.FIRE_CHARGE) == 0) {
             BlockPos chest = chargeChest(level, frame.fire());
             if (chest == null) { w.finish(false, NO_LIGHT); return null; }
-            return new Step(Kind.FETCH, chest);
+            return new FetchStep(chest);
         }
-        return new Step(Kind.LIGHT, frame.fire());
+        return new LightStep(frame.fire());
     }
 
     /** Obsidian in chests near the frame he can walk to: how much the frame may take from them, never a stack he cannot reach. */
@@ -357,7 +387,7 @@ final class CompanionPortalBuild {
     private BlockPos obsidianChest(ServerLevel level, BlockPos near) {
         return obsidianChests(level, near).stream()
                 .filter(pos -> !triedObsidian.contains(pos))
-                .filter(pos -> obsidianSlot(CompanionContainers.chestAt(level, pos)) >= 0)
+                .filter(pos -> CompanionContainers.slotOf(CompanionContainers.chestAt(level, pos), Items.OBSIDIAN, CompanionContainers::takeable) >= 0)
                 .filter(pos -> !chestStands(level, pos).isEmpty())
                 .min(Comparator.comparingDouble(pos -> pos.distSqr(near))).orElse(null);
     }
@@ -377,14 +407,6 @@ final class CompanionPortalBuild {
             one.add(pos);
         }
         return one;
-    }
-
-    /** The slot of a chest with obsidian a player could take, -1 when there is none. */
-    private static int obsidianSlot(net.minecraft.world.Container chest) {
-        if (chest == null) return -1;
-        for (int slot = 0; slot < chest.getContainerSize(); slot++)
-            if (chest.getItem(slot).is(Items.OBSIDIAN) && CompanionContainers.takeable(chest, slot)) return slot;
-        return -1;
     }
 
     /** How much obsidian a chest holds that a player could take. */
@@ -409,12 +431,12 @@ final class CompanionPortalBuild {
      */
     private void take(ServerLevel level, BlockPos cell) {
         net.minecraft.world.Container chest = CompanionContainers.chestAt(level, cell);
-        int slot = obsidianSlot(chest);
+        int slot = CompanionContainers.slotOf(chest, Items.OBSIDIAN, CompanionContainers::takeable);
         if (slot < 0) { triedObsidian.add(cell); return; }
         boolean reach = c.distanceToSqr(cell.getCenter()) <= 3.2 * 3.2 && w.items.visibleFrom(level, c.getEyePosition(), cell);
         if (!reach) {
             c.workStatus("Иду за обсидианом.");
-            if (!walk(chestStands(level, cell))) { event("portal_chest_no_way", "chest", cell.toShortString()); triedObsidian.add(cell); }
+            if (!walk(chestStands(level, cell))) { w.event("portal_chest_no_way", "chest", cell.toShortString()); triedObsidian.add(cell); }
             return;
         }
         w.route.stop();
@@ -435,7 +457,7 @@ final class CompanionPortalBuild {
         w.rememberedChest = cell.immutable();
         c.rememberObserved(cell);
         if (moved == 0) { triedObsidian.add(cell); w.closeChest(); fetchOpen = null; w.finish(false, CompanionObsidian.FULL_BAG); return; }
-        event("portal_obsidian_taken", "chest", cell.toShortString(), "took", moved, "left", remaining(level));
+        w.event("portal_obsidian_taken", "chest", cell.toShortString(), "took", moved, "left", remaining(level));
         c.workStatus("Взял обсидиан из сундука: " + moved + ".");
         w.cooldown = 10;
     }
@@ -444,16 +466,8 @@ final class CompanionPortalBuild {
     private BlockPos chargeChest(ServerLevel level, BlockPos near) {
         return w.chests.blockEntitiesNear(level, near, CHARGE_FIND).stream()
                 .filter(pos -> !triedCharges.contains(pos))
-                .filter(pos -> chargeSlot(CompanionContainers.chestAt(level, pos)) >= 0)
+                .filter(pos -> CompanionContainers.slotOf(CompanionContainers.chestAt(level, pos), Items.FIRE_CHARGE, CompanionContainers::takeable) >= 0)
                 .min(Comparator.comparingDouble(pos -> pos.distSqr(near))).orElse(null);
-    }
-
-    /** The slot of a chest with a fire charge a player could take, -1 when there is none. */
-    private static int chargeSlot(net.minecraft.world.Container chest) {
-        if (chest == null) return -1;
-        for (int slot = 0; slot < chest.getContainerSize(); slot++)
-            if (chest.getItem(slot).is(Items.FIRE_CHARGE) && CompanionContainers.takeable(chest, slot)) return slot;
-        return -1;
     }
 
     /**
@@ -462,12 +476,12 @@ final class CompanionPortalBuild {
      */
     private void fetch(ServerLevel level, BlockPos cell) {
         net.minecraft.world.Container chest = CompanionContainers.chestAt(level, cell);
-        int slot = chargeSlot(chest);
+        int slot = CompanionContainers.slotOf(chest, Items.FIRE_CHARGE, CompanionContainers::takeable);
         if (slot < 0) { triedCharges.add(cell); return; }
         boolean reach = c.distanceToSqr(cell.getCenter()) <= 3.2 * 3.2 && w.items.visibleFrom(level, c.getEyePosition(), cell);
         if (!reach) {
             c.workStatus("Иду за огненным шаром.");
-            if (!walk(chestStands(level, cell))) { event("portal_chest_no_way", "chest", cell.toShortString()); triedCharges.add(cell); }
+            if (!walk(chestStands(level, cell))) { w.event("portal_chest_no_way", "chest", cell.toShortString()); triedCharges.add(cell); }
             return;
         }
         w.route.stop();
@@ -483,7 +497,7 @@ final class CompanionPortalBuild {
         w.rememberedChest = cell.immutable();
         c.rememberObserved(cell);
         if (moved == 0) { triedCharges.add(cell); w.closeChest(); fetchOpen = null; w.finish(false, NO_CHARGE_ROOM); return; }
-        event("portal_charge_taken", "chest", cell.toShortString());
+        w.event("portal_charge_taken", "chest", cell.toShortString());
         c.workStatus("Взял огненный шар из сундука.");
         w.cooldown = 10;
     }
@@ -516,7 +530,7 @@ final class CompanionPortalBuild {
         CompanionTools.wearOnBreak(tool, level, state, cell, c);
         c.dropHarvest(cell, drops);
         c.putToolAway();
-        event("portal_dug", "cell", cell.toShortString(), "block", BuiltInRegistries.BLOCK.getKey(state.getBlock()));
+        w.event("portal_dug", "cell", cell.toShortString(), "block", BuiltInRegistries.BLOCK.getKey(state.getBlock()));
     }
 
     /** What lies inside the frame: lit, the portal would take it, and his pickup would follow it in (in game 08.11, the prop's drop). */
@@ -528,7 +542,7 @@ final class CompanionPortalBuild {
      */
     private void pick(ServerLevel level, BlockPos cell) {
         if (pickingSince == 0) pickingSince = level.getGameTime();
-        if (level.getGameTime() - pickingSince > PICK_TICKS) { event("portal_items_left", "cell", cell.toShortString()); w.finish(false, LYING); return; }
+        if (level.getGameTime() - pickingSince > PICK_TICKS) { w.event("portal_items_left", "cell", cell.toShortString()); w.finish(false, LYING); return; }
         c.workStatus("Подбираю то, что упало в рамку.");
         if (lying(level).stream().anyMatch(item -> !item.onGround())) return;
         if (!retried) { retried = true; c.retryHarvestPickup(); return; }
@@ -546,7 +560,7 @@ final class CompanionPortalBuild {
 
     /** A block that comes back as it was when he breaks it with what he carries: dirt, cobblestone, netherrack, planks, logs. */
     private boolean propping(ItemStack stack, ServerLevel level, BlockPos cell) {
-        return stack.getItem() instanceof BlockItem item && prop(stack) && diggable(item.getBlock().defaultBlockState(), level, cell);
+        return stack.getItem() instanceof BlockItem item && prop(stack) && CompanionBlockBreaking.diggable(c, item.getBlock().defaultBlockState(), level, cell);
     }
 
     private static boolean prop(ItemStack stack) { return PROPS.contains(stack.getItem()) || stack.is(ItemTags.PLANKS) || stack.is(ItemTags.LOGS); }
@@ -580,14 +594,8 @@ final class CompanionPortalBuild {
         String id = BuiltInRegistries.ITEM.getKey(item).toString();
         if (!c.getMainHandItem().is(item) && !c.equipForWork(id).success()) { w.finish(false, "Не могу взять в руку «" + CompanionWork.itemName(item) + "»."); return; }
         ItemStack held = c.getMainHandItem();
-        if (!held.is(item) || !level.setBlock(cell, state, 3)) { w.finish(false, TAKEN); return; }
+        if (!held.is(item) || !CompanionPlacement.placeHeldBlock(level, c, cell, state, held, false, true, CompanionPlacement.PLACE_PITCH)) { w.finish(false, TAKEN); return; }
         if (item == Items.OBSIDIAN) { laid.add(cell.immutable()); begun = frame; }
-        c.animateAction(1, cell, held);
-        held.shrink(1);
-        c.setChanged();
-        c.swing(InteractionHand.MAIN_HAND);
-        level.playSound(null, cell, state.getSoundType().getPlaceSound(), SoundSource.BLOCKS, .65F, 1F);
-        level.gameEvent(c, GameEvent.BLOCK_PLACE, cell);
         w.cooldown = PLACE_TICKS;
         c.workStatus("Строю портал: " + frame.obsidian().stream().filter(at -> level.getBlockState(at).is(Blocks.OBSIDIAN)).count() + " из " + OBSIDIAN + ".");
     }
@@ -635,14 +643,14 @@ final class CompanionPortalBuild {
             held.shrink(1);
             c.setChanged();
         }
-        if (!level.getBlockState(fire).is(Blocks.NETHER_PORTAL)) { event("portal_not_lit", "fire", fire.toShortString()); w.finish(false, NOT_LIT); return; }
+        if (!level.getBlockState(fire).is(Blocks.NETHER_PORTAL)) { w.event("portal_not_lit", "fire", fire.toShortString()); w.finish(false, NOT_LIT); return; }
         done(level);
     }
 
     private void done(ServerLevel level) {
         c.rememberPlaced(frame.fire());
         laid.removeAll(frame.obsidian());
-        event("portal_lit", "fire", frame.fire().toShortString());
+        w.event("portal_lit", "fire", frame.fire().toShortString());
         reset();
         w.finish(true, DONE);
     }
@@ -701,7 +709,7 @@ final class CompanionPortalBuild {
             boolean column = i == 0 || i == 3;
             if (column) { if (!(raised && level.getBlockState(ground.above()).is(Blocks.OBSIDIAN)) && (!state.isFaceSturdy(level, ground, Direction.UP) || !state.getFluidState().isEmpty())) return -1; }
             else if (state.is(Blocks.OBSIDIAN)) placed++;
-            else if (!free(level, ground) && !(natural(state, site.test(ground)) && diggable(state, level, ground))) return -1;
+            else if (!free(level, ground) && !(natural(state, site.test(ground)) && CompanionBlockBreaking.diggable(c, state, level, ground))) return -1;
             if (!column) {
                 BlockPos before = ground.relative(f.front()).below(raised ? 1 : 0);
                 if (!level.getBlockState(before).isFaceSturdy(level, before, Direction.UP) || !free(level, before.above()) || !free(level, before.above(2))) return -1;
@@ -712,7 +720,7 @@ final class CompanionPortalBuild {
                 if (column && j == 4) continue;
                 BlockPos cell = f.cell(i, j);
                 BlockState here = level.getBlockState(cell);
-                boolean prop = cell.equals(f.cell(1, 3)) && prop(new ItemStack(here.getBlock().asItem())) && diggable(here, level, cell);
+                boolean prop = cell.equals(f.cell(1, 3)) && prop(new ItemStack(here.getBlock().asItem())) && CompanionBlockBreaking.diggable(c, here, level, cell);
                 if (prop && !free(level, cell)) propped = true;
                 if (!column && j <= 3) { if (!free(level, cell) && !prop) return -1; }
                 else if (here.is(Blocks.OBSIDIAN)) placed++;
@@ -744,15 +752,6 @@ final class CompanionPortalBuild {
         return state.canBeReplaced() && state.getFluidState().isEmpty();
     }
 
-    /** A plain block he breaks in a few seconds and gets back with what he carries: no chest or furnace, no fluid. */
-    private boolean diggable(BlockState state, ServerLevel level, BlockPos cell) {
-        float hardness = state.getDestroySpeed(level, cell);
-        if (hardness < 0 || hardness > HARDEST || state.hasBlockEntity() || !state.getFluidState().isEmpty()) return false;
-        if (!state.requiresCorrectToolForDrops()) return true;
-        for (ItemStack stack : w.items.carriedItems()) if (stack.isCorrectToolForDrops(state)) return true;
-        return false;
-    }
-
     /** A face of a block beside it to set a block against, as the house builder asks. */
     private static boolean supported(ServerLevel level, BlockPos cell) {
         for (Direction side : Direction.values()) if (!level.getBlockState(cell.relative(side)).getCollisionShape(level, cell.relative(side)).isEmpty()) return true;
@@ -775,16 +774,10 @@ final class CompanionPortalBuild {
 
     /** One tick of the walk to these cells: false when there is no way (or no progress after {@link #LEGS} walks). */
     private boolean walk(Set<BlockPos> cells) {
-        CompanionRoute route = w.route;
         if (!cells.equals(walkingTo)) { walkingTo = Set.copyOf(cells); path = null; legs = 0; }
-        if (path != null && !route.legOver()) return true;
-        if (cells.isEmpty() || ++legs > LEGS) return false;
-        CompanionRoute.Reach reach = route.cells(cells, 0);
-        if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) { legs--; return true; }
-        if (!reach.found()) return false;
-        path = reach.path();
-        route.walk(path);
-        return true;
+        CompanionRoute.Walk step = w.route.tick(cells, path, legs, LEGS);
+        path = step.path(); legs = step.legs();
+        return step.keep();
     }
 
     /**
@@ -803,12 +796,5 @@ final class CompanionPortalBuild {
             if (hit.getType() == HitResult.Type.MISS || hit instanceof BlockHitResult block && block.getBlockPos().equals(cell)) return true;
         }
         return false;
-    }
-
-    private void event(String name, Object... fields) {
-        Object[] head = {"at", c.blockPosition().toShortString()};
-        Object[] all = java.util.Arrays.copyOf(head, head.length + fields.length);
-        System.arraycopy(fields, 0, all, head.length, fields.length);
-        dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), name, all);
     }
 }

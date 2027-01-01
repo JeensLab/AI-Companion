@@ -15,6 +15,8 @@ final class CompanionBlockBreaking {
     // head turns 10° a tick and its pitch is set back to level every tick, then raised at most 40°: late on a new block and
     // too flat for a log above him or a crop at his feet (#105, «взгляд при копании»). Here it turns in one tick.
     private static final float TURN = 180F, PITCH = 90F;
+    /** The hardest ground he digs (deepslate); harder is no ground for a channel or a frame. */
+    static final float HARDEST = 3;
     private final CompanionEntity owner;
     private BlockPos target;
     private BlockState state;
@@ -73,6 +75,15 @@ final class CompanionBlockBreaking {
         level.destroyBlockProgress(owner.getId(), pos, Math.min(9, ticks * 10 / duration));
         done = ticks >= duration;
         return done;
+    }
+
+    /** A plain block he breaks in a few seconds with what he carries: no chest or furnace, no fluid. */
+    static boolean diggable(CompanionEntity owner, BlockState state, ServerLevel level, BlockPos cell) {
+        float hardness = state.getDestroySpeed(level, cell);
+        if (hardness < 0 || hardness > HARDEST || state.hasBlockEntity() || !state.getFluidState().isEmpty()) return false;
+        if (!state.requiresCorrectToolForDrops()) return true;
+        for (ItemStack stack : owner.work.items.carriedItems()) if (stack.isCorrectToolForDrops(state)) return true;
+        return false;
     }
 
     private static boolean wornOnly(ItemStack before, ItemStack now) {

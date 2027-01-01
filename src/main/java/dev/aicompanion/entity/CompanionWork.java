@@ -1134,4 +1134,14 @@ public final class CompanionWork {
         else if (tag.contains("StorageChest")) { storageElsewhere = new CompoundTag(); storageElsewhere.putLong("StorageChest", tag.getLong("StorageChest")); storageElsewhere.putString("StorageDimension", tag.getString("StorageDimension")); }
         owner.storageStatus(storageForAi());
     }
+
+    /** A journal event of this work's companion, with where he stands first and then these pairs. */
+    void event(String name, Object... fields) {
+        dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), name, new Object[]{"at", owner.blockPosition().toShortString()}, fields);
+    }
+
+    /** The same with his id first, for what is said of him and not of his place. */
+    void entityEvent(String name, Object... fields) {
+        dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), name, new Object[]{"entity", owner.getUUID()}, fields);
+    }
 }

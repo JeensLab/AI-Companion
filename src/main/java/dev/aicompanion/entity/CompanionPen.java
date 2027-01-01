@@ -6,10 +6,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -491,13 +489,7 @@ final class CompanionPen {
         }
         BlockState state = gate ? block.defaultBlockState().setValue(FenceGateBlock.FACING, gateSide.getAxis() == Direction.Axis.Z ? Direction.NORTH : Direction.WEST)
                 : Block.updateFromNeighbourShapes(block.defaultBlockState(), level, cell);
-        if (!state.canSurvive(level, cell) || !level.setBlock(cell, state, 3)) { w.finish(false, "Не получилось поставить ограду загона. Материалы сохранил."); return; }
-        w.owner.animateAction(1, cell, material);
-        if (gate) w.owner.rememberPlaced(cell);
-        material.shrink(1);
-        w.owner.setChanged();
-        w.owner.swing(InteractionHand.MAIN_HAND);
-        level.playSound(null, cell, state.getSoundType().getPlaceSound(), SoundSource.BLOCKS, .65F, 1F);
+        if (!state.canSurvive(level, cell) || !CompanionPlacement.placeHeldBlock(level, w.owner, cell, state, material, gate, false, CompanionPlacement.PLACE_PITCH)) { w.finish(false, "Не получилось поставить ограду загона. Материалы сохранил."); return; }
         if (gate) gateNow = true; else fencesNow++;
         target = null; path = null; cooldown = 4; unreachable.clear();
         w.owner.workStatus("Строю загон: " + (RING - missing + 1) + " из " + RING + ".");

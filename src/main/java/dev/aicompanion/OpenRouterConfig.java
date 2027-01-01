@@ -430,6 +430,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.brewing")
             .define("brewing", true);
 
+    /** Whether he works the field on order: farm_crops, harvest_crops and use_bone_meal (CompanionFarming). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue FARMING = BUILDER
+            .comment("Work the field on order: till and sow crops, harvest and use bone meal on them. Off: he refuses such an order.")
+            .translation("config.aicompanion.farming")
+            .define("farming", true);
+
     /** Whether he makes diamond gear netherite at a smithing table on order (issue 365). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue NETHERITE_UPGRADE = BUILDER
             .comment("He makes diamond gear netherite at a smithing table on order, for an ingot and a template from his bag. Off: he refuses such an order.")
@@ -600,6 +606,24 @@ public final class OpenRouterConfig {
             .comment("«Go home», «lead me to the marker» with the place in the other dimension (Overworld and Nether): walk through a known portal. Off: he does not go through and says so.")
             .translation("config.aicompanion.portal_road")
             .define("portalRoad", true);
+
+    /** Whether he makes obsidian on order (mine_obsidian, CompanionObsidian). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue OBSIDIAN_MINING = BUILDER
+            .comment("Mine obsidian on order: find lava or obsidian about, cool the lava with his water, mine the obsidian with a pickaxe that takes it, or make it of his own buckets. Off: he refuses such an order.")
+            .translation("config.aicompanion.obsidian_mining")
+            .define("obsidianMining", true);
+
+    /** Whether he builds a Nether portal on order (build_portal, CompanionPortalBuild). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue PORTAL_BUILD = BUILDER
+            .comment("Build a Nether portal on order: an obsidian frame near the player, lit with flint and steel or a fire charge; or lead to a known portal. Off: he refuses such an order.")
+            .translation("config.aicompanion.portal_build")
+            .define("portalBuild", true);
+
+    /** Whether he builds a cobblestone generator on order (build_cobble_gen, CompanionCobbleGen). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue COBBLE_GEN = BUILDER
+            .comment("Build a cobblestone generator on order: dig the channel, wall it in, pour his lava and water, wait for the stone. Off: he refuses such an order.")
+            .translation("config.aicompanion.cobble_gen")
+            .define("cobbleGen", true);
     /** Named map markers: remembering places by name, walking to them and the settings list. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue MARKERS = BUILDER
             .comment("Named map markers: «запомни это место, дача» saves a place, «иди к даче» walks to it. Off: no recognition, no walks, the settings list stays readable.")

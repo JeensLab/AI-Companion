@@ -45,6 +45,22 @@ public final class CompanionPortalBuildTests {
     @net.minecraft.gametest.framework.AfterBatch(batch = PORTALS)
     public static void afterPortals(net.minecraft.server.level.ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
+    /** The portal build switch off: the order is refused at once, no frame is begun and his obsidian and flint and steel stay. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void switchedOffPortalBuildRefusesTheOrder(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.OBSIDIAN, 10));
+        c.setItem(1, new ItemStack(Items.FLINT_AND_STEEL));
+        dev.aicompanion.entity.CompanionPortalBuild.setOn(c, false);
+        var player = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        var refused = CompanionEvents.executeAction(player, "build_portal", "", 1);
+        h.assertTrue(!refused.success() && refused.message().contains("выключена"), refused.message());
+        h.assertTrue(!c.isWorking() && count(c, Items.OBSIDIAN) == 10 && count(c, Items.FLINT_AND_STEEL) == 1 && blocks(h, Blocks.OBSIDIAN).isEmpty(),
+                "Touched: " + c.getStoredItemsSummary());
+        h.succeed();
+    }
+
     /**
      * Ten obsidian and a flint and steel: a lit portal near the player, ten obsidian and no corners, its bottom where the grass was
      * (both dirt in his bag, the prop under the top taken back), the flint and steel worn by one, not beside the chest, him outside it.

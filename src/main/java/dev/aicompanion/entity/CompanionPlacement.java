@@ -6,6 +6,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.BlockItem;
@@ -19,10 +21,13 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class CompanionPlacement {
+    /** Pitch of the place sound of a block set from his hand, as a player's own placing sounds. */
+    static final float PLACE_PITCH = .65F;
     final CompanionEntity c;
     /** The bench the last craft set down, for a caller that takes it again at once; null when none was. */
     BlockPos benchSetDown;
@@ -311,6 +316,33 @@ final class CompanionPlacement {
         var hit = level.clip(new net.minecraft.world.level.ClipContext(c.getEyePosition(), pos.getCenter(),
                 net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, c));
         return hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+    }
+
+    /**
+     * Sets a block of his own from the stack in his hand as a player sets one: the block in the cell, the gesture, one taken
+     * from the stack, the swing, the place sound and the game's block-place event. False when the game refused the cell; the
+     * caller says what that means for its order and does what follows (a placed mark, cooldown, status).
+     */
+    static boolean placeHeldBlock(ServerLevel level, CompanionEntity c, BlockPos cell, BlockState state, ItemStack held,
+                                  boolean remember, boolean event, float pitch) {
+        if (!level.setBlock(cell, state, 3)) return false;
+        playedPlacement(level, c, cell, state, held, remember, event, pitch);
+        return true;
+    }
+
+    /**
+     * The player's side of a block already set (a door and its half, a bed and its head, checked together first): gesture,
+     * one from the stack, swing, place sound and the game's block-place event.
+     */
+    static void playedPlacement(ServerLevel level, CompanionEntity c, BlockPos cell, BlockState state, ItemStack held,
+                                boolean remember, boolean event, float pitch) {
+        c.animateAction(1, cell, held);
+        if (remember) c.rememberPlaced(cell);
+        held.shrink(1);
+        c.setChanged();
+        c.swing(InteractionHand.MAIN_HAND);
+        level.playSound(null, cell, state.getSoundType().getPlaceSound(), SoundSource.BLOCKS, pitch, 1F);
+        if (event) level.gameEvent(c, GameEvent.BLOCK_PLACE, cell);
     }
 
     BlockPos findPlacementPosition(ServerLevel serverLevel, Block block, BlockPos origin, java.util.function.Predicate<BlockPos> allowed) {
