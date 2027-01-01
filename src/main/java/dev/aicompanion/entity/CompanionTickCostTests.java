@@ -201,6 +201,38 @@ public final class CompanionTickCostTests {
         });
     }
 
+    /**
+     * The same measure on a platform wider than fifty blocks, where the 24-block boundary of a walk is reached: the failed drop
+     * walk is still remembered as dead and one tick does not walk the open ground again for every stand.
+     */
+    @GameTest(template = "way_high", timeoutTicks = 300)
+    public static void anOreBehindAGapOnAWidePlatformDoesNotWalkItsDropEveryTick(GameTestHelper h) {
+        for (int x = 0; x < 64; x++) for (int z = 0; z < 64; z++) for (int y = 0; y <= 10; y++)
+            h.setBlock(new BlockPos(x, y, z), y == 0 ? Blocks.BEDROCK : y < GROUND ? Blocks.DIRT : y == GROUND ? Blocks.GRASS_BLOCK : Blocks.AIR);
+        for (int x = 17; x <= 21; x++) for (int z = 12; z <= 18; z++) for (int y = 2; y <= 5; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        h.setBlock(new BlockPos(19, 6, 14), Blocks.COAL_ORE);
+        CompanionEntity c = spawn(h);
+        var owner = h.makeMockServerPlayerInLevel();
+        owner.teleportTo(c.getX() - 3, c.getY(), c.getZ() - 3);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        long[] lastWalk = {0}, maxWalk = {0}, totalWalk = {0};
+        int[] ticks = {0};
+        h.runAfterDelay(3, () -> h.assertTrue(c.startWork("mine_ore", "minecraft:coal_ore", 1).success(), "Ore order not accepted: " + c.getLastTaskResult()));
+        h.onEachTick(() -> {
+            if (h.getTick() <= 3) { lastWalk[0] = CompanionMiningNavigation.walkCells; return; }
+            long walked = CompanionMiningNavigation.walkCells - lastWalk[0];
+            maxWalk[0] = Math.max(maxWalk[0], walked); totalWalk[0] += walked; lastWalk[0] = CompanionMiningNavigation.walkCells;
+            ticks[0]++;
+            if (ticks[0] < 60) return;
+            AICompanionMod.LOGGER.info("ore-gap wide tick cost: max walk {} cells, total {} in {} ticks", maxWalk[0], totalWalk[0], ticks[0]);
+            h.assertTrue(maxWalk[0] <= 4000, "One tick of an ore behind a gap on a wide platform walked " + maxWalk[0] + " cells");
+            h.succeed();
+        });
+    }
+
     /** The facts of a diamond goal look for coal no farther than the player's eyes, not over the whole sixty-four block setting. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 100)
     public static void theDiamondGoalFactsLookForCoalOnlyInSight(GameTestHelper h) {

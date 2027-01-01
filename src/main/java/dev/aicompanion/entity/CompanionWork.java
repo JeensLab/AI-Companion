@@ -211,7 +211,7 @@ public final class CompanionWork {
     record DropSpot(long block, long stand) { }
     static final int DROP_ANSWER_TICKS = 20;
     final java.util.Map<DropSpot, Boolean> dropAnswers = new java.util.HashMap<>();
-    long dropAnswersAt = Long.MIN_VALUE;
+    long dropAnswersAt = Long.MIN_VALUE, dropAnswersChanges = Long.MIN_VALUE;
     /** The autonomy's own ore deed: a batch to add, not the player's total. */
     boolean oreBatch;
     /** The promise was said once from the world at the order's start; a re-look keeps it. */

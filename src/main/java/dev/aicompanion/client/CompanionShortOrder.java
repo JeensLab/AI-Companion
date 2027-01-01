@@ -74,6 +74,7 @@ final class CompanionShortOrder {
      */
     private static String shortOre(List<PlannedAction> actions, String report, boolean gives) {
         if (report == null || report.contains("План остановлен:")) return "";
+        if (!gives && actions.stream().filter(action -> "mine_ore".equals(action.type())).count() < 2) return "";
         StringBuilder out = new StringBuilder();
         for (var entry : asked(actions).entrySet()) {
             CompanionOre.Kind kind = entry.getKey();
@@ -94,14 +95,21 @@ final class CompanionShortOrder {
         };
     }
 
-    /** What the report says the ore order brought into the bag, in the items of its drop: gained or, met from stock, held. */
+    /** What the report says the ore order brought into the bag, in the items of its drop: gained, held or in the bag's final summary. */
     private static int oreInBag(String report, CompanionOre.Kind kind) {
         String drop = CompanionDialogue.itemName(BuiltInRegistries.ITEM.getKey(kind.drop).toString());
-        int gained = 0, held = 0;
+        int gained = 0, held = 0, stored = 0;
         var add = Pattern.compile("в сумке прибавилось (\\d+) «" + Pattern.quote(drop) + "»").matcher(report);
         while (add.find()) gained += Integer.parseInt(add.group(1));
         var have = Pattern.compile("«" + Pattern.quote(drop) + "» у меня: (\\d+) шт\\.").matcher(report);
         while (have.find()) held = Math.max(held, Integer.parseInt(have.group(1)));
-        return Math.max(gained, held);
+        var bag = Pattern.compile("В сумке: ([^\\n.]*)").matcher(report);
+        while (bag.find()) for (String part : bag.group(1).split(", ")) {
+            int at = part.indexOf(' ');
+            if (at <= 0 || !part.substring(at + 1).equals(drop)) continue;
+            try { stored = Math.max(stored, Integer.parseInt(part.substring(0, at).trim())); }
+            catch (NumberFormatException ignored) { }
+        }
+        return Math.max(gained, Math.max(held, stored));
     }
 }

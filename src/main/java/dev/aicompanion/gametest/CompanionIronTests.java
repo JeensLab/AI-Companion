@@ -103,6 +103,8 @@ public final class CompanionIronTests {
             h.assertTrue(result != null && result.success() && result.message().contains("прибавилось 1 «"), report(companion));
             h.assertTrue(count(companion, Items.RAW_GOLD) == 1 && count(companion, Items.IRON_PICKAXE) == 1 && h.getBlockState(gold).isAir(),
                     "No gold or no iron pickaxe: " + companion.getStoredItemsSummary());
+            for (int x = 20; x <= 22; x++) h.assertTrue(h.getBlockState(new BlockPos(x, 1, 13)).isAir(),
+                    "Iron left in the wall at x=" + x + ": " + report(companion));
         });
     }
 

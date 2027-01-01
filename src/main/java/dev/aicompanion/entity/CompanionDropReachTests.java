@@ -45,4 +45,24 @@ public final class CompanionDropReachTests {
                 "A drop on a frame three above beside him was not collectable by the ore route");
         h.succeed();
     }
+
+    /** An ore in a wall three blocks above his feet is taken by the jump at once: no walk over the open ground before it. */
+    @GameTest(template = "way_high", timeoutTicks = 100)
+    public static void aWallOreThreeAboveTheFeetIsTakenByTheJumpBeforeAnyWalk(GameTestHelper h) {
+        for (int x = 0; x < 64; x++) for (int z = 0; z < 64; z++) for (int y = 0; y <= 8; y++)
+            h.setBlock(new BlockPos(x, y, z), y == 0 ? Blocks.BEDROCK : Blocks.AIR);
+        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(33, y, 32), Blocks.STONE);
+        h.setBlock(new BlockPos(33, 4, 32), Blocks.IRON_ORE);
+        // A platform beside the drop makes the walk's own promise a spot he cannot step up to, so the old order walked first.
+        h.setBlock(new BlockPos(32, 2, 33), Blocks.STONE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 32, 1, 32);
+        BlockPos stand = h.absolutePos(new BlockPos(32, 1, 32));
+        BlockPos broken = h.absolutePos(new BlockPos(33, 4, 32));
+        long walks = CompanionMiningNavigation.walkCells, calls = CompanionMiningNavigation.dropCalls;
+        h.assertTrue(CompanionMiningNavigation.dropTakenForOre(c, broken, stand), "A drop three above beside him was not collectable");
+        h.assertTrue(CompanionMiningNavigation.walkCells == walks && CompanionMiningNavigation.dropCalls == calls,
+                "The jump was checked after a walk: " + (CompanionMiningNavigation.walkCells - walks) + " cells, "
+                        + (CompanionMiningNavigation.dropCalls - calls) + " drop calls");
+        h.succeed();
+    }
 }

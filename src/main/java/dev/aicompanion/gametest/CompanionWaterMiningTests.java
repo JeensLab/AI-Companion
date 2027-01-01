@@ -488,11 +488,16 @@ public final class CompanionWaterMiningTests {
         stuck.getPersistentData().putUUID("aicompanion:harvester", c.getUUID());
         stuck.setDeltaMovement(Vec3.ZERO);
         h.getLevel().addFreshEntity(stuck);
-        h.runAfterDelay(10, () -> h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 6).success(), "Ore order not accepted"));
+        long[] id = {-1};
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 6).success(), "Ore order not accepted");
+            id[0] = c.activeWorkId();
+        });
         h.succeedWhen(() -> {
             h.assertTrue(h.getTick() > 12 && !c.isGatheringTask() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
-            String said = c.getLastTaskResult();
-            h.assertTrue((c.didLastTaskSucceed() ? count(c, Items.RAW_IRON) == 6
+            var result = c.workResult(id[0]);
+            String said = result == null ? c.getLastTaskResult() : result.message();
+            h.assertTrue(result != null && (result.success() ? count(c, Items.RAW_IRON) == 6
                     : count(c, Items.RAW_IRON) == 5 && said.contains("рядом родник, заткнуть нечем")), "Neither six of six nor five with the spring: " + said);
             h.assertTrue(h.getBlockState(new BlockPos(21, 1, 16)).is(Blocks.WATER), "The spring was let out");
         });

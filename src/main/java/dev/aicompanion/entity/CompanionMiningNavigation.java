@@ -136,7 +136,7 @@ final class CompanionMiningNavigation {
 
     /** The same for a group of stands of one ore, with one walk covering a component nobody can get to the drop from. */
     static boolean dropTakenForOre(CompanionEntity owner, BlockPos block, BlockPos stand, Set<BlockPos> dead) {
-        return dropTaken(owner, block, stand, dead) || jumpCollectable(owner.level(), block, stand);
+        return jumpCollectable(owner.level(), block, stand) || dropTaken(owner, block, stand, dead);
     }
 
     /**
@@ -147,8 +147,9 @@ final class CompanionMiningNavigation {
         ServerLevel level = (ServerLevel) owner.level();
         long now = level.getGameTime();
         var work = owner.work;
-        if (work.dropAnswersAt == Long.MIN_VALUE || now - work.dropAnswersAt >= CompanionWork.DROP_ANSWER_TICKS) {
-            work.dropAnswers.clear(); work.dropAnswersAt = now;
+        long changes = work.route.changes();
+        if (work.dropAnswersAt == Long.MIN_VALUE || now - work.dropAnswersAt >= CompanionWork.DROP_ANSWER_TICKS || work.dropAnswersChanges != changes) {
+            work.dropAnswers.clear(); work.dropAnswersAt = now; work.dropAnswersChanges = changes;
         }
         dropCalls++;
         var key = new CompanionWork.DropSpot(block.asLong(), stand.asLong());
@@ -420,7 +421,8 @@ final class CompanionMiningNavigation {
                         && (standable(owner, next) || enterRemoved && next.equals(removed))) { seen.add(next); open.addLast(next); break; }
             }
         }
-        if (dead != null && !cut && open.isEmpty()) dead.addAll(seen);
+        // The drop's walk remembers its failed region even at the boundary of 24 blocks; a climb search keeps its old rule.
+        if (dead != null && (enterRemoved || !cut && open.isEmpty())) dead.addAll(seen);
         return false;
     }
 
