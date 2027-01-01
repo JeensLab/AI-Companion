@@ -194,18 +194,18 @@ public final class CompanionDangerStairsTests {
      * On a mine trip, sound, on his own stairs, six zombies (36 against his 16: a stone sword) on the steps above him: the weighing is silent, there is no retreat and he strikes, as with the
      * setting off; the trip over, he weighs them again and holds off. An alarm sent him up into them (run q457 mobs-10, seed 20261031, dead on the last step).
      */
-    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = TIMEOUT)
+    @GameTest(template = "marathon_cave", batch = "mine_fight", timeoutTicks = TIMEOUT)
     public static void onATripACrowdOnHisStairsAboveHimIsFoughtByTheTripsOwnRules(GameTestHelper h) { crowdOnHisStairs(h, NEAR_FOOT, true); }
 
     /** The same crowd on the steps below him. */
-    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = TIMEOUT)
+    @GameTest(template = "marathon_cave", batch = "mine_fight", timeoutTicks = TIMEOUT)
     public static void onATripACrowdOnHisStairsBelowHimIsFoughtByTheTripsOwnRules(GameTestHelper h) { crowdOnHisStairs(h, HIGH_UP, false); }
 
     /** «Защищай меня» and «атакуй» said in chat on a trip: the request ends the trip, and he obeys as with the setting off (review of 24.12). */
-    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = TIMEOUT)
+    @GameTest(template = "marathon_cave", batch = "mine_fight", timeoutTicks = TIMEOUT)
     public static void aGuardOrderOnATripIsObeyed(GameTestHelper h) { orderOnATrip(h, "companion guard"); }
 
-    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = TIMEOUT)
+    @GameTest(template = "marathon_cave", batch = "mine_fight", timeoutTicks = TIMEOUT)
     public static void anAttackOrderOnATripIsObeyed(GameTestHelper h) { orderOnATrip(h, "companion work hunt_mobs 1 resources"); }
 
     private static void orderOnATrip(GameTestHelper h, String command) {

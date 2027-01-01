@@ -47,7 +47,7 @@ public final class CompanionShaftDetourTests {
     private CompanionShaftDetourTests() { }
 
     /** A cave 29 wide and ten high: the way down is nothing but air under every step for nine steps, and no turn offers any ground. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void crossesAWideCaveLayingTheFloorUnderEachStep(GameTestHelper h) {
         mountain(h);
         carve(h, 10, 38, 4, 13, 4, 22);
@@ -62,7 +62,7 @@ public final class CompanionShaftDetourTests {
     }
 
     /** Lava sits where the next step's floor and both turns' floors would be, hidden in the rock: he opens the step, lays a block over the lava and walks on without burning. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void laysABlockOverLavaUnderTheStairInsteadOfRefusing(GameTestHelper h) {
         mountain(h);
         BlockPos straight = under(12), west = new BlockPos(22, 9, 13), east = new BlockPos(26, 9, 13);
@@ -80,7 +80,7 @@ public final class CompanionShaftDetourTests {
     }
 
     /** Gravel over the head cell of the next step and over the first step along either turn: the turn is taken anyway and the next one after it. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void goesAroundGravelOverTheNextCell(GameTestHelper h) {
         mountain(h);
         for (BlockPos gravel : new BlockPos[]{new BlockPos(24, 13, 12), new BlockPos(22, 13, 13), new BlockPos(26, 13, 13)}) h.setBlock(gravel, Blocks.GRAVEL);
@@ -97,7 +97,7 @@ public final class CompanionShaftDetourTests {
      * Straight on is closed by gravel, the first turn (west, the left on a tie) leads into a pocket with two zombies and is plugged, so the
      * first launch ends. The relaunch must not take west again: east is free.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
     public static void takesAnotherMoveWhenRelaunchedAfterARefusal(GameTestHelper h) {
         mountain(h);
         h.setBlock(new BlockPos(24, 13, 12), Blocks.GRAVEL);
@@ -129,7 +129,7 @@ public final class CompanionShaftDetourTests {
     }
 
     /** The refused moves and forbidden cells survive a save, an old save without them loads as before, the oldest are dropped past the cap, and clear forgets them. */
-    @GameTest(batch = "mine_core", template = "marathon_cave")
+    @GameTest(batch = "mine_climb", template = "marathon_cave")
     public static void mineSiteKeepsRefusedMovesAndForbiddenCellsOverASave(GameTestHelper h) {
         BlockPos entrance = h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER)), stand = entrance.below(3), cell = entrance.offset(3, -5, 2);
         CompanionMineSite site = new CompanionMineSite();
@@ -157,7 +157,7 @@ public final class CompanionShaftDetourTests {
     }
 
     /** A stand whose floor is gone is where the recorded staircase ends, as one whose column is closed. */
-    @GameTest(batch = "mine_core", template = "marathon_cave")
+    @GameTest(batch = "mine_climb", template = "marathon_cave")
     public static void mineSiteIsCutBackAtAStandWithoutAFloor(GameTestHelper h) {
         mountain(h);
         var level = h.getLevel();
@@ -175,7 +175,7 @@ public final class CompanionShaftDetourTests {
     }
 
     /** A turn that needs nothing placed beats one that needs a floor, which beats one whose next step is blocked; a refused or forbidden side is out. */
-    @GameTest(batch = "mine_core", template = "marathon_cave")
+    @GameTest(batch = "mine_climb", template = "marathon_cave")
     public static void turnsAreWeighedByWhatTheyNeedPlaced(GameTestHelper h) {
         mountain(h);
         var level = h.getLevel();
@@ -200,7 +200,7 @@ public final class CompanionShaftDetourTests {
      * Two walls close the entrance cell at the feet's height and he stands on the diagonal beyond them: the move control cannot squeeze
      * between the two corners, the way round them is a few cells of path. The first step must not end the goal as a stuck walk.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void reachesTheEntranceCellRoundACornerThePushCannotPass(GameTestHelper h) {
         mountain(h);
         BlockPos feet = new BlockPos(CENTER, GROUND + 1, CENTER);
@@ -221,7 +221,7 @@ public final class CompanionShaftDetourTests {
     }
 
     /** The entrance end of a deep staircase lies in chunks that are not loaded: the record is not judged there, and a stand that is loaded and shut is still cut. */
-    @GameTest(batch = "mine_core", template = "marathon_cave")
+    @GameTest(batch = "mine_climb", template = "marathon_cave")
     public static void keepsStairsInUnloadedChunksWhenTheRecordIsChecked(GameTestHelper h) {
         mountain(h);
         var level = h.getLevel();
@@ -244,7 +244,7 @@ public final class CompanionShaftDetourTests {
     }
 
     /** Water appears in the cell he is about to dig after the step was checked: a block of his seals it and the mine goes on to the diamond. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void sealsWaterThatFlowedIntoAStepAfterItWasChecked(GameTestHelper h) {
         mountain(h);
         BlockPos stand3 = new BlockPos(CENTER, GROUND + 1 - FLOOD_STEP, CENTER - FLOOD_STEP), ahead = stand3.north(), flood = ahead.above();
@@ -269,7 +269,7 @@ public final class CompanionShaftDetourTests {
     }
 
     /** Eyes under still water on his own stairs, no blocks to seal with and no way to move: the mine restarts after the underwater count, not after the nine minutes of the step. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 3000)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 3000)
     public static void restartsTheMineWhenStuckInWaterOnHisOwnStairs(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -293,7 +293,7 @@ public final class CompanionShaftDetourTests {
     }
 
     /** A two-cell pool he stands in with his eyes under water while he digs on, sealing as needed: that is work, not a stall, and the underwater count never restarts the mine. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void doesNotRestartWhileDiggingOnWithHisEyesUnderWater(GameTestHelper h) {
         mountain(h);
         BlockPos stand3 = new BlockPos(CENTER, GROUND + 1 - 3, CENTER - 3);

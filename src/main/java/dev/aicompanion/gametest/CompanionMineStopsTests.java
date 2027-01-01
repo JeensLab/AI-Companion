@@ -50,7 +50,7 @@ public final class CompanionMineStopsTests {
      * He stands in a closed pit deep under the ground; the record's entrance is far away on the surface and no stairs are left near him,
      * and no spot for a new entrance is in reach. He does not give up with "no place for an entrance": the mine starts again in the pit.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void startsAgainInAPitWhenTheEntranceIsFarAway(GameTestHelper h) {
         mountain(h, true);
         for (int x = PIT - 1; x <= PIT + 1; x++) for (int z = PIT - 1; z <= PIT + 1; z++) for (int y = DEEPSLATE_TOP; y <= DEEPSLATE_TOP + 2; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
@@ -78,7 +78,7 @@ public final class CompanionMineStopsTests {
      * ledge was a few strokes off. He gets out of the water onto the ledge and the mine starts again there.
      * The water is a source whose flow thins to its last cell, where he stands: a deeper pool floats him, and the work goal does not run afloat.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void startsAgainOnTheShoreWhenHeStandsInACaveLake(GameTestHelper h) {
         mountain(h, true);
         BlockPos shallows = h.absolutePos(new BlockPos(PIT, DEEPSLATE_TOP, PIT));
@@ -110,7 +110,7 @@ public final class CompanionMineStopsTests {
      * cells for 6000 ticks, «Дороги к цели и отсюда нет» and «прокапываю новую: ступень 1» in turn: the search for the walk takes a few ticks in a cave,
      * so every step was taken for a way found and the staircase was begun anew. In a cave with no way out (bedrock here) he gives it up and the order ends.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void inAClosedCaveHeDoesNotBeginTheSameStairsForEver(GameTestHelper h) {
         mountain(h, true);
         int floor = DEEPSLATE_TOP + 4, from = CAVE_FROM, to = CAVE_TO;
@@ -153,7 +153,7 @@ public final class CompanionMineStopsTests {
      * The same way out from deep under his stairs: each step goes one up and one aside, so the distance to them does not shrink, yet he comes
      * nearer in height with every step. A climb longer than the bound on idle beginnings is not given up halfway.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void outOfTheWaterHeClimbsToStairsFarAboveHim(GameTestHelper h) {
         mountain(h, true);
         int floor = 3, from = 20;
@@ -192,7 +192,7 @@ public final class CompanionMineStopsTests {
      * every side of his cell refused: the way to the stands is gone and the mine cannot start again at his cell. He goes back to the entrance
      * and begins stairs to a side not tried from it, instead of ending with "could not get back to my stairs".
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void startsAgainFromTheEntranceWhenTheRecordedStandsAreCutOff(GameTestHelper h) {
         mountain(h, true);
         BlockPos pocket = h.absolutePos(new BlockPos(CENTER - POCKET_AT, DEEPSLATE_TOP + 2, CENTER + POCKET_AT));
@@ -226,7 +226,7 @@ public final class CompanionMineStopsTests {
      * cell is no place to stand and no side was found from it: the entrance was far, the walk to it failed, and the order ended five times.
      * He starts the mine again from the open cell beside the post.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void startsAgainBesideAFencePostHeStandsIn(GameTestHelper h) {
         mountain(h, true);
         BlockPos middle = pit(h);
@@ -251,7 +251,7 @@ public final class CompanionMineStopsTests {
      * Runs w1a/descent: he stood at (45.16, 14, -6.17), on the corner of a block that his body only overlapped, with air under the cell of his centre. The floor of
      * that cell is air, so no side was a side to begin stairs to and the goal stopped. A player on the edge of a ledge is on the ledge.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void beginsTheStairsFromTheLedgeHisBodyStandsOn(GameTestHelper h) {
         mountain(h, false);
         for (int x = ENTRANCE_X; x <= START_X; x++) for (int y = CORRIDOR_Y; y <= CORRIDOR_Y + 2; y++) h.setBlock(new BlockPos(x, y, CORRIDOR_Z), Blocks.AIR);
@@ -283,7 +283,7 @@ public final class CompanionMineStopsTests {
      * stood «Не смог дойти до входа в шахту» five times. He digs down out of the ring, the mine begins again below it and reaches the ore;
      * the ring stays shut.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void digsOutOfARingOfHisOwnPlugs(GameTestHelper h) {
         mountain(h, true);
         CompanionEntity c = rig(h);
@@ -311,7 +311,7 @@ public final class CompanionMineStopsTests {
      * cave with every side free to begin stairs to: each step ended «Не смог дойти до входа в шахту» at once. The cap alone stops him, so he gets
      * the one restart past it, here, and the stairs go on.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void startsAgainOnceMoreWhenOnlyTheCapStopsHim(GameTestHelper h) {
         mountain(h, true);
         for (int x = PIT - 1; x <= PIT + 1; x++) for (int z = PIT - 1; z <= PIT + 1; z++) for (int y = DEEPSLATE_TOP; y <= DEEPSLATE_TOP + 2; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
@@ -335,7 +335,7 @@ public final class CompanionMineStopsTests {
     }
 
     /** The dig out was the last restart past the cap: in the same ring again he ends at once, and burns no more restarts. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void doesNotDigOutOnceMoreWhenTheRestartsAreSpent(GameTestHelper h) {
         mountain(h, true);
         CompanionEntity c = rig(h);
@@ -358,7 +358,7 @@ public final class CompanionMineStopsTests {
      * Neither a free side nor a plug of his own tells him he may dig, yet the one restart past the cap is his: he breaks the floor until a
      * side is free and the stairs go on.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void digsOutOfAPitRefusedOnEverySide(GameTestHelper h) {
         mountain(h, true);
         BlockPos middle = pit(h);
@@ -387,7 +387,7 @@ public final class CompanionMineStopsTests {
      * rest two columns off) and one over the right lane (not in sight through the ceiling) lay open and untaken for the whole order. Both
      * have an open face on a cell of his own tunnel: he steps to the right lane, takes them and goes on.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void takesDiamondsOpenBesideTheLaneHeWalks(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -410,7 +410,7 @@ public final class CompanionMineStopsTests {
      * The tunnel is two cells high: a diamond in the ceiling over either lane has its open face on a cell of the advance and is taken. One
      * a cell further out (up and aside) touches no open cell, so it is honestly not seen and stays.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void takesDiamondsInTheCeilingOfBothLanesAndLeavesTheDiagonalOne(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -436,7 +436,7 @@ public final class CompanionMineStopsTests {
      * he had mined out had no slot to fall into: «Сумка полна, добытое некуда класть» five times. He throws the rubble out (real items, in the
      * world) until the diamond fits, and keeps the tools.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
     public static void throwsOutRubbleWhenTheBagIsFullAndADiamondHasNoRoom(GameTestHelper h) {
         mountain(h, true);
         CompanionEntity c = rig(h);
@@ -458,7 +458,7 @@ public final class CompanionMineStopsTests {
      * Runs w1a/void: a cobblestone he cut from the wall fell into a hole nine blocks below him, and the walk to it was the stairs up to the surface and round: the third
      * climb of the run. In the mine such a stone is left where it lies.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void leavesAStoneThatFellFarBelowHimInTheMine(GameTestHelper h) {
         mountain(h, false);
         BlockPos hole = h.absolutePos(new BlockPos(CENTER + HOLE_AT, GROUND - HOLE_DEPTH, CENTER));

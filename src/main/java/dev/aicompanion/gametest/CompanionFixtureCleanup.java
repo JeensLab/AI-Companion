@@ -25,6 +25,14 @@ public final class CompanionFixtureCleanup {
     public static void afterNight(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "autonomy_session")
     public static void afterSessions(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "mine_fight")
+    public static void afterMineFight(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "mine_climb")
+    public static void afterMineClimb(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "mine_dig")
+    public static void afterMineDig(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "mine_kit")
+    public static void afterMineKit(ServerLevel level) { clean(level); }
 
     static void clean(ServerLevel level) {
         if (!(level.getServer() instanceof GameTestServer)) return;

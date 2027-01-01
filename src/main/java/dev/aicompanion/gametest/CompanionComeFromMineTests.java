@@ -49,15 +49,15 @@ public final class CompanionComeFromMineTests {
      * beside, and the walk dug to them through the floor of his last stair. The next stair was two blocks up from there, and he never came out:
      * «Не могу к тебе пройти». The drops are his, and so is the player: the way to them goes round the stairs, then he climbs.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void comesUpHisStairsAfterTakingTheDropsLyingUnderThem(GameTestHelper h) { comesUp(h, false); }
 
     /** The same with stairs he cut up to the surface in a mine begun on the ground: they are in the record as the way above, not as its stands. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void comesUpTheStairsHeCutToTheSurfaceAfterTakingTheDropsLyingUnderThem(GameTestHelper h) { comesUp(h, true); }
 
     /** Ticket 167: «накопай камня» at the foot of his stairs. The floor of the next step is one of the nearest stones there, and it stays: it is his way up. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void stoneOrderedAtTheFootOfHisStairsIsNotTakenFromTheirFloors(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -88,15 +88,15 @@ public final class CompanionComeFromMineTests {
      * Ticket 167: the player is in a cave under the stairs, with no way to him. The self-rescue dug the block under its own feet, the floor of the stair he
      * stood on. He steps aside first and goes down there. Without «Пробивать проход», which would find its own way round the stairs.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void goesDownToThePlayerUnderHisStairsBesideThem(GameTestHelper h) { goesDown(h, true, 3); }
 
     /** The cave is deeper, with more than one block of rock over it: beside the stair he must stand clear of its edge, or he hangs on it over the hole. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void goesDownToThePlayerDeepUnderHisStairsBesideThem(GameTestHelper h) { goesDown(h, true, 6); }
 
     /** The same with nothing to dig on either side of the stair: he still comes, through the floor. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void goesDownToThePlayerThroughTheStairWithNoSideToTake(GameTestHelper h) { goesDown(h, false, 3); }
 
     private static void goesDown(GameTestHelper h, boolean sides, int deep) {
@@ -113,7 +113,7 @@ public final class CompanionComeFromMineTests {
     }
 
     /** The player in a pocket behind the stairs, level with him: the block between is the floor of the next stair up. He may fail to come, the stairs stay whole. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void calledFromBehindHisStairsHeLeavesTheirFloorsAlone(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -124,7 +124,7 @@ public final class CompanionComeFromMineTests {
     }
 
     /** Shut in right under his own stairs and called from the surface: the block over his head is their floor, the way up is cut beside or under it. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void shutInUnderHisStairsHeCutsHisWayUpPastThem(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -135,7 +135,7 @@ public final class CompanionComeFromMineTests {
     }
 
     /** Shut in under his stairs and following the player, who stands on the next one down: no way past them leads nearer, so the floor over his head goes in the end. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = SOON, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = SOON, skyAccess = true)
     public static void shutInUnderHisStairsBesideThePlayerHeGetsOut(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);

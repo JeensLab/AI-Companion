@@ -24,7 +24,7 @@ public final class CompanionMineSpiderTests {
     private CompanionMineSpiderTests() { }
 
     /** A spider on the light is neutral and no target of his: standing beside him at the start of an order it must not hold him with the sword in his hand. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = SETTLED_BY + 20)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = SETTLED_BY + 20)
     public static void aSpiderThatLeavesHimAloneDoesNotHoldTheMine(GameTestHelper h) {
         mountain(h, true);
         CompanionEntity c = rig(h);

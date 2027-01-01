@@ -71,7 +71,7 @@ public final class CompanionMineWayUpTests {
      * A cell of the tunnel he walks back along holds his own cobblestone, a seal he laid against a pool beside it (water/2 of seed 314159: the walk by hand
      * leaves such a block alone): it is dug out on the spot and the stairs are climbed, no new ones cut.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void climbsHisOwnStairsPastHisOwnBlockInTheWay(GameTestHelper h) {
         CompanionEntity c = mine(h);
         CompanionMineSite site = c.mineSite();
@@ -92,7 +92,7 @@ public final class CompanionMineWayUpTests {
     }
 
     /** The mine is started again where the tunnel ends; the stairs and the tunnel are still the record of the way up, and he climbs them without cutting. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void aMineRestartedBelowKeepsTheOldStairsAsTheWayUp(GameTestHelper h) {
         CompanionEntity c = mine(h);
         CompanionMineSite site = c.mineSite();
@@ -116,7 +116,7 @@ public final class CompanionMineWayUpTests {
      * Runs of 07.11: the tunnels were dug until «кирок нет» and the climb began with none, so a lost stair meant a staircase dug with nothing. One stone pickaxe and nothing
      * to make another of, at the foot of the stairs: the tunnel is not dug with it, and he climbs while he can still dig, the pickaxe whole.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
     public static void turnsBackWhileAPickaxeIsLeftForTheWayUp(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -143,7 +143,7 @@ public final class CompanionMineWayUpTests {
      * solid rock. No walk, plug or rescue crosses that gap, and the climb ended «Своя лестница перекрыта» with a diamond in the bag. His old stairs do not lead up
      * from here, so a staircase of his own is the way up, as for a lost one.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void cutsNewStairsWhenTheGapToHisOldStairsCannotBeCrossed(GameTestHelper h) {
         mountain(h, false);
         BlockPos stand = h.absolutePos(new BlockPos(CENTER + DEEP_EAST, DEEP_FEET, CENTER));
@@ -175,7 +175,7 @@ public final class CompanionMineWayUpTests {
      * near gap for the far one out of a pit, cut a staircase from a hundred blocks down, and the pickaxes ran out at height 36. A few steps up to the foot
      * are the way: he cuts them and walks his old stairs to the surface, no staircase to the surface cut. No rescue crosses the gap here, its rock forbidden.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void cutsAShortStaircaseUpToHisOldStairsJustOverThePit(GameTestHelper h) {
         shortStairsOutOfThePit(h, foot -> foot.below(UNDER_FOOT).relative(Direction.NORTH, UNDER_FOOT));
     }
@@ -184,7 +184,7 @@ public final class CompanionMineWayUpTests {
      * As above, the pit straight under the foot (review of the short staircase: its steps up toward the foot cut the floor of the foot and of the step over
      * it, and the walk up the old stairs found a hole): the steps go round the floors of his stairs.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void cutsAShortStaircaseUpToHisOldStairsStraightOverThePit(GameTestHelper h) {
         shortStairsOutOfThePit(h, foot -> foot.below(UNDER_FOOT));
     }
@@ -224,7 +224,7 @@ public final class CompanionMineWayUpTests {
      * A pit far off his old stairs, no short staircase in reach: the staircase he cuts up to the surface is the way up in the record in place of the old
      * stairs across the gap. Kept before them, the way down from the surface went down the old stairs, and from their foot across the rock to the pit.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void theStaircaseOutOfAPitTakesThePlaceOfTheOldStairsInTheRecord(GameTestHelper h) {
         CompanionEntity c = mine(h, 0);
         CompanionMineSite site = c.mineSite();
@@ -279,7 +279,7 @@ public final class CompanionMineWayUpTests {
      * the tunnel at the foot was dug with the iron one down to the wear kept for ore; the staircase cut up out of the pit wore it out at height 38, and he stood
      * there with no pickaxe: «путь наверх закрыт». The iron pickaxe keeps the wear of that staircase as well, so he turns back while it can still cut him out.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void keepsTheWearForTheStairsOutOfAPit(GameTestHelper h) {
         // The record is not checked whole here: the route search toward the far entrance takes him down the tunnel, and the staircase is begun from its end.
         outOfThePit(h, pitMine(h), PIT_TUNNEL, false);
@@ -289,7 +289,7 @@ public final class CompanionMineWayUpTests {
      * As above, the mine started again once more at the end of the pit's tunnel (a change of way, lost stairs by a tunnel cell): the way up of the new record
      * begins with the tunnel and the stairs of the pit beside him, and the gap to the surface lies beyond the pit's entrance.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void keepsTheWearForTheStairsOutOfAPitStartedAgainInside(GameTestHelper h) {
         CompanionEntity c = pitMine(h);
         CompanionMineSite site = c.mineSite();
@@ -304,7 +304,7 @@ public final class CompanionMineWayUpTests {
      * As above, started again three blocks off the end of the tunnel, by a passage to it: a restart takes its way up from a cell that near, and the climb
      * walks there; it is no gap to reserve a staircase for, or the iron pickaxe would never dig the rock.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void keepsTheWearForTheStairsOutOfAPitStartedAgainBesideIt(GameTestHelper h) {
         CompanionEntity c = pitMine(h);
         CompanionMineSite site = c.mineSite();
@@ -325,7 +325,7 @@ public final class CompanionMineWayUpTests {
      * The same pit with one stone pickaxe and an iron one too worn to cut the staircase up from it: the iron pickaxe is no way up from here, so the stone one
      * is the last and the tunnel is not dug with it. Counted as a way up, the iron pickaxe let the stone one go on the tunnel, and its wear could not cut the stairs.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void aWornIronPickaxeIsNoWayUpFromAPit(GameTestHelper h) {
         CompanionEntity c = pitMine(h);
         c.setItem(0, new ItemStack(Items.STONE_PICKAXE));

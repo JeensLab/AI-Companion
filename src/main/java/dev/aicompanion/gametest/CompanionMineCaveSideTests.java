@@ -42,7 +42,7 @@ public final class CompanionMineCaveSideTests {
      * a block from his stairs. The cell is no cell of the cave air and no open cell of his mine, yet it is on the cave side: the plugging
      * starts only once he is back on his side of the breach, and he digs on to the diamond in the tunnel.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void walksOnFromAFencePostBeforeThePlugGoesIn(GameTestHelper h) {
         mountain(h, false);
         for (int x = STRIP_X0; x <= STRIP_X1; x++) h.setBlock(new BlockPos(x, DIAMOND_FEET - 1, STRIP_Z), Blocks.DEEPSLATE_DIAMOND_ORE);

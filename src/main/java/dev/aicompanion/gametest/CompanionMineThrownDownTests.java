@@ -40,7 +40,7 @@ public final class CompanionMineThrownDownTests {
      * is then two steps up, over a jump: he pushed into the step for twenty ticks, and thrown down again on the way round it for a hundred,
      * and then gave the climb up and stayed on the stairs. The zombie that sends him off stands far below and does not walk.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void thrownBackDownAStepOnTheRetreatHeClimbsOnFromWhereHeLanded(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);

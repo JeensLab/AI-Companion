@@ -39,13 +39,13 @@ public final class CompanionNicheTests {
     private CompanionNicheTests() { }
 
     /** Stone, planks for a bench, raw iron and coal in the bag, a pickaxe in hand: the furnace is made at a bench set in one niche and set down in another. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = 2400)
     public static void aBenchAndAFurnaceGoIntoNichesCutInTheWallsOfAOneWideStair(GameTestHelper h) {
         niches(h, false);
     }
 
     /** The same with a floor torch in the very cell he stands in (the furnace at 307 62 -5, series seed 314159): a torch on his own floor holds up no wall block. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = 2400)
     public static void aFloorTorchInHisOwnCellDoesNotStopTheNiche(GameTestHelper h) {
         niches(h, true);
     }
@@ -71,25 +71,25 @@ public final class CompanionNicheTests {
     }
 
     /** Water behind both walls: nothing is cut, the bench is refused as before, and the planks are kept. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = 2400)
     public static void noNicheIsCutWhereWaterLiesBehindTheWall(GameTestHelper h) {
         refused(h, true, true, (c, stairs) -> { });
     }
 
     /** No pickaxe: rock is not taken by hand, so the walls stay and the refusal stays. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = 2400)
     public static void noNicheIsCutInStoneWithBareHands(GameTestHelper h) {
         refused(h, false, false, (c, stairs) -> { });
     }
 
     /** The «Пробивать проход» switch is off: he cuts no wall for a block either. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = 2400)
     public static void noNicheIsCutWithTheDigThroughSwitchOff(GameTestHelper h) {
         refused(h, true, false, (c, stairs) -> c.setDigThrough(false));
     }
 
     /** A corridor far from the mine on record (a wall of a base, the Nether): its wall is no niche. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = 2400)
     public static void noNicheIsCutInAWallFarFromTheMineOnRecord(GameTestHelper h) {
         refused(h, true, false, (c, stairs) -> {
             c.mineSite().clear();
@@ -98,7 +98,7 @@ public final class CompanionNicheTests {
     }
 
     /** No room in the bag for the stone of the niche: it is not cut (the rock would lie in the niche and the cell would be refused). */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = 2400)
     public static void noNicheIsCutWithAFullBag(GameTestHelper h) {
         refused(h, true, false, (c, stairs) -> {
             c.setItem(1, new ItemStack(Items.COBBLESTONE, 64));
@@ -110,19 +110,19 @@ public final class CompanionNicheTests {
      * Expedition, no stone pickaxe (an iron one with wear to spare, stone, sticks, planks in the bag), the steps above him lit by floor torches so
      * that no cell is free for a bench: the pickaxe is made at once at a bench set in a niche cut in the wall, before any step is dug deeper.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = 2400)
     public static void aBenchForAStonePickaxeInAnExpeditionGoesIntoANiche(GameTestHelper h) {
         expedition(h, 0);
     }
 
     /** The same with eight blocks left in the iron pickaxe, as in the run (307 60 -4, 242 of 250): the niche takes two of them, the stone pickaxe then spares the rest. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = 2400)
     public static void aNearlyWornIronPickaxeStillCutsTheNicheForAStoneOne(GameTestHelper h) {
         expedition(h, WORN_IN_THE_RUN);
     }
 
     /** Worn down to what the diamonds themselves take: no niche is cut with it, and not a point of its wear is spent. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 600)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = 600)
     public static void anIronPickaxeAtItsReserveIsNotWornForAnExpeditionNiche(GameTestHelper h) {
         expedition(h, new ItemStack(Items.IRON_PICKAXE).getMaxDamage() - 5);
     }

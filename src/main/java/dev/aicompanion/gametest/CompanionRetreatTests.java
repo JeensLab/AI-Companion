@@ -60,11 +60,11 @@ public final class CompanionRetreatTests {
     private static final BlockPos BREACH_FEET = new BlockPos(25, DIAMOND_FEET, 3), BREACH_HEAD = BREACH_FEET.above();
 
     /** Four zombies in a dark chamber and no sword in the bag: the breach is sealed, he climbs his stairs, plugs the first step behind him, recovers at the entrance and says so. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void retreatsUpHisStairsFromACrowdedCaveAndRecovers(GameTestHelper h) { crowdedCave(h, false); }
 
     /** The same crowd with a sword in the bag and health to spare: he does not climb, fights what comes at him, seals the breach and takes the diamond. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void fightsACrowdedCaveWithTheSwordInsteadOfClimbing(GameTestHelper h) { crowdedCave(h, true); }
 
     /** The ore lies only in a strip north of the foot of the stairs, and a chamber with four zombies stands beside the tunnel to it. */
@@ -117,7 +117,7 @@ public final class CompanionRetreatTests {
      * (the fight gave it and the leash dropped it within one tick, so the melee goal began anew every tick). The zombie is killed in twenty
      * seconds, and from his first blow to its death it is his target at the end of every tick but two.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieThatComesForHimOnTheSurfaceFarFromThePlayerIsFought(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -147,7 +147,7 @@ public final class CompanionRetreatTests {
      * Left a plug on the first step (as after a retreat) and is back at the entrance: the next step takes his own plug out, walks
      * down the same stairs to the tunnel and opens nothing outside the tunnel on the way.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
     public static void nextStepRemovesHisPlugAndGoesBackDown(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -192,7 +192,7 @@ public final class CompanionRetreatTests {
      * Low health at the face of the tunnel and nothing to eat: he goes back along the tunnel and up the stairs, closes the first step behind
      * him with a plug and rests at the entrance until he is fit; the order ends as a retreat, said so.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
     public static void lowHealthSendsHimUpBehindAPlugAndTheRestEndsTheOrder(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -223,7 +223,7 @@ public final class CompanionRetreatTests {
      * Wounded with a mob after him far from his way (eight cells beyond the end of the tunnel in an open corridor): he walks back to his tunnel
      * and goes up by it instead of resting where he stands.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
     public static void farFromHisWayAMobOnHimSendsHimBackToIt(GameTestHelper h) { farFromHisWay(h, false); }
 
     /**
@@ -231,7 +231,7 @@ public final class CompanionRetreatTests {
      * rest where he stands is to rest under its arrows; he walks back to his tunnel and goes up by it (the blow is dealt by the test: an arrow
      * of its own misses too often for a test, and two of them would end him on the way, so it has no bow).
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
     public static void farFromHisWayASkeletonThatHasHitHimSendsHimBackToIt(GameTestHelper h) { farFromHisWay(h, true); }
 
     private static void farFromHisWay(GameTestHelper h, boolean shooter) {
@@ -272,18 +272,18 @@ public final class CompanionRetreatTests {
      * sees him its arrow hits him. The retreat goes for no foe out of his reach, so he goes out of its sight, behind the wall two blocks off,
      * and rests on there.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
     public static void shotWhileHeRestsAfterTheRetreatHeGoesBehindAWall(GameTestHelper h) { shotAtRest(h, true, false); }
 
     /**
      * The same with no wall and he a step down his stairs. Past the plug the next step would hide him, but that is the mine he has shut himself out of
      * (ticket 159): he goes for the skeleton, as anywhere off a trip.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
     public static void shotWhileHeRestsInTheOpenHeGoesForTheSkeleton(GameTestHelper h) { shotAtRest(h, false, false); }
 
     /** The same with the skeleton under the plug, on the third step of his closed stairs, and he walled in at their head: he does not go down to it (ticket 159). */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
     public static void shotFromTheStairsHeHasClosedHeDoesNotGoDownThem(GameTestHelper h) { shotAtRest(h, false, true); }
 
     private static void shotAtRest(GameTestHelper h, boolean wall, boolean under) {

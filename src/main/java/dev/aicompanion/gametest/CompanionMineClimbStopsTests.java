@@ -56,7 +56,7 @@ public final class CompanionMineClimbStopsTests {
      * left of his stairs in the record: five steps in a row ended «Я под землёй, а своей лестницы рядом нет» at the same spot. He goes
      * up the way he came, begins stairs again on the surface, and the order reaches the ore.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void climbsOutWhenTheRestartsAreSpentAndEverySideIsRefused(GameTestHelper h) {
         mountain(h, true);
         CompanionEntity c = rig(h);
@@ -82,7 +82,7 @@ public final class CompanionMineClimbStopsTests {
      * restarts spent. «Копать нечем, поднялся за припасами» was said five times by a man who never left the bottom. He really goes up his
      * old way to the surface; given a pickaxe there, the next order reaches the ore.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void climbsToTheSurfaceForSuppliesWhenThereIsNoPickaxe(GameTestHelper h) {
         mountain(h, true);
         CompanionEntity c = rig(h);
@@ -124,7 +124,7 @@ public final class CompanionMineClimbStopsTests {
      * «застрял на ходу» five times. The plug is looked for when the push stalls, he walks the stairs up to it cell by cell, takes it out with the iron
      * pickaxe and goes on to the surface.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void climbsUpTheStairsToAPlugOfHisOwnThatIsFarFromHim(GameTestHelper h) {
         BlockPos[] plug = {null};
         climbAboveAGap(h, (c, stairs) -> {
@@ -141,7 +141,7 @@ public final class CompanionMineClimbStopsTests {
      * forgotten by the record since (it keeps sixteen). The walk pushed at the wall and said «застрял на ходу» five times. With no pickaxe at all the
      * cobblestone comes out by hand, slowly, as a real block, and he goes up.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void climbsThroughAWallOfHisOwnBlocksByHandWhenHeHasNoPickaxe(GameTestHelper h) {
         BlockPos[] wall = {null};
         climbAboveAGap(h, (c, stairs) -> {
@@ -158,7 +158,7 @@ public final class CompanionMineClimbStopsTests {
      * the stairs, was counted lost: in water he bobs and is never on the ground, and a cell is entered only on the ground. The cell he stands in,
      * with a block of water at its feet, counts as reached, and the climb goes on from it.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void climbsOutOfOneBlockOfWaterAtTheBottomOfHisStairs(GameTestHelper h) {
         climbAboveAGap(h, (c, stairs) -> h.getLevel().setBlock(stairs.get(GAP_AT), Blocks.WATER.defaultBlockState(), 2 | 16), true, false, c -> { });
     }
@@ -168,13 +168,13 @@ public final class CompanionMineClimbStopsTests {
      * his own): no walk over firm floor joins the two ends, and «Подняться не вышло: путь наверх закрыт» was said every twenty ticks to the end of
      * the clock. With blocks in the bag he lays the floor under the cells of the gap as he goes and reaches the surface.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void laysAFloorAcrossAGapOfAirInTheWayUp(GameTestHelper h) {
         climbAboveAGap(h, (c, stairs) -> airUnder(h, stairs), true, true, c -> { });
     }
 
     /** The same gap with no block to lay and no pickaxe to cut a way round it: the climb ends once, said as it is, and he stays where he is. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void endsTheClimbOnceWhenAGapOfAirHasNoBlockToBridgeIt(GameTestHelper h) {
         climbAboveAGap(h, (c, stairs) -> {
             c.setItem(1, ItemStack.EMPTY);
@@ -183,7 +183,7 @@ public final class CompanionMineClimbStopsTests {
     }
 
     /** With the iron pickaxe in the bag the want of blocks is no end (ticket 187): he cuts his way round the gap through the rock beside it. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void cutsHisWayRoundAGapOfAirWithNoBlockToBridgeIt(GameTestHelper h) {
         climbAboveAGap(h, (c, stairs) -> airUnder(h, stairs), false, true, true, c -> { });
     }
@@ -194,7 +194,7 @@ public final class CompanionMineClimbStopsTests {
      * in turn, for 6000 ticks, with «Убираю свой блок с лестницы» as the last thing said. With three floors or more gone he lays them again, as with
      * fewer, and reaches the surface.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = CRATER_TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = CRATER_TIMEOUT, skyAccess = true)
     public static void climbsAcrossACraterWithHisOwnBlocksHangingOverIt(GameTestHelper h) {
         climbAboveAGap(h, (c, stairs) -> {
             int floor = stairs.get(GAP_AT).getY() - 1;
@@ -212,7 +212,7 @@ public final class CompanionMineClimbStopsTests {
      * back for one block of the plug, went up them again for the next one, four times over, and the climb ran out of time halfway. The walk through his
      * plugs is taken from the start and on past each block he takes out: the dead end is never climbed.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void climbsOutThroughHisPlugWithoutGoingUpADeadEndAndBack(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -244,7 +244,7 @@ public final class CompanionMineClimbStopsTests {
     }
 
     /** A seal of his under lava across his old tunnel and an open way he dug round it: he goes round, and the seal stays. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void goesRoundHisSealUnderLavaByTheOpenWay(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -269,7 +269,7 @@ public final class CompanionMineClimbStopsTests {
      * The mine begun again under the ground, a plug of his on the only way, and after it is out the short way on shuts: the walk over his
      * cells sticks, and the route search takes the way round. No new staircase is cut for it.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void goesRoundWhenTheWayShutsPastHisPlug(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -304,7 +304,7 @@ public final class CompanionMineClimbStopsTests {
      * Past a dry plug of his, a seal under lava on the short way and a way round with water in its floor, which the walk over firm cells does not
      * see: the route search takes it, and the seal stays.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void leavesASealUnderLavaWhenTheWayRoundIsWet(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -386,7 +386,7 @@ public final class CompanionMineClimbStopsTests {
      * stone pickaxes broke in the step he dug tunnels with the iron one, down to its reserve, and had nothing left for the gap on the way up. With the way up
      * in the record the iron pickaxe is kept for ore and he goes up for supplies.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void keepsTheIronPickaxeForOreWhenTheRecordHasAWayUp(GameTestHelper h) {
         mountain(h, true);
         CompanionEntity c = rig(h);
@@ -418,7 +418,7 @@ public final class CompanionMineClimbStopsTests {
      * pickaxe and no wood to make one, the iron pickaxe whole. The plug is rock: «Свою пробку на лестнице убрать не смог (нет подходящей кирки)»
      * ended the order five times. He takes it out with the iron pickaxe, as he does any rock in his way, and goes on to the ore.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void takesOutHisPlugAtTheEntranceWithTheIronPickaxeWhenNoStonePickaxeIsLeft(GameTestHelper h) {
         mountain(h, true);
         CompanionEntity c = rig(h);
@@ -441,7 +441,7 @@ public final class CompanionMineClimbStopsTests {
      * Run m8b/mobs (seed 20261102): the iron pickaxe worn to its reserve of sixty, no stone pickaxe and no sticks, and a diamond lying open a few
      * blocks off behind the rock. The reserve is for ore, and this is the ore: he digs the rock with the last wear instead of going up.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void spendsTheIronPickaxeOnRockForADiamondInSight(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -473,7 +473,7 @@ public final class CompanionMineClimbStopsTests {
      * and every side of his own cell is shut: the step ended «Не смог дойти до входа в шахту» twice, and the goal with it. He begins the
      * mine at another spot of the surface instead.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void startsElsewhereWhenTheEntranceCannotBeWalkedTo(GameTestHelper h) {
         mountain(h, true);
         CompanionEntity c = rig(h);
@@ -500,7 +500,7 @@ public final class CompanionMineClimbStopsTests {
      * a cave, 38 blocks above its floor) and the straight push walked him off it: dead of the fall at the start of the order. Here the cell is four
      * blocks across a gap in a hall; he stays on his shelf.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = LEDGE_WATCH + 40)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = LEDGE_WATCH + 40)
     public static void doesNotPushOffHisShelfTowardsAStairsCellAcrossAGap(GameTestHelper h) {
         openHall(h);
         BlockPos shelf = h.absolutePos(new BlockPos(SHELF_AT, SHELF_Y, HALL_MID)), pillar = h.absolutePos(new BlockPos(SHELF_AT + GAP, SHELF_Y, HALL_MID));
@@ -525,7 +525,7 @@ public final class CompanionMineClimbStopsTests {
      * The hall of run h2d-s314159/void-4: the cell he is pushed to is two steps up and two blocks aside, its floor and the block before it higher
      * than his feet. That is no ground on the way but a wall: the straight push slid him along it off the side of his step. He goes round, up the steps.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = LEDGE_WATCH + 40)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = LEDGE_WATCH + 40)
     public static void goesRoundUpTheStepsAndIsNotPushedAlongTheWallOffTheSideOfHisStep(GameTestHelper h) {
         openHall(h);
         BlockPos step = h.absolutePos(new BlockPos(HALL_MID, SHELF_Y - 3, HALL_MID)), up = step.offset(-2, 3, -2);

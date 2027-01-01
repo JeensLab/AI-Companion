@@ -70,7 +70,7 @@ public final class CompanionMineClimbOutTests {
     private CompanionMineClimbOutTests() { }
 
     /** The pit, the record and a bag of a pickaxe with wear to spare: he cuts his way through the rock and the roof, and walks to the surface. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void cutsHisWayOutOfARoofedPitWhenTheRecordHasNoWayUp(GameTestHelper h) {
         CompanionEntity c = roofedPit(h, false);
         BlockPos stand = c.mineSite().stands().get(0);
@@ -89,7 +89,7 @@ public final class CompanionMineClimbOutTests {
      * bottom of the slot of his own stairs, with no walk out of it; the stairs end at the first step he walks out of onto the land, a block
      * under it, not in the slot and not on at the entrance.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void cutsAStaircaseToTheSurfaceWhenTheWayAboveIsShutByRock(GameTestHelper h) {
         CompanionEntity c = deepPit(h);
         BlockPos stand = c.mineSite().stands().get(0);
@@ -102,7 +102,7 @@ public final class CompanionMineClimbOutTests {
     }
 
     /** Game of 30.12, on the way to the dragon: a moss block over his head at the wall of a lush cave, and the climb and the whole goal ended there. What lines caves is cut like rock. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void cutsUpThroughWhatLinesTheCaves(GameTestHelper h) {
         CompanionEntity c = deepPit(h);
         var lining = List.of(Blocks.MOSS_BLOCK, Blocks.CLAY, Blocks.DRIPSTONE_BLOCK, Blocks.CALCITE, Blocks.SMOOTH_BASALT);
@@ -112,7 +112,7 @@ public final class CompanionMineClimbOutTests {
     }
 
     /** The first staircase runs into a pocket of bedrock, shut over his head and on three sides: he goes back a step and cuts another way. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void goesBackAStepOutOfADeadEnd(GameTestHelper h) {
         CompanionEntity c = deepPit(h);
         BlockPos end = rel(h, c.mineSite().stands().get(0)).offset(DEAD_END);
@@ -135,7 +135,7 @@ public final class CompanionMineClimbOutTests {
      * Runs descent and void of seed 7 (07.11): a pocket of an aquifer, water over the rock of every column round him, so no step up may be
      * cut, and «путь наверх закрыт» with the diamonds in his bag. The way is level first, out from under the water, and up from there.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void tunnelsLevelOutFromUnderALakeBeforeCuttingUp(GameTestHelper h) {
         CompanionEntity c = underLake(h);
         BlockPos stand = c.mineSite().stands().get(0);
@@ -144,7 +144,7 @@ public final class CompanionMineClimbOutTests {
     }
 
     /** The same pit in bedrock: no cut gets anywhere, the climb ends once, said as it is, and he is still down there. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void endsTheClimbOnceWhenThePitCannotBeCutOutOf(GameTestHelper h) {
         CompanionEntity c = roofedPit(h, true);
         BlockPos stand = c.mineSite().stands().get(0);
@@ -160,7 +160,7 @@ public final class CompanionMineClimbOutTests {
      * went on to a cell of his old stairs below him; the self-rescue dug him down into a pit of his own, and from there no tree was in reach. Open
      * ground under the sky is the surface whatever the height of the entrance: the climb ends where he stands.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void endsTheClimbOnOpenGroundBelowTheEntrance(GameTestHelper h) {
         BlockPos stand = lowered(h, CENTER + TERRACE_FROM, SIZE - 2);
         CompanionEntity c = lost(h, stand);
@@ -173,7 +173,7 @@ public final class CompanionMineClimbOutTests {
      * below the entrance, open ground to its eye, and ended there; the walk to the player went on through the caves under him and ended «Не могу к тебе пройти»
      * five times over. Open ground that deep is no surface: the climb goes on out of it, up to the height of the entrance.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void goesOnUpFromOpenGroundFarBelowTheEntrance(GameTestHelper h) {
         BlockPos stand = lowered(h, CENTER + TERRACE_FROM, SIZE - 2, DEEP_TERRACE_DEPTH);
         CompanionEntity c = lost(h, stand);
@@ -182,7 +182,7 @@ public final class CompanionMineClimbOutTests {
     }
 
     /** The floor of a trench three wide is under the sky too, but walled on both sides: no surface to fetch wood on, so the climb goes on out of it. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void goesOnOutOfATrenchUnderTheSky(GameTestHelper h) {
         BlockPos stand = lowered(h, CENTER + TRENCH_EAST - 1, CENTER + TRENCH_EAST + 1);
         CompanionEntity c = lost(h, stand);
@@ -194,7 +194,7 @@ public final class CompanionMineClimbOutTests {
      * Review of 21.11: a cave under the rock with one hole in its roof right over him. He is under the sky, and the air of the cave round him is no
      * ground under it: no surface to fetch wood on, so the climb goes on out.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void goesOnOutOfACaveUnderAHoleInItsRoof(GameTestHelper h) {
         mountain(h, false);
         BlockPos stand = new BlockPos(CENTER + TRENCH_EAST, GROUND - CAVE_BELOW, CENTER);
@@ -209,7 +209,7 @@ public final class CompanionMineClimbOutTests {
      * Run s1a/void-2: the record has a gap below the upper stairs. The only walk across it is a corridor and a ramp to the surface, over the ground and down
      * the stairs. Once out on the surface the climb has done its work: he must not go back down the stairs for the cell beyond the gap, to walk up them again.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void aClimbAcrossAGapEndsOnTheSurfaceItReaches(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -242,7 +242,7 @@ public final class CompanionMineClimbOutTests {
      * crosses it, and the bag has a pickaxe and no block: he stood on «в пути наверх нет пола, а блоков, чтобы его настелить, нет». A player cuts stone from the wall
      * of the corridor and lays the floor with it.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void cutsStoneFromTheWallToLayTheFloorOfTheWayUp(GameTestHelper h) {
         mountain(h, false);
         for (int x = ENTRANCE_X; x <= START_X; x++) for (int y = CORRIDOR_Y; y <= CORRIDOR_Y + 2; y++) h.setBlock(new BlockPos(x, y, CORRIDOR_Z), Blocks.AIR);
@@ -269,11 +269,11 @@ public final class CompanionMineClimbOutTests {
      * an iron pickaxe in the bag but not one block. The floors to the foot had nothing to be laid of, no stone was to be cut where he stood (air round him, a crack
      * behind the wall, feet and head), and every order ended at once: «в пути наверх нет пола, а блоков, чтобы его настелить, нет». The wall is rock: he cuts a few steps up to the foot.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void cutsStepsToHisOldStairsOutOfACaveWithNoBlockInTheBag(GameTestHelper h) { outOfTheCave(h, CENTER, NEAR_PASSAGE, TO_WAY, NEW_STAIRS); }
 
     /** As above, his old stairs at the far end of a long passage, no short staircase in reach of them: he cuts one up to the surface. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void cutsAStaircaseToTheSurfaceOutOfACaveWithNoBlockInTheBag(GameTestHelper h) { outOfTheCave(h, FAR_STAIRS_X, FAR_PASSAGE, NEW_STAIRS, TO_WAY); }
 
     /** The climb out of the cave with no block in the bag: on the surface, by the staircase said as {@code way} and not by the one said as {@code other}. */
@@ -312,7 +312,7 @@ public final class CompanionMineClimbOutTests {
      * remembered as one with no way up, and at the second repeat of a stop the way due, up whatever it takes, was refused by that alone, in every place of the mine,
      * order after order. Here the climb was closed for want of a pickaxe, and he has been given one since: he climbs and gets out.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void theSecondRepeatOfAStopClimbsThoughAClimbBeforeItEndedClosed(GameTestHelper h) {
         CompanionEntity c = roofedPit(h, false);
         int surface = h.absolutePos(new BlockPos(0, GROUND + 1 - SURFACE_MARGIN, 0)).getY();
@@ -327,7 +327,7 @@ public final class CompanionMineClimbOutTests {
     }
 
     /** The guard beside it: after the same closed climb want of light is no reason to walk up into the same trap again, he digs on in the dark. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void wantOfLightDoesNotClimbAfterAClimbThatEndedClosed(GameTestHelper h) {
         CompanionEntity c = roofedPit(h, false);
         int up = c.getBlockY() + NO_CLIMB;
@@ -338,7 +338,7 @@ public final class CompanionMineClimbOutTests {
     }
 
     /** Nor is a stop that came for the first time: with every side refused and the restarts spent the order ends where he stands. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void aFirstStopDoesNotClimbAfterAClimbThatEndedClosed(GameTestHelper h) {
         CompanionEntity c = roofedPit(h, false);
         int up = c.getBlockY() + NO_CLIMB;
@@ -393,7 +393,7 @@ public final class CompanionMineClimbOutTests {
     }
 
     /** Run u1a/void-4: the only pickaxe left is the iron one, its wear below what is kept for ore: the way out is worth more than the ore, and rock is cut with it. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void cutsHisWayOutWithTheWornIronPickaxeWhenItIsTheLastHeHas(GameTestHelper h) {
         CompanionEntity c = roofedPit(h, false);
         c.getItem(1).setDamageValue(IRON_WORN);

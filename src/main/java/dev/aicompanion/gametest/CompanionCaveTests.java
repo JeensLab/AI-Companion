@@ -68,7 +68,7 @@ public final class CompanionCaveTests {
      * A lit cave without mobs, one diamond in its floor and none in the tunnel: he walks in, takes it, and leaves the wall between
      * the cave and his mine closed again. He does not wander further than 16 blocks from the breach down a long passage.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void exploresASafeLitCaveTakesTheDiamondAndSealsTheBreach(GameTestHelper h) {
         Set<BlockPos> cave = build(h, false, true, true);
         CompanionEntity c = rig(h);
@@ -94,7 +94,7 @@ public final class CompanionCaveTests {
      * in the facts, so it is no safe cave to look over (runs tbr4, tbr5 of 314159/void-4: dead in such a cave). He seals the breach without
      * setting foot in it and digs on to the diamond in the tunnel.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCaveTooBigToJudgeIsSealedNotLookedOver(GameTestHelper h) {
         Set<BlockPos> cave = build(h, true, false, true);
         for (int x = CHAMBER_X0; x <= HALL_X1; x++) for (int z = CHAMBER_Z0; z <= HALL_Z1; z++) for (int y = DIAMOND_FEET; y <= HALL_TOP; y++) {
@@ -122,7 +122,7 @@ public final class CompanionCaveTests {
      * A dark chamber with a shaft up to the sky, a ravine deep under his entrance: the air open above is no outside there but a cave
      * (Oleg 05.12; seed 20261031 died in such a ravine, left open). He plugs the breach without setting foot in it and digs on to the diamond.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aRavineOpenToTheSkyIsSealedLikeACave(GameTestHelper h) {
         Set<BlockPos> cave = build(h, true, false, false);
         for (int y = DIAMOND_FEET + 3; y <= GROUND; y++) for (int x = CHAMBER_X0; x <= CHAMBER_X0 + 1; x++) for (int z = CHAMBER_Z0; z <= CHAMBER_Z0 + 1; z++) {
@@ -147,7 +147,7 @@ public final class CompanionCaveTests {
     }
 
     /** Coal taken in the cave for torches is not told as diamonds: what he says he took there counts the diamond ore only. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void coalTakenInTheCaveIsNotToldAsDiamonds(GameTestHelper h) {
         Set<BlockPos> cave = build(h, false, true, true);
         CompanionEntity c = rig(h);
@@ -174,7 +174,7 @@ public final class CompanionCaveTests {
      * A dark cave with two zombies that come for him, no diamond in it, diamonds ahead in the tunnel: the breach is closed, he
      * never sets foot in the cave, digs on and ends with the diamond.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void sealsACaveWithTwoZombiesAndKeepsDigging(GameTestHelper h) {
         Set<BlockPos> cave = build(h, true, false, false);
         CompanionEntity c = rig(h);
@@ -200,7 +200,7 @@ public final class CompanionCaveTests {
      * stairs and the plugs above): he cuts stone from the wall beside him with his own pickaxe, closes the breach and digs on to the
      * diamond, instead of judging the cave very dangerous for want of blocks and standing down with the breach open.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void cutsStoneFromTheWallWhenTheBagHasNoBlocksToSealABreach(GameTestHelper h) {
         Set<BlockPos> cave = build(h, true, false, false);
         CompanionEntity c = rig(h);
@@ -224,7 +224,7 @@ public final class CompanionCaveTests {
      * The step's time runs out a tick after the breach is opened, with two zombies in the dark cave: the step waits for the
      * cave episode and does not end with the breach open.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void closesTheBreachWhenTheStepTimeRunsOutInTheCave(GameTestHelper h) {
         Set<BlockPos> cave = build(h, true, false, false);
         CompanionEntity c = rig(h);
@@ -252,7 +252,7 @@ public final class CompanionCaveTests {
      * The step's time runs out a tick after the tunnel opens a safe lit cave, the advance still under way: there is no look about
      * the cave, the breach is closed at once and the step does not end with it open.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void closesTheBreachOfASafeCaveWhenTheStepTimeRunsOut(GameTestHelper h) {
         Set<BlockPos> cave = build(h, false, false, true);
         CompanionEntity c = rig(h);
@@ -280,7 +280,7 @@ public final class CompanionCaveTests {
      * a live one would explode at the breach and kill or maim him before any judgement could be made, which tests luck, not
      * the decision. What is checked is what he does about it: he never touches it, never enters, and closes the breach.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void backsOffFromACreeperAndSealsWithoutHittingIt(GameTestHelper h) {
         Set<BlockPos> cave = build(h, true, false, false);
         CompanionEntity c = rig(h);
@@ -306,7 +306,7 @@ public final class CompanionCaveTests {
      * The same cave with a live creeper that cannot walk (speed 0) but swells when he comes within three blocks: whatever he does about
      * it (the sword, the dance, a block between them) he lives, the breach is closed in the end and the order has ended.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aLiveCreeperAtTheBreachCostsHimNothingAndTheBreachIsClosed(GameTestHelper h) {
         Set<BlockPos> cave = build(h, true, false, false);
         CompanionEntity c = rig(h);

@@ -34,7 +34,7 @@ public final class CompanionMineCaveSkirtTests {
     private static final int HALL_Z = 16, HALL_FEET = 14, HALL_LENGTH = 5, HEADROOM = 4, BELOW_THE_HALL = 9, POCKET_Y = 15;
 
     /** A hall east of the line of the stairs, rock to the west: he goes one step in, sees it lies to the east and turns off into the rock. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void turnsOffFromThePlugOfABigCave(GameTestHelper h) {
         mountain(h, false);
         Plugs plugs = hall(h, CENTER, CENTER + 4, HALL_Z, HALL_FEET);
@@ -53,7 +53,7 @@ public final class CompanionMineCaveSkirtTests {
     }
 
     /** The stairs turned away from the hall stay away from it, down to the diamonds in the tunnel. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void afterTheTurnHeDoesNotComeBackToTheHall(GameTestHelper h) {
         mountain(h);
         Plugs plugs = hall(h, CENTER, CENTER + 4, HALL_Z, HALL_FEET);
@@ -72,7 +72,7 @@ public final class CompanionMineCaveSkirtTests {
     }
 
     /** A pocket of four cells is no reason to turn: the stairs go straight on through its plug. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void goesStraightThroughASmallPocket(GameTestHelper h) {
         mountain(h, false);
         Plugs plugs = new Plugs();
@@ -89,7 +89,7 @@ public final class CompanionMineCaveSkirtTests {
     }
 
     /** The hall on both sides and ahead: no side is clean, he goes on through as before and does not stop. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void goesOnWithTheCaveOnThreeSides(GameTestHelper h) {
         mountain(h, false);
         Plugs plugs = hall(h, CENTER - 3, CENTER + 3, HALL_Z, HALL_FEET);
@@ -113,18 +113,18 @@ public final class CompanionMineCaveSkirtTests {
      * The hall to one side: two sealings and the turn saves time. Main takes 6 to 10 sealings and 1247 to 1846 ticks here: the order the
      * plugs go in follows the place of the arena in the world.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aHallToOneSideIsSealedOnce(GameTestHelper h) {
         measured(h, "side", CENTER, CENTER + 4, false);
     }
 
     /** A hall across the way, plugs on both sides of the step: straight through it as before, not along its face. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void goesStraightThroughANarrowHallAcrossTheWay(GameTestHelper h) {
         measured(h, "across7", CENTER - 3, CENTER + 3, true);
     }
 
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void goesStraightThroughAWideHallAcrossTheWay(GameTestHelper h) {
         measured(h, "across23", CENTER - 11, CENTER + 11, true);
     }
@@ -160,7 +160,7 @@ public final class CompanionMineCaveSkirtTests {
     }
 
     /** The turn away from the hall opens a room with a zombie and fails: straight on is still open, so the stairs are not given up. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aFailedTurnFromTheCaveDoesNotCostTheStairs(GameTestHelper h) {
         mountain(h, false);
         Plugs plugs = hall(h, CENTER, CENTER + 4, HALL_Z, HALL_FEET);
@@ -183,7 +183,7 @@ public final class CompanionMineCaveSkirtTests {
      * Four walls of bedrock turn him four times before the hall: the hall takes no fifth turn, the turns left are for what cannot be cut,
      * and the bedrock past the hall is still got round.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCaveTakesNoTurnAfterFourSoThatRockStillCan(GameTestHelper h) {
         mountain(h, false);
         int hallZ = 20;
@@ -206,7 +206,7 @@ public final class CompanionMineCaveSkirtTests {
     }
 
     /** «Стоп» once the hall is plugged, then the order again: the plugs are forgotten with the order, and he still cuts one of them only. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void stoppedAfterTheSealAndSentOnHeStillTurnsOff(GameTestHelper h) {
         mountain(h, false);
         Plugs plugs = hall(h, CENTER, CENTER + 4, HALL_Z, HALL_FEET);

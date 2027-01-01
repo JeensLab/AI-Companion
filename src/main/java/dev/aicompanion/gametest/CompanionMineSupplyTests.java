@@ -47,7 +47,7 @@ public final class CompanionMineSupplyTests {
     private CompanionMineSupplyTests() { }
 
     /** Coal in the wall of the fifth step with thirty-two torches in the bag: it is taken on the way down, not passed by until the torches are nearly gone. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void minesCoalInSightOnTheWayDownWhileTorchesAreShort(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -64,7 +64,7 @@ public final class CompanionMineSupplyTests {
      * Ticket 124 (Nurik 06.12): a bag full to the last slot with dirt and coal in a cell of the stairs. The coal is ore, so it needs a slot of its own;
      * the dirt is thrown out for it, and the trip does not end with «Сумка полна» (it did, and the goal sent him down again a dozen times).
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void throwsOutDirtForCoalOnTheStairsWithAFullBag(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -81,7 +81,7 @@ public final class CompanionMineSupplyTests {
     }
 
     /** #270: a little dirt the player put in does not hold the whole bag of dirt: the trip still throws a stack out for the coal. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void throwsOutDirtForCoalThoughSomeOfItWasBrought(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -101,7 +101,7 @@ public final class CompanionMineSupplyTests {
     }
 
     /** Two small stacks of sealing rock, under the reserve, and the rest feathers: coal on the stairs takes one stack, not the whole goal. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void sealingRockUnderTheReserveMakesRoomForCoalOnTheStairs(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -123,7 +123,7 @@ public final class CompanionMineSupplyTests {
     }
 
     /** Dirt is all he seals with, two stacks of it, and the rest of the bag is feathers: coal and then iron on the stairs take one stack, never the last. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void oreOnTheStairsNeverTakesTheLastDirtHeSealsWith(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -141,7 +141,7 @@ public final class CompanionMineSupplyTests {
     }
 
     /** Out of torches at the foot of his stairs, with the record that the surface had no coal: he digs on in the dark to the diamonds instead of climbing for light that is not up there. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
     public static void doesNotClimbForTorchesTheSurfaceDidNotHave(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -158,11 +158,11 @@ public final class CompanionMineSupplyTests {
     }
 
     /** The mine begins under a ledge (seed 7, 30.12): no coal found at its mouth is no coal above, or he goes down and up for torches for ever. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void noCoalAtTheMouthUnderALedgeIsRemembered(GameTestHelper h) { looksForCoal(h, false); }
 
     /** Looked for at the foot of the stairs, it says nothing of the surface. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void noCoalDownInTheMineSaysNothingOfTheSurface(GameTestHelper h) { looksForCoal(h, true); }
 
     private static void looksForCoal(GameTestHelper h, boolean below) {
@@ -183,7 +183,7 @@ public final class CompanionMineSupplyTests {
     }
 
     /** A mine on record, and the order finds him in a cave far below with no pickaxe and nothing to make one of: the order ends short of supplies at once, and no mine is begun bare-handed down there. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = CAVE_TIMEOUT)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = CAVE_TIMEOUT)
     public static void doesNotStartAMineWithoutAPickaxeFromACave(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -205,7 +205,7 @@ public final class CompanionMineSupplyTests {
     }
 
     /** The fact about the surface coal is saved with and without a mine on record, survives the start of a mine, and an old save loads it as unknown. */
-    @GameTest(batch = "mine_core", template = "marathon_cave")
+    @GameTest(batch = "mine_kit", template = "marathon_cave")
     public static void theSurfaceCoalFactSurvivesASaveAndAnOldSaveLoadsAsUnknown(GameTestHelper h) {
         CompanionMineSite site = new CompanionMineSite();
         site.coalAbove(false);
@@ -229,7 +229,7 @@ public final class CompanionMineSupplyTests {
     }
 
     /** The kit benches are saved apart from the mine record (the kit is made before the mine), survive a clear of it, and a save from before them loads with none. */
-    @GameTest(batch = "mine_core", template = "marathon_cave")
+    @GameTest(batch = "mine_kit", template = "marathon_cave")
     public static void theKitBenchesSurviveASaveAndAnOldSaveLoadsWithNone(GameTestHelper h) {
         CompanionMineSite site = new CompanionMineSite();
         BlockPos bench = h.absolutePos(new BlockPos(CENTER + 4, GROUND + 1, CENTER + 4));

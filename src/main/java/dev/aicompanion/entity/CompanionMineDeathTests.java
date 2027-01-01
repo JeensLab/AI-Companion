@@ -19,7 +19,7 @@ public final class CompanionMineDeathTests {
     private CompanionMineDeathTests() { }
 
     /** Dead in the middle of the stairs: the next body goes on down the same mine, and the blocks the dead one held are not given out twice. */
-    @GameTest(batch = "mine_core", template = "empty", timeoutTicks = 100)
+    @GameTest(batch = "mine_fight", template = "empty", timeoutTicks = 100)
     public static void aNewBodyGoesOnWithTheMineOfTheOneWhoDied(GameTestHelper h) {
         var player = h.makeMockServerPlayerInLevel();
         CompanionEntity dead = h.spawn(AICompanionMod.COMPANION.get(), 2, 2, 2);
@@ -44,7 +44,7 @@ public final class CompanionMineDeathTests {
     }
 
     /** A memory from before the record existed has no mine: it reads, and the new body has none. */
-    @GameTest(batch = "mine_core", template = "empty", timeoutTicks = 100)
+    @GameTest(batch = "mine_fight", template = "empty", timeoutTicks = 100)
     public static void anOldMemoryWithoutTheMineStillReads(GameTestHelper h) {
         CompoundTag old = new CompoundTag();
         old.putString("CompanionName", "Олег");
@@ -55,7 +55,7 @@ public final class CompanionMineDeathTests {
     }
 
     /** The switch of his words on the weather and a blast goes through a death too. */
-    @GameTest(batch = "mine_core", template = "empty", timeoutTicks = 100)
+    @GameTest(batch = "mine_fight", template = "empty", timeoutTicks = 100)
     public static void aNewBodyKeepsTheWorldCommentsSettingOfTheOneWhoDied(GameTestHelper h) {
         var player = h.makeMockServerPlayerInLevel();
         CompanionEntity dead = h.spawn(AICompanionMod.COMPANION.get(), 2, 2, 2);
@@ -78,7 +78,7 @@ public final class CompanionMineDeathTests {
     }
 
     /** The setting for naming a monster goes through a death: the new body does not name one in the seconds before the client's sync. */
-    @GameTest(batch = "mine_core", template = "empty", timeoutTicks = 100)
+    @GameTest(batch = "mine_fight", template = "empty", timeoutTicks = 100)
     public static void aNewBodyKeepsTheFoeCallSettingOfTheOneWhoDied(GameTestHelper h) {
         var player = h.makeMockServerPlayerInLevel();
         CompanionEntity dead = h.spawn(AICompanionMod.COMPANION.get(), 2, 2, 2);
@@ -94,7 +94,7 @@ public final class CompanionMineDeathTests {
     }
 
     /** «Живые повадки» off stays off through a save (a portal, a reload) and through a death; a save without the record reads as on. */
-    @GameTest(batch = "mine_core", template = "empty", timeoutTicks = 100)
+    @GameTest(batch = "mine_fight", template = "empty", timeoutTicks = 100)
     public static void aNewBodyKeepsTheLivelyHabitsSwitch(GameTestHelper h) {
         var player = h.makeMockServerPlayerInLevel();
         CompanionEntity dead = h.spawn(AICompanionMod.COMPANION.get(), 2, 2, 2);

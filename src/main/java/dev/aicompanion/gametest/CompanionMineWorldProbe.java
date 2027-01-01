@@ -209,6 +209,8 @@ public final class CompanionMineWorldProbe {
         check(goal != null && goal.id().toString().equals(props.getProperty("goal")) && goal.state().outstanding(), "Goal did not survive the restart: " + (goal == null ? "none" : goal.state()));
         check(site.exists() && Long.toString(site.entrance().asLong()).equals(props.getProperty("entrance")), "The mine entrance changed or was lost: " + site.entrance());
         check(standsText().equals(props.getProperty("stands")), "The recorded stairs changed over the restart");
+        check(Integer.parseInt(props.getProperty("deaths", "0")) == 0 && Integer.parseInt(props.getProperty("blocked", "0")) == 0,
+                "The prepare stage ended with a death or a stopped goal");
         journal.facts.put("restoredStands", site.stands().size());
         journal.startDayTime = server.overworld().getDayTime() % 24_000L;
         restartMet = true;
@@ -374,15 +376,35 @@ public final class CompanionMineWorldProbe {
     private static boolean prepared(MinecraftServer server, CompanionAgendaData.Goal goal, int depth) throws IOException {
         var site = companion.mineSite();
         if (depth < RESTART_DEPTH || site.stands().size() < RESTART_DEPTH || companion.activeWorkId() == 0 || goal.state() != CompanionAgenda.State.ACTIVE) return false;
+        List<String> why = failures(goal, false);
+        if (!why.isEmpty()) { finish(server, "FAIL", String.join("; ", why) + " | " + report(goal)); return true; }
         var manifest = new Properties();
         manifest.setProperty("goal", goal.id().toString());
         manifest.setProperty("entrance", Long.toString(site.entrance().asLong()));
         manifest.setProperty("stands", standsText());
+        manifest.setProperty("deaths", Integer.toString(journal.deaths));
+        manifest.setProperty("blocked", Integer.toString(journal.blocked.size()));
         try (var out = Files.newOutputStream(MANIFEST)) { manifest.store(out, "Mine world restart probe"); }
         restartMet = true;
         journal.facts.put("stoppedAt", companion.blockPosition().toShortString() + " stands=" + site.stands().size());
         finish(server, "PREPARED", "stopped mid-mine for the restart | " + report(goal));
         return true;
+    }
+
+    /** What fails a scenario at any stage: a stopped goal, climbs past the limit, a death; a completed run also owes its diamonds. */
+    private static List<String> failures(CompanionAgendaData.Goal goal, boolean completed) {
+        List<String> why = new ArrayList<>();
+        if (!journal.blocked.isEmpty()) why.add("the goal stopped " + journal.blocked.size() + " times");
+        if (journal.climbs > MAX_CLIMBS) why.add(journal.climbs + " climbs to the surface");
+        if (completed) {
+            int diamonds = handedOverDiamonds();
+            String delivery = goal.delivery();
+            int kept = companion.keptForPlayer(Items.DIAMOND);
+            if (count(Items.DIAMOND) > 0) why.add("completed with " + count(Items.DIAMOND) + " diamonds still in his bag");
+            if (diamonds + kept < REQUESTED_DIAMONDS && !"chest".equals(delivery)) why.add("completed with " + diamonds + " diamonds handed over (" + kept + " kept for the meeting), wanted " + REQUESTED_DIAMONDS);
+        }
+        if (journal.deaths > 0) why.add(journal.deaths + " deaths");
+        return why;
     }
 
     private static void conclude(MinecraftServer server, CompanionAgendaData.Goal goal) {
@@ -395,12 +417,7 @@ public final class CompanionMineWorldProbe {
         journal.facts.put("diamonds", diamonds);
         journal.facts.put("keptForMeeting", kept);
         journal.facts.put("gameTicks", ticks - runStart);
-        List<String> why = new ArrayList<>();
-        if (!journal.blocked.isEmpty()) why.add("the goal stopped " + journal.blocked.size() + " times");
-        if (journal.climbs > MAX_CLIMBS) why.add(journal.climbs + " climbs to the surface");
-        if (count(Items.DIAMOND) > 0) why.add("completed with " + count(Items.DIAMOND) + " diamonds still in his bag");
-        if (diamonds + kept < REQUESTED_DIAMONDS && !"chest".equals(delivery)) why.add("completed with " + diamonds + " diamonds handed over (" + kept + " kept for the meeting), wanted " + REQUESTED_DIAMONDS);
-        if (journal.deaths > 0) why.add(journal.deaths + " deaths");
+        List<String> why = failures(goal, true);
         if (!why.isEmpty()) { finish(server, "FAIL", String.join("; ", why) + " | " + report(goal)); return; }
         finish(server, "PASS", "diamonds " + diamonds + ", delivery " + delivery + " | " + report(goal));
     }
@@ -434,6 +451,8 @@ public final class CompanionMineWorldProbe {
             journal.write(Path.of("mine-world-" + STAGE + ".json"), verdict, reason);
         } catch (IOException | RuntimeException error) {
             System.out.println("MINE_WORLD_JOURNAL_ERROR " + error);
+            verdict = "ERROR";
+            reason = "journal write failed: " + error + " | " + reason;
         }
         System.out.println("MINE_WORLD_" + verdict + " scenario=" + SCENARIO + " stage=" + STAGE + " hazardMet=" + (journal == null || journal.hazardMet == null ? "n/a" : journal.hazardMet) + " climbs=" + (journal == null ? 0 : journal.climbs) + " blocked=" + (journal == null ? 0 : journal.blocked.size())
                 + " floorRefusals=" + (journal == null ? 0 : journal.floorRefusals)

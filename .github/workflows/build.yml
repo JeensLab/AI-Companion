@@ -123,7 +123,8 @@ jobs:
           if-no-files-found: ignore
 
   # The step has to fit two passes, the run and its retry: a shard took up to 20 minutes, and at a 25-minute limit the retry
-  # after one flaky test was cut off. Six shards shorten all but shard 0, which one unsplittable batch (mine_core) fills.
+  # after one flaky test was cut off. Six shards shorten the run; the mine scenes are split into four smaller batches so that
+  # no single shard carries all of them.
   gametest:
     needs: compile
     runs-on: ubuntu-latest

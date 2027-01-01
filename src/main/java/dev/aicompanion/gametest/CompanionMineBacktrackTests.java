@@ -55,7 +55,7 @@ public final class CompanionMineBacktrackTests {
     private CompanionMineBacktrackTests() { }
 
     /** Bedrock closes the stairs ahead of stand 12 and both sides of it: he goes back to stand 11, plugs stand 12 and turns off there. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void backsUpAndBranchesFromADeadEnd(GameTestHelper h) {
         mountain(h);
         BlockPos dead = under(DEAD_END).above(), before = under(DEAD_END - 1).above();
@@ -76,7 +76,7 @@ public final class CompanionMineBacktrackTests {
     }
 
     /** Four zombies in a chamber the stairs break into: after the retreat the next order does not dig back into that cave but turns off above it and goes round it to the ore in the west wall. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
     public static void doesNotReturnToACrowdedCaveAfterARetreat(GameTestHelper h) {
         mountain(h, false);
         for (int z = 1; z < SIZE - 1; z++) for (int x = 1; x <= WEST_LODE; x++) h.setBlock(new BlockPos(x, DIAMOND_FEET - 1, z), Blocks.DEEPSLATE_DIAMOND_ORE);
@@ -126,7 +126,7 @@ public final class CompanionMineBacktrackTests {
      * would lead him from the stairs' foot west, north, east and back onto it. A turn onto a stand of his own stairs is refused,
      * so he backs up and branches higher, and no stand is ever recorded twice.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void doesNotCircleOnItsOwnStairs(GameTestHelper h) {
         mountain(h);
         BlockPos dead = under(DEAD_END).above();
@@ -153,7 +153,7 @@ public final class CompanionMineBacktrackTests {
      * Stairs north with a landing west and a second run down west, bedrock closing the end of it. Once he is on his way up the floor
      * under the landing is gone: the cell hangs in the air and cannot be entered, so the walk leaves it out and he goes on up to the stand to turn off at.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void walksUpPastAStandWithoutAFloor(GameTestHelper h) {
         mountain(h);
         var level = h.getLevel();
@@ -194,7 +194,7 @@ public final class CompanionMineBacktrackTests {
      * Bedrock closes the foot of the stairs on the three sides a tunnel can take, so every tunnel is short and the base cannot move; the ore
      * lies in the west wall and not under his feet. He goes back up the stairs and turns off there instead of ending the order.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
     public static void backsUpFromTheFootWhenEveryTunnelThereIsClosed(GameTestHelper h) {
         mountain(h, false);
         for (int z = 1; z < SIZE - 1; z++) for (int x = 1; x <= WEST_LODE; x++) h.setBlock(new BlockPos(x, DIAMOND_FEET - 1, z), Blocks.DEEPSLATE_DIAMOND_ORE);
@@ -212,7 +212,7 @@ public final class CompanionMineBacktrackTests {
     }
 
     /** Bedrock at the arena's edge ends the tunnels north, west and east of the stairs' foot: the base moves to the end of the long west one and the ore south of it is found. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
     public static void movesTheBaseWhenAllTunnelsAreDone(GameTestHelper h) {
         mountain(h, false);
         for (int x = 2; x <= 4; x++) for (int z = 26; z <= 28; z++) h.setBlock(new BlockPos(x, DIAMOND_FEET - 1, z), Blocks.DEEPSLATE_DIAMOND_ORE);
@@ -228,7 +228,7 @@ public final class CompanionMineBacktrackTests {
     }
 
     /** The pit is a cave he fled from, every cell around him is remembered as shut: the mine still starts again from where he stands, and forgets that cave. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void restartsBesideACaveHeFled(GameTestHelper h) {
         mountain(h, true);
         List<BlockPos> pit = new ArrayList<>();
@@ -248,7 +248,7 @@ public final class CompanionMineBacktrackTests {
     }
 
     /** Three sides of the pit were tried and refused in earlier steps: the restart takes the fourth, the one nobody refused, and does not spend its tries on the refused ones. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void restartsOnTheSideNobodyRefused(GameTestHelper h) {
         mountain(h, true);
         digPit(h);
@@ -265,7 +265,7 @@ public final class CompanionMineBacktrackTests {
     }
 
     /** Every side of the pit is refused and it is no mine of the surface: the order ends at once, without three empty restarts. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void endsAtOnceWhenEverySideIsRefusedOverBedrock(GameTestHelper h) {
         mountain(h, true);
         digPit(h);
@@ -287,7 +287,7 @@ public final class CompanionMineBacktrackTests {
      * A cavity round his stairs, stuck in it with every side refused: he walks up the stairs back to the entrance on the surface
      * and begins stairs to another side of it, where the rock is whole. One order, at most one restart and two climbs to the surface.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
     public static void leavesABigCavityForTheOtherSideOfTheEntrance(GameTestHelper h) {
         mountain(h, true);
         List<BlockPos> cavity = new ArrayList<>();
@@ -328,7 +328,7 @@ public final class CompanionMineBacktrackTests {
      * A hall north and east under the entrance, whole rock south and west: his north stairs end in it, and the next ones go away from
      * where they got stuck, not east into the same hall by the compass order.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
     public static void startsAwayFromWhereTheStairsGotStuck(GameTestHelper h) {
         mountain(h, true);
         for (int x = HALL_X0; x <= HALL_X1; x++) for (int z = HALL_Z0; z <= HALL_Z1; z++) for (int y = HALL_Y0; y <= HALL_Y1; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
@@ -367,7 +367,7 @@ public final class CompanionMineBacktrackTests {
      * Dead ends north-west of the entrance turn the choice to the east; a side that needs nothing laid still comes first. A restart keeps
      * the dead ends, a new mine has none and takes the sides in the compass order.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void choosesTheSideAwayFromItsDeadEnds(GameTestHelper h) {
         mountain(h);
         var level = h.getLevel();
@@ -397,7 +397,7 @@ public final class CompanionMineBacktrackTests {
     }
 
     /** The order starts at the far end of a tunnel of eighteen cells, the ore lies in the rock beyond it: he digs on from where he stands instead of walking to its first cell and back. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void reentersALongTunnelFromItsFarEnd(GameTestHelper h) {
         mountain(h, false);
         h.setBlock(new BlockPos(3, DIAMOND_FEET, FOOT_Z), Blocks.DEEPSLATE_DIAMOND_ORE);
@@ -417,7 +417,7 @@ public final class CompanionMineBacktrackTests {
     }
 
     /** A mine started again under the ground and the stone pickaxes gone: there is no way up, so the iron one digs the rock while it has wear to spare. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void digsRockWithTheIronPickaxeWhenThereIsNoWayUp(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -437,7 +437,7 @@ public final class CompanionMineBacktrackTests {
     }
 
     /** A step that opened nothing hands its restarts to the next one within the window; a step that opened a stand, or a window run out, gives them back. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 40)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 40)
     public static void aFruitlessStepCarriesItsRestartsOver(GameTestHelper h) {
         CompanionMineSite site = new CompanionMineSite();
         long t = 1000;
@@ -456,7 +456,7 @@ public final class CompanionMineBacktrackTests {
     }
 
     /** The step's limits of a mine: a new step has its tries back, and the client waits out a retreat that starts as the step ends. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 40)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = 40)
     public static void aNewStepHasItsTriesBackAndARetreatIsWaitedFor(GameTestHelper h) {
         CompanionMineSite site = new CompanionMineSite();
         site.start(new BlockPos(0, 70, 0), Direction.NORTH);
@@ -472,7 +472,7 @@ public final class CompanionMineBacktrackTests {
     }
 
     /** A big cave that he fled from lies on both sides of the stairs, its box would hold them: only its own cells are shut, the stairs and the next step down are not. */
-    @GameTest(batch = "mine_core", template = "marathon_cave")
+    @GameTest(batch = "mine_climb", template = "marathon_cave")
     public static void aBigCaveShutsOnlyWhereItIsNotTheWholeStairs(GameTestHelper h) {
         mountain(h);
         var level = h.getLevel();
@@ -493,7 +493,7 @@ public final class CompanionMineBacktrackTests {
     }
 
     /** Caves, counters and a restart survive a save; a save without them loads as before; a flat stand of a tunnel base is two cells and stays. */
-    @GameTest(batch = "mine_core", template = "marathon_cave")
+    @GameTest(batch = "mine_climb", template = "marathon_cave")
     public static void mineSiteKeepsCavesAndCountersOverASaveAndAFlatStand(GameTestHelper h) {
         mountain(h);
         var level = h.getLevel();

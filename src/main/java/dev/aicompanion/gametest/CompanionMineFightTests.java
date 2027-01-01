@@ -62,7 +62,7 @@ public final class CompanionMineFightTests {
     private CompanionMineFightTests() { }
 
     /** Two zombies come down the one-wide stairs at him, one behind another, while he digs at the foot: both die, he lives and the order ends with the diamond. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void twoZombiesOnTheStairsAreKilledAndTheOrderGoesOn(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = armed(h);
@@ -92,7 +92,7 @@ public final class CompanionMineFightTests {
      * a zombie that has struck him is struck back (run ct68 20261031 descent: sixty ticks of the retreat with a zombie in reach and his swing
      * ready, four blows taken and none dealt). Each blow he takes is answered within {@link #ANSWER_TICKS}.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieThatCatchesHimOnTheRetreatIsStruckBack(GameTestHelper h) { struckBackOnTheRetreat(h, WOUNDED, false, false); }
 
     /**
@@ -100,7 +100,7 @@ public final class CompanionMineFightTests {
      * lets it go for the climb as anywhere, and when its blows keep landing it is struck back all the same (its blow is one health, so
      * that he lives to answer). He may get out past it as well.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieThatCatchesHimOnTheClimbToTheSurfaceIsStruckBack(GameTestHelper h) { struckBackOnTheRetreat(h, CLIMB_HEALTH, false, true); }
 
     /**
@@ -109,7 +109,7 @@ public final class CompanionMineFightTests {
      * nor leaves (series p 20261031 d1 descent: four zombies killed on the way down his stairs, their drops behind the rest of them, then
      * eighty ticks in a corner with «Подбираю добытые вещи», seven blows taken and none dealt).
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aDropBehindTheZombiesDoesNotKeepHimFromTheClimb(GameTestHelper h) { struckBackOnTheRetreat(h, BLOW_ABOVE_RETREAT, true, false); }
 
     private static void struckBackOnTheRetreat(GameTestHelper h, float wound, boolean dropBehind, boolean climb) {
@@ -161,7 +161,7 @@ public final class CompanionMineFightTests {
      * nine health, a hundred ticks of «dash» up the stairs with no step gained, bread after bread under the zombie's blows, none struck, dead).
      * The zombie's blow is one health, as in {@link #struckBackOnTheRetreat}: that it is struck back is asked here, not who wins the race.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperBelowDoesNotKeepHimFromStrikingTheZombieAbove(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = armed(h);
@@ -202,7 +202,7 @@ public final class CompanionMineFightTests {
     }
 
     /** A creeper crosses a wide chamber at the foot of the stairs towards him: it dies of the sword and he lives (an exploded one is removed, a struck one is dead). */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperInAnOpenCaveIsKilledWithTheSword(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = armed(h);
@@ -223,7 +223,7 @@ public final class CompanionMineFightTests {
     }
 
     /** The fuse is lit and cannot be put out (flint and steel): he is beside it, and gets away beyond the blast in time. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aLitFuseSendsHimBackAndHeLives(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = armed(h);
@@ -245,7 +245,7 @@ public final class CompanionMineFightTests {
     }
 
     /** A sword is not in the bag, stone and sticks are: a real stone sword is made at a bench, as the pickaxe is, and the bench comes up again. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void makesAStoneSwordFromStoneAndSticksWhenHeHasNone(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -262,7 +262,7 @@ public final class CompanionMineFightTests {
     }
 
     /** The stairs cross a wide cavern on single blocks and three creepers wait on its floor, deeper than a fall he takes lightly: they are not foes, he walks on down and does not step off after them. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void creepersOnTheFloorOfACavernUnderTheStairsAreNotDivedAfter(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = armed(h);
@@ -295,7 +295,7 @@ public final class CompanionMineFightTests {
      * three lower: in sight, near, with no way to them and none from them to him. He stood on the bridge with the sword for 6000 ticks: each was
      * given forty-five seconds of its own, and there were eight. They do not hold him: he is off the bridge within {@link #SHELF_TICKS}.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void creepersOnAShelfAcrossAGapDoNotHoldHimOnTheBridge(GameTestHelper h) { notHeldByTheShelf(h, false); }
 
     /**
@@ -303,7 +303,7 @@ public final class CompanionMineFightTests {
      * stood nearer. One creeper on the stand of the shelf that is under six blocks from every stand of the bridge: the bow does not take it,
      * and it does not hold him either.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperAcrossAGapNearerThanTheBowIsDrawnAtDoesNotHoldHimWithABow(GameTestHelper h) { notHeldByTheShelf(h, true); }
 
     private static void notHeldByTheShelf(GameTestHelper h, boolean bow) {
@@ -340,7 +340,7 @@ public final class CompanionMineFightTests {
      * A zombie on the same shelf, no way to it or from it (hurt, it takes no fall of more than three blocks), and then a floor joins the shelf to his
      * bridge and it comes for him: it is his foe again and is killed. No way to a foe is not for ever.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieAcrossAGapIsFoughtOnceAFloorLeadsToIt(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = armed(h);
@@ -362,14 +362,14 @@ public final class CompanionMineFightTests {
      * Run h2d-s314159/void-4: his stairs came out in the roof of a hall and a zombie stood on its floor three blocks under his step. He jumped down
      * to it, could not get back up, and the creepers of the hall killed him. He lets it stand there and goes on down his stairs.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieThreeBlocksUnderHisStepIsNotJumpedDownTo(GameTestHelper h) { notJumpedDownTo(h, SHELF_DROP, false); }
 
     /**
      * The same two blocks down, a drop he does not climb back either, and one that has struck him: his blow threw it down there. It is in his reach
      * and stays there: he strikes it from his step and does not walk on to it.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieThatStruckHimAndFellOffHisStepIsStruckFromItAndNotJumpedDownTo(GameTestHelper h) { notJumpedDownTo(h, SHELF_DROP - 1, true); }
 
     private static void notJumpedDownTo(GameTestHelper h, int drop, boolean struck) {
@@ -417,7 +417,7 @@ public final class CompanionMineFightTests {
      * The zombie he goes for down his stairs is thrown off them and falls into the hall: the way to it, his stairs a moment ago, is a jump
      * down now. He does not go after it, not while it falls either.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieThrownOffHisStairsInTheFightIsNotJumpedAfter(GameTestHelper h) {
         thrownOff(h, 5, 1, SHELF_DROP, his -> his.offset(-2, -SHELF_DROP, 0), (c, from, ticks) -> { if (ticks > THROWN_WATCH) h.succeed(); });
     }
@@ -426,7 +426,7 @@ public final class CompanionMineFightTests {
      * Thrown off, it has come to stand under the very block he stands on, three below: in reach by the measure and out of his sight. No blow
      * lands there, and it does not hold him on the spot: it is let go at once.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieUnderTheBlockHeStandsOnDoesNotHoldHim(GameTestHelper h) {
         thrownOff(h, 1, 3, 0, his -> his.below(SHELF_DROP), (c, from, ticks) -> {
             if (!c.blockPosition().equals(from)) { h.succeed(); return; }
@@ -468,15 +468,15 @@ public final class CompanionMineFightTests {
     }
 
     /** What a zombie left lies on the floor of the hall under his stairs, his by the kill: no reason to jump after it. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void theFleshOfAZombieInTheHallUnderHisStairsIsNotJumpedAfter(GameTestHelper h) { notJumpedAfter(h, Items.ROTTEN_FLESH); }
 
     /** So with the carrot it leaves now and then: food is no reason to go down among the creepers. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void theCarrotOfAZombieInTheHallUnderHisStairsIsNotJumpedAfter(GameTestHelper h) { notJumpedAfter(h, Items.CARROT); }
 
     /** Raw copper lies among what he throws out of a full bag, but it is ore: what a trip may be for is gone for as before. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void theCopperInTheHallUnderHisStairsIsFetched(GameTestHelper h) { notJumpedAfter(h, Items.RAW_COPPER); }
 
     private static void notJumpedAfter(GameTestHelper h, net.minecraft.world.item.Item left) {
@@ -525,7 +525,7 @@ public final class CompanionMineFightTests {
      * the stone sword in the bag: the sealing does not take the turn from the fight, the sword is in his hand and a zombie is struck within three seconds.
      * (Winning it is not asked: a stone sword and bare skin cost about nine health a zombie.)
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void zombiesOnHimAreStruckAtOnceWhileTheCaveIsBeingSealed(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -564,7 +564,7 @@ public final class CompanionMineFightTests {
      * whoever hit him last. The arrows are dealt by the test, one health every three seconds, and the zombies' blows are one health: how
      * much a fight costs him is the luck of the fight (CompanionFootworkTests and CompanionCrowdFightTests hold that), not this scene's.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void twoZombiesOnHimAreKilledUnderASkeletonsArrowsAndHeLives(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -594,7 +594,7 @@ public final class CompanionMineFightTests {
      * In his mine a blow at a run throws a zombie back as a running player's does (0.4 from any hit, 0.5 more from the run); a blow from a
      * standstill only by the hit's own 0.4, as a player's. With no expedition under way a blow at a run is as it was: the hit's own push.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void hisBlowThrowsAZombieBackFartherOnlyAtARunInHisMine(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -627,7 +627,7 @@ public final class CompanionMineFightTests {
     }
 
     /** Eight health, a zombie on him, bread in the bag: the meal is eaten under the zombie's blows, not after it (a loaf is five health in 32 ticks, a zombie dies in 65). */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void woundedInAFightHeEatsWithTheZombieOnHim(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -651,7 +651,7 @@ public final class CompanionMineFightTests {
     }
 
     /** No sword or axe in the bag and an expedition under way: a zombie on him is no fist fight. He does not strike it once, and goes off from it at least four blocks. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void withNoWeaponHeStepsOffAZombieOnHimAndDoesNotPunchIt(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -678,7 +678,7 @@ public final class CompanionMineFightTests {
      * A zombie on a pillar in a chamber at the foot of the stairs: in sight, near, and out of his reach. He does not stand facing it for
      * the rest of the order; the foe he cannot get at is let go and the order goes on to the diamond.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void doesNotStandForeverFacingAFoeHeCannotReach(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = armed(h);
@@ -695,7 +695,7 @@ public final class CompanionMineFightTests {
     }
 
     /** A skeleton shoots him from across the chamber at the foot of the stairs and the stone sword is all he has: he walks up to it and kills it, and lives. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aSkeletonThatShootsHimAcrossAChamberIsKilled(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -718,7 +718,7 @@ public final class CompanionMineFightTests {
      * «Стой» in the middle of a fight on his stairs: the order is over at once, the sword and the pickaxes are all still his, and the zombie
      * is not left his target for good: in ten seconds it is dead or let go.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void stoppedInTheMiddleOfAFightHeKeepsHisThingsAndNoTargetIsLeftHanging(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = armed(h);

@@ -54,7 +54,7 @@ public final class CompanionMineShelterTests {
      * walks down it past the plug of the step before). He goes on down to the fourth, the first stair that is shut in rock, and plugs the step over the third.
      * (Red on f7e0bc6d: it shut the step over the second and the zombies were in his stairs below it.)
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aPocketOverTheThirdStairSendsHimDownToAStairThatIsShutInRock(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -85,7 +85,7 @@ public final class CompanionMineShelterTests {
      * one: after the window he is alive, nothing is plugged in the record and the report does not say that he sheltered; the blows are weak so that he is there to be asked).
      * (Red on f7e0bc6d: it shut the step over the second stair.)
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aPocketOverEveryStairLeavesNoShelterAndTheRetreatIsThePlainOne(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -114,7 +114,7 @@ public final class CompanionMineShelterTests {
      * Finding 2: wounded in the tunnel at the foot of the new stairs, with a zombie farther along it, he is not shut in (the plug over the stairs would leave the tunnel
      * inside, with the zombie in it): the retreat is the plain one. (Red on f7e0bc6d: the check of the mobs looked at the stairs only, and he shut himself in.)
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void woundedInTheTunnelOfAMineBegunAgainInACaveHeIsNotShutInWithWhatIsInIt(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -150,7 +150,7 @@ public final class CompanionMineShelterTests {
      * stay there for longer than a plug is tried) are no reason to stand sixty ticks with a block in his hand: the shelter is given up, and he strikes them. The report says that
      * he sheltered only when a block of his is in the cell. (Red on f7e0bc6d: sixty ticks of «Пробку поставить не вышло» under their blows, and the report said «укрылся» all the same.)
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieInTheCellOfThePlugIsStruckNotShutInWithAndTheReportIsTrue(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -191,7 +191,7 @@ public final class CompanionMineShelterTests {
      * Finding 7: shut in already, wounded still, he begins an order and the retreat that follows takes his own plug in the step for the plug it wants: the report says «Поставил
      * пробку» and not «Пробку поставить не вышло» (a block cannot be set in the cell of a block). One plug in the record, the same one.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void shutInAlreadyHeTakesHisOwnPlugForTheOneTheNextRetreatWants(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -227,15 +227,15 @@ public final class CompanionMineShelterTests {
     }
 
     /** Finding 3: after a shelter the climb to the surface, with the pickaxe he has, takes the plug out of the step. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void theClimbWithAPickaxeTakesTheShelterPlugOut(GameTestHelper h) { afterAShelter(h, 0); }
 
     /** As above with no pickaxe at all: the plug comes out by hand. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void theClimbWithNoPickaxeTakesTheShelterPlugOutByHand(GameTestHelper h) { afterAShelter(h, 1); }
 
     /** The next order, begun at the entrance, goes down through the plug and takes it out. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void theNextDescentTakesTheShelterPlugOut(GameTestHelper h) { afterAShelter(h, 2); }
 
     /**
@@ -283,7 +283,7 @@ public final class CompanionMineShelterTests {
      * fight, so the way down his stairs is no way to leave a foe: wounded, with a zombie that stands still in his reach, he strikes it. (Red on 6d59663c: the shelter counted as
      * a way out in the climb too, the melee goal let the zombie go and he stood with his sword down.)
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void woundedOnTheClimbAtTheEntranceOfAMineBegunAgainHeStrikesAZombieNotLetsItGo(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -318,7 +318,7 @@ public final class CompanionMineShelterTests {
      * is plugged behind him, and as the walk up begins he stands a block past the entrance: he goes on up the old stairs, never back to the entrance or the new stairs
      * (their column). (Red on 885eb905f: back at the entrance in 13 ticks, 4 runs in 4.)
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void thrownPastTheEntranceOnHisRetreatHeGoesOnUpTheWayNotBackToIt(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
