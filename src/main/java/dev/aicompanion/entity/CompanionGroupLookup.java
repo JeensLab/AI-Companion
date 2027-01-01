@@ -88,28 +88,36 @@ public final class CompanionGroupLookup {
         // «Сломай 5 досок»: the kind he began with, while any of it stands.
         if (c.bag.breaksPlanks && c.level() instanceof ServerLevel level) for (Item member : members) {
             String id = BuiltInRegistries.ITEM.getKey(member).toString();
-            if (c.hasObtainBaseline(id) && c.bag.available(level, member, false) instanceof CompanionReach.Available seen && seen.some()) return id;
+            if (c.hasObtainBaseline(id) && c.bag.available(level, member, true) instanceof CompanionReach.Available seen && seen.some()) return id;
         }
-        for (Item member : members) {
+        // What he carries answers no order to break.
+        if (!c.bag.breaksPlanks) for (Item member : members) {
             String id = BuiltInRegistries.ITEM.getKey(member).toString();
             if (c.carriedCount(id) >= Math.max(1, count)) return id;
         }
         if (!(c.level() instanceof ServerLevel level)) return BuiltInRegistries.ITEM.getKey(members.getFirst()).toString();
-        String standing = null; int most = 0;
-        for (Item member : members) {
-            var seen = c.bag.available(level, member, false);
-            if (seen != null && seen.count() > most) { most = seen.count(); standing = BuiltInRegistries.ITEM.getKey(member).toString(); }
-        }
+        String standing = mostStanding(c, level, members, false);
+        // Told to break them, he takes the player's own too when there are no others: the home's planks are the ones meant.
+        if (standing == null && c.bag.breaksPlanks) standing = mostStanding(c, level, members, true);
         if (standing != null) return standing;
         String fallback = null;
         for (int at = 0; at < Math.min(members.size(), 16); at++) {
             String id = BuiltInRegistries.ITEM.getKey(members.get(at)).toString();
             var plan = c.obtainPlan(id, Math.max(1, count), false, true, java.util.Set.of());
-            if (plan.refused()) continue;
+            if (plan.refused() || c.bag.breaksPlanks && plan.steps().isEmpty()) continue;
             if (fallback == null) fallback = id;
             if (plan.steps().stream().noneMatch(step -> java.util.Set.of("gather_wood", "gather_block", "gather_stone", "gather_dirt",
                     "gather_loose", "mine_ore", "hunt_animals").contains(step.type()))) return id;
         }
         return fallback != null ? fallback : BuiltInRegistries.ITEM.getKey(members.getFirst()).toString();
+    }
+
+    private static String mostStanding(CompanionEntity c, ServerLevel level, List<Item> members, boolean own) {
+        String standing = null; int most = 0;
+        for (Item member : members) {
+            var seen = c.bag.available(level, member, own);
+            if (seen != null && seen.count() > most) { most = seen.count(); standing = BuiltInRegistries.ITEM.getKey(member).toString(); }
+        }
+        return standing;
     }
 }
