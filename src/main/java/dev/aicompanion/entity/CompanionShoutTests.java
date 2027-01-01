@@ -168,6 +168,8 @@ public final class CompanionShoutTests {
         pace.kill(1000, Kind.SAVED);
         h.assertTrue(pace.step(1010, false, false, true) == null && pace.step(1020, true, false, true) == null, "A shout with the switch off");
         h.assertTrue(OpenRouterConfig.BATTLE_SHOUTS.getDefault(), "The switch does not open on");
+        h.assertTrue(OpenRouterConfig.BATTLE_SHOUT_SECONDS.getDefault() == 10 && OpenRouterConfig.BATTLE_MOOD_SECONDS.getDefault() == 60,
+                "The shout pauses do not keep their usual defaults");
         h.succeed();
     }
 
@@ -292,7 +294,7 @@ public final class CompanionShoutTests {
     @GameTest(template = "tall_tree", batch = "shout_off", timeoutTicks = 100)
     public static void withTheSwitchOffHisKillGetsNoShout(GameTestHelper h) {
         var rig = rig(h);
-        CompanionShouts.configure(rig.companion(), false);
+        CompanionShouts.configure(rig.companion(), false, OpenRouterConfig.BATTLE_SHOUT_SECONDS.getDefault(), OpenRouterConfig.BATTLE_MOOD_SECONDS.getDefault());
         kill(rig.companion(), mob(h, EntityType.ZOMBIE, rig.companion()));
         silent(h, rig.companion());
     }

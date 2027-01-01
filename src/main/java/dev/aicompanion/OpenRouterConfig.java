@@ -136,10 +136,26 @@ public final class OpenRouterConfig {
             .comment("How long he waits between remarks of his own, in percent of the usual pause (100 = as designed, 200 = twice as rare).")
             .translation("config.aicompanion.murmur_interval_percent")
             .defineInRange("murmurIntervalPercent", 100, 25, 400);
+    public static final ModConfigSpec.IntValue RETURN_REMINDER_MINUTES = BUILDER
+            .comment("Minutes away after which the greeting names the absence and the goal he stopped at is reminded once back beside him.")
+            .translation("config.aicompanion.return_reminder_minutes")
+            .defineInRange("returnReminderMinutes", 30, 5, 240);
+    public static final ModConfigSpec.IntValue RETURN_REMINDER_DELAY_SECONDS = BUILDER
+            .comment("Seconds after the greeting before he reminds of the goal that waits.")
+            .translation("config.aicompanion.return_reminder_delay_seconds")
+            .defineInRange("returnReminderDelaySeconds", 10, 1, 120);
+    public static final ModConfigSpec.IntValue RETURN_REMINDER_WINDOW_MINUTES = BUILDER
+            .comment("Minutes after the greeting during which the reminder may still be said; later he keeps quiet about it.")
+            .translation("config.aicompanion.return_reminder_window_minutes")
+            .defineInRange("returnReminderWindowMinutes", 5, 1, 60);
     public static final ModConfigSpec.BooleanValue WORLD_COMMENTS = BUILDER
             .comment("A ready word on rain, snow, a thunderstorm, lightning, its end and a blast nearby, with no model request. Off: none of these, nor the rain as a topic for the model; the fuse warnings stay.")
             .translation("config.aicompanion.world_comments")
             .define("worldComments", true);
+    public static final ModConfigSpec.IntValue WORLD_COMMENT_INTERVAL_PERCENT = BUILDER
+            .comment("How long he waits before a ready word on the world, in percent of the usual pause (100 = as designed, 200 = twice as rare).")
+            .translation("config.aicompanion.world_comment_interval_percent")
+            .defineInRange("worldCommentIntervalPercent", 100, 25, 400);
     public static final ModConfigSpec.BooleanValue FOE_CALL = BUILDER
             .comment("Call out a monster he newly sees by name («Зомби!») and glance at it, with no model request. Off: neither the word nor the glance; «Сзади!» and the fuse warnings stay.")
             .translation("config.aicompanion.foe_call")
@@ -156,10 +172,26 @@ public final class OpenRouterConfig {
             .comment("Grumble at the owner's blows with ready words, no model request: «Ай!», then «Да хорош уже!», then silence; «Эй, я свой!» in a fight; an odd grudge while offended. Off: no words.")
             .translation("config.aicompanion.hit_grumble")
             .define("hitGrumble", true);
+    public static final ModConfigSpec.IntValue HIT_GRUMBLE_SECONDS = BUILDER
+            .comment("Seconds without a blow after which the grumble ladder starts over; half of it is the pause between two «Эй, я свой!» in a fight.")
+            .translation("config.aicompanion.hit_grumble_seconds")
+            .defineInRange("hitGrumbleSeconds", 60, 10, 600);
+    public static final ModConfigSpec.IntValue GRUDGE_MINUTES = BUILDER
+            .comment("Minutes between two reminders of a grudge while he is offended.")
+            .translation("config.aicompanion.grudge_minutes")
+            .defineInRange("grudgeMinutes", 5, 1, 60);
     public static final ModConfigSpec.BooleanValue BATTLE_SHOUTS = BUILDER
             .comment("A very short ready exclamation, in chat and by voice, after a hostile mob he killed and when he gets into or out of real peril, with no model request. Off: none.")
             .translation("config.aicompanion.battle_shouts")
             .define("battleShouts", true);
+    public static final ModConfigSpec.IntValue BATTLE_SHOUT_SECONDS = BUILDER
+            .comment("Seconds between two battle shouts of different kinds; an ordinary kill waits three times as long.")
+            .translation("config.aicompanion.battle_shout_seconds")
+            .defineInRange("battleShoutSeconds", 10, 3, 60);
+    public static final ModConfigSpec.IntValue BATTLE_MOOD_SECONDS = BUILDER
+            .comment("Seconds between two shouts about the same turn of mood (into peril or out of it).")
+            .translation("config.aicompanion.battle_mood_seconds")
+            .defineInRange("battleMoodSeconds", 60, 10, 600);
     public static final ModConfigSpec.BooleanValue DANGER_SENSE = BUILDER
             .comment("Weigh his weapon, bow, shield, armour and health against the monsters he can see before a fight. Too many for him: he does not strike unless told twice, backs off behind you; cornered, he fights, and so he does when one of them strikes you, unless they are twice what he can take. A mine trip keeps its own rules. Off: as before, he fights whatever comes.")
             .translation("config.aicompanion.danger_sense")
@@ -613,6 +645,15 @@ public final class OpenRouterConfig {
             .define("clockAnswers", true);
 
     public static final ModConfigSpec SPEC = BUILDER.build();
+
+    /** A client setting, or its default when the config is not loaded (dedicated server, GameTest). */
+    public static int intSetting(ModConfigSpec.IntValue setting) {
+        try {
+            return setting.get();
+        } catch (IllegalStateException notLoaded) {
+            return setting.getDefault();
+        }
+    }
 
     private OpenRouterConfig() {
     }

@@ -10,32 +10,43 @@ package dev.aicompanion.entity;
 public final class CompanionGrumble {
     public enum Step { NONE, FIRST, AGAIN, FOE }
 
-    /** A minute without a blow begins the ladder again; half a minute between two «I am yours»; the grudge is looked for every ten seconds. */
-    static final long QUIET = 20 * 60, FOE_GAP = 20 * 30;
     private static final int BLOWS_SAID = 3;
 
+    private int quiet = 20 * 60, foeGap = 20 * 30, grudgeGap = 20 * 60 * 5;
     private boolean on = true;
     private long lastBlow = Long.MIN_VALUE / 2, lastFoe = Long.MIN_VALUE / 2;
     private int blows;
 
     public void setOn(boolean on) { this.on = on; }
 
+    /** The player's setting: the quiet that restarts the ladder, the grudge pause in minutes. */
+    void configure(boolean on, int quietSeconds, int grudgeMinutes) {
+        this.on = on;
+        quiet = 20 * quietSeconds;
+        foeGap = Math.max(20, quiet / 2);
+        grudgeGap = 20 * 60 * grudgeMinutes;
+    }
+
+    int grudgeGap() { return grudgeGap; }
+
     /** The step for a blow at this game time. Not saved: a reload or a new body starts the ladder over, which only gives one more word. */
     public Step hit(long now, boolean fighting) {
         if (!on) return Step.NONE;
         if (fighting) {
-            if (now - lastFoe < FOE_GAP) return Step.NONE;
+            if (now - lastFoe < foeGap) return Step.NONE;
             lastFoe = now;
             return Step.FOE;
         }
-        if (now - lastBlow >= QUIET) blows = 0;
+        if (now - lastBlow >= quiet) blows = 0;
         lastBlow = now;
         blows++;
         return blows == 1 ? Step.FIRST : blows <= BLOWS_SAID ? Step.AGAIN : Step.NONE;
     }
 
     /** The player's setting (CompanionPreferences). */
-    public static void configure(CompanionEntity companion, boolean on) { companion.social.grumble.setOn(on); }
+    public static void configure(CompanionEntity companion, boolean on, int quietSeconds, int grudgeMinutes) {
+        companion.social.grumble.configure(on, quietSeconds, grudgeMinutes);
+    }
 
     /** The owner's blow (CompanionHappeningEvents.playerHit), on the server thread. */
     static void hit(CompanionEntity companion, long now, boolean fighting) {
@@ -57,6 +68,6 @@ public final class CompanionGrumble {
         var player = companion.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
         if (player == null || player.level() != companion.level() || companion.distanceToSqr(player) > voice * voice) return;
-        social.line(CompanionInstantLines.Event.GRUDGE);
+        social.line(CompanionInstantLines.Event.GRUDGE, companion.social.grumble.grudgeGap());
     }
 }

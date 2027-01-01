@@ -129,6 +129,12 @@ public final class CompanionInstantLines {
     /** Whether he speaks of the weather and of a blast (the player's setting). */
     public static void setWorldComments(CompanionEntity companion, boolean on) { companion.social.world.configure(on); }
 
+    /** The same, with the pause between such remarks in percent of the usual one (the player's setting). */
+    public static void setWorldComments(CompanionEntity companion, boolean on, int percent) {
+        companion.social.world.configure(on);
+        companion.social.setCommentIntervalPercent(percent);
+    }
+
     /** Whether a monster he newly sees is named and glanced at, and the pause in seconds between two names (the player's setting). */
     public static void setFoeCalls(CompanionEntity companion, boolean on, int seconds) { companion.social.foeSight.configure(on, seconds); }
 

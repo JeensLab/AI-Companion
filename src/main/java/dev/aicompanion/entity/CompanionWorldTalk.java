@@ -78,7 +78,7 @@ final class CompanionWorldTalk {
         var player = owner.getOwnerPlayer();
         // A blast that hurt him or the player is no matter for a remark.
         // The player's pause between remarks, in percent, stretches or shortens this one too, at once.
-        boolean early = blastSaidAt >= 0 && now < blastSaidAt + (long) CompanionInstantLines.Event.BLAST.gap * owner.murmurIntervalPercent() / 100;
+        boolean early = blastSaidAt >= 0 && now < blastSaidAt + (long) social.commentGap(CompanionInstantLines.Event.BLAST) * owner.murmurIntervalPercent() / 100;
         if (!fresh || early || player == null || owner.hurtTime > 0 || player.hurtTime > 0) return;
         if (social.say(CompanionInstantLines.Event.BLAST)) blastSaidAt = now;
     }

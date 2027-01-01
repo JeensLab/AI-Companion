@@ -4,16 +4,20 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.dream.Dream;
+import dev.aicompanion.dream.DreamJournal;
 import dev.aicompanion.dream.DreamProject;
 import dev.aicompanion.dream.DreamWorkshop;
 import dev.aicompanion.dream.Dreams;
 import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionBuildPlans;
 import dev.aicompanion.entity.CompanionEvents;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -31,6 +35,14 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDreamTests {
+    private static final String DREAMS_NBT = "aicompanion:dreams";
+    private static final String ENABLED_NBT = "aicompanion:dreams_enabled";
+    private static final String JOURNALS_ANSWER = "Все четыре мечты сбылись! Спасибо, что прошёл этот путь со мной.";
+
+    private record ExpectedDream(Dream dream, String wish, String help) { }
+
+    private record Question(String text, String command) { }
+
     private static boolean awarded(ServerPlayer player, String path) {
         var id = ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "dreams/" + path);
         var holder = player.server.getAdvancements().get(id);
@@ -172,4 +184,117 @@ public final class CompanionDreamTests {
         h.assertTrue(Dreams.read(other).active() == Dream.LIBRARIAN, "Another player inherited the dream");
         h.succeed();
     }
+
+    /** Every project keeps its dream, wish, help text and journal round trip, and every dream names a project or none. */
+    @GameTest(template = "empty")
+    public static void everyDreamProjectKeepsItsTextsAndJournal(GameTestHelper h) {
+        var expected = Map.of(
+                DreamProject.LIBRARY, new ExpectedDream(Dream.LIBRARIAN, "построить огромную библиотеку",
+                        "Для большой библиотеки нужны 66 книжных полок, кафедра, стекло и дерево."),
+                DreamProject.CITY, new ExpectedDream(Dream.ARCHITECT, "построить город над облаками",
+                        "Выбери площадку в обычном мире на Y от 200. После стройки убери опору под островами и мостами."),
+                DreamProject.RESERVE, new ExpectedDream(Dream.NATURALIST, "создать заповедник с двумя просторными лугами",
+                        "На каждом лугу оставь траву и мелкий пруд. Приведи по паре коров, овец, свиней и кур. Закрой калитки."),
+                DreamProject.KINGDOM, new ExpectedDream(Dream.KING, "основать собственное королевство",
+                        "В крепости есть две кровати. Помоги двум взрослым жителям поселиться внутри стен."));
+        h.assertTrue(DreamProject.of(null) == null, "An absent dream got a project");
+        h.assertTrue(expected.size() == DreamProject.values().length, "A project is missing from the expectations");
+        var player = h.makeMockServerPlayerInLevel();
+        Dreams.configure(player, true);
+        for (DreamProject project : DreamProject.values()) {
+            var facts = expected.get(project);
+            h.assertTrue(facts != null && project.dream == facts.dream(), "The project is bound to the wrong dream: " + project);
+            h.assertTrue(DreamProject.of(project.dream) == project, "The dream does not lead back to its project: " + project);
+            h.assertTrue(facts.wish().equals(project.dream.wish()), "The wish text changed for " + project + ": " + project.dream.wish());
+            h.assertTrue(facts.help().equals(project.help), "The help text changed for " + project + ": " + project.help);
+            var active = new CompoundTag();
+            active.putString("active", project.dream.id());
+            var journal = DreamJournal.read(active);
+            h.assertTrue(journal.active() == project.dream && DreamJournal.read(journal.save()).active() == project.dream,
+                    "The journal lost " + project.dream.id());
+            player.getPersistentData().getCompound(DREAMS_NBT).putString("active", project.dream.id());
+            h.assertTrue(Dreams.read(player).active() == project.dream, "The player journal did not keep " + project.dream.id());
+            h.assertTrue(Dreams.answer(player, Dreams.QUESTION).contains(facts.wish()), "The answer lost the wish of " + project);
+            h.assertTrue(Dreams.answer(player, Dreams.QUESTION + " help").contains(facts.help()), "The answer lost the help of " + project);
+        }
+        for (Dream dream : Dream.values()) {
+            h.assertTrue(dream.id().equals(dream.name().toLowerCase(java.util.Locale.ROOT)), "The dream id is not its name: " + dream);
+            h.assertTrue(dream.wish() != null && !dream.wish().isBlank(), "A dream has no wish: " + dream);
+            boolean listed = expected.values().stream().anyMatch(facts -> facts.dream() == dream);
+            h.assertTrue(listed == (DreamProject.of(dream) != null), "A dream and its project disagree: " + dream);
+        }
+        h.succeed();
+    }
+
+    /** All nine dream questions survive punctuation, spaces, an address and stay whole in a compound request. */
+    @GameTest(template = "empty")
+    public static void everyDreamQuestionHandlesPunctuationAddressAndNegatives(GameTestHelper h) {
+        var questions = List.of(
+                new Question("о чём ты мечтаешь", Dreams.QUESTION),
+                new Question("о чем мечтаешь", Dreams.QUESTION),
+                new Question("какая у тебя мечта", Dreams.QUESTION),
+                new Question("расскажи о своей мечте", Dreams.QUESTION),
+                new Question("как продвигается твоя мечта", Dreams.QUESTION),
+                new Question("как там твоя мечта", Dreams.QUESTION),
+                new Question("чем помочь с мечтой", Dreams.QUESTION + " help"),
+                new Question("как помочь с твоей мечтой", Dreams.QUESTION + " help"),
+                new Question("что нужно для твоей мечты", Dreams.QUESTION + " help"));
+        for (var question : questions) {
+            for (String suffix : List.of("", "?", "!", ".", "…", "?!", " ?! ", "?!...")) {
+                String said = question.text() + suffix;
+                h.assertTrue(question.command().equals(route(said)), "«" + said + "» went to " + route(said));
+                h.assertTrue(question.command().equals(route("  " + said + "  ")), "Spaces changed «" + said + "»: " + route(said));
+                h.assertTrue(question.command().equals(route("Олег, " + said, "Олег")), "Leading address changed «" + said + "»: " + route(said));
+                h.assertTrue(question.command().equals(route(said.strip() + ", Миша", "Миша")), "Trailing address changed «" + said + "»: " + route(said));
+            }
+            String compound = route(question.text() + " и построй дом");
+            h.assertTrue(compound == null || !compound.startsWith(Dreams.QUESTION), "A compound request was swallowed: " + compound);
+        }
+        for (String neighbour : List.of("я мечтаю о доме", "какая у тебя мечта о путешествии", "помоги с мечтой друга",
+                "расскажи сказку о мечте", "как там твоя собака", "что нужно для супа")) {
+            String command = route(neighbour);
+            h.assertTrue(command == null || !command.startsWith(Dreams.QUESTION), "A neighbour was swallowed: " + neighbour + " -> " + command);
+        }
+        h.succeed();
+    }
+
+    /** Missing, empty and unknown journals read as no dream, and configure repairs only the missing one. */
+    @GameTest(template = "empty")
+    public static void journalBoundariesAndTheRecoveryPolicyAreStable(GameTestHelper h) {
+        var empty = new CompoundTag();
+        var emptyJournal = DreamJournal.read(empty);
+        h.assertTrue(emptyJournal.active() == null && !emptyJournal.save().contains("active"), "An empty journal kept an active dream");
+        h.assertTrue(DreamJournal.read(emptyJournal.save()).active() == null, "An empty journal read back with a dream");
+
+        var player = h.makeMockServerPlayerInLevel();
+        player.getPersistentData().putBoolean(ENABLED_NBT, true);
+        h.assertTrue(Dreams.enabled(player) && Dreams.read(player).active() == null, "An enabled owner without a journal got a dream");
+        h.assertTrue(JOURNALS_ANSWER.equals(Dreams.answer(player, Dreams.QUESTION)), "A dream without a project answered differently: " + Dreams.answer(player, Dreams.QUESTION));
+        Dreams.configure(player, true);
+        h.assertTrue(Dreams.read(player).active() == Dream.LIBRARIAN, "An enabled owner without a journal was not repaired to the first project");
+
+        var unknown = new CompoundTag();
+        unknown.putString("active", "unknown");
+        player.getPersistentData().put(DREAMS_NBT, unknown.copy());
+        h.assertTrue(Dreams.read(player).active() == null, "An unknown active dream was accepted");
+        h.assertTrue(JOURNALS_ANSWER.equals(Dreams.answer(player, Dreams.QUESTION)), "An unknown dream answered as a project");
+        Dreams.configure(player, true);
+        h.assertTrue(Dreams.read(player).active() == null, "The recovery policy rewrote an existing broken journal");
+
+        var blank = new CompoundTag();
+        blank.putString("active", " ");
+        h.assertTrue(DreamJournal.read(blank).active() == null, "A blank active dream was accepted");
+
+        player.getPersistentData().putBoolean(ENABLED_NBT, false);
+        player.getPersistentData().remove(DREAMS_NBT);
+        h.assertTrue(!Dreams.enabled(player) && Dreams.read(player).active() == null, "A disabled owner with no journal got a dream");
+        h.assertTrue(Dreams.answer(player, Dreams.QUESTION).contains("выключены"), "A disabled owner answered as enabled");
+        Dreams.configure(player, false);
+        h.assertTrue(!Dreams.enabled(player) && Dreams.read(player).active() == null, "A disabled configure created a dream");
+        h.succeed();
+    }
+
+    private static String route(String phrase) { return route(phrase, "Олег"); }
+
+    private static String route(String phrase, String name) { return CompanionLocalCommands.route(phrase, name); }
 }

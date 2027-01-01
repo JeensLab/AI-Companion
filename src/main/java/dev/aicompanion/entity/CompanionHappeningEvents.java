@@ -32,7 +32,6 @@ import static dev.aicompanion.entity.CompanionHappenings.Importance;
 public final class CompanionHappeningEvents {
     record Waiting(String key, String fact, long since) { }
 
-    private static final long ABSENCE_MILLIS = 30L * 60_000;
     private static final int STAMP_TICKS = 1200, DANGER_TICKS = 20, RESCUE_WINDOW_TICKS = 100, FIGHT_RADIUS = 8, DEED_RADIUS = 32;
     private static final int REJOIN_TICKS = 20 * 30;
     private static final String CANONICAL_COMPANION = "aicompanion:canonical_companion";
@@ -217,7 +216,8 @@ public final class CompanionHappeningEvents {
         if (!isOwner(player)) return;
         CompanionBonds bonds = bonds(player.getServer());
         var lastSeen = bonds.lastSeen(player.getUUID());
-        if (lastSeen.isPresent() && nowMillis - lastSeen.getAsLong() > ABSENCE_MILLIS) {
+        long absenceMillis = OpenRouterConfig.intSetting(OpenRouterConfig.RETURN_REMINDER_MINUTES) * 60_000L;
+        if (lastSeen.isPresent() && nowMillis - lastSeen.getAsLong() > absenceMillis) {
             String text = "Товарищ вернулся в мир после отсутствия около " + absence(nowMillis - lastSeen.getAsLong()) + ".";
             tell(player, "return", text, text, Importance.HIGH);
             CompanionRoad.returned(player);

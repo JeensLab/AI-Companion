@@ -394,6 +394,7 @@ public final class CompanionWorldTalkTests {
     /** The pause between two words on a blast follows the player's setting of the pause between remarks, at once. */
     @GameTest(template = "empty", batch = "world_talk_blast_interval", timeoutTicks = 1500, skyAccess = true)
     public static void theNextWordOnABlastWaitsAsLongAsThePlayerSet(GameTestHelper h) {
+        h.assertTrue(dev.aicompanion.OpenRouterConfig.WORLD_COMMENT_INTERVAL_PERCENT.getDefault() == 100, "The world comment pause does not open at 100%");
         var rig = rig(h); var c = rig.companion();
         int[] before = new int[1];
         h.startSequence().thenIdle(5)

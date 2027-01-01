@@ -139,10 +139,10 @@ public final class CompanionPreferences {
                 dev.aicompanion.entity.CompanionDragonArrows.setOn(companion, OpenRouterConfig.DRAGON_ARROWS.get());
                 dev.aicompanion.entity.CompanionCrystalCage.setOn(companion, OpenRouterConfig.CRYSTAL_CAGES.get());
                 dev.aicompanion.entity.CompanionEndCrystals.setByHand(companion, OpenRouterConfig.CRYSTAL_BY_HAND.get());
-                dev.aicompanion.entity.CompanionInstantLines.setWorldComments(companion, OpenRouterConfig.WORLD_COMMENTS.get());
+                dev.aicompanion.entity.CompanionInstantLines.setWorldComments(companion, OpenRouterConfig.WORLD_COMMENTS.get(), OpenRouterConfig.WORLD_COMMENT_INTERVAL_PERCENT.get());
                 dev.aicompanion.entity.CompanionInstantLines.setFoeCalls(companion, OpenRouterConfig.FOE_CALL.get(), OpenRouterConfig.FOE_CALL_SECONDS.get());
-                dev.aicompanion.entity.CompanionGrumble.configure(companion, OpenRouterConfig.HIT_GRUMBLE.get());
-                dev.aicompanion.entity.CompanionShouts.configure(companion, OpenRouterConfig.BATTLE_SHOUTS.get());
+                dev.aicompanion.entity.CompanionGrumble.configure(companion, OpenRouterConfig.HIT_GRUMBLE.get(), OpenRouterConfig.HIT_GRUMBLE_SECONDS.get(), OpenRouterConfig.GRUDGE_MINUTES.get());
+                dev.aicompanion.entity.CompanionShouts.configure(companion, OpenRouterConfig.BATTLE_SHOUTS.get(), OpenRouterConfig.BATTLE_SHOUT_SECONDS.get(), OpenRouterConfig.BATTLE_MOOD_SECONDS.get());
                 dev.aicompanion.entity.CompanionDanger.configure(companion, OpenRouterConfig.DANGER_SENSE.get());
                 dev.aicompanion.entity.CompanionBuildingSight.configure(companion, OpenRouterConfig.BUILDING_CALL.get());
                 dev.aicompanion.entity.CompanionSites.setOn(companion, OpenRouterConfig.FIND_BUILDINGS.get());
