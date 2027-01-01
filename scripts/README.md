@@ -18,8 +18,8 @@
 | `verify-loose.ps1` | Сыпучие блоки, кремень, стекло, огниво |
 | `verify-diamond-mine.ps1` | Алмазная шахта и цель `find_diamonds` |
 | `verify-mine-restart.ps1` | Шахта при перезапуске сервера (prepare, resume, verify) |
-| `verify-mine-world.ps1` | Шахта в обычном мире: серия по `-Seeds` (по умолчанию `20261031,314159,7`), 13 сценариев на сид, зачёт 36/36 (12 на сид, `deepdark` исключён); `-Scenarios`/`-Seed` — диагностический прогон без GREEN серии |
-| `verify-mine-world-retries.ps1` | Повторы упавших пар «сид и сценарий» на ветке и базе: `-BranchCommit`, `-BaseCommit`, `-Seeds`, `-Scenarios`, `-Repetitions 8`; JSON и таблица для PR |
+| `verify-mine-world.ps1` | Шахта в обычном мире: серия по трём сидам `-Seeds` (по умолчанию `20261031,314159,7`), 13 сценариев на сид, зачёт 36/36 (12 на сид, `deepdark` исключён); `-Scenarios`/`-Seed` — диагностический прогон без GREEN серии |
+| `verify-mine-world-retries.ps1` | Повторы упавших пар «сид и сценарий» на ветке и базе: `-BranchCommit`, `-BaseCommit`, `-Seeds`, `-Scenarios`, `-Repetitions 8`; JSON и таблица для PR; временный каталог worktree не переиспользуется, удаляются только свои worktree, при ошибке путь остаётся в диагностике |
 | `verify-furnace-restart.ps1` | Плавка при перезапуске сервера (prepare, resume, verify) |
 | `verify-memory.ps1` | Память, отношения и события; сначала `memory-budget.ps1`, затем фокусный прогон (и `-Full`/`-Banter` по флагам) |
 | `verify-memory-live.ps1` | Живое сжатие памяти через OpenRouter; платный, только с `-AllowPaidRequests` |
@@ -50,6 +50,7 @@
 | `check-gametest-attempt.py` | Разбор одной попытки GameTest из stdin: итог, имена упавших тестов, `--report` с отфильтрованными строками для артефакта |
 | `check-gametest-attempt-tests.py` | Модульные тесты `check-gametest-attempt.py` |
 | `check-clear-changes-requested-tests.js` | Тесты воркфлоу `clear-changes-requested.yml` |
+| `verify-mine-world-retries-tests.py` | Тесты безопасности каталогов и worktree `verify-mine-world-retries.ps1` (нужен `pwsh` и `git`) |
 
 ## Библиотеки и вспомогательные инструменты
 

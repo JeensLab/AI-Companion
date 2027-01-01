@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$RunName=('mine-world-retries-'+(Get-Date -Format 'yyyyMMdd-HHmmss')),
     [string]$BranchCommit='HEAD',
     [string]$BaseCommit='origin/main',
@@ -56,8 +56,8 @@ function Get-Pairs(){
 
 function Get-FailureCause($record){
     if($record.verdict -ne 'FAIL'){return ''}
-    if($record.reason){return ([string]$record.reason).Trim()}
-    return '(no reason)'
+    $reason=if($record.reason){[string]$record.reason}else{'(no reason)'}
+    return (($reason.Trim() -replace '\d+','#') -replace '\s+',' ').Trim()
 }
 
 function Format-Cell([string]$value){
@@ -73,14 +73,19 @@ if(-not $pwshCommand){$pwshCommand=Get-Command powershell -ErrorAction SilentlyC
 if(-not $pwshCommand){throw 'PowerShell executable not found'}
 $pwshPath=$pwshCommand.Source
 $tempRoot=Join-Path ([IO.Path]::GetTempPath()) "$RunName-worktrees"
-if(Test-Path -LiteralPath $tempRoot){Remove-Item -LiteralPath $tempRoot -Recurse -Force}
-New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
+if(Test-Path -LiteralPath $tempRoot){throw "Worktree directory already exists: $tempRoot"}
+try {
+    New-Item -ItemType Directory -Path $tempRoot -ErrorAction Stop | Out-Null
+} catch {
+    throw "Could not create worktree directory: $tempRoot ($($_.Exception.Message))"
+}
 $branchWorktree=Join-Path $tempRoot 'branch'
 $baseWorktree=Join-Path $tempRoot 'base'
 $worktrees=@()
 $records=@()
 $pairResults=@()
 $allAccepted=$true
+$cleanupErrors=@()
 
 function Invoke-Attempt([string]$side,[string]$worktree,[string]$commit,[int]$pairIndex,[string]$attemptSeed,[string]$attemptScenario,[int]$attemptNumber){
     $runId="mine-world-retry-$pairIndex-$side-$attemptNumber"
@@ -110,10 +115,26 @@ function Invoke-Attempt([string]$side,[string]$worktree,[string]$commit,[int]$pa
         $tail=@(Get-Content -LiteralPath $attemptLog -Tail 3) -join ' '
         if($tail){$reason=$tail}
     }
-    if(Test-Path -LiteralPath $attemptLog){Remove-Item -LiteralPath $attemptLog -Force -ErrorAction SilentlyContinue}
+    $keptLog=''
+    $worktreeDiagnostics=Join-Path $worktree 'build/diagnostics'
+    if($verdict -ne 'PASS'){
+        if(Test-Path -LiteralPath $attemptLog){$keptLog=Split-Path -Leaf $attemptLog}
+        if(Test-Path -LiteralPath $worktreeDiagnostics){
+            foreach($file in @(Get-ChildItem -LiteralPath $worktreeDiagnostics -File -Filter "$runId-*" -ErrorAction SilentlyContinue)){
+                Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $diagnostics "$RunName-$($file.Name)") -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }elseif(Test-Path -LiteralPath $attemptLog){
+        Remove-Item -LiteralPath $attemptLog -Force -ErrorAction SilentlyContinue
+    }
+    if(Test-Path -LiteralPath $worktreeDiagnostics){
+        foreach($file in @(Get-ChildItem -LiteralPath $worktreeDiagnostics -File -Filter "$runId-*" -ErrorAction SilentlyContinue)){
+            Remove-Item -LiteralPath $file.FullName -Force -ErrorAction SilentlyContinue
+        }
+    }
     $runDir=Join-Path $worktree "run/$runId"
     if(Test-Path -LiteralPath $runDir){Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue}
-    return [ordered]@{side=$side;commit=$commit;seed=$attemptSeed;scenario=$attemptScenario;attempt=$attemptNumber;repeat=$null;verdict=$verdict;counted=($verdict -in @('PASS','FAIL'));deaths=$deaths;reason=$reason}
+    return [ordered]@{side=$side;commit=$commit;seed=$attemptSeed;scenario=$attemptScenario;attempt=$attemptNumber;repeat=$null;verdict=$verdict;counted=($verdict -in @('PASS','FAIL'));deaths=$deaths;reason=$reason;log=$keptLog}
 }
 
 try {
@@ -183,19 +204,30 @@ try {
     }
 } finally {
     foreach($worktree in $worktrees){
-        if($worktree -and (Test-Path -LiteralPath $worktree)){
-            & git -C $root worktree remove --force $worktree 2>$null | Out-Null
+        if(-not $worktree){continue}
+        $removeOutput=@(& git -C $root worktree remove $worktree 2>&1)
+        if($LASTEXITCODE -ne 0){
+            $cleanupErrors+="Could not remove worktree ${worktree}: $($removeOutput -join ' ')"
         }
     }
-    if(Test-Path -LiteralPath $tempRoot){Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue}
-    & git -C $root worktree prune 2>$null | Out-Null
+    if($cleanupErrors.Count -eq 0 -and (Test-Path -LiteralPath $tempRoot)){
+        $remaining=@(Get-ChildItem -LiteralPath $tempRoot -Force -ErrorAction SilentlyContinue)
+        if($remaining.Count -eq 0){
+            Remove-Item -LiteralPath $tempRoot -Force -ErrorAction SilentlyContinue
+        }else{
+            $cleanupErrors+="Worktree directory is not empty: $tempRoot"
+        }
+    }
+    if($cleanupErrors.Count -gt 0){
+        Write-Warning ("Left temporary worktrees under ${tempRoot}: " + ($cleanupErrors -join '; '))
+    }
 }
 
 $summaryFile=Join-Path $diagnostics "$RunName.json"
 $report=[ordered]@{
     run=$RunName;branchCommit=$BranchCommit;baseCommit=$BaseCommit;branchSha=$branchSha;baseSha=$baseSha
     repetitions=$Repetitions;threshold=$threshold;pairs=$pairResults
-    records=@($records);ok=$allAccepted
+    records=@($records);ok=$allAccepted;cleanupErrors=@($cleanupErrors)
 }
 [IO.File]::WriteAllText($summaryFile,(ConvertTo-Json -InputObject $report -Depth 12),[Text.UTF8Encoding]::new($false))
 
@@ -225,5 +257,6 @@ foreach($pairResult in $pairResults){
 }
 Write-Output ''
 Write-Output ("Summary {0}" -f $summaryFile)
-if($allAccepted){Write-Output 'RETRIES ACCEPTED';exit 0}
+if($allAccepted -and $cleanupErrors.Count -eq 0){Write-Output 'RETRIES ACCEPTED';exit 0}
+if($allAccepted){Write-Output ("RETRIES ACCEPTED; worktree cleanup failed: {0}" -f ($cleanupErrors -join '; '));exit 1}
 Write-Output 'RETRIES REJECTED';exit 1

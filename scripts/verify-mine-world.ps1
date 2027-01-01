@@ -22,7 +22,13 @@ $taskRoot=Split-Path -Parent $PSScriptRoot
 if($RunName -notmatch '^mine-world-[A-Za-z0-9-]+$'){throw 'Use a new mine-world-* test directory name'}
 if($runSeeds.Count -eq 0){throw 'At least one seed is required'}
 if($runScenarios.Count -eq 0){throw 'At least one scenario is required'}
+if(-not $diagnostic -and $runSeeds.Count -ne 3){throw 'Series needs exactly three seeds; use -Seed for a single diagnostic run'}
 foreach($candidate in $runSeeds){if($candidate -notmatch '^-?[0-9]+$'){throw 'Seed must be a number'}}
+if(-not $env:JAVA_HOME){
+    $taskGradleHome=if($env:GRADLE_USER_HOME){$env:GRADLE_USER_HOME}else{Join-Path $HOME '.gradle'}
+    $taskJdk=Get-ChildItem -LiteralPath (Join-Path $taskGradleHome 'jdks') -Directory -Filter '*-21-*' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if($taskJdk){$env:JAVA_HOME=$taskJdk.FullName}
+}
 $taskDiagnostics=Join-Path $taskRoot 'build/diagnostics'
 New-Item -ItemType Directory -Force -Path $taskDiagnostics | Out-Null
 $taskStart=Get-Date
@@ -158,6 +164,7 @@ function Get-SeedOutcome($ctx){
 $seriesRuns=@()
 $seriesPassCount=0
 $seriesExpectedTotal=0
+$seriesRequiredTotal=36
 try {
     foreach($seriesSeed in $runSeeds){
         $seedRunName=if($diagnostic){$RunName}else{"$RunName-$seriesSeed"}
@@ -185,14 +192,14 @@ try {
     }
 } finally {
     if(-not $diagnostic){
-        $seriesOk=($seriesRuns.Count -eq $runSeeds.Count) -and ($seriesPassCount -eq $seriesExpectedTotal) -and (@($seriesRuns | Where-Object {-not $_.ok}).Count -eq 0)
-        $seriesReport=[ordered]@{run=$RunName;mode='series';started=$taskStart.ToString('o');wallSeconds=[int]((Get-Date)-$taskStart).TotalSeconds;seeds=@($seriesRuns);passCount=$seriesPassCount;expectedTotal=$seriesExpectedTotal;ok=$seriesOk}
+        $seriesOk=($seriesRuns.Count -eq $runSeeds.Count) -and ($seriesExpectedTotal -eq $seriesRequiredTotal) -and ($seriesPassCount -eq $seriesRequiredTotal) -and (@($seriesRuns | Where-Object {-not $_.ok}).Count -eq 0)
+        $seriesReport=[ordered]@{run=$RunName;mode='series';started=$taskStart.ToString('o');wallSeconds=[int]((Get-Date)-$taskStart).TotalSeconds;seeds=@($seriesRuns);passCount=$seriesPassCount;expectedTotal=$seriesExpectedTotal;requiredTotal=$seriesRequiredTotal;ok=$seriesOk}
         $seriesSummary=Join-Path $taskDiagnostics "$RunName-series-summary.json"
         [IO.File]::WriteAllText($seriesSummary,(ConvertTo-Json -InputObject $seriesReport -Depth 10),[Text.UTF8Encoding]::new($false))
     }
 }
 if(-not $diagnostic){
-    Write-Output ("SERIES PASS {0}/{1} (12 per seed, deepdark excluded); summary {2}" -f $seriesPassCount,$seriesExpectedTotal,(Join-Path $taskDiagnostics "$RunName-series-summary.json"))
-    if($seriesOk){Write-Output ("SERIES GREEN {0}/{1}" -f $seriesPassCount,$seriesExpectedTotal);exit 0}
+    Write-Output ("SERIES PASS {0}/{1} (12 per seed, deepdark excluded); summary {2}" -f $seriesPassCount,$seriesRequiredTotal,(Join-Path $taskDiagnostics "$RunName-series-summary.json"))
+    if($seriesOk){Write-Output ("SERIES GREEN {0}/{1}" -f $seriesPassCount,$seriesRequiredTotal);exit 0}
     Write-Output 'SERIES RED';exit 1
 }

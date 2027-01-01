@@ -85,8 +85,6 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 
 | Задача | С чего начать |
 | --- | --- |
-| Задача | С чего начать |
-| --- | --- |
 | Регистрация, события, владелец компаньона | `AICompanionMod.java`, `entity/CompanionEvents.java`, `entity/CompanionLost.java`; тесты `CompanionLostTests`, `CompanionOtherAccountTests` |
 | Чат и прямые команды | `client/CompanionChatScreen.java`, `CompanionLocalCommands.java`, `CompanionWorkCommands.java`, `CompanionGoalCommands.java` |
 | Обращение в обычном чате (KRPEW) | `CompanionChatAddress.java`, `client/CompanionChatListener.java`, `OpenRouterConfig.LISTEN_NORMAL_CHAT`; тесты `CompanionChatAddressTests` |
@@ -215,7 +213,7 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 | Долгая цель при настоящем перезапуске сервера | `.\scripts\verify-agenda-restart.ps1`: этапы prepare, resume, verify; каталог `build/diagnostics/` скрипт создаёт сам |
 | Алмазная шахта и цель `find_diamonds` | `.\scripts\verify-diamond-mine.ps1` (всегда `CompanionDiamondMineTests`; `-Classes CompanionCaveTests,...` добавляет классы, `-Repetitions N` повторы, останавливается на первом красном; временно переписывает эти файлы, запускать последовательно; журналы `build/diagnostics/diamond-targeted-N.txt` в UTF-16) |
 | Шахта при настоящем перезапуске сервера | `.\scripts\verify-mine-restart.ps1`: этапы prepare (шаг прерван под землёй), resume (та же шахта, алмаз, без дублей), verify |
-| Шахта в обычном мире: вход, пустота, лава, вода, мобы, отступление, перезапуск | `.\scripts\verify-mine-world.ps1`: серия по сидам `-Seeds` (по умолчанию `20261031,314159,7`), 13 сценариев на сид и зачёт 36/36 (12 на сид, `deepdark` исключён; `SKIPPED` другого сценария — красный); `-Scenarios a,b` и `-Seed` — диагностический одиночный прогон без GREEN серии. `.\scripts\verify-mine-world-retries.ps1 -BranchCommit <sha> -BaseCommit <sha> -Seeds ... -Scenarios ... -Repetitions 8` повторяет упавшие пары на ветке и базе, пишет JSON и таблицу для PR. Мир меняется от запуска к запуску, один зелёный или красный прогон ничего не доказывает; сервер, не завершившийся через 60 с после записи итога, снимается, строка получает `[server hung on stop, killed]`, а такой `restart/prepare` считается ERROR |
+| Шахта в обычном мире: вход, пустота, лава, вода, мобы, отступление, перезапуск | `.\scripts\verify-mine-world.ps1`: серия по трём сидам `-Seeds` (по умолчанию `20261031,314159,7`), 13 сценариев на сид и зачёт 36/36 (12 на сид, `deepdark` исключён; `SKIPPED` другого сценария — красный); `-Scenarios a,b` и `-Seed` — диагностический одиночный прогон без GREEN серии. `.\scripts\verify-mine-world-retries.ps1 -BranchCommit <sha> -BaseCommit <sha> -Seeds ... -Scenarios ... -Repetitions 8` повторяет упавшие пары на ветке и базе, пишет JSON и таблицу для PR. Мир меняется от запуска к запуску, один зелёный или красный прогон ничего не доказывает; сервер, не завершившийся через 60 с после записи итога, снимается, строка получает `[server hung on stop, killed]`, а такой `restart/prepare` считается ERROR |
 | Партия плавки при настоящем перезапуске сервера | `.\scripts\verify-furnace-restart.ps1` после создания `build/diagnostics/` |
 | Самостоятельные реплики, свои темы Олега и соответствующая обработка команд | `.\scripts\verify-banter-tools.ps1 -Repetitions 1` |
 | Тихая работа, речь и восстановление поручений | `.\scripts\verify-quiet-work.ps1` |
