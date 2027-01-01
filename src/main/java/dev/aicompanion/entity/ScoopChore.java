@@ -7,7 +7,6 @@ import net.minecraft.world.entity.animal.Bucketable;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.phys.Vec3;
 
 import java.util.Comparator;
 import java.util.HashSet;
@@ -15,7 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /** scoop_mob: a fish under open water is scooped alive into his bucket of water, as a player does. */
-final class ScoopChore implements Chore {
+final class ScoopChore implements CompanionChore {
     private final CompanionChores ctx;
     /** The mob he swims to, since when he got no nearer, and animals he found no way to. */
     private UUID target;
@@ -25,7 +24,7 @@ final class ScoopChore implements Chore {
 
     ScoopChore(CompanionChores ctx) { this.ctx = ctx; }
 
-    @Override public boolean accepts(Item item) { return CompanionChores.CATCHES.containsKey(item); }
+    @Override public boolean accepts(Item item) { return item != null && CompanionChores.CATCHES.containsKey(item); }
 
     @Override
     public void begin() {

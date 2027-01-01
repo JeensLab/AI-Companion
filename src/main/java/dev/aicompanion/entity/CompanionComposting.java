@@ -229,6 +229,7 @@ public final class CompanionComposting {
         c.workStatus("Закладываю в компостер: " + put + " шт.");
     }
 
+
     private String report(int filled) {
         String rest = filled > 0 && filled < ComposterBlock.READY ? " В компостере осталось на " + filled + " из 7." : "";
         String hopper = taken > 0 ? " Костную муку (" + taken + " шт.) из компостера забрала воронка под ним." : "";

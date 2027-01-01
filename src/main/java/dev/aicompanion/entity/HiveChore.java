@@ -1,29 +1,29 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionDiagnostics;
+import dev.aicompanion.CompanionFailureMessages;
+
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BeehiveBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Predicate;
 
 /** harvest_hive: combs to his shears or honey to his bottle from a full hive or nest, with a campfire burning under it. */
-final class HiveChore implements Chore {
+final class HiveChore implements CompanionChore {
     private final CompanionChores ctx;
     /** The full hive he works, the combs cut so far and until when those at his feet are waited for, whether a campfire of his was set. */
     private BlockPos hive;
@@ -91,15 +91,15 @@ final class HiveChore implements Chore {
             if (!reached) { if (!at(level, hive)) return; reached = true; }
             if (!at(level, fire)) return;
             // Someone stands under the hive (the player, a cow): no fire is set under their feet. They are waited for, not for ever.
-            if (!level.isUnobstructed(net.minecraft.world.level.block.Blocks.CAMPFIRE.defaultBlockState(), fire, CollisionContext.empty())) {
+            if (!level.isUnobstructed(Blocks.CAMPFIRE.defaultBlockState(), fire, CollisionContext.empty())) {
                 if (++crowded > CompanionChores.WAIT) skip("Под ульем кто-то стоит: костёр поставить некуда.");
                 return;
             }
             ItemStack kit = w.items.takeCarried(Items.CAMPFIRE, 1);
-            level.setBlock(fire, net.minecraft.world.level.block.Blocks.CAMPFIRE.defaultBlockState(), 3);
-            dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "block_placed", "entity", c.getUUID(), "block", "minecraft:campfire", "position", fire, "reason", "hive_smoke");
+            level.setBlock(fire, Blocks.CAMPFIRE.defaultBlockState(), 3);
+            CompanionDiagnostics.event(c.diagnostics.trace(), "block_placed", "entity", c.getUUID(), "block", "minecraft:campfire", "position", fire, "reason", "hive_smoke");
             c.animateAction(1, fire, kit);
-            level.playSound(null, fire, net.minecraft.world.level.block.Blocks.CAMPFIRE.defaultBlockState().getSoundType().getPlaceSound(), SoundSource.BLOCKS, .7F, 1F);
+            level.playSound(null, fire, Blocks.CAMPFIRE.defaultBlockState().getSoundType().getPlaceSound(), SoundSource.BLOCKS, .7F, 1F);
             c.rememberPlaced(fire);
             c.setChanged();
             lit = true;
@@ -110,7 +110,7 @@ final class HiveChore implements Chore {
         BlockState state = level.getBlockState(hive);
         c.getLookControl().setLookAt(hive.getX() + .5, hive.getY() + .5, hive.getZ() + .5);
         if (comb) {
-            if (!c.getMainHandItem().is(Items.SHEARS) && !c.equipForWork("minecraft:shears").success()) { ctx.end(CompanionActionResult.blocked(dev.aicompanion.CompanionFailureMessages.noRoomInHand("ножницы") + ctx.part(got))); return; }
+            if (!c.getMainHandItem().is(Items.SHEARS) && !c.equipForWork("minecraft:shears").success()) { ctx.end(CompanionActionResult.blocked(CompanionFailureMessages.noRoomInHand("ножницы") + ctx.part(got))); return; }
             ItemStack shears = c.getMainHandItem();
             c.animateAction(3, hive, shears);
             level.playSound(null, hive, SoundEvents.BEEHIVE_SHEAR, SoundSource.BLOCKS, 1F, 1F);

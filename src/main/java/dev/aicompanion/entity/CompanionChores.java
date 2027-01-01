@@ -77,7 +77,7 @@ final class CompanionChores {
     private final CompanionWork w;
     /** The work is made before it knows its owner: taken at the order. */
     private CompanionEntity c;
-    private Chore chore;
+    private CompanionChore chore;
     private Item item;
     private int wanted, before;
 
@@ -96,7 +96,7 @@ final class CompanionChores {
 
     /** The colour of a wool block, null for anything else. */
     static DyeColor fleece(Item item) {
-        if (!new ItemStack(item).is(ItemTags.WOOL)) return null;
+        if (item == null || !new ItemStack(item).is(ItemTags.WOOL)) return null;
         String path = BuiltInRegistries.ITEM.getKey(item).getPath();
         for (DyeColor colour : DyeColor.values()) if (path.equals(colour.getName() + "_wool")) return colour;
         return null;
@@ -104,6 +104,7 @@ final class CompanionChores {
 
     /** The block an axe makes the stripped one of (the game names them so: stripped_oak_log of oak_log), null for anything else. */
     static Block unstripped(Item item) {
+        if (item == null) return null;
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
         if (!(item instanceof BlockItem) || !id.getPath().startsWith(STRIPPED)) return null;
         return BuiltInRegistries.BLOCK.getOptional(id.withPath(id.getPath().substring(STRIPPED.length()))).orElse(null);
@@ -111,6 +112,7 @@ final class CompanionChores {
 
     /** Who of what swims into the bucket is not seen about, null for an item that is no such bucket. */
     static String whom(Item bucket) {
+        if (bucket == null) return null;
         Catch caught = CATCHES.get(bucket);
         return caught == null ? null : caught.whom();
     }
@@ -238,15 +240,14 @@ final class CompanionChores {
         if (fishes) { chore = null; return fishing.begin(id, count); }
         ResourceLocation key = ResourceLocation.tryParse(id == null ? "" : id);
         Item asked = key == null ? null : BuiltInRegistries.ITEM.getOptional(key).orElse(null);
-        Chore chosen = choreFor(action);
-        if (!chosen.accepts(asked)) return CompanionActionResult.failed("Такого я не умею: " + action + " " + id + ".");
+        CompanionChore chosen = choreFor(action);
+        if (asked == null || !chosen.accepts(asked)) return CompanionActionResult.failed("Такого я не умею: " + action + " " + id + ".");
         chore = chosen; item = asked; wanted = count; before = w.items.countCarried(item);
         chore.begin();
-        release();
         return null;
     }
 
-    private Chore choreFor(String action) {
+    private CompanionChore choreFor(String action) {
         return switch (action) {
             case "shear_sheep" -> new ShearChore(this);
             case "milk_animal" -> new MilkChore(this);

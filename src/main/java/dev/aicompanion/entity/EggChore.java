@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /** collect_eggs: the eggs that lie about are walked to and picked up, each gone for once; no hen is waited for. */
-final class EggChore implements Chore {
+final class EggChore implements CompanionChore {
     private final CompanionChores ctx;
     /** Eggs he has gone for once. */
     private final Set<UUID> passed = new HashSet<>();

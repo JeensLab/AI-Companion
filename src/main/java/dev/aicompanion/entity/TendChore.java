@@ -14,7 +14,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 /** Walking up to an animal and working it with the tool in hand, shared by shearing and milking. */
-abstract class TendChore implements Chore {
+abstract class TendChore implements CompanionChore {
     final CompanionChores ctx;
     private UUID target;
     private long since, nextPath;

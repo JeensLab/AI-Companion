@@ -1,18 +1,13 @@
 package dev.aicompanion.gametest;
 
-import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
-import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
-import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
-import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionObtain;
 import dev.aicompanion.entity.CompanionObtain.Step;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -22,14 +17,19 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
+import static dev.aicompanion.gametest.CompanionChoreTestSupport.GROUND;
+import static dev.aicompanion.gametest.CompanionChoreTestSupport.count;
+import static dev.aicompanion.gametest.CompanionChoreTestSupport.ground;
+import static dev.aicompanion.gametest.CompanionChoreTestSupport.run;
+import static dev.aicompanion.gametest.CompanionChoreTestSupport.spawn;
+
 /**
  * The player 15.11: a bucket of lava and of powder snow, as a player fills them: an empty bucket of his over lava's own source or
  * the powder snow, from the firm ground beside it; he never steps into either.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
-public final class CompanionBucketFillTests {
-    private static final int GROUND = 5;
+public final class CompanionFillChoreTests {
 
     /** Plan only: an empty bucket of his is filled; with none about he says so before anything starts. */
     @GameTest(template = "empty", timeoutTicks = 40)
@@ -100,38 +100,5 @@ public final class CompanionBucketFillTests {
             h.assertTrue(frozen[0] == 0, "He stood in the powder snow: frozen " + frozen[0]);
             for (int z = 6; z <= 26; z++) h.assertBlockPresent(Blocks.POWDER_SNOW, new BlockPos(14, GROUND, z));
         });
-    }
-
-    private static void ground(GameTestHelper h) {
-        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 6; y++) {
-            boolean border = x == 0 || x == 31 || z == 0 || z == 31;
-            if (y <= GROUND) h.setBlock(new BlockPos(x, y, z), y == 0 || border ? Blocks.BEDROCK : y == GROUND ? Blocks.GRASS_BLOCK : Blocks.DIRT);
-            else if (border) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
-            else h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
-        }
-    }
-
-    private static CompanionEntity spawn(GameTestHelper h, int x, int z) {
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), x, GROUND + 1, z);
-        var owner = h.makeMockServerPlayerInLevel();
-        BlockPos stand = h.absolutePos(new BlockPos(x - 2, GROUND + 1, z - 2));
-        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
-        c.setOwnerId(owner.getUUID());
-        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
-        CompanionEvents.getOwnedCompanion(owner);
-        c.setSearchRadius(16);
-        return c;
-    }
-
-    private static CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity c, String json) {
-        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
-        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-bucket-fill", () -> false));
-    }
-
-    private static int count(CompanionEntity c, Item item) {
-        int count = 0;
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
-        if (c.getMainHandItem().is(item)) count += c.getMainHandItem().getCount();
-        return count;
     }
 }

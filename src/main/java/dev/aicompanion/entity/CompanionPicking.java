@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.Tags;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -725,7 +726,7 @@ public final class CompanionPicking {
         if (shorn) {
             // From the bag or from the other hand.
             c.takeToolForBlock(state);
-            if (!c.getMainHandItem().is(Items.SHEARS) && !CompanionTools.equip(c, net.neoforged.neoforge.common.Tags.Items.TOOLS_SHEAR, state)) { c.putToolAway(); end(false, CompanionFailureMessages.noRoomInHand("ножницы")); return; }
+            if (!c.getMainHandItem().is(Items.SHEARS) && !CompanionTools.equip(c, Tags.Items.TOOLS_SHEAR, state)) { c.putToolAway(); end(false, CompanionFailureMessages.noRoomInHand("ножницы")); return; }
         } else if (silked) {
             // The block itself, not its drop: only Silk Touch gives it, and a plain tool of the kind would give the drop.
             if (!c.takeSilkToolForBlock(state)) { c.putToolAway(); end(false, "Для «" + name() + "» нужен инструмент с «Шёлковым касанием»: в сумке такого нет."); return; }

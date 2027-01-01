@@ -19,7 +19,7 @@ final class ShearChore extends TendChore {
 
     ShearChore(CompanionChores ctx) { super(ctx); }
 
-    @Override public boolean accepts(Item item) { return CompanionChores.fleece(item) != null; }
+    @Override public boolean accepts(Item item) { return item != null && CompanionChores.fleece(item) != null; }
 
     @Override public void begin() {
         colour = CompanionChores.fleece(ctx.item());

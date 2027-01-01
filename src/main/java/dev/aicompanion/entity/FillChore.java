@@ -10,7 +10,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 /** scoop_block: lava's own source or powder snow into an empty bucket of his, from the firm ground beside it. */
-final class FillChore implements Chore {
+final class FillChore implements CompanionChore {
     private final CompanionChores ctx;
     /** The lava or the powder snow he goes to fill his bucket from. */
     private BlockPos pool;

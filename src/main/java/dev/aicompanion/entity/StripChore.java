@@ -1,7 +1,6 @@
 package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -10,13 +9,12 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 /** strip_log: a log of his own set down, stripped with his axe, broken and picked up; nothing stands in the world. */
-final class StripChore implements Chore {
+final class StripChore implements CompanionChore {
     private final CompanionChores ctx;
     /** The block as it grows and as it is asked for, and his log that stands to be stripped. */
     private Block raw, bare;
@@ -25,7 +23,7 @@ final class StripChore implements Chore {
 
     StripChore(CompanionChores ctx) { this.ctx = ctx; }
 
-    @Override public boolean accepts(Item item) { return CompanionChores.unstripped(item) != null; }
+    @Override public boolean accepts(Item item) { return item != null && CompanionChores.unstripped(item) != null; }
 
     @Override
     public void begin() {

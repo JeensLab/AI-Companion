@@ -243,7 +243,7 @@ public final class CompanionGolem {
             return false;
         }
         waitingSince = 0;
-        if (!c.getMainHandItem().is(item) && !c.equipForWork(BuiltInRegistries.ITEM.getKey(item).toString()).success()) { end("Не могу взять блок в руку: в сумке нет места."); return false; }
+        if (!c.getMainHandItem().is(item) && !c.equipForWork(BuiltInRegistries.ITEM.getKey(item).toString()).success()) { end(CompanionFailureMessages.noRoomInHand("блок")); return false; }
         ItemStack held = c.getMainHandItem();
         if (!held.is(item) || !level.setBlock(cell, state, 3)) { end(TAKEN); return false; }
         c.animateAction(1, cell, held);

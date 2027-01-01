@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailureMessages;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -196,7 +198,7 @@ public final class CompanionFishing {
         if (!c.getMainHandItem().is(Items.FISHING_ROD)) {
             // A rod in his other hand goes through the bag: the bobber is cast from the main one.
             if (c.getOffhandItem().is(Items.FISHING_ROD)) c.unequipForSupport("offhand");
-            if (!c.equipForWork(ROD).success()) { bound("Не могу взять удочку в руку: в сумке нет места.", true); return; }
+            if (!c.equipForWork(ROD).success()) { bound(CompanionFailureMessages.noRoomInHand("удочку"), true); return; }
             held = true;
         }
         if (aim == null) aim = aim(level);

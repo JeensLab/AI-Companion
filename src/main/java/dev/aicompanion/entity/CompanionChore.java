@@ -5,7 +5,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.Item;
 
 /** One kind of tool-in-hand work, chosen by its plan action. */
-interface Chore {
+interface CompanionChore {
     /** Whether the item is the one this chore works for. */
     boolean accepts(Item item);
 
