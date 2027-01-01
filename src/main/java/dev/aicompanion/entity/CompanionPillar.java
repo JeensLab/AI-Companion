@@ -109,7 +109,7 @@ public final class CompanionPillar {
     boolean holdGivenUp;
     /** Ticks a held column may stand before the cleanup asked for goes on (another player may need the ground). */
     static final int HOLD_TICKS = 600;
-    /** The steps this climb may take: a leaf crown's six, a way up's sixteen (set by tickToward). */
+    /** The steps this climb may take: a leaf crown's six, a way up's sixteen (set by a climb). */
     int limit = LEAF_SUPPORTS;
     /** Whether this column is a way up to a block no walk reaches (PATH7), not a leaf crown's climb. */
     boolean way;
