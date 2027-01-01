@@ -36,12 +36,12 @@ public final class CompanionBucketFillTests {
     public static void aBucketOfLavaOrSnowIsPlanned(GameTestHelper h) {
         var level = h.getLevel();
         for (String bucket : List.of("minecraft:lava_bucket", "minecraft:powder_snow_bucket")) {
-            var plan = CompanionObtain.plan(level, List.of(new ItemStack(Items.BUCKET, 2)), false, bucket, 2, thing -> true, thing -> false);
+            var plan = CompanionObtain.plan(level, List.of(new ItemStack(Items.BUCKET, 2)), false, bucket, 2, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> false));
             h.assertTrue(plan.steps().equals(List.of(new Step("scoop_block", bucket, 2))), bucket + ": " + plan);
         }
-        var lava = CompanionObtain.plan(level, List.of(new ItemStack(Items.BUCKET)), false, "minecraft:lava_bucket", 1, thing -> false, thing -> false);
+        var lava = CompanionObtain.plan(level, List.of(new ItemStack(Items.BUCKET)), false, "minecraft:lava_bucket", 1, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> false));
         h.assertTrue(lava.refused() && lava.steps().isEmpty() && lava.refusal().contains("Рядом не вижу лавы"), "Lava bucket with no lava about: " + lava);
-        var snow = CompanionObtain.plan(level, List.of(new ItemStack(Items.BUCKET)), false, "minecraft:powder_snow_bucket", 1, thing -> false, thing -> false);
+        var snow = CompanionObtain.plan(level, List.of(new ItemStack(Items.BUCKET)), false, "minecraft:powder_snow_bucket", 1, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> false));
         h.assertTrue(snow.refused() && snow.steps().isEmpty() && snow.refusal().contains("Рядом не вижу рыхлого снега"), "Snow bucket with no snow about: " + snow);
         h.succeed();
     }

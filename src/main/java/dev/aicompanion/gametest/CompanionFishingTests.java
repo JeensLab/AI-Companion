@@ -234,17 +234,16 @@ public final class CompanionFishingTests {
         }
         var level = h.getLevel();
         // The water about him is asked of the rod; no cod swims there.
-        var rod = CompanionObtain.plan(level, List.of(new ItemStack(Items.FISHING_ROD)), false, "minecraft:cod", 2, thing -> thing == Items.FISHING_ROD, thing -> false);
+        var rod = CompanionObtain.plan(level, List.of(new ItemStack(Items.FISHING_ROD)), false, "minecraft:cod", 2, CompanionObtain.Options.none().withGrows(thing -> thing == Items.FISHING_ROD).withRoams(thing -> false));
         h.assertTrue(rod.steps().equals(List.of(new Step("fish", "minecraft:cod", 2))), "Cod with a rod by the water: " + rod);
-        var made = CompanionObtain.plan(level, List.of(new ItemStack(Items.STICK, 3), new ItemStack(Items.STRING, 2), new ItemStack(Items.CRAFTING_TABLE)), false,
-                "minecraft:salmon", 1, thing -> thing == Items.FISHING_ROD, thing -> false);
+        var made = CompanionObtain.plan(level, List.of(new ItemStack(Items.STICK, 3), new ItemStack(Items.STRING, 2), new ItemStack(Items.CRAFTING_TABLE)), false, "minecraft:salmon", 1, CompanionObtain.Options.none().withGrows(thing -> thing == Items.FISHING_ROD).withRoams(thing -> false));
         h.assertTrue(!made.refused() && made.steps().getLast().equals(new Step("fish", "minecraft:salmon", 1))
                 && made.steps().stream().anyMatch(step -> step.type().equals("craft_item") && step.item().equals("minecraft:fishing_rod")), "Salmon with sticks and string: " + made);
-        var swims = CompanionObtain.plan(level, List.of(new ItemStack(Items.FISHING_ROD), new ItemStack(Items.STONE_SWORD)), false, "minecraft:cod", 2, thing -> thing == Items.FISHING_ROD, thing -> true);
+        var swims = CompanionObtain.plan(level, List.of(new ItemStack(Items.FISHING_ROD), new ItemStack(Items.STONE_SWORD)), false, "minecraft:cod", 2, CompanionObtain.Options.none().withGrows(thing -> thing == Items.FISHING_ROD).withRoams(thing -> true));
         h.assertTrue(swims.steps().equals(List.of(new Step("hunt_drop", "minecraft:cod", 2))), "Cod that swims about is fought for as before: " + swims);
-        var dry = CompanionObtain.plan(level, List.of(new ItemStack(Items.FISHING_ROD)), false, "minecraft:cod", 2, thing -> false, thing -> false);
+        var dry = CompanionObtain.plan(level, List.of(new ItemStack(Items.FISHING_ROD)), false, "minecraft:cod", 2, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> false));
         h.assertTrue(dry.refused() && dry.steps().isEmpty(), "Cod with no water and no cod about: " + dry);
-        var puffer = CompanionObtain.plan(level, List.of(new ItemStack(Items.FISHING_ROD)), false, "minecraft:pufferfish", 1, thing -> thing == Items.FISHING_ROD, thing -> false);
+        var puffer = CompanionObtain.plan(level, List.of(new ItemStack(Items.FISHING_ROD)), false, "minecraft:pufferfish", 1, CompanionObtain.Options.none().withGrows(thing -> thing == Items.FISHING_ROD).withRoams(thing -> false));
         h.assertTrue(puffer.refused() && puffer.steps().isEmpty(), "A pufferfish is not fished for by «добудь»: " + puffer);
         h.succeed();
     }

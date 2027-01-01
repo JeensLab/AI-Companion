@@ -20,7 +20,7 @@ public final class CompanionObtainTickTests {
     public static void theFirstPlanFindsTheTablesBuilt(GameTestHelper h) {
         long start = System.nanoTime();
         // String: a cobweb gives it (the blocks' table), a spider drops it (the monsters').
-        var plan = CompanionObtain.plan(h.getLevel(), List.of(), true, "minecraft:string", 1, thing -> false, thing -> true);
+        var plan = CompanionObtain.plan(h.getLevel(), List.of(), true, "minecraft:string", 1, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> true));
         double ms = (System.nanoTime() - start) / 1e6;
         h.assertTrue(!plan.refused(), "String: " + plan);
         h.assertTrue(ms < 150, "The first plan took " + ms + " ms");

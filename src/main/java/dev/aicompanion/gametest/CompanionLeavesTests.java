@@ -66,7 +66,7 @@ public final class CompanionLeavesTests {
         String item = CompanionLeaves.resolve(c, h.getLevel(), actions.getFirst().item());
         Item resolved = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(item)).orElse(Items.AIR);
         h.assertTrue(new ItemStack(resolved).is(ItemTags.LEAVES), "No leaf block in the order: " + item + ", " + actions);
-        var plan = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.SHEARS)), false, item, actions.getFirst().count(), thing -> true);
+        var plan = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.SHEARS)), false, item, actions.getFirst().count(), CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(!plan.refused(), "The chain refused: " + plan.refusal());
         h.assertTrue(plan.steps().stream().anyMatch(step -> step.type().equals("gather_block") && new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(step.item()))).is(ItemTags.LEAVES)),
                 "The chain gathers no leaf block: " + plan);
@@ -1210,7 +1210,7 @@ public final class CompanionLeavesTests {
         h.assertTrue(decoded.size() == 2 && decoded.get(0).count() == 64 && decoded.get(1).count() == 128,
                 "The codec did not carry 128 in steps of a stack: " + decoded);
         // The chain the server plans splits the order into steps of a stack each.
-        var chain = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.SHEARS)), false, "minecraft:oak_leaves", 128, thing -> true);
+        var chain = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.SHEARS)), false, "minecraft:oak_leaves", 128, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(!chain.refused(), "The chain of 128 leaves was refused: " + chain.refusal());
         h.assertTrue(chain.steps().size() == 2 && chain.steps().stream().allMatch(step -> step.type().equals("gather_block") && step.count() == 64),
                 "The chain is not two steps of a stack: " + chain);
@@ -1236,7 +1236,7 @@ public final class CompanionLeavesTests {
                 "[{\"action\":\"obtain_item\",\"item\":\"minecraft:oak_leaves\",\"count\":500}]"));
         h.assertTrue(decoded.size() == 8 && decoded.getLast().count() == 500, "The codec refused 500: " + decoded);
         // The chain the server plans splits it into steps of a stack each, the last of the rest.
-        var chain = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.SHEARS)), false, "minecraft:oak_leaves", 500, thing -> true);
+        var chain = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.SHEARS)), false, "minecraft:oak_leaves", 500, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(!chain.refused(), "The chain of 500 leaves was refused: " + chain.refusal());
         h.assertTrue(chain.steps().size() == 8 && chain.steps().getLast().count() == 52
                 && chain.steps().stream().allMatch(step -> step.type().equals("gather_block")),

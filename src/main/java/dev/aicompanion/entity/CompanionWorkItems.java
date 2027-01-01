@@ -26,7 +26,6 @@ final class CompanionWorkItems {
 
     CompanionWorkItems(CompanionWork w) { this.w = w; }
 
-
     /**
      * 1: in reach and in sight; 0: walking there; -1: no way or no progress for eight seconds. forTheDrop: the ore itself is
      * mined only from where its drop can then be picked up (a tunnel cell is not).
