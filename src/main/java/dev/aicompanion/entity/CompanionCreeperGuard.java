@@ -693,13 +693,17 @@ final class CompanionCreeperGuard {
     /** A blow of his landed on a creeper, the melee goal's or his own: the retreats behind it were a fight, not a flight. */
     void landed() { retreats = 0; }
 
-    /** A blow at the player's pace, shared with the melee goal; true when it hurt. */
+    /** A blow at the player's pace, shared with the melee goal; true when it hurt. With the bow out for a far foe it is the blade's, and the bow is back after it. */
     private boolean strike(Monster target) {
         if (!owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(target)) return false;
         owner.selectWeaponForCombat();
-        owner.combat.swung();
-        owner.swing(InteractionHand.MAIN_HAND);
-        return owner.doHurtTarget(target);
+        boolean[] landed = {false};
+        owner.equipment.blowWithWeapon(() -> {
+            owner.combat.swung();
+            owner.swing(InteractionHand.MAIN_HAND);
+            landed[0] = owner.doHurtTarget(target);
+        });
+        return landed[0];
     }
 
     /** Every creeper about that could hurt him, in sight or not: the way out of one must not lead to another. */
