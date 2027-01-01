@@ -453,7 +453,7 @@ final class CompanionHouse {
                 level.setBlock(second, beside, 3);
                 return Result.failed("Не получилось установить дверь или кровать. Материалы сохранил.");
             }
-            CompanionPlacement.playedPlacement(level, owner, step.pos, step.state, material, true, false, CompanionPlacement.PLACE_PITCH);
+            CompanionPlacement.playedPlacement(level, owner, step.pos, step.state, material, true, false);
             placed.set(target); skipAffordable = false; room.placed();
             owner.workStatus("Строю " + label() + ": " + placed.cardinality() + " из " + steps.size() + " блоков. Место: " + base.toShortString() + ".");
             target = -1; path = null; cooldown = 5; unreachable.clear(); forgetColumns();

@@ -79,7 +79,7 @@ public final class CompanionFarming {
     final CompanionSowing sowing = new CompanionSowing(this);
     public static void setOn(CompanionEntity companion, boolean on) { companion.work.farming.on = on; }
     private Stage stage = Stage.LOOK;
-    private boolean harvest, on = true;
+    boolean harvest, on = true;
     /** use_bone_meal (on a sapling), and whether young crops get his bone meal (that order, or a chain's harvest). */
     private boolean feed, tree, meal, grown, mealShort, stemFed;
     private int ripened, meals;

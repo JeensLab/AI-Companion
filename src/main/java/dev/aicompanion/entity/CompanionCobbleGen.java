@@ -365,7 +365,7 @@ public final class CompanionCobbleGen {
         Item item = stack.getItem();
         if (!c.getMainHandItem().is(item) && !c.equipForWork(BuiltInRegistries.ITEM.getKey(item).toString()).success()) { w.finish(false, none); return; }
         ItemStack held = c.getMainHandItem();
-        if (!held.is(item) || !CompanionPlacement.placeHeldBlock(level, c, cell, state, held, false, true, CompanionPlacement.PLACE_PITCH)) { w.finish(false, TAKEN); return; }
+        if (!held.is(item) || !CompanionPlacement.placeHeldBlock(level, c, cell, state, held, false, true)) { w.finish(false, TAKEN); return; }
         w.cooldown = 4;
     }
 

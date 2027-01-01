@@ -489,7 +489,7 @@ final class CompanionPen {
         }
         BlockState state = gate ? block.defaultBlockState().setValue(FenceGateBlock.FACING, gateSide.getAxis() == Direction.Axis.Z ? Direction.NORTH : Direction.WEST)
                 : Block.updateFromNeighbourShapes(block.defaultBlockState(), level, cell);
-        if (!state.canSurvive(level, cell) || !CompanionPlacement.placeHeldBlock(level, w.owner, cell, state, material, gate, false, CompanionPlacement.PLACE_PITCH)) { w.finish(false, "Не получилось поставить ограду загона. Материалы сохранил."); return; }
+        if (!state.canSurvive(level, cell) || !CompanionPlacement.placeHeldBlock(level, w.owner, cell, state, material, gate, false)) { w.finish(false, "Не получилось поставить ограду загона. Материалы сохранил."); return; }
         if (gate) gateNow = true; else fencesNow++;
         target = null; path = null; cooldown = 4; unreachable.clear();
         w.owner.workStatus("Строю загон: " + (RING - missing + 1) + " из " + RING + ".");

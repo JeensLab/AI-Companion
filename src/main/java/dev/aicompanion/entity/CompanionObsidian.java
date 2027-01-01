@@ -46,7 +46,7 @@ public final class CompanionObsidian {
     static final String NOT_SET = "Лава не застыла — обсидиан не вышел.";
     static final String FULL_BAG = "Сумка забита — некуда сложить обсидиан.";
     static final String WATER_LEFT = "Не дотянулся до своей воды — осталась у лавы.";
-    private static final String OFF = "Добыча обсидиана у меня выключена в настройках.";
+    static final String OFF = "Добыча обсидиана у меня выключена в настройках.";
     /** A player's reach for a block, as his bucket has it (CompanionWaterBucket); a cell to stand at keeps a margin. */
     private static final double REACH = 4.5;
     /** Lava and obsidian above and below his feet that are looked at (blocks), as water is (CompanionWaterFill). */
@@ -83,7 +83,7 @@ public final class CompanionObsidian {
     /** Obsidian wanted, in his bag at the order, blocks mined for it (picked up or not), pours and walks so far. */
     private int wanted, before, mined, pours, legs;
     private long nextLook, settleAt;
-    private boolean retried, on = true;
+    boolean retried, on = true;
     /** The obsidian he mines; the cell over lava he goes to pour into; his water standing; the cells to stand at for either. */
     private BlockPos target, aim, water;
     /** The hole his own lava goes into, his water over it, the stage of it, when the water was poured, blocks made of buckets, and the lava of a block that did not set. */

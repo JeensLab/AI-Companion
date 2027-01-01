@@ -26,8 +26,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class CompanionPlacement {
-    /** Pitch of the place sound of a block set from his hand, as a player's own placing sounds. */
-    static final float PLACE_PITCH = .65F;
+    /** Volume of the place sound of a block set from his hand, as a player's own placing sounds (pitch stays 1). */
+    static final float PLACE_VOLUME = .65F;
     final CompanionEntity c;
     /** The bench the last craft set down, for a caller that takes it again at once; null when none was. */
     BlockPos benchSetDown;
@@ -324,9 +324,9 @@ final class CompanionPlacement {
      * caller says what that means for its order and does what follows (a placed mark, cooldown, status).
      */
     static boolean placeHeldBlock(ServerLevel level, CompanionEntity c, BlockPos cell, BlockState state, ItemStack held,
-                                  boolean remember, boolean event, float pitch) {
+                                  boolean remember, boolean event) {
         if (!level.setBlock(cell, state, 3)) return false;
-        playedPlacement(level, c, cell, state, held, remember, event, pitch);
+        playedPlacement(level, c, cell, state, held, remember, event);
         return true;
     }
 
@@ -335,13 +335,13 @@ final class CompanionPlacement {
      * one from the stack, swing, place sound and the game's block-place event.
      */
     static void playedPlacement(ServerLevel level, CompanionEntity c, BlockPos cell, BlockState state, ItemStack held,
-                                boolean remember, boolean event, float pitch) {
+                                boolean remember, boolean event) {
         c.animateAction(1, cell, held);
         if (remember) c.rememberPlaced(cell);
         held.shrink(1);
         c.setChanged();
         c.swing(InteractionHand.MAIN_HAND);
-        level.playSound(null, cell, state.getSoundType().getPlaceSound(), SoundSource.BLOCKS, pitch, 1F);
+        level.playSound(null, cell, state.getSoundType().getPlaceSound(), SoundSource.BLOCKS, PLACE_VOLUME, 1F);
         if (event) level.gameEvent(c, GameEvent.BLOCK_PLACE, cell);
     }
 

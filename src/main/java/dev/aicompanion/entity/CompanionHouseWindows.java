@@ -151,7 +151,7 @@ final class CompanionHouseWindows {
         }
         ItemStack held = owner.getMainHandItem();
         // A pane joins what stands beside it, as one set down by the player does.
-        if (!CompanionPlacement.placeHeldBlock(level, owner, pos, Block.updateFromNeighbourShapes(state, level, pos), held, true, false, CompanionPlacement.PLACE_PITCH)) {
+        if (!CompanionPlacement.placeHeldBlock(level, owner, pos, Block.updateFromNeighbourShapes(state, level, pos), held, true, false)) {
             unreached.add(pos);
             return CompanionHouse.Result.working();
         }

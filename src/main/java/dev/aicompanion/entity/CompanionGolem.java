@@ -243,7 +243,7 @@ public final class CompanionGolem {
         waitingSince = 0;
         if (!c.getMainHandItem().is(item) && !c.equipForWork(BuiltInRegistries.ITEM.getKey(item).toString()).success()) { end("Не могу взять блок в руку: в сумке нет места."); return false; }
         ItemStack held = c.getMainHandItem();
-        if (!held.is(item) || !CompanionPlacement.placeHeldBlock(level, c, cell, state, held, false, true, CompanionPlacement.PLACE_PITCH)) { end(TAKEN); return false; }
+        if (!held.is(item) || !CompanionPlacement.placeHeldBlock(level, c, cell, state, held, false, true)) { end(TAKEN); return false; }
         c.workStatus("Ставлю " + (site.kind() == Kind.SNOW ? "снеговика." : "голема."));
         w.cooldown = 4;
         return true;

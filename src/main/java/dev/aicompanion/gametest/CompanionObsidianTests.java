@@ -46,6 +46,30 @@ public final class CompanionObsidianTests {
     private static final String OBSIDIAN = "minecraft:obsidian";
     private static final int GROUND = 5;
 
+    /**
+     * The obsidian switch off with his diamond pickaxe, no bucket and lava beside him: the obtain_item plan is refused before any
+     * water bucket, iron or smelting is got for it, and the order runs nothing first.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void switchedOffObsidianMiningRefusesObtainItemBeforeABucketIsMade(GameTestHelper h) {
+        ground(h);
+        lava(h, 20, 14, 2, 1);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        dev.aicompanion.entity.CompanionObsidian.setOn(c, false);
+        var plan = c.obtainPlan(OBSIDIAN, 10);
+        h.assertTrue(plan.steps().isEmpty() && plan.refusal() != null && plan.refusal().contains("выключена"),
+                "Planned work before the switch: " + plan);
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":10}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Order still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("выключена"), "Not refused with the switch: " + report);
+            h.assertTrue(count(c, Items.BUCKET) == 0 && count(c, Items.WATER_BUCKET) == 0 && count(c, Items.IRON_INGOT) == 0
+                    && count(c, Items.OBSIDIAN) == 0, "A refused order got something: " + c.getStoredItemsSummary() + ", " + report);
+        });
+    }
+
     /** The obsidian switch off: the order is refused at once, nothing is mined or poured and his pickaxe and water stay. */
     @GameTest(template = "empty", timeoutTicks = 40)
     public static void switchedOffObsidianMiningRefusesTheOrder(GameTestHelper h) {

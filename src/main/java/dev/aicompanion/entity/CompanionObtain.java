@@ -95,6 +95,8 @@ public final class CompanionObtain {
     boolean home;
     /** He carries a sword or an axe for a fight. */
     final boolean blade;
+    /** The server's obsidian switch: off, an obsidian step is refused before anything is got for it. */
+    final boolean obsidianOn;
     /** What he would pick and does not see about him: named when the plan is refused. */
     final Set<String> absent = new java.util.LinkedHashSet<>();
     static final String ABSENT = "Рядом не вижу";
@@ -105,9 +107,10 @@ public final class CompanionObtain {
 
     CompanionObtain(ServerLevel level, List<ItemStack> carried, boolean bench, java.util.function.Predicate<Item> grows, java.util.function.Predicate<Item> roams, Trip trip,
                             java.util.function.Predicate<ItemStack> his, java.util.function.Function<Item, CompanionReach.Available> reachable,
-                            java.util.function.Function<Item, String> whyNot, java.util.function.Function<Item, CompanionObsidian.Loose> loose, Set<String> barren) {
+                            java.util.function.Function<Item, String> whyNot, java.util.function.Function<Item, CompanionObsidian.Loose> loose, Set<String> barren,
+                            boolean obsidianOn) {
         this.level = level; this.carried = carried; this.bench = bench; this.grows = grows; this.roams = roams; this.trip = trip; this.his = his;
-        this.reachable = reachable; this.whyNot = whyNot; this.loose = loose; this.barren = barren;
+        this.reachable = reachable; this.whyNot = whyNot; this.loose = loose; this.barren = barren; this.obsidianOn = obsidianOn;
         blade = carried.stream().anyMatch(stack -> stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES));
         for (ItemStack stack : carried) if (!stack.isEmpty()) bag.merge(key(stack.getItem()), stack.getCount(), Integer::sum);
     }
@@ -174,16 +177,23 @@ public final class CompanionObtain {
                             java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
                             java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot,
                             java.util.function.Function<Item, CompanionObsidian.Loose> loose, boolean newOnly, java.util.Set<String> barren) {
-        boolean[] viaNether = {false}; return errand(planned(level, carried, benchNearby, requested, count, grows, roams, trip, viaNether, his, reachable, whyNot, loose, newOnly, barren), level, trip, viaNether[0]);
+        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, reachable, whyNot, loose, newOnly, barren, true);
+    }
+    /** The same with the obsidian switch: off, obsidian is refused before any bucket or iron is got for it. */
+    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
+                            java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
+                            java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot,
+                            java.util.function.Function<Item, CompanionObsidian.Loose> loose, boolean newOnly, java.util.Set<String> barren, boolean obsidianOn) {
+        boolean[] viaNether = {false}; return errand(planned(level, carried, benchNearby, requested, count, grows, roams, trip, viaNether, his, reachable, whyNot, loose, newOnly, barren, obsidianOn), level, trip, viaNether[0]);
     }
     static Plan planned(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
                                 java.util.function.Predicate<Item> roams, Trip trip, boolean[] viaNether, java.util.function.Predicate<ItemStack> his,
                                 java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot,
-                                java.util.function.Function<Item, CompanionObsidian.Loose> loose, boolean newOnly, java.util.Set<String> barren) {
+                                java.util.function.Function<Item, CompanionObsidian.Loose> loose, boolean newOnly, java.util.Set<String> barren, boolean obsidianOn) {
         var id = ResourceLocation.tryParse(requested == null ? "" : requested.trim());
         Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         if (item == null || item == Items.AIR) return new Plan(List.of(), "Не понял, какой предмет нужен.");
-        CompanionObtain planner = new CompanionObtain(level, carried, benchNearby || carried.stream().anyMatch(stack -> stack.is(Items.CRAFTING_TABLE)), grows, roams, trip, his, reachable, whyNot, loose, barren);
+        CompanionObtain planner = new CompanionObtain(level, carried, benchNearby || carried.stream().anyMatch(stack -> stack.is(Items.CRAFTING_TABLE)), grows, roams, trip, his, reachable, whyNot, loose, barren, obsidianOn);
         planner.newOnly = newOnly;
         planner.ordered = planner.name(item);
         // Soil is dug by its own work (gather_dirt): a way search over every dirt block of the ground costs more than the
@@ -411,6 +421,7 @@ public final class CompanionObtain {
             // One lying further off within his sight and a cell to take it from is walked to and taken up as the work goes
             // (CompanionObsidian.fetchLoose), so the plan counts it too.
             case "minecraft:obsidian" -> {
+                if (!obsidianOn) return refuse(CompanionObsidian.OFF);
                 String refusal = CompanionObsidian.refusal(level, carried);
                 if (refusal != null) return refuse(refusal);
                 if (grows != null && about(Items.OBSIDIAN)) return add("mine_obsidian", key, count);

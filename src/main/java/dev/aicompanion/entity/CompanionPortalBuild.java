@@ -594,7 +594,7 @@ public final class CompanionPortalBuild {
         String id = BuiltInRegistries.ITEM.getKey(item).toString();
         if (!c.getMainHandItem().is(item) && !c.equipForWork(id).success()) { w.finish(false, "Не могу взять в руку «" + CompanionWork.itemName(item) + "»."); return; }
         ItemStack held = c.getMainHandItem();
-        if (!held.is(item) || !CompanionPlacement.placeHeldBlock(level, c, cell, state, held, false, true, CompanionPlacement.PLACE_PITCH)) { w.finish(false, TAKEN); return; }
+        if (!held.is(item) || !CompanionPlacement.placeHeldBlock(level, c, cell, state, held, false, true)) { w.finish(false, TAKEN); return; }
         if (item == Items.OBSIDIAN) { laid.add(cell.immutable()); begun = frame; }
         w.cooldown = PLACE_TICKS;
         c.workStatus("Строю портал: " + frame.obsidian().stream().filter(at -> level.getBlockState(at).is(Blocks.OBSIDIAN)).count() + " из " + OBSIDIAN + ".");

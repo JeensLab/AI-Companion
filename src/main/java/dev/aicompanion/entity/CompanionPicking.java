@@ -540,6 +540,8 @@ public final class CompanionPicking {
         path = step.path(); legs = step.legs();
         return switch (step.state()) {
             case CONTINUE -> true;
+            // He is in the air or the search goes on: asked again at the next tick.
+            // Not for ever: under a ledge in running water no search came about and he stood there until the watchdog (in game 12.11).
             case RETRY -> ++waited < WAIT;
             case WALK -> { waited = 0; yield true; }
             case FAIL -> { noWay = true; yield false; }

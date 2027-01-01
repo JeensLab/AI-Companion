@@ -9,6 +9,7 @@ import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionActivityOffers;
 import dev.aicompanion.entity.CompanionActivityOffers.Kind;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionFarming;
 import dev.aicompanion.entity.CompanionMarkers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -268,6 +269,33 @@ public final class CompanionActivityOfferTests {
             var harvest = pick(scene, Kind.TRADERS);
             h.setBlock(soil.above(), Blocks.AIR);
             h.assertTrue(harvest.start(scene.player(), "test").status() == CompanionActionResult.Status.BLOCKED, "Stale harvest offer dispatched");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void harvestOfferFollowsTheFarmingSwitchAndOtherErrandsStay(GameTestHelper h) {
+        var scene = scene(h);
+        var soil = new BlockPos(13, FLOOR, 15);
+        h.setBlock(soil, Blocks.FARMLAND);
+        h.setBlock(soil.above(), Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
+        h.runAfterDelay(5, () -> {
+            var offer = pick(scene, null);
+            h.assertTrue(offer != null && offer.kind() == Kind.HARVEST, "Ripe crops not offered: " + offer);
+            var companion = scene.companion();
+            CompanionFarming.setOn(companion, false);
+            h.assertTrue(pick(scene, null) == null, "Harvest offered with the farming switch off");
+            var refused = offer.start(scene.player(), "test");
+            h.assertTrue(refused.status() == CompanionActionResult.Status.BLOCKED && !companion.isWorking(),
+                    "Old harvest yes ran with the switch off: " + refused.message());
+            var villager = h.spawn(EntityType.VILLAGER, 16, FLOOR + 1, 17);
+            villager.setNoAi(true);
+            villager.setVillagerData(villager.getVillagerData().setProfession(VillagerProfession.FARMER));
+            var trader = pick(scene, null);
+            h.assertTrue(trader != null && trader.kind() == Kind.TRADERS, "Other errand hidden by the farming switch: " + trader);
+            CompanionFarming.setOn(companion, true);
+            var harvest = pick(scene, Kind.TRADERS);
+            h.assertTrue(harvest != null && harvest.kind() == Kind.HARVEST, "Harvest not offered with the switch back on: " + harvest);
             h.succeed();
         });
     }

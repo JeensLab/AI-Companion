@@ -127,7 +127,7 @@ public final class CompanionActivityOffers {
                     && owner.waterFill.canOffer(level, target);
             case HOME -> withinWorkRange(owner, target) && nearHome(player, owner, target)
                     && owner.work.chests.canStoreResourcesAt(level, target);
-            case HARVEST -> hasRipeHarvest(owner, level, player.blockPosition());
+            case HARVEST -> owner.work.farming.on && hasRipeHarvest(owner, level, player.blockPosition());
             case TRADERS -> CompanionScouting.nearby(level, owner).stream()
                     .anyMatch(trader -> trader instanceof Villager && !trader.isSleeping());
         };
