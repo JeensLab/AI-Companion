@@ -1,4 +1,4 @@
-package dev.aicompanion.client;
+package dev.aicompanion;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.WorldVersion;

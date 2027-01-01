@@ -2,10 +2,7 @@ package dev.aicompanion.inventory;
 
 import com.mojang.datafixers.util.Pair;
 import dev.aicompanion.AICompanionMod;
-import dev.aicompanion.entity.CompanionAgendaDiamonds;
-import dev.aicompanion.entity.CompanionBond;
 import dev.aicompanion.entity.CompanionEntity;
-import dev.aicompanion.entity.CompanionHappeningEvents;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,24 +15,14 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 public final class CompanionMenu extends AbstractContainerMenu {
     public static final int EQUIPMENT_COUNT = 6, BAG_START = 6, PLAYER_START = 33, PLAYER_END = 69;
     private final CompanionEntity companion;
     private final Container bag;
-    private final ServerPlayer giver;
-    private final Map<String, ItemStack> samples = new LinkedHashMap<>();
-    private Map<String, Integer> beforeCompanion, beforePlayer;
+    private CompanionMenuGift gift;
 
     public static CompanionMenu fromNetwork(int id, Inventory inventory, RegistryFriendlyByteBuf data) {
         var entity = inventory.player.level().getEntity(data.readVarInt());
@@ -76,48 +63,8 @@ public final class CompanionMenu extends AbstractContainerMenu {
             addSlot(new Slot(inventory, 9 + column + row * 9, 12 + column * 18, 164 + row * 18));
         }
         for (int column = 0; column < 9; column++) addSlot(new Slot(inventory, column, 12 + column * 18, 222));
-        giver = inventory.player instanceof ServerPlayer owner && companion != null && owner.getUUID().equals(companion.getOwnerId()) ? owner : null;
-        if (giver != null) { beforeCompanion = tally(0, PLAYER_START); beforePlayer = tally(PLAYER_START, PLAYER_END); }
-    }
-
-    private Map<String, Integer> tally(int from, int to) {
-        Map<String, Integer> counts = new LinkedHashMap<>();
-        for (int index = from; index < to; index++) {
-            ItemStack stack = slots.get(index).getItem();
-            if (stack.isEmpty()) continue;
-            String kind = CompanionBond.kindOf(stack);
-            counts.merge(kind, stack.getCount(), Integer::sum);
-            samples.putIfAbsent(kind, stack.copyWithCount(1));
-        }
-        return counts;
-    }
-
-    /**
-     * What the owner left in or took from the companion's equipment and bag while this menu was open, as one net change per kind.
-     * What the companion lost is always debited in full, so taking something out and throwing it away is not a free refill; only the
-     * credit is capped by what the owner lost, because loot the companion picked up meanwhile is not a gift.
-     */
-    private void reportGift() {
-        if (beforeCompanion == null) return;
-        Map<String, Integer> afterCompanion = tally(0, PLAYER_START), afterPlayer = tally(PLAYER_START, PLAYER_END);
-        List<CompanionBond.ItemChange> changes = new ArrayList<>();
-        List<String> added = new ArrayList<>();
-        Set<String> kinds = new LinkedHashSet<>(beforeCompanion.keySet());
-        kinds.addAll(afterCompanion.keySet());
-        int diamondsTaken = 0;
-        for (String kind : kinds) {
-            int companionDelta = afterCompanion.getOrDefault(kind, 0) - beforeCompanion.getOrDefault(kind, 0);
-            int playerDelta = afterPlayer.getOrDefault(kind, 0) - beforePlayer.getOrDefault(kind, 0);
-            int delta = companionDelta > 0 ? Math.min(companionDelta, Math.max(0, -playerDelta)) : companionDelta;
-            if (delta == 0) continue;
-            if (samples.get(kind).is(Items.DIAMOND)) diamondsTaken -= delta;
-            changes.add(CompanionBond.change(samples.get(kind), delta));
-            if (delta > 0 && added.size() < 3) added.add(delta + " × " + samples.get(kind).getItem().getDescription().getString());
-        }
-        beforeCompanion = null;
-        beforePlayer = null;
-        if (diamondsTaken != 0) CompanionAgendaDiamonds.takenByHand(companion, giver.getUUID(), diamondsTaken);
-        CompanionHappeningEvents.gift(giver, changes, String.join(", ", added));
+        if (inventory.player instanceof ServerPlayer owner && companion != null && owner.getUUID().equals(companion.getOwnerId()))
+            gift = new CompanionMenuGift(companion, owner, slots);
     }
 
     public CompanionEntity getCompanion() { return companion; }
@@ -153,5 +100,5 @@ public final class CompanionMenu extends AbstractContainerMenu {
         return -1;
     }
 
-    @Override public void removed(Player player) { super.removed(player); bag.stopOpen(player); reportGift(); }
+    @Override public void removed(Player player) { super.removed(player); bag.stopOpen(player); if (gift != null) gift.close(); }
 }

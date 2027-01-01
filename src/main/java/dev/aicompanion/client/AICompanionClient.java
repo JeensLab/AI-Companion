@@ -33,16 +33,18 @@ import org.lwjgl.glfw.GLFW;
 
 @Mod(value = AICompanionMod.MOD_ID, dist = Dist.CLIENT)
 public final class AICompanionClient {
+    /** The key binding category: one name for every mapping of the mod and the settings export. */
+    public static final String KEY_CATEGORY = "key.categories.aicompanion";
     private static final KeyMapping OPEN_INTERFACE = new KeyMapping(
             "key.aicompanion.open_interface", KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_J, "key.categories.aicompanion");
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_J, KEY_CATEGORY);
     static boolean interfaceKeyMatches(int key, int scan) { return OPEN_INTERFACE.matches(key, scan); }
     private static final KeyMapping OPEN_CHAT = new KeyMapping(
             "key.aicompanion.open_chat",
             KeyConflictContext.IN_GAME,
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_C,
-            "key.categories.aicompanion"
+            KEY_CATEGORY
     );
     public static Component chatKeyName() { return OPEN_CHAT.getTranslatedKeyMessage(); }
     public static boolean hasChatKey() { return !OPEN_CHAT.isUnbound(); }
@@ -52,7 +54,7 @@ public final class AICompanionClient {
             KeyConflictContext.IN_GAME,
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_V,
-            "key.categories.aicompanion"
+            KEY_CATEGORY
     );
     public static Component microphoneKeyName() { return PUSH_TO_TALK.getTranslatedKeyMessage(); }
 
@@ -61,14 +63,14 @@ public final class AICompanionClient {
             KeyConflictContext.IN_GAME,
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_G,
-            "key.categories.aicompanion"
+            KEY_CATEGORY
     );
     private static final KeyMapping TOGGLE_MOOD = new KeyMapping(
             "key.aicompanion.toggle_mood",
             KeyConflictContext.IN_GAME,
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_N,
-            "key.categories.aicompanion"
+            KEY_CATEGORY
     );
     private static final Component RECORDING = Component.literal("Запись... отпусти клавишу микрофона, чтобы отправить");
     private boolean wasPushToTalkDown;

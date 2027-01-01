@@ -36,7 +36,7 @@ import org.lwjgl.glfw.GLFW;
 @EventBusSubscriber(modid = AICompanionMod.MOD_ID, value = Dist.CLIENT)
 public final class CompanionCamera {
     static final KeyMapping KEY = new KeyMapping("key.aicompanion." + CompanionAbilities.CAMERA_ACTION,
-            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y, "key.categories.aicompanion");
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y, AICompanionClient.KEY_CATEGORY);
     private static CompanionEntity target;
     private static CameraType perspective;
     private static HitResult playerHit;

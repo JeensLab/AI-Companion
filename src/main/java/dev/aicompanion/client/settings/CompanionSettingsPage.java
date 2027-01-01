@@ -156,7 +156,7 @@ final class CompanionSettingsPage extends CompanionMenuPage {
                 group.entries().stream().filter(this::relevant).forEach(this::editRow);
                 if (group.entries().stream().anyMatch(e -> e instanceof Link l && l.action() == Action.KEYS)) {
                     for (KeyMapping key : minecraft.options.keyMappings) {
-                        if (key.getCategory().equals("key.categories.aicompanion")) {
+                        if (key.getCategory().equals(AICompanionClient.KEY_CATEGORY)) {
                             String clash = CompanionKeyClash.with(key, minecraft.options.keyMappings);
                             info(Component.translatable(key.getName()).getString() + "  ·  " + key.getTranslatedKeyMessage().getString()
                                     + (clash.isEmpty() ? "" : "  ·  занята и другим: " + clash));

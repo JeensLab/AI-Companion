@@ -45,7 +45,7 @@ import java.util.function.Function;
 /** The same placement session survives switching between the catalogue screen and the in-world HUD. */
 final class CompanionGhostPlacement {
     private static KeyMapping key(String name, int code) {
-        return new KeyMapping("key.aicompanion.placement_" + name, KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, code, "key.categories.aicompanion");
+        return new KeyMapping("key.aicompanion.placement_" + name, KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, code, AICompanionClient.KEY_CATEGORY);
     }
 
     static final KeyMapping OPEN = key("open", GLFW.GLFW_KEY_B), CONFIRM = key("confirm", GLFW.GLFW_KEY_ENTER),

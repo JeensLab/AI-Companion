@@ -1,6 +1,7 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.GameVersion;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
