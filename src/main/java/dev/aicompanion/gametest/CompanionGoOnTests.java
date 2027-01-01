@@ -71,6 +71,31 @@ public final class CompanionGoOnTests {
         });
     }
 
+    /**
+     * «Наруби дерева», «стоп», «продолжай» (play of 01.01): a stop drops the order for good, so the word names what was dropped and asks to say it
+     * again, instead of offering stone pickaxes. An order given since is not named.
+     */
+    @GameTest(template = "tall_tree", batch = "go_on_after_stop", timeoutTicks = 100)
+    public static void goOnAfterAStopNamesTheDroppedOrder(GameTestHelper h) {
+        CompanionEntity companion = miner(h);
+        var player = owner(h, companion);
+        String none = goOn(player);
+        h.assertTrue(none.contains("Продолжать нечего") && !none.contains("кирк"), "With nothing dropped: " + none);
+        h.assertTrue(CompanionEvents.executeAction(player, "gather_wood", "", 4).success(), "No wood order");
+        CompanionEvents.executeAction(player, "stop", "", 1);
+        CompanionEvents.executeAction(player, "stop", "", 1);
+        String dropped = goOn(player);
+        h.assertTrue(dropped.contains("рубку дерева") && dropped.contains("Попроси ещё раз"), "The dropped order is not named: " + dropped);
+        h.assertTrue(!companion.hasActiveWorkOrder(), "The word took the dropped order up");
+        h.assertTrue(CompanionEvents.executeAction(player, "mine_ore", "coal", ORES).success(), "The next order was refused");
+        CompanionEvents.executeAction(player, "stop", "", 1);
+        String next = goOn(player);
+        h.assertTrue(next.contains("добычу руды") && !next.contains("рубку дерева"), "Not the last order: " + next);
+        h.succeed();
+    }
+
+    private static String goOn(ServerPlayer player) { return CompanionEvents.executeAction(player, "goal_resume", "", 1).message(); }
+
     /** Between two steps of a plan there is no work, yet the plan runs; a long goal that was put aside gets the word instead, work or not. */
     @GameTest(template = "tall_tree", batch = "go_on_goal", timeoutTicks = 200)
     public static void goOnGoesToTheGoalPutAside(GameTestHelper h) {
@@ -456,7 +481,7 @@ public final class CompanionGoOnTests {
                 said.add(link.submit(List.of(word("Олег, вернись к цели")), "gametest-go-on-plan-none", () -> false));
                 at[0] = 4;
             } else if (at[0] == 4 && said.getLast().isDone()) {
-                h.assertTrue(!companion.hasActiveWorkOrder() && String.valueOf(said.getLast().join()).contains("нет сохранённой цели"), "With no goal the words took up: " + said.getLast().join());
+                h.assertTrue(!companion.hasActiveWorkOrder() && String.valueOf(said.getLast().join()).contains("Продолжать нечего"), "With no goal the words took up: " + said.getLast().join());
                 link.submit(List.of(word("Олег, продолжай работу, а не цель")), "gametest-go-on-plan-work", () -> false);
                 at[0] = 5;
             }

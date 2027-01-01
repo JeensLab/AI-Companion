@@ -339,8 +339,9 @@ public final class CompanionPicking {
     static BlockPos find(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, Predicate<BlockPos> site,
                                  Set<BlockPos> passed, Set<BlockPos> lava, boolean dugSoil, boolean naturalOnly, boolean standOnly) {
         int depth = c.buildWay() && !sources.stream().allMatch(source -> CompanionPickable.stone(source.block())) ? Math.max(DEPTH, c.temporaryPillar.waySpan()) : DEPTH;
+        Predicate<BlockPos> timber = CompanionBuildings.timber(level, c);
         return CompanionObsidian.nearest(c, level, depth, state -> gives(sources, state) > 0, pos -> {
-            if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !c.work.dive.allows(level, pos) || !atHand(c, level, pos, dugSoil, standOnly)
+            if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !c.work.dive.allows(level, pos) || timber.test(pos) || !atHand(c, level, pos, dugSoil, standOnly)
                     || naturalOnly && setDown(level.getBlockState(pos)) || !grounded(c, level, pos)) return false;
             if (!lavaBeside(level, pos)) return true;
             lava.add(pos.immutable());
@@ -631,7 +632,8 @@ public final class CompanionPicking {
             if (down()) return;
             // What he broke and has not picked up yet is picked up before he says how far he got.
             if (due > got) { collect(level, got); return; }
-            String rest = passed.isEmpty() ? "больше рядом нет" : "до остального не добрался";
+            String built = passed.isEmpty() && lavaKept.isEmpty() && CompanionBuildings.refusedTimber(level, c) ? CompanionBuildings.BUILT_LEFT : "";
+            String rest = !built.isEmpty() ? built : passed.isEmpty() ? "больше рядом нет" : "до остального не добрался";
             String lava = (lavaKept.isEmpty() ? "" : " Рядом с лавой " + CompanionWorkItems.blocks(lavaKept.size()) + " — не трогал.") + w.dive.refusal();
             // Some gathered: obtain_item plans the rest again (red dye goes on with the tulips once the poppies are out). None: it ends here.
             if (got > 0) { release(); w.finish(CompanionActionResult.failed("Собрал «" + name() + "»: " + got + " из " + wanted + ", " + rest + "." + lava)); return; }
@@ -639,7 +641,8 @@ public final class CompanionPicking {
             if (stone) end(false, CompanionLookAround.told(c, BuiltInRegistries.ITEM.getKey(item).toString(), (!passed.isEmpty() ? "«" + name() + "» вижу, но подойти не смог" : !lavaKept.isEmpty() ? "«" + name() + "» вижу только у лавы, не трогал"
                     : "Рядом не нашёл, где взять «" + name() + "»") + ": отведи меня к склону или в пещеру."));
             else {
-                String why = (passed.isEmpty() ? "Рядом не нашёл, где взять «" + name() + "»." : "Вижу, где взять «" + name() + "», но подойти не смог.") + lava;
+                String why = (passed.isEmpty() ? "Рядом не нашёл, где взять «" + name() + "»" + (built.isEmpty() ? "." : ": " + built + ".")
+                        : "Вижу, где взять «" + name() + "», но подойти не смог.") + lava;
                 // Leaves he saw but could not come at, with the soil for a column lying about him: the chain is planned again and
                 // digs that soil first (the plan made from where he stood could not see the way to the stair). A blocked end would
                 // give the order up on the spot (the stair he cannot climb, 18.11).
