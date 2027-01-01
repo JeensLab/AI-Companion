@@ -59,6 +59,8 @@ public final class CompanionDragonBladeTests {
     @AfterBatch(batch = "blade_neither") public static void afterNeither(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_hits") public static void afterHits(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_step") public static void afterStep(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_askew") public static void afterAskew(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_behind") public static void afterBehind(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_takeoff") public static void afterTakeoff(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_flames") public static void afterFlames(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_gear") public static void afterGear(ServerLevel level) { clean(level); }
@@ -117,6 +119,56 @@ public final class CompanionDragonBladeTests {
         keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
         h.onEachTick(() -> bitten(h, dragon, c));
         h.succeedWhen(() -> h.assertTrue(dragon.getHealth() <= dragon.getMaxHealth() - 12, "The dragon has " + dragon.getHealth() + "; he is " + away(h, c) + " from the portal at " + h.relativeVec(c.position())));
+    }
+
+    /** It sits askew to the blocks, the ground a block over the portal's: no cell's middle by its head is out of the bite, the wings and the lane, but a place off the middle is. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blade_askew")
+    public static void askewToTheBlocksHeFindsAPlaceOffTheMiddleOfACell(GameTestHelper h) {
+        arena(h);
+        raise(h);
+        CompanionEntity c = oleg(h, true);
+        c.moveTo(c.getX(), c.getY() + 1, c.getZ());
+        EnderDragon dragon = sitting(h);
+        dragon.moveTo(dragon.getX(), dragon.getY(), dragon.getZ(), 138, 0);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        unhurt(h, dragon, c);
+        h.succeedWhen(() -> h.assertTrue(dragon.getHealth() <= dragon.getMaxHealth() - 12, "The dragon has " + dragon.getHealth() + "; he is " + away(h, c) + " from the portal at " + h.relativeVec(c.position())));
+    }
+
+    /**
+     * Live, 01.01: it lands with its head away from him and sits by the game's own times (some three seconds between the breaths, ten a breath).
+     * The way round its wings is longer than the three seconds: he walks it while it breathes, and waits by its head, not where the breath found him.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1000, batch = "blade_behind")
+    public static void behindItAsItLandsHeComesRoundWhileItBreathes(GameTestHelper h) {
+        arena(h);
+        raise(h);
+        CompanionEntity c = oleg(h, true);
+        Vec3 behind = h.absoluteVec(new Vec3(PORTAL + .5, FLOOR + 1, 1.5));
+        c.moveTo(behind.x, behind.y, behind.z);
+        EnderDragon dragon = sitting(h);
+        keepSitting(h, dragon, () -> {
+            long t = h.getTick() % 265;
+            return t < 25 ? EnderDragonPhase.SITTING_SCANNING : t < 65 ? EnderDragonPhase.SITTING_ATTACKING : EnderDragonPhase.SITTING_FLAMING;
+        });
+        unhurt(h, dragon, c);
+        // The third breath began at 595: the landing is over for him.
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 760, "Not yet");
+            h.assertTrue(dragon.getHealth() <= dragon.getMaxHealth() - 12, "The dragon has " + dragon.getHealth() + " after the third breath; he is " + away(h, c) + " from the portal at " + h.relativeVec(c.position()));
+        });
+    }
+
+    private static void unhurt(GameTestHelper h, EnderDragon dragon, CompanionEntity c) {
+        h.onEachTick(() -> {
+            if (c.getHealth() < c.getMaxHealth()) h.fail("Hurt by " + c.getLastDamageSource() + " at tick " + h.getTick() + " at " + h.relativeVec(c.position()));
+            bitten(h, dragon, c);
+        });
+    }
+
+    /** The ground about the podium a block higher than it stands on, as in the live End. */
+    private static void raise(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) if (Math.hypot(x - PORTAL, z - PORTAL) >= 4.5) h.setBlock(new BlockPos(x, FLOOR, z), Blocks.END_STONE);
     }
 
     /** It takes off while he is at it, really (its wings, its head, its flight): he is out of it, unhurt, and hits it no more while it goes. */
