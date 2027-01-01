@@ -537,6 +537,8 @@ public final class CompanionEvents {
     private static boolean goalDispatch;
     /** True while a plan step whose ore counts only what it brings (a chain step, the rest of a split order) is handed in. Server thread only. */
     private static boolean planOreGain;
+    /** What the earlier steps of one split ore order already asked for: -1 for any step that is no part of a split order. Server thread only. */
+    private static int planOreSplit = -1;
     /** A long goal's own step is being given (CompanionWaterFill tells its journal a goal's water from an order's). */
     static boolean goalDispatching() { return goalDispatch; }
     static CompanionActionResult executeGoal(ServerPlayer player, String action, String item, int count) {
@@ -561,6 +563,9 @@ public final class CompanionEvents {
     /** A plan step counts its ore by what it brings, not by the stock already in the bag (CompanionServerPlanPort). */
     public static void planOreGain(boolean on) { planOreGain = on; }
     static boolean planOreGaining() { return planOreGain; }
+    /** The counts already asked for by the earlier steps of one split ore order; -1 when this step is no continuation. */
+    public static void planOreSplit(int before) { planOreSplit = before; }
+    static int planOreSplitBefore() { return planOreSplit; }
     /** What dies by Oleg's hand drops for him to pick up (the hunt's meat, leather, wool, feathers). */
     public static void onLivingDrops(net.neoforged.neoforge.event.entity.living.LivingDropsEvent event) {
         if (event.getEntity().level().isClientSide) return;

@@ -370,12 +370,15 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 dev.aicompanion.entity.CompanionDanger.sentAt(asked == null ? -1 : asked.tick());
                 if (action.equals(weighed)) dev.aicompanion.entity.CompanionDanger.alreadyWeighed();
                 weighed = null;
-                CompanionEvents.planOreGain("mine_ore".equals(action.type()) && (obtainActive || oreContinuesPlan(action)));
+                int split = "mine_ore".equals(action.type()) && !obtainActive ? oreSplitBefore(action) : -1;
+                CompanionEvents.planOreGain("mine_ore".equals(action.type()) && (obtainActive || split >= 0));
+                CompanionEvents.planOreSplit(split);
                 if (offer != null && offer.steps().getFirst().type().equals(action.type())) result = offer.start(player, trace);
                 else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
                 else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem(action) : action.item(), action.count(), slot(action), trace, action.location());
             } finally {
                 CompanionEvents.planOreGain(false);
+                CompanionEvents.planOreSplit(-1);
                 if (keeps) before.keepPutAside(false);
                 dev.aicompanion.entity.CompanionDanger.sentAt(-1);
                 if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
@@ -453,15 +456,22 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
-    /** A mine_ore step after another of the same ore in this plan is the rest of a split order: it counts only what it brings. */
-    private boolean oreContinuesPlan(PlannedAction action) {
+    /**
+     * How much of one split ore order the steps before this one already asked for; -1 when this step is no continuation.
+     * The parts of one order are consecutive in the plan; a later order of the same ore stands apart and keeps its own stock.
+     * A continuation whose earlier parts were done before a plan was cut counts only what it brings (the max value leaves no stock).
+     */
+    private int oreSplitBefore(PlannedAction action) {
         List<PlannedAction> current = plan;
         int at = Math.min(step, current.size());
-        for (int i = 0; i < at; i++) {
+        int before = 0;
+        for (int i = at - 1; i >= 0; i--) {
             PlannedAction earlier = current.get(i);
-            if ("mine_ore".equals(earlier.type()) && earlier.item() != null && earlier.item().equals(action.item())) return true;
+            if (!"mine_ore".equals(earlier.type()) || earlier.item() == null || !earlier.item().equals(action.item())) break;
+            before += earlier.count();
         }
-        return false;
+        if (before > 0) return before;
+        return action.continuation() ? Integer.MAX_VALUE / 2 : -1;
     }
 
     @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) { return expand(action, false, false, java.util.Set.of()); }

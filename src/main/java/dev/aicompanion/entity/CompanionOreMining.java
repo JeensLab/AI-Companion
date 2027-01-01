@@ -50,6 +50,8 @@ final class CompanionOreMining {
     private boolean noPickaxe;
     /** The blocks of this order for all mined before it was put aside (CompanionParkedOrder): counted with the rest. */
     private int minedBefore;
+    /** Stock this stage may count towards its target, fixed as it begins (CompanionWorkOre#beginOrder). */
+    int stockCarried;
     private long homeWork = -1;
     private static final int MAX_PIT_STEPS = 24, PIT_DEPTH = 2, PLAYER_NEAR = 8;
     /** The refusal when no ore of the kind is in sight; the goal of diamonds reads it as «go down the mine» (CompanionAgendaWaits). */
@@ -62,21 +64,18 @@ final class CompanionOreMining {
     static final int ALL = Integer.MAX_VALUE;
     private static final String BAG_FULL = "В сумке нет места для добычи. Освободи место или попроси сложить ресурсы в сундук.";
 
-    static int wanted(int count) { return count == CompanionWork.ALL_CARRIED ? ALL : count; }
-
-    /** «3 из 5»; with no number ordered, only what is mined. */
-    static String tally(int mined, int wanted) { return wanted == ALL ? "добыто " + mined : mined + " из " + wanted; }
-
     CompanionOreMining(CompanionWork w) { this.w = w; }
 
     /** Every ore order as it starts: the rest of an order for all put aside goes on from what that had mined. */
     void carryOn() {
-        oreDrops.clear(); noRoom.clear(); noPickaxe = false; minedBefore = 0;
+        noRoom.clear(); noPickaxe = false; minedBefore = 0;
         mayLookByPlayer = !CompanionEvents.goalDispatching() && !w.owner.autonomy().running();
-        var part = w.owner.parked.takeCarried(w.oreWanted == ALL ? "minecraft:" + w.ore.key() + "_ore" : null);
-        if (part == null) return;
-        w.oreMined = minedBefore = part.mined();
-        w.oreDropsBefore = part.dropsBefore();
+        var part = w.owner.parked.takeCarried("minecraft:" + w.ore.key() + "_ore");
+        if (part == null) { oreDrops.clear(); return; }
+        // A numbered order resumes the same count from what the earlier part gave: its blocks stay mined, its drops base stays.
+        if (part.all()) { oreDrops.clear(); w.oreMined = minedBefore = part.mined(); }
+        else w.oreMined = part.mined();
+        if (part.dropsBefore() >= 0) w.oreDropsBefore = part.dropsBefore();
     }
 
     /**
@@ -299,7 +298,7 @@ final class CompanionOreMining {
         if (reach < 0) { unreachable(w.target); rejectOre(); return; }
         if (reach == 0) return;
         if (w.dive.outlasts(level, w.target)) { rejectOre(); return; }
-        w.owner.workStatus("Добываю «" + w.ore.oreName + "»: " + tally(w.oreMined, w.oreWanted) + ".");
+        w.owner.workStatus("Добываю «" + w.ore.oreName + "»: " + CompanionWorkOre.tally(w.oreMined, w.oreWanted) + ".");
         if (!w.breaking.tick(level, w.target)) return;
         if (harvestOreCell(level, w.target)) w.resetTarget();
     }
@@ -753,7 +752,8 @@ final class CompanionOreMining {
         boolean anyDrop = minedBefore == 0 && gained > 0 || dropGain > 0;
         boolean all = w.oreWanted == ALL;
         boolean filled = all ? w.oreMined > 0 : w.oreMined >= w.oreWanted;
-        boolean lost = all ? w.oreMined > minedBefore && !anyDrop : filled && !anyDrop;
+        boolean met = stockCarried + actualGained >= w.oreWanted;
+        boolean lost = all ? w.oreMined > minedBefore && !anyDrop : filled && !met;
         boolean bagLeft = bagFull || standing(noRoom) > 0;
         // Nothing mined and only the bag kept him from it: the refusal of a full bag, as of any order.
         if (all && !filled && bagLeft && !w.ironPrep) { w.finish(false, BAG_FULL + below); return; }
@@ -764,14 +764,9 @@ final class CompanionOreMining {
         // A batch deed is met by what it gained: the bag it already had is no answer for it (the autonomy's stock deeds).
         // A hazard he saw and would not touch is no silent success while the order asked for more than it promised; requestMet counts the drops and blocks it gave.
         boolean refused = standing(overLava) > 0 || standing(lavaFalls) > 0 || standing(lackedPlugs) > 0 || standing(lackedSpringPlugs) > 0;
-        boolean met = w.oreBatch ? actualGained >= w.oreWanted
-                : Math.max(have, w.oreDropsBefore + actualGained) >= w.oreWanted;
         if (!w.ironPrep && met && (!refused || requestMet())) {
             // A numbered order short of its number in the world says the shortfall («Добыл 1 из 16»); four is the unnumbered default.
-            String taken = w.oreWanted < w.oreRequested && w.oreRequested > CompanionWork.DEFAULT_ORE
-                    ? "Добыл " + w.oreMined + " из " + CompanionWorkItems.blocks(w.oreRequested)
-                    : "Добыл " + CompanionWorkItems.blocks(w.oreMined);
-            w.finish(true, w.oreMined > 0 || gained > 0 ? taken + " " + got + below + bag
+            w.finish(true, w.oreMined > 0 || gained > 0 ? CompanionWorkOre.takenText(w, have) + " " + got + below + bag
                     : "«" + CompanionWork.itemName(w.ore.drop) + "» у меня: " + have + " шт." + below + bag);
             return;
         }
@@ -795,6 +790,6 @@ final class CompanionOreMining {
             w.finish(CompanionActionResult.blocked(goal + w.ironNeeded + " железных слитков, и железа я не набрал." + why + below + bag)); return;
         }
         // All of it has no number to fall short of: done with whatever was in sight and fitted, and it says why nothing more.
-        w.finish(all && filled && !lost, "Добыл " + (lost || all ? CompanionWorkItems.blocks(w.oreMined) : w.oreMined + " из " + CompanionWorkItems.blocks(w.oreWanted)) + " " + got + why + below + bag);
+        w.finish(all && filled && !lost, CompanionWorkOre.shortfallText(w, lost, all, have) + " " + got + why + below + bag);
     }
 }

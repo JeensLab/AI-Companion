@@ -499,8 +499,9 @@ public final class CompanionPlanRequirements {
             if (!gathering.contains(step)) { result.add(step); continue; }
             if (placed) continue;
             placed = true;
-            for (int left = total; left > 0; left -= chunk)
-                result.add(new PlannedAction(type, step.seconds(), Math.min(chunk, left), huntItem(step.item(), game, foodRun, said.count()), step.slot(), step.location()));
+            int part = 0;
+            for (int left = total; left > 0; left -= chunk, part++)
+                result.add(new PlannedAction(type, step.seconds(), Math.min(chunk, left), huntItem(step.item(), game, foodRun, said.count()), step.slot(), step.location(), step.interrupted(), "mine_ore".equals(type) && part > 0));
         }
         if (result.size() > CompanionPlanCodec.MAX_STEPS) return decoded;
         if (result.equals(decoded.actions()) && !cut) return decoded;

@@ -21,8 +21,16 @@ final class CompanionWorkOre {
     static void beginOrder(CompanionWork w) {
         // The autonomy's deed, a chain step and the rest of a split ore order count only what they bring (CompanionWork#oreBatch).
         w.oreBatch = CompanionEvents.autonomousDispatch() || CompanionEvents.planOreGaining();
+        // The stock counts once for the whole player's order: a later part of a split order gets what its earlier parts left.
+        int split = CompanionEvents.planOreSplitBefore();
+        w.oreMining.stockCarried = w.oreBatch && split < 0 ? 0
+                : Math.max(0, oreHeld(w) - oreGained(w) - Math.max(0, split));
         w.orePromised = false;
     }
+
+    /** «3 из 5»; with no number ordered, only what is mined. */
+    static String tally(int mined, int wanted) { return wanted == CompanionOreMining.ALL ? "добыто " + mined : mined + " из " + wanted; }
+    static int wanted(int count) { return count == CompanionWork.ALL_CARRIED ? CompanionOreMining.ALL : count; }
 
     static int orePromise(CompanionWork w, String item, int count) {
         CompanionOre.Kind kind = CompanionOre.Kind.of(item);
@@ -78,15 +86,12 @@ final class CompanionWorkOre {
         int target = w.ironPrep ? w.oreWanted : w.oreRequested;
         if (w.oreWanted == CompanionOreMining.ALL || target <= 0) return false;
         if (w.ironPrep) return w.items.countCarried(w.ore.drop) >= target;
-        int raw = w.oreBatch ? oreGained(w) : oreHeld(w);
-        int stock = w.oreBatch ? 0 : Math.max(0, raw - oreGained(w));
-        return stock + oreDelivered(w) >= target;
+        return w.oreMining.stockCarried + oreDelivered(w) >= target;
     }
     /** Re-counts the promise from what the order gave, the stock, drops on the ground and visible ore; true when the bag meets it. */
     static boolean recountPromise(CompanionWork w, int onGround, int available) {
         int gained = oreGained(w);
-        int held = w.oreBatch ? 0 : oreHeld(w);
-        int stock = Math.max(0, held - gained);
+        int stock = w.oreMining.stockCarried;
         int delivered = oreDelivered(w);
         int bag = stock + Math.max(delivered, gained);
         int known = stock + Math.max(delivered, gained + onGround);
@@ -113,6 +118,24 @@ final class CompanionWorkOre {
     private static String rawGainedText(CompanionWork w, int gained) {
         return "«" + w.ore.oreName + "»: в сумке прибавилось " + gained + " «" + CompanionWork.itemName(w.ore.drop) + "».";
     }
+    /**
+     * The opening of a successful answer: a numbered order short of its number in the world says the shortfall («Добыл 1 из 16»),
+     * and a multi-drop ore names the items it gave («Добыл 4 из 8 редстоуна»), not blocks of different units.
+     */
+    static String takenText(CompanionWork w, int have) {
+        boolean numbered = w.oreRequested > CompanionWork.DEFAULT_ORE && w.oreWanted < w.oreRequested;
+        if (numbered && CompanionObtain.perOre(w.ore) > 1)
+            return have < w.oreRequested ? "Добыл " + have + " из " + w.oreRequested + " " + w.ore.genitive
+                    : "Добыл " + CompanionWorkItems.blocks(w.oreMined);
+        return numbered ? "Добыл " + w.oreMined + " из " + CompanionWorkItems.blocks(w.oreRequested)
+                : "Добыл " + CompanionWorkItems.blocks(w.oreMined);
+    }
+    /** The opening of a refusal: the shortfall against the number asked, never against the promise or the blocks hidden in the world. */
+    static String shortfallText(CompanionWork w, boolean lost, boolean all, int have) {
+        if (lost || all) return "Добыл " + CompanionWorkItems.blocks(w.oreMined);
+        return CompanionObtain.perOre(w.ore) > 1 ? "Добыл " + have + " из " + w.oreRequested + " " + w.ore.genitive
+                : "Добыл " + w.oreMined + " из " + CompanionWorkItems.blocks(w.oreRequested);
+    }
     /** Keeps blocks already known across a re-look (the rest of a vein the break opened); returns how many the new look did not see. */
     static int keepKnownOre(CompanionWork w, List<BlockPos> candidates, List<BlockPos> kept, ServerLevel level) {
         if (kept == null) return 0;
@@ -130,7 +153,7 @@ final class CompanionWorkOre {
     }
     static boolean oreOrderMet(CompanionWork w) {
         if (w.ore == null) return false;
-        if (w.oreBatch) return oreGained(w) >= w.oreWanted;
+        if (w.oreBatch) return w.oreMining.stockCarried + oreGained(w) >= w.oreWanted;
         return oreHeld(w) >= w.oreWanted;
     }
     static void prepareOrePickaxe(CompanionWork w) {
