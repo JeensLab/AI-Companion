@@ -1,7 +1,5 @@
 package dev.aicompanion.client;
 
-import dev.aicompanion.CompanionIdentity;
-import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionBuildSummary;
 import dev.aicompanion.entity.CompanionBuildSummary.Who;
 import dev.aicompanion.entity.CompanionFoundation;
@@ -21,8 +19,9 @@ import static dev.aicompanion.client.settings.CompanionMenuStyle.INK;
 import static dev.aicompanion.client.settings.CompanionMenuStyle.MUTED;
 
 /**
- * The catalogue and material rows of the build window, and the pure text fitting that draws them. Kept apart from the
- * screen so a server GameTest can check the grouping and the list arithmetic without a client.
+ * The catalogue and material rows of the build window, and the pure label fitting that draws them. The list arithmetic
+ * lives in {@link CompanionBuildListModel}; both are kept apart from the screen so a server GameTest can check them
+ * without a client.
  */
 final class CompanionBuildList {
     private static final int PLAYER_MATERIAL = 0xffffca73;
@@ -56,10 +55,6 @@ final class CompanionBuildList {
             lines.add(new Line(name, label, dimensions(building), ItemStack.EMPTY, INK, ""));
         }
         return List.copyOf(lines);
-    }
-
-    static List<Line> materialLines(List<CompanionBuildSummary.Row> rows, boolean chest) {
-        return materialLines(rows, chest, CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get()));
     }
 
     static List<Line> materialLines(List<CompanionBuildSummary.Row> rows, boolean chest, String companion) {

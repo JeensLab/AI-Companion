@@ -1,6 +1,7 @@
 package dev.aicompanion.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.client.CompanionBuildList.Line;
@@ -186,12 +187,13 @@ final class CompanionBuildingsScreen extends Screen {
             requesting = false;
             if (!CompanionGhostPlacement.isOpen(this) || !name.equals(chosen)) return;
             summaryDelay = 20;
-            materials.replace(CompanionBuildList.materialLines(answer == null ? null : answer.rows(), OpenRouterConfig.BUILD_SITE_CHEST.get()), false);
+            materials.replace(CompanionBuildList.materialLines(answer == null ? null : answer.rows(), OpenRouterConfig.BUILD_SITE_CHEST.get(),
+                    CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get())), false);
         });
         if (!sent) {
             requesting = false;
             summaryDelay = 20;
-            materials.replace(CompanionBuildList.materialLines(null, false), false);
+            materials.replace(CompanionBuildList.materialLines(null, false, CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get())), false);
         }
     }
 
