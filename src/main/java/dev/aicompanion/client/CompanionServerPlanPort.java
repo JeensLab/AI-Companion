@@ -425,6 +425,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return newOnly;
+            companion.breaksPlanks(PlannedAction.STANDING.equals(action.slot()));
             // A resumed order keeps the starting bag and counting mode of the interrupted one: the baseline is still in the bag.
             String item = action.item();
             if (item != null && item.startsWith("#")) {
@@ -456,6 +457,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Компаньон выгружен из мира.");
+            companion.breaksPlanks(PlannedAction.STANDING.equals(action.slot()));
             // The bag that meets the order is the answer whatever tree stands by: sixteen oak leaves beside a spruce are not cut
             // from the spruce (the owner, 17.11). «Листва» is no item of its own: else the leaf block of a tree he can really
             // gather from, whatever species grows here (CompanionLeaves).
@@ -467,7 +469,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 // «Все такие блоки»: only the blocks that stand, of every member of the kind, with no craft ahead of them.
                 java.util.List<PlannedAction> all = new java.util.ArrayList<>();
                 for (var entry : counts.entrySet()) {
-                    all.add(new PlannedAction("gather_block", 0, entry.getValue(), entry.getKey()));
+                    // A step gathers at most a stack: more that stands is taken in several.
+                    for (int left = entry.getValue(); left > 0; left -= 64)
+                        all.add(new PlannedAction("gather_block", 0, Math.min(64, left), entry.getKey()));
                     all.add(new PlannedAction("verify_item", 0, entry.getValue(), entry.getKey()));
                 }
                 return new CompanionPlanRunner.Expansion(java.util.List.copyOf(all), null);
