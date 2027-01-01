@@ -16,13 +16,19 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -77,7 +83,9 @@ public final class CompanionMobDropsTests {
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void spidersAreFoughtForStringAndTheNamedOneIsSpared(GameTestHelper h) {
         ground(h);
-        for (int i = 0; i < 8; i++) weak(h, EntityType.SPIDER, 20 + i % 4 * 2, 12 + i / 4 * 8);
+        List<Mob> prey = new ArrayList<>();
+        for (int i = 0; i < 8; i++) prey.add(weak(h, EntityType.SPIDER, 20 + i % 4 * 2, 12 + i / 4 * 8));
+        guaranteeDrops(h, prey, Items.STRING, 1);
         Mob pet = weak(h, EntityType.SPIDER, 16, 22);
         pet.setCustomName(Component.literal("Пушок"));
         CompanionEntity c = spawn(h, 12, 16);
@@ -109,7 +117,9 @@ public final class CompanionMobDropsTests {
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void smallSlimesAreFoughtForSlimeBalls(GameTestHelper h) {
         ground(h);
-        for (int i = 0; i < 8; i++) weak(h, EntityType.SLIME, 20 + i % 4 * 2, 12 + i / 4 * 8);
+        List<Mob> slimes = new ArrayList<>();
+        for (int i = 0; i < 8; i++) slimes.add(weak(h, EntityType.SLIME, 20 + i % 4 * 2, 12 + i / 4 * 8));
+        guaranteeDrops(h, slimes, Items.SLIME_BALL, 1);
         CompanionEntity c = spawn(h, 12, 16);
         c.setItem(0, new ItemStack(Items.IRON_SWORD));
         var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:slime_ball\",\"count\":1}]");
@@ -185,6 +195,8 @@ public final class CompanionMobDropsTests {
         owner.setInvulnerable(true);
         BlockPos back = owner.blockPosition();
         CompanionEntity[] c = {null};
+        List<Mob> blazes = new ArrayList<>();
+        guaranteeDrops(h, blazes, Items.BLAZE_ROD, 1);
         List<CompletableFuture<CompanionPlanRunner.Outcome>> future = new java.util.ArrayList<>();
         h.onEachTick(() -> {
             if (c[0] != null || !nether.areEntitiesLoaded(chunk.toLong())) return;
@@ -201,6 +213,7 @@ public final class CompanionMobDropsTests {
                 blaze.removeFreeWill();
                 nether.addFreshEntity(blaze);
                 blaze.setHealth(1);
+                blazes.add(blaze);
             }
             c[0] = new CompanionEntity(AICompanionMod.COMPANION.get(), nether);
             c[0].moveTo(base.getX() + 4.5, base.getY() + 1, base.getZ() + 8.5, 0, 0);
@@ -270,7 +283,9 @@ public final class CompanionMobDropsTests {
     public static void askedForADropWhileHurtHeEatsAndComesBackForIt(GameTestHelper h) {
         ground(h);
         for (int z = 1; z < 31; z++) if (z < 15 || z > 17) for (int y = GROUND + 1; y < GROUND + 7; y++) h.setBlock(new BlockPos(15, y, z), Blocks.STONE);
-        for (int i = 0; i < 6; i++) weak(h, EntityType.SPIDER, 19 + i, 16);
+        List<Mob> spiders = new ArrayList<>();
+        for (int i = 0; i < 6; i++) spiders.add(weak(h, EntityType.SPIDER, 19 + i, 16));
+        guaranteeDrops(h, spiders, Items.STRING, 1);
         CompanionEntity c = spawn(h, 12, 16);
         c.setItem(0, new ItemStack(Items.IRON_SWORD));
         c.setItem(1, new ItemStack(Items.BREAD, 8));
@@ -279,14 +294,16 @@ public final class CompanionMobDropsTests {
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
-            // Six spiders without a string between them (one in some seven hundred) are the game's luck: he was back and struck them.
+            // Every spider leaves a string as it falls: he was back and struck them.
             h.assertTrue((count(c, Items.STRING) >= 1 || report.contains("Убил 6")) && count(c, Items.BREAD) < 8, "String " + count(c, Items.STRING) + ", bread " + count(c, Items.BREAD) + ": " + report);
         });
     }
 
     private static void hurtInAHunt(GameTestHelper h, boolean bread) {
         ground(h);
-        for (int i = 0; i < 8; i++) weak(h, EntityType.SPIDER, 20 + i % 4 * 2, 12 + i / 4 * 8);
+        List<Mob> prey = new ArrayList<>();
+        for (int i = 0; i < 8; i++) prey.add(weak(h, EntityType.SPIDER, 20 + i % 4 * 2, 12 + i / 4 * 8));
+        guaranteeDrops(h, prey, Items.STRING, 1);
         CompanionEntity c = spawn(h, 12, 16);
         c.setItem(0, new ItemStack(Items.IRON_SWORD));
         if (bread) c.setItem(1, new ItemStack(Items.BREAD, 4));
@@ -299,6 +316,19 @@ public final class CompanionMobDropsTests {
             h.assertTrue(hurt[0], "He was never hurt: " + report);
             if (bread) h.assertTrue(count(c, Items.STRING) >= 2 && count(c, Items.BREAD) < 4, "String " + count(c, Items.STRING) + ", bread " + count(c, Items.BREAD) + ": " + report);
             else h.assertTrue(count(c, Items.STRING) < 2 && report.contains("Меня сильно побили"), "String " + count(c, Items.STRING) + ": " + report);
+        });
+    }
+
+    /** Every mob that falls leaves the named drop at its feet, as a lucky loot roll would: the scenes test the fight and the pickup, not the game's dice. */
+    private static void guaranteeDrops(GameTestHelper h, List<Mob> mobs, Item item, int count) {
+        Set<Mob> dropped = Collections.newSetFromMap(new IdentityHashMap<>());
+        h.onEachTick(() -> {
+            for (Mob mob : List.copyOf(mobs)) {
+                if (mob.isAlive() || !dropped.add(mob) || !(mob.level() instanceof ServerLevel level)) continue;
+                var drop = new ItemEntity(level, mob.getX(), mob.getY(), mob.getZ(), new ItemStack(item, count));
+                drop.setDefaultPickUpDelay();
+                level.addFreshEntity(drop);
+            }
         });
     }
 
