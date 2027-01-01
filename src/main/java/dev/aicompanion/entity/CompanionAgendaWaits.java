@@ -39,6 +39,8 @@ final class CompanionAgendaWaits {
         String what = error != null || !c.level().isNight() ? null : CompanionFarRange.heldByNight(c);
         if (what == null) return false;
         CompanionFacts facts = CompanionFacts.of(c);
+        // With a bow in the bag, the arrows gone for once more do not hold the road till morning.
+        if (milestone.kind() == Kind.BOW && goal.reached.contains(CompanionAgendaTogether.BOW_AGAIN) && facts.carried(Items.BOW) > 0) return false;
         var all = goal.book().milestones();
         if (before == null || milestone.satisfied(facts, goal.fallback, all) || !milestone.progress(facts, goal.fallback, all).equals(before)) return false;
         if (!what.equals(CompanionFarRange.WOOD) && !CompanionAgendaDetour.alone(goal, milestone, facts)) return false;
