@@ -82,6 +82,25 @@ public final class CompanionStuckTests {
         }).thenSucceed();
     }
 
+    /**
+     * Walled in with no free place within three blocks and the owner far away, he stays where he is: the rescue never
+     * teleports him to the player.
+     */
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void aSealedCompanionDoesNotJumpToHisOwner(GameTestHelper h) {
+        arena(h);
+        CompanionEntity companion = inside(h);
+        for (int x = 0; x <= 8; x++) for (int z = 0; z <= 8; z++) for (int y = 1; y <= 6; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        BlockPos far = h.absolutePos(new BlockPos(14, 1, 14));
+        owner.teleportTo(far.getX() + .5, far.getY() + 6, far.getZ() + .5);
+        var before = companion.position();
+        h.startSequence().thenExecuteAfter(RESCUE_TICKS, () -> {
+            h.assertTrue(companion.position().distanceToSqr(before) < .01, "He was moved out of the sealed block: " + companion.position());
+            h.assertTrue(companion.position().distanceToSqr(owner.position()) > 9, "He was moved to the owner: " + companion.position());
+        }).thenSucceed();
+    }
+
     private static void arena(GameTestHelper h) {
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
     }
