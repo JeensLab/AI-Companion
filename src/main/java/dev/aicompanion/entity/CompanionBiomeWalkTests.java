@@ -34,7 +34,7 @@ import java.util.List;
 @PrefixGameTestTemplate(false)
 public final class CompanionBiomeWalkTests {
     private static final int LINE = 64;
-    private static final String WALK = CompanionWalkTestSupport.WALK, ASK = CompanionWalkTestSupport.ASK;
+    private static final String WALK = CompanionWalkTestsSupport.WALK, ASK = CompanionWalkTestsSupport.ASK;
 
     @GameTest(template = "empty")
     public static void biomePhrasesAreHeard(GameTestHelper h) {
@@ -368,7 +368,7 @@ public final class CompanionBiomeWalkTests {
     }
 
     private static void say(CompanionParkLink link, CompanionEntity c, String text) {
-        CompanionWalkTestSupport.say(link, c, text, "gametest-biome-walk", false);
+        CompanionWalkTestsSupport.say(link, c, text, "gametest-biome-walk", false);
     }
 
     private static Holder<Biome> biome(GameTestHelper h, ResourceKey<Biome> key) {

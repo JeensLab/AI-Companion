@@ -33,7 +33,7 @@ import java.util.List;
 @PrefixGameTestTemplate(false)
 public final class CompanionBuildingWalkTests {
     private static final int START_X = 20, LINE = 64;
-    private static final String WALK = CompanionWalkTestSupport.WALK, ASK = CompanionWalkTestSupport.ASK;
+    private static final String WALK = CompanionWalkTestsSupport.WALK, ASK = CompanionWalkTestsSupport.ASK;
 
     @GameTest(template = "empty")
     public static void buildingPhrasesAreHeard(GameTestHelper h) {
@@ -461,7 +461,7 @@ public final class CompanionBuildingWalkTests {
     }
 
     private static void say(CompanionParkLink link, CompanionEntity c, String text) {
-        CompanionWalkTestSupport.say(link, c, text, "gametest-building-walk", link.moreThanAWalk());
+        CompanionWalkTestsSupport.say(link, c, text, "gametest-building-walk", link.moreThanAWalk());
     }
 
     /** Asked before the game's full check: it never turns away a place the game would take, and turns away most of the rest. */

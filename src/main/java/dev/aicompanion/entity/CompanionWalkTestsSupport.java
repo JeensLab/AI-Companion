@@ -6,10 +6,10 @@ import dev.aicompanion.client.CompanionParkLink;
 import net.minecraft.server.level.ServerLevel;
 
 /** Shared routing and queue plumbing for the walk order GameTests. */
-final class CompanionWalkTestSupport {
+final class CompanionWalkTestsSupport {
     static final String WALK = "companion work walk_heading 0 ", ASK = "companion where_going building ";
 
-    private CompanionWalkTestSupport() { }
+    private CompanionWalkTestsSupport() { }
 
     /** Delivers a chat phrase as the chat screen does before the order is queued: plan drops and the queue. */
     static void say(CompanionParkLink link, CompanionEntity companion, String text, String tag, boolean lineWaits) {
