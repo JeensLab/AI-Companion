@@ -658,8 +658,8 @@ public final class CompanionWholePhraseTests {
                 "companion summon", List.of("ко мне", "Олег, ко мне!", "ко мне, пожалуйста", "иди ко мне", "Олег, иди ко мне"),
                 "companion work gather_wood 8 resources", List.of("добудь дерево", "Олег, добудь дерева", "добудь древесину", "добудь древесины",
                         "наруби дерева", "наруби древесины"),
-                "companion work gather_wood 8 resources give", List.of("принеси дерево", "Олег, принеси дерева", "принеси древесины", "принеси мне дерева"),
-                "companion work gather_wood 5 resources", List.of("добудь 5 древесины"));
+                "companion work gather_wood 8 resources give", List.of("добудь мне дерева"),
+                "companion work gather_wood 5 resources", List.of("добудь 5 древесины", "добудь 5 дерева"));
         List<String> wrong = new ArrayList<>();
         said.forEach((command, phrases) -> {
             for (String phrase : phrases) {
@@ -676,7 +676,7 @@ public final class CompanionWholePhraseTests {
         List<String> wrong = new ArrayList<>();
         for (String phrase : List.of("не ходи за мной", "не пошли за мной", "пошли за мной волка", "пошли за мной?", "пошли его ко мне", "ко мне идёт крипер",
                 "кто ко мне пришёл?", "почему ты не идёшь ко мне", "ко мне?", "ко мне, Олег?", "не ко мне", "добудь дерево и сделай верстак", "сколько дерева добудь",
-                "добудь дерево не здесь", "не добудь дерево", "ты добудешь дерево?", "принеси дерево сюда", "скрафти кирку из алмазов", "хочу кирку", "зачем скрафтил кирку")) {
+                "добудь дерево не здесь", "не добудь дерево", "ты добудешь дерево?", "принеси дерево", "принеси дерево сюда", "принеси всю древесину", "добудь всё дерево", "добудь много дерева", "добудь ещё дерева", "скрафти кирку из алмазов", "хочу кирку", "зачем скрафтил кирку")) {
             String became = CompanionLocalCommands.route(phrase, "Олег", RU);
             if (became != null) wrong.add(phrase + " → " + became);
         }
