@@ -6,6 +6,7 @@ import dev.aicompanion.entity.CompanionBuildSummary.Who;
 import dev.aicompanion.entity.CompanionVillageBuildings;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;

@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.entity.CompanionBuildSummary;
 import dev.aicompanion.entity.CompanionBuildSummary.Who;
 import dev.aicompanion.entity.CompanionFoundation;
