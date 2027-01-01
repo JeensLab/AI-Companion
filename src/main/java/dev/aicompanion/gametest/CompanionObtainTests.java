@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
@@ -526,6 +527,36 @@ public final class CompanionObtainTests {
             h.assertTrue(future.isDone(), "Plan still running");
             var outcome = future.join();
             h.assertTrue(outcome.report().contains("Не знаю, где взять") && !companion.isWorking() && !companion.isGatheringTask(), outcome.report());
+        });
+    }
+
+    /** A block of clay is balls no way leads to: the answer says that, not that he cannot craft. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void aClayBlockOutOfReachSaysItsBallsAreNotComeAt(GameTestHelper h) {
+        clayOutOfReach(h, false, "«Clay Ball» вижу, но не достать: ");
+    }
+
+    /** The same with the clay out of his sight: no distance to name, and still no word of a craft he does not know. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void aClayBlockOutOfSightSaysItsBallsAreNotSeen(GameTestHelper h) {
+        clayOutOfReach(h, true, "Рядом не вижу: Clay Ball.");
+    }
+
+    private static void clayOutOfReach(GameTestHelper h, boolean screened, String answer) {
+        ground(h);
+        h.setBlock(new BlockPos(22, GROUND + 14, 16), Blocks.CLAY);
+        if (screened) for (int x = 19; x <= 25; x++) for (int z = 13; z <= 19; z++) h.setBlock(new BlockPos(x, GROUND + 12, z), Blocks.BEDROCK);
+        // A pen about him: the way search has few cells to try and answers at once, as it did in the game.
+        for (int x = 11; x <= 17; x++) for (int z = 13; z <= 19; z++) for (int y = GROUND + 1; y <= GROUND + 3; y++)
+            if (x == 11 || x == 17 || z == 13 || z == 19) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        CompanionEntity companion = spawn(h);
+        String json = "[{\"action\":\"obtain_item\",\"item\":\"minecraft:clay\",\"count\":1}]";
+        var future = run(h, companion, json);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone(), "Plan still running");
+            String report = future.join().report(), said = CompanionDialogue.summarize(CompanionPlanCodec.parsePlan(JsonParser.parseString(json)),
+                    report.replace("Clay Ball", "Комок глины").replace("Clay", "Глина"));
+            h.assertTrue(report.contains(answer) && !report.contains("не умею") && said.contains(answer.replace("Clay Ball", "Комок глины")), report + " | said: " + said);
         });
     }
 

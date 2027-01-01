@@ -554,6 +554,8 @@ public final class CompanionObtain {
                     || need(CompanionFishing.ROD, 1, depth + 1)) && addSplit("fish", key, count, 64);
         if (!CompanionPickable.sources(level, item).isEmpty()) { absent.add(name(item)); return refuse(CompanionObtainRecipes.nowhere(this, item)); }
         if (!prey.isEmpty()) { absent.add(name(item) + " (" + String.join(", ", prey) + ")"); return refuse(ABSENT + ", с кого добыть «" + name(item) + "» (" + String.join(", ", prey) + ")."); }
+        // A craft of it is known, and what it lacks was looked for about him: that is the reason, not a skill he has not.
+        if (why == null && !absent.isEmpty() && !CompanionCrafting.craftingFor(level, item).isEmpty()) return refuse(ABSENT + ": " + String.join(", ", absent) + ".");
         return refuse("Не знаю, где взять «" + name(item) + "»: копать, охотиться, плавить и крафтить его я не умею" + (why == null ? "." : ". " + why));
     }
 
