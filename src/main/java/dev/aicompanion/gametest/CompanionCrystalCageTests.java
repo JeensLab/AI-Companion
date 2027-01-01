@@ -135,15 +135,13 @@ public final class CompanionCrystalCageTests {
     public static void aPartOfAHealthWithNothingToEatIsToldToo(GameTestHelper h) { toldToFeedHim(h, caged(h), partHurt(h)); }
 
     /** The player broke the last cage while he was too hurt for it: a scratch is no reason to eat any more. */
-    @GameTest(template = "tall_tree", timeoutTicks = 700, batch = "cage_gone")
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "cage_gone")
     public static void withTheCageGoneAScratchIsNotEatenAway(GameTestHelper h) {
         EndCrystal crystal = caged(h);
         CompanionEntity c = scratched(h);
         c.setItem(4, new ItemStack(Items.COOKED_CHICKEN, 4));
         h.runAtTickTime(15, crystal::discard);
-        int[] left = {0};
-        h.runAtTickTime(260, () -> { c.setHealth(12); fed(c, 0); left[0] = count(c, Items.COOKED_CHICKEN); });
-        h.runAtTickTime(600, () -> h.succeedIf(() -> h.assertTrue(left[0] > 0 && count(c, Items.COOKED_CHICKEN) == left[0], "Ate for no cage: " + left[0] + " -> " + count(c, Items.COOKED_CHICKEN))));
+        h.runAtTickTime(300, () -> h.succeedIf(() -> h.assertTrue(c.getHealth() == 12 && count(c, Items.COOKED_CHICKEN) == 4, "Ate for no cage: health " + c.getHealth() + ", left " + count(c, Items.COOKED_CHICKEN))));
     }
 
     /** The same with nothing to eat: he does not wait in silence, the cage is the player's. */
