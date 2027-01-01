@@ -36,7 +36,7 @@ final class CompanionQuickStartGuide {
         guide.link("Открыть страницу ключей", KEYS, openLink);
         guide.text(Component.literal("2. Проверь баланс API. Если он пуст, пополни его для оплаты ответов."));
         guide.link("Проверить баланс", BILLING, openLink);
-        guide.text(Component.literal("3. Адрес сервера оставь пустым, модель — deepseek/deepseek-v4.1-flash."));
+        guide.text(Component.literal("3. Адрес сервера оставь пустым, модель — " + dev.aicompanion.OpenRouterConfig.MODEL.getDefault() + "."));
         guide.text(Component.literal("Вставь ключ в «Ключ API модели» и нажми «Сохранить»."));
         guide.text(Component.literal("4. В мире открой чат Олега (").append(chatKey).append(") и напиши «Привет, Олег!»."));
         guide.text(Component.literal("Хочешь общаться голосом? Открой «Голос и микрофон»."));
