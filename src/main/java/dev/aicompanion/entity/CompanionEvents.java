@@ -235,7 +235,7 @@ public final class CompanionEvents {
         posted = companion.combat.post.resume(true);
         if (posted != null) return posted;
         CompanionActionResult back = named || companion.goals().outstanding() ? null : companion.parked.resumeOrWalk();
-        return back != null ? back : companion.goals().resume();
+        return back != null ? back : named || companion.goals().outstanding() ? companion.goals().resume() : companion.parked.resumeDropped();
     }
 
     /** Called on the integrated server thread; the returned result reflects completed mutations. */

@@ -58,6 +58,12 @@ public final class CompanionDragonBlade {
      */
     private static final double WAY_CLOUD = CompanionDragonBreath.MARGIN + .25;
     private static final double[] WAIT_AHEAD = {-.5, .5, 1.5, 2.5, 3.5}, WAIT_ABREAST = {6.5, 7.5, 8.5};
+    /** Within this of the head he waits where he is: from there he is at his stand in the three seconds between the breaths. From farther he goes round to it while it breathes. */
+    private static final double BY_HEAD = 10;
+    /** Where in a cell he may stand, all of him over it: its middle first, and off it where the dragon sits askew to the blocks and no middle is out of its bite, wings and lane. */
+    private static final double[] IN_CELL = {.5, .3, .7};
+    /** A place off the middle keeps this much farther from a cloud that lies: it grows by so much in the ten seconds the way round the dragon takes, and the place would be gone as he comes. */
+    private static final double CLOUD_GROWS = 1.5;
     /** A stand keeps this far clear of the bite, and he steps back when he is within the second of it, now or as it will turn in {@link #TURNS} ticks. */
     private static final double CLEAR = .4, TOO_NEAR = .1, UNDER = .05;
     private static final int TURNS = 8;
@@ -106,8 +112,8 @@ public final class CompanionDragonBlade {
     private int cloudsAt = -1;
     /** The tick he was asked last: asked twice in one (the ring's goal, then his own), he looks once. */
     private int askedAt = -1;
-    private BlockPos stand, wayFor;
-    private java.util.List<BlockPos> way = java.util.List.of();
+    private Vec3 stand, wayFor;
+    private java.util.List<Vec3> way = java.util.List.of();
     private int wayAt, wayMovedAt;
     private double wayBest;
 
@@ -197,16 +203,19 @@ public final class CompanionDragonBlade {
         return stand != null;
     }
 
-    /** While it breathes: out of the cloud, beside it, where he stands; or a cell like that (looked for every few ticks). */
+    /** While it breathes: out of the cloud, by the head, where he stands; or a cell like that (looked for every few ticks); with none, where he is, if that is out of it all. */
     private boolean aimWait() {
-        if (waitOk(c.getBoundingBox())) { stand = wayFor = null; return true; }
+        boolean here = waitOk(c.getBoundingBox());
+        if (here && (byHead() || !c.following)) { stand = wayFor = null; return true; }
         if (!c.following) { stand = null; return false; }
-        if (c.tickCount - lookedAt >= LOOK_EVERY || stand == null) {
+        if (c.tickCount - lookedAt >= LOOK_EVERY || stand == null && !here) {
             lookedAt = c.tickCount;
             if (stand == null || !waitOk(boxAt(stand))) stand = pickWait();
         }
-        return stand != null;
+        return stand != null || here;
     }
+
+    private boolean byHead() { return Math.hypot(c.getX() - dragon.head.getX(), c.getZ() - dragon.head.getZ()) <= BY_HEAD; }
 
     /** Where its breath settles (DragonSittingFlamingPhase): a cloud five round, the head's length and a half before the head. */
     private Vec3 cloud() {
@@ -241,29 +250,29 @@ public final class CompanionDragonBlade {
     }
 
     /** The nearest to him of the cells beside the cloud's edge, by the head. */
-    private BlockPos pickWait() {
+    private Vec3 pickWait() {
         double fx = c.dragonBreath.ram.frontX(), fz = c.dragonBreath.ram.frontZ();
         int height = dragon.head.getBlockY() - 3;
-        BlockPos best = null;
+        Vec3 best = null;
         double least = Double.MAX_VALUE;
         for (double ahead : WAIT_AHEAD) for (double abreast : WAIT_ABREAST) for (int side = -1; side <= 1; side += 2) {
             BlockPos cell = c.dragonBreath.standAt(dragon.head.getX() + fx * ahead - fz * abreast * side, height, dragon.head.getZ() + fz * ahead + fx * abreast * side);
-            if (cell == null || !waitOk(boxAt(cell))) continue;
+            if (cell == null || !waitOk(boxAt(cell.getBottomCenter()))) continue;
             double d = cell.distToCenterSqr(c.position());
-            if (d < least) { best = cell; least = d; }
+            if (d < least) { best = cell.getBottomCenter(); least = d; }
         }
         return best;
     }
 
-    private static AABB boxAt(BlockPos cell) { return new AABB(cell.getX() + .5 - .3, cell.getY(), cell.getZ() + .5 - .3, cell.getX() + .5 + .3, cell.getY() + 1.8, cell.getZ() + .5 + .3); }
+    private static AABB boxAt(Vec3 at) { return new AABB(at.x - .3, at.y, at.z - .3, at.x + .3, at.y + 1.8, at.z + .3); }
 
-    private static Vec3 eyeAt(BlockPos cell) { return new Vec3(cell.getX() + .5, cell.getY() + 1.62, cell.getZ() + .5); }
+    private static Vec3 eyeAt(Vec3 at) { return at.add(0, 1.62, 0); }
 
     /** A place where its head does not bite, nor its wings throw. */
     private boolean safe(AABB him) { return !bites(him, CLEAR) && !thrown(him); }
 
-    private boolean usable(BlockPos cell) {
-        return safe(boxAt(cell)) && !c.dragonBreath.ram.inLane(cell.getX() + .5, cell.getZ() + .5, LANE_SPARE) && !cloudNear(cell.getX() + .5, cell.getY(), cell.getZ() + .5) && blow(eyeAt(cell), SPARE) != null;
+    private boolean usable(Vec3 at) {
+        return safe(boxAt(at)) && !c.dragonBreath.ram.inLane(at.x, at.z, LANE_SPARE) && !cloudNear(at.x, at.y, at.z) && blow(eyeAt(at), SPARE) != null;
     }
 
     /**
@@ -312,23 +321,31 @@ public final class CompanionDragonBlade {
         return c.level().clip(new ClipContext(eye, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c)).getType() == HitResult.Type.MISS;
     }
 
-    /** The nearest to him of the cells by its head from which a blow reaches, where the head does not bite and the wings do not throw. */
-    private BlockPos pickStand() {
+    /** The nearest to him of the cells by its head from which a blow reaches, where the head does not bite and the wings do not throw; with none by their middles, of the places off them. */
+    private Vec3 pickStand() {
         int height = dragon.head.getBlockY() - 3, hx = dragon.head.getBlockX(), hz = dragon.head.getBlockZ();
-        BlockPos best = null;
-        double least = Double.MAX_VALUE;
+        java.util.List<BlockPos> cells = new java.util.ArrayList<>();
         for (int dx = -AROUND; dx <= AROUND; dx++) for (int dz = -AROUND; dz <= AROUND; dz++) {
             BlockPos cell = c.dragonBreath.standAt(hx + dx + .5, height, hz + dz + .5);
-            if (cell == null || !usable(cell)) continue;
-            double d = cell.distToCenterSqr(c.position());
-            if (d < least) { best = cell; least = d; }
+            if (cell != null) cells.add(cell);
+        }
+        Vec3 best = null;
+        double least = Double.MAX_VALUE;
+        for (double x : IN_CELL) for (double z : IN_CELL) {
+            boolean middle = x == .5 && z == .5;
+            for (BlockPos cell : cells) {
+                Vec3 at = new Vec3(cell.getX() + x, cell.getY(), cell.getZ() + z);
+                double d = at.distanceToSqr(c.position());
+                if (d < least && usable(at) && (middle || !cloudNear(at.x, at.y, at.z, CompanionDragonBreath.WALL + CLOUD_GROWS))) { best = at; least = d; }
+            }
+            if (best != null && middle) return best;
         }
         return best;
     }
 
-    /** Whether the ground from a to b is out of the wings' throw, the lane before the head and the clouds that lie (he walks it as a line, the search keeps to the walls on top of that). */
+    /** Whether the ground from a to b is out of the wings' throw, the lane before the head and the clouds that lie (he walks it as a line, the search keeps to the walls on top of that). By the head, out of the breath, the wings may push him: they only push while it sits. */
     private boolean clear(double ax, double az, double bx, double bz) {
-        boolean wings = !waiting;
+        boolean wings = !waiting || !byHead();
         double length = Math.hypot(bx - ax, bz - az);
         int steps = (int) Math.ceil(length / .5);
         for (int i = 1; i <= steps; i++) {
@@ -339,25 +356,26 @@ public final class CompanionDragonBlade {
     }
 
     /** The cells he walks by to {@code to}: straight if that ground is clear, else round the dragon on the circle, the way that is clear. */
-    private java.util.List<BlockPos> wayTo(BlockPos to) {
-        double cx = dragon.getX(), cz = dragon.getZ(), tx = to.getX() + .5, tz = to.getZ() + .5;
+    private java.util.List<Vec3> wayTo(Vec3 to) {
+        double cx = dragon.getX(), cz = dragon.getZ(), tx = to.x, tz = to.z;
         if (clear(c.getX(), c.getZ(), tx, tz)) return java.util.List.of(to);
         double from = Math.atan2(c.getZ() - cz, c.getX() - cx), turn = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(tz - cz, tx - cx) - from)) * Math.PI / 180;
         for (int side = 0; side < 2; side++) {
             double dir = (turn >= 0) == (side == 0) ? 1 : -1, span = side == 0 ? Math.abs(turn) : 2 * Math.PI - Math.abs(turn);
             int n = Math.max(1, (int) Math.ceil(span / ORBIT_STEP));
-            java.util.List<BlockPos> cells = new java.util.ArrayList<>();
+            java.util.List<Vec3> cells = new java.util.ArrayList<>();
             double px = c.getX(), pz = c.getZ();
             boolean ok = true;
             for (int i = 0; i <= n && ok; i++) {
                 double angle = from + dir * span * i / n;
                 BlockPos cell = c.dragonBreath.standAt(cx + Math.cos(angle) * ORBIT, c.getBlockY(), cz + Math.sin(angle) * ORBIT);
                 ok = cell != null && clear(px, pz, cell.getX() + .5, cell.getZ() + .5);
-                if (ok) { cells.add(cell); px = cell.getX() + .5; pz = cell.getZ() + .5; }
+                if (ok) { cells.add(cell.getBottomCenter()); px = cell.getX() + .5; pz = cell.getZ() + .5; }
             }
             if (ok && clear(px, pz, tx, tz)) { cells.add(to); return cells; }
         }
-        return java.util.List.of(to);
+        // Both ways are shut: while it breathes he stays where he is safe, straight is under its wings and through what lies there.
+        return java.util.List.of(waiting && waitOk(c.getBoundingBox()) ? c.position() : to);
     }
 
     void tick() {
@@ -385,8 +403,8 @@ public final class CompanionDragonBlade {
         if (stand == null) { if (waiting) c.getNavigation().stop(); return; }
         if (!stand.equals(wayFor)) { way = wayTo(stand); wayFor = stand; wayAt = 0; wayBest = Double.MAX_VALUE; wayMovedAt = c.tickCount; }
         // Steered along the lines it was found clear on, as a player walks to a spot he sees: the search for a way knows nothing of the wings.
-        BlockPos next = way.get(wayAt);
-        double away = Math.hypot(next.getX() + .5 - c.getX(), next.getZ() + .5 - c.getZ());
+        Vec3 next = way.get(wayAt);
+        double away = Math.hypot(next.x - c.getX(), next.z - c.getZ());
         boolean last = wayAt == way.size() - 1;
         if (away <= (last ? NEAR : WAY_NEAR)) {
             if (last) { c.getNavigation().stop(); return; }
@@ -398,7 +416,7 @@ public final class CompanionDragonBlade {
         else if (c.tickCount - wayMovedAt > STUCK_FOR) { stand = wayFor = null; coolUntil = c.tickCount + COOL; return; }
         c.travel().reset();
         c.getNavigation().stop();
-        walkTo(next.getX() + .5, next.getY(), next.getZ() + .5);
+        walkTo(next.x, next.y, next.z);
     }
 
     /** Straight there, over a step in the ground: with no path, the steering itself jumps only right under its aim. Not up into the bite: under its head he passes by a hand. */
