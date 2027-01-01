@@ -23,7 +23,7 @@ import java.util.Set;
 import java.util.UUID;
 /** Harvested items are normal world entities. Transfer to the bag requires physical proximity. */
 final class CompanionLoot {
-    private static final String HARVESTER = "aicompanion:harvester";
+    static final String HARVESTER = "aicompanion:harvester";
     static boolean harvestedBy(ItemEntity item, CompanionEntity owner) { return item.getPersistentData().hasUUID(HARVESTER) && item.getPersistentData().getUUID(HARVESTER).equals(owner.getUUID()); }
     /** On a drop he gave up for good: not his pickup again (saved with the entity, so a reload does not restart it), only taken on contact. */
     private static final String GIVEN_UP = "aicompanion:given_up";

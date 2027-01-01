@@ -9,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -36,7 +37,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.report;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionMineBenchTests {
-    private static final int TIMEOUT = 2400, STAIRS = 8, SETTLED = 40, STICKS = 8, TORCH_WINDOW = 700;
+    private static final int TIMEOUT = 2400, STAIRS = 8, SETTLED = 40, STICKS = 8, TORCH_WINDOW = 700, HELD_AT_LEAST = 100;
 
     private CompanionMineBenchTests() { }
 
@@ -155,6 +156,54 @@ public final class CompanionMineBenchTests {
         h.assertTrue(placed.success() && count(c, Items.CRAFTING_TABLE) == 0, "The bench was not set down: " + placed.message() + " | " + report(c));
         h.assertTrue(c.mineSite().temporary().isEmpty(), "The ordered bench is in the record of the mine: " + c.mineSite().temporary());
         h.succeed();
+    }
+
+    /** The player stands against the bench he takes up and touches its drop every tick: it still goes into his own bag. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void theBenchHeTakesUpGoesToHimNotToThePlayerBesideIt(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = rig(h);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        c.setItem(6, ItemStack.EMPTY);
+        ServerPlayer player = besideALeftBench(h, c);
+        start(h, c);
+        h.onEachTick(() -> touchBenches(h, player));
+        h.succeedWhen(() -> h.assertTrue(count(c, Items.CRAFTING_TABLE) == 1 && tables(h) == 0, "The bench is not with him: player has " + player.getInventory().countItem(Items.CRAFTING_TABLE) + " | " + report(c)));
+    }
+
+    /** He is taken off before he picks the bench up: the drop is not held from the player for good. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aBenchHeDidNotPickUpIsThePlayersAfterAWhile(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = rig(h);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        c.setItem(6, ItemStack.EMPTY);
+        ServerPlayer player = besideALeftBench(h, c);
+        start(h, c);
+        int[] since = {0};
+        h.onEachTick(() -> {
+            if (since[0] == 0 && tables(h) == 0) { since[0] = 1; c.stopGatheringForPlayer(); c.setNoAi(true); c.teleportTo(c.getX(), c.getY() + GROUND, c.getZ()); c.setNoGravity(true); }
+            if (since[0] == 0) return;
+            since[0]++;
+            touchBenches(h, player);
+            h.assertTrue(since[0] > HELD_AT_LEAST || player.getInventory().countItem(Items.CRAFTING_TABLE) == 0, "The player had it at once");
+        });
+        h.succeedWhen(() -> h.assertTrue(player.getInventory().countItem(Items.CRAFTING_TABLE) == 1, "The bench is held from the player: " + since[0]));
+    }
+
+    private static ServerPlayer besideALeftBench(GameTestHelper h, CompanionEntity c) {
+        List<BlockPos> stairs = carve(h, c);
+        BlockPos at = stairs.get(STAIRS), left = stairs.get(STAIRS - 1);
+        h.getLevel().setBlock(left, Blocks.CRAFTING_TABLE.defaultBlockState(), 2 | 16);
+        c.mineSite().temporary(left);
+        c.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+        ServerPlayer player = (ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        player.teleportTo(left.getX() + .5, left.getY() + 1, left.getZ() + .5);
+        return player;
+    }
+
+    private static void touchBenches(GameTestHelper h, ServerPlayer player) {
+        for (ItemEntity item : h.getLevel().getEntitiesOfClass(ItemEntity.class, h.getBounds().inflate(1), found -> found.getItem().is(Items.CRAFTING_TABLE))) item.playerTouch(player);
     }
 
     private static long start(GameTestHelper h, CompanionEntity c) {
