@@ -85,65 +85,65 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 
 | Задача | С чего начать |
 | --- | --- |
-| Регистрация, события, владелец компаньона | `AICompanionMod.java`, `entity/CompanionEvents.java`, `entity/CompanionLost.java`; тесты `CompanionLostTests`, `CompanionOtherAccountTests` |
+| Регистрация, события, владелец компаньона | `AICompanionMod.java`, `entity/CompanionEvents.java`, `entity/CompanionLost.java`, `entity/CompanionChunks.java`, `entity/CompanionLastChunks.java`, `entity/CompanionOtherAccount.java`; тесты `CompanionLostTests`, `CompanionOtherAccountTests` |
 | Чат и прямые команды | `client/CompanionChatScreen.java`, `CompanionLocalCommands.java`, `CompanionWorkCommands.java`, `CompanionGoalCommands.java` |
 | Обращение в обычном чате (KRPEW) | `CompanionChatAddress.java`, `client/CompanionChatListener.java`, `OpenRouterConfig.LISTEN_NORMAL_CHAT`; тесты `CompanionChatAddressTests` |
 | Мат и оскорбления в речи | `client/CompanionDecency.java`, `client/CompanionSwearing.java`, `CompanionPersonality.spoken`; тесты `CompanionDecencyTests`, `CompanionSwearingTests` |
-| Запрос модели, промпт, таймауты | `client/OpenRouterClient.java`, `OpenRouterRetry.java`, `client/OpenAiResponses.java`; тесты `CompanionResponsesTests` |
+| Запрос модели, промпт, таймауты | `client/OpenRouterClient.java`, `OpenRouterRetry.java`, `client/OpenAiResponses.java`, `GameContext.java`, `SnapshotLines.java`, `client/CompanionModelScreen.java`, `client/CompanionModelLayout.java`; тесты `CompanionResponsesTests`, `CompanionScreenLayoutTests` |
 | Допустимые действия и параметры | `client/CompanionPlanCodec.java`, `CompanionPlanRequirements.java`, `PlannedAction.java` |
 | Сломать стоящий блок (`break_block`) | `entity/CompanionBreakBlock.java`, `CompanionHandOver.java`, `client/CompanionWorkCommands.breakBlock`; тесты `CompanionBreakBlockTests` |
-| Очередь, приоритеты, отмена, восстановление плана | `client/CompanionTaskQueue.java`, `CompanionActionExecutor.java`, `CompanionPlanRunner.java`, `CompanionServerPlanPort.java` |
+| Очередь, приоритеты, отмена, восстановление плана | `client/CompanionTaskQueue.java`, `CompanionActionExecutor.java`, `CompanionPlanRunner.java`, `CompanionServerPlanPort.java`, `client/CompanionPlanGenerations.java` |
 | Поведение, добыча, крафт, хранение | `entity/CompanionEntity.java`, `CompanionWork.java` и классы конкретной механики в `entity/` |
-| Компоненты после разделения больших классов | `entity/CompanionGathering.java`, `CompanionGatherGoals.java`, `CompanionOreMining.java`, `CompanionWorkCrafting.java` |
-| Песок, гравий, кремень (`gather_loose`, `obtain_item`) | `entity/CompanionGround.java`, `CompanionDigGoal.java`, `CompanionFlint.java`, `CompanionObtain.java`; тесты `CompanionLooseTests` |
+| Компоненты после разделения больших классов | `entity/CompanionGathering.java`, `CompanionGatherGoals.java`, `CompanionOreMining.java`, `CompanionWorkCrafting.java`, `CompanionStoneMining.java`, `CompanionHunting.java` |
+| Песок, гравий, кремень (`gather_loose`, `obtain_item`) | `entity/CompanionGround.java`, `CompanionDigGoal.java`, `CompanionFlint.java`, `CompanionObtain.java`; тесты `CompanionLooseTests`, `CompanionFlintProtocolTests` |
 | Отдать вещь без модели | `client/CompanionGiveOrder.java`, `entity/CompanionGiftKind.java`, `entity/CompanionHandOver.java`; тесты `CompanionGiveOrderTests` |
-| Подбор лежащих рядом вещей (`pick_up_nearby`) | `entity/CompanionPickUp.java`, `CompanionEntity.pickUpNearby()`, `client/CompanionPickUpCommands.java` |
-| Срочный приказ посреди добычи | `entity/CompanionParkedOrder.java`, `CompanionEntity.parkWork()`, `client/CompanionActionExecutor.java`; тесты `CompanionUrgentOrderTests` |
-| Выбросить на землю (`drop_items`) | `client/CompanionThrowOrder.java`, `entity/CompanionThrowOut.java`, `client/CompanionDangerAnswer.java`; тесты `CompanionThrowOutTests` |
-| Предметы, экипировка, сундуки и печи | `entity/CompanionBag.java`, `CompanionEquipment.java`, `CompanionChests.java`, `CompanionFurnaces.java`, `CompanionWholeStock.java` |
+| Подбор лежащих рядом вещей (`pick_up_nearby`) | `entity/CompanionPickUp.java`, `CompanionEntity.pickUpNearby()`, `client/CompanionPickUpCommands.java`, `entity/CompanionStuckArrows.java`; тесты `CompanionPickUpTests`, `CompanionStuckArrowTests` |
+| Срочный приказ посреди добычи | `entity/CompanionParkedOrder.java`, `CompanionEntity.parkWork()`, `client/CompanionActionExecutor.java`, `CompanionParkLink.java`; тесты `CompanionUrgentOrderTests` |
+| Выбросить на землю (`drop_items`) | `client/CompanionThrowOrder.java`, `entity/CompanionThrowOut.java`, `client/CompanionDangerAnswer.java`, `entity/CompanionFreeCell.java`; тесты `CompanionThrowOutTests` |
+| Предметы, экипировка, сундуки и печи | `entity/CompanionBag.java`, `CompanionEquipment.java`, `CompanionChests.java`, `CompanionFurnaces.java`, `CompanionWholeStock.java`, `CompanionContainers.java`, `client/CompanionWholeStockOrder.java`, `client/CompanionThingAmounts.java`, `client/CompanionWholeStockQuestion.java`; тесты `CompanionWholeStockTests`, `CompanionWholeStockWordTests` |
 | «Перенеси всё из этого сундука на дачу» | `client/CompanionMoveCommands.java`, `entity/CompanionMoving.java`; тесты `CompanionMoveThingsTests` |
 | Дом и память о сундуках и печах (`set_home`) | `entity/CompanionPlaces.java`, `CompanionPlayerBuilds.java`, `CompanionHomeTrip.java`; тесты `CompanionHomeTests` |
-| Постройки по шаблонам деревни | `entity/CompanionVillageBuildings.java`, `CompanionTemplates.java`, `CompanionHouse.java`, `CompanionBuildPlacement.java` |
-| Метки на карте (`remember_place`, `go_to_place`) | `entity/CompanionMarkers.java`, `CompanionMarkerNames.java`, `CompanionMarkerBoard.java`; тесты `CompanionPlaceMarkerTests` |
+| Постройки по шаблонам деревни | `entity/CompanionVillageBuildings.java`, `CompanionTemplates.java`, `CompanionHouse.java`, `CompanionBuildPlacement.java`, `CompanionHouseOrders.java`, `CompanionHouseRoom.java`, `CompanionBuildOrder.java`, `CompanionSight.java`, `CompanionPlankHouse.java`, `CompanionHouseMaterials.java`, `CompanionScaffold.java`, `CompanionHouseSite.java`, `CompanionSiteClearing.java`, `client/CompanionBuildGhost.java`, `CompanionGhostPlacement.java`; тесты `CompanionBuildReachTests` |
+| Метки на карте (`remember_place`, `go_to_place`) | `entity/CompanionMarkers.java`, `CompanionMarkerNames.java`, `CompanionMarkerBoard.java`, `client/CompanionPlaceSpeech.java`, `client/CompanionMarkersScreen.java`; тесты `CompanionPlaceMarkerTests` |
 | Пост у метки (охрана точки) | `entity/CompanionPost.java`, `CompanionGuardWatch.java`, `client/CompanionPostSpeech.java`; тесты `CompanionMarkGuardTests` |
 | Раскладка по сундукам (`sort_chests`) | `entity/CompanionSorting.java`, `CompanionSortGroups.java`; тесты `CompanionSorting*Tests`, `CompanionStoreGroupsTests` |
 | Загон и разведение животных | `entity/CompanionPen.java`, `CompanionBreeding.java`; тесты `CompanionPenTests` |
 | Калитка на маршруте | `entity/CompanionGateGoal.java`, `entity/CompanionNodeEvaluator.java`, `OpenRouterConfig.FENCE_GATES`; тесты `CompanionGateTests` |
-| Железная дверь на маршруте (тикет 35) | `entity/CompanionIronDoors.java`, `entity/CompanionNodeEvaluator.java`, `entity/CompanionNavigation.java` |
+| Железная дверь на маршруте (тикет 35) | `entity/CompanionIronDoors.java`, `entity/CompanionNodeEvaluator.java`, `entity/CompanionNavigation.java`; тесты `CompanionIronDoorTests`, `CompanionIronDoorWiringTests`, `CompanionIronDoorRecordTests` |
 | Путь по стороне света и к крепости Края (`walk_heading`) | `entity/CompanionCourse.java`, `client/CompanionHeadingCommands.java`; тесты `CompanionCourseTests`, `CompanionEyeCourseTests` |
-| Путь к постройке (`walk_heading fortress`) | `entity/CompanionPortalClimb.java`, `entity/CompanionSites.java`, `CompanionCourse.tick`; тесты `CompanionFortressTests` |
-| Постройки и биомы верхнего мира (`walk_heading to_…`) | `entity/CompanionSites.java`, `CompanionMapSearch.java`, `CompanionBiomeSearch.java` |
+| Путь к постройке (`walk_heading fortress`) | `entity/CompanionPortalClimb.java`, `entity/CompanionSites.java`, `CompanionCourse.tick`, `CompanionLava.heldAtEdge`; тесты `CompanionFortressTests` |
+| Постройки и биомы верхнего мира (`walk_heading to_…`) | `entity/CompanionSites.java`, `CompanionMapSearch.java`, `CompanionBiomeSearch.java`, `client/CompanionBiomeWords.java`, `client/CompanionBuildingCommands.java`; тесты `CompanionBiomeWalkTests`, `CompanionBuildingWalkTests` |
 | Самостоятельная переправа (`row_boat`) | `entity/CompanionBoatCrossing.java`, `CompanionBoatRoute.java`, `CompanionCoastRoute.java`; тесты `CompanionBoatCrossingTests` |
-| Уступить место игроку | `entity/CompanionMakeRoom.java`, `CompanionFootwork.harmless`, `OpenRouterConfig.MAKE_ROOM`; тесты `CompanionMakeRoomTests` |
-| Грядки, посадка и урожай | `entity/CompanionFarming.java`, `CompanionCrops.java`; тесты `CompanionFarmTests`, `CompanionStemTests` |
+| Уступить место игроку | `entity/CompanionMakeRoom.java`, `CompanionFootwork.harmless`, `OpenRouterConfig.MAKE_ROOM`; тесты `CompanionMakeRoomTests`, `CompanionRoomEntryTests` |
+| Грядки, посадка и урожай | `entity/CompanionFarming.java`, `CompanionCrops.java`; тесты `CompanionFarmTests`, `CompanionStemTests`, `CompanionFarmObtainTests` |
 | «Посади всю пшеницу / все семена» (`farm_crops`, `count` 0) | `entity/CompanionSowing.java`; тесты `CompanionSowAllTests` |
 | Сохранение, бой, питание и плавание | `entity/CompanionEntityNbt.java`, `CompanionCombat.java`, `CompanionEating.java`, `CompanionSwimming.java` |
 | Еда по просьбе (`eat_food`) | `entity/CompanionEating.java`, `client/CompanionEatCommands.java`, `CompanionServerPlanPort.waitForMeal`; тесты `CompanionEatOrderTests` |
-| Зелья (`drink_potion`) | `entity/CompanionDrinking.java`, `CompanionEating.java`, `client/CompanionDrinkCommands.java`; тесты `CompanionDrinkTests`, `CompanionDrinkFightTests` |
+| Зелья (`drink_potion`) | `entity/CompanionDrinking.java`, `CompanionEating.java`, `client/CompanionDrinkCommands.java`; тесты `CompanionDrinkTests`, `CompanionDrinkFightTests`, `CompanionDrinkSwingTests` |
 | Помощь рубить («Помогу!») | `entity/CompanionChopHelp.java`, `CompanionGatherGoals.java`, `CompanionAutonomy.java`; тесты `CompanionChopHelpTests` |
 | Лук в бою: натяжение, стрелы, линия огня | `entity/CompanionArchery.java`; тесты `CompanionBowTests` |
-| Рыбалка (`fish`) | `entity/CompanionFishing.java`, `CompanionBobber.java`, `CompanionFishingInvitation.java`; тесты `CompanionFishingTests` |
-| Бой с драконом: кристаллы, стрелы, меч | `entity/CompanionEndCrystals.java`, `CompanionDragonArrows.java`, `CompanionDragonBlade.java` |
+| Рыбалка (`fish`) | `entity/CompanionFishing.java`, `CompanionBobber.java`, `CompanionFishingInvitation.java`, `CompanionChores`, `client/CompanionBobberRenderer.java`; тесты `CompanionFishingTests` |
+| Бой с драконом: кристаллы, стрелы, меч | `entity/CompanionEndCrystals.java`, `CompanionDragonArrows.java`, `CompanionDragonBlade.java`, `entity/CompanionDragonRam.java`, `entity/CompanionArrowFlight.java`; тесты `CompanionEndCrystalTests`, `CompanionDragonArrowTests`, `CompanionDragonBladeTests` |
 | Долговременная цель и подтверждение выдачи | `entity/CompanionGoals.java`, `CompanionActionResult.java` |
-| Долгая цель (броня, Незер, дракон) | `entity/CompanionAgenda.java`, `CompanionPlaybooks.java`, `CompanionMilestones.java`; тесты `CompanionAgendaTests`, `CompanionDragonGoalTests` |
-| Алмазная шахта (`find_diamonds`, `dig_for_diamonds`) | `entity/CompanionExpedition.java`, `CompanionShaftPlan.java`, `CompanionMineSite.java` |
+| Долгая цель (броня, Незер, дракон) | `entity/CompanionAgenda.java`, `CompanionPlaybooks.java`, `CompanionMilestones.java`, `CompanionAgendaTogether.java`, `CompanionAgendaDetour.java`, `CompanionAgendaData.java`, `CompanionAgendaView.java`, `client/CompanionTasksScreen.java`, `entity/CompanionTaskBoard.java`; тесты `CompanionAgendaTests`, `CompanionDragonGoalTests` |
+| Алмазная шахта (`find_diamonds`, `dig_for_diamonds`) | `entity/CompanionExpedition.java`, `CompanionShaftPlan.java`, `CompanionMineSite.java`, `CompanionCaveSense.java`, `CompanionSeal.java`, `CompanionChunkTicket.java`; тесты `CompanionRetreatTests` |
 | Проводник из пещеры (`find_cave_exit`) | `entity/CompanionCaveTrail.java`, `CompanionCaveExit.java`, `CompanionCaveStairs.java`; тесты `CompanionCaveExitTests` |
 | Взгляд и повадки | `entity/CompanionAttention.java`, `CompanionGaze.java`, `client/CompanionRenderer.java`; тесты `CompanionAttentionTests`, `CompanionGazeTests` |
 | Навигация и выход из сложного рельефа | `entity/CompanionTravel.java`, `CompanionMiningNavigation.java`, `CompanionRecovery.java`, `CompanionPillar.java` |
-| Лестница вверх к игроку и основа шахты | `entity/CompanionClimbToPlayer.java`, `CompanionComeBack.java`, `CompanionShaftPlan.java` |
+| Лестница вверх к игроку и основа шахты | `entity/CompanionClimbToPlayer.java`, `CompanionComeBack.java`, `CompanionShaftPlan.java`, `CompanionExpeditionStairsUp.java`, `CompanionExpeditionDig.java`, `CompanionSeal.java`, `CompanionMineArena.java` |
 | Портал пешком (`enter_portal`) | `entity/CompanionPortals.java`; тесты `CompanionPortalTests`, `CompanionEndPortalTests` |
 | Портал Края (`open_end_portal`) | `entity/CompanionEndPortal.java`; тесты `CompanionEndPortalTests` |
 | Первым в портал (`enter_portal` с item) | `entity/CompanionFirstThrough.java`, `CompanionPortals.java`; тесты `CompanionFirstThroughTests` |
 | Генератор булыжника (`build_cobble_gen`) | `entity/CompanionCobbleGen.java`; тесты `CompanionCobbleGenTests` |
 | Голем (`build_golem`) | `entity/CompanionGolem.java`; тесты `CompanionGolemTests` |
 | Окна, клавиши, внешний вид | `client/AICompanionClient.java`, `*Screen.java`, `CompanionRenderer.java`, `assets/aicompanion/` |
-| Голос | `client/MicrophoneRecorder.java`, `CompanionSpeech.java`, `SpeechProvider.java`, `SpeechEngine.java`, `MacOsVoice.java` |
-| Анекдоты | `CompanionJokes.java`, `client/CompanionAmbientClient.tellJoke`, `OpenRouterConfig`; тесты `CompanionJokeTests`, `CompanionMurmurTests` |
-| Факты о Minecraft | `data/aicompanion/knowledge/facts.txt`, `CompanionFacts.java`, `client/CompanionFactCommands.java`; тесты `CompanionFactTests` |
+| Голос | `client/MicrophoneRecorder.java`, `CompanionSpeech.java`, `SpeechProvider.java`, `SpeechEngine.java`, `MacOsVoice.java`, `InworldSttClient.java`, `InworldTtsClient.java`, `ElevenLabsVoiceClient.java`, `CompanionVoiceAudio.java`, `CloudVoiceHint.java`, `WindowsVoice.java`; тесты `CompanionElevenLabsVoiceTests` |
+| Анекдоты | `CompanionJokes.java`, `client/CompanionAmbientClient.tellJoke`, `OpenRouterConfig`; тесты `CompanionJokeTests`, `CompanionMurmurTests`, `CompanionSpeechTests` |
+| Факты о Minecraft | `data/aicompanion/knowledge/facts.txt`, `CompanionFacts.java`, `client/CompanionFactCommands.java`, `client/CompanionFactClient.java`; тесты `CompanionFactTests` |
 | Облачко с репликой над головой | `client/CompanionSpeechBubble.java`, `client/CompanionBubbleTurns.java`; тесты `CompanionSpeechBubbleTests` |
-| Разговор по своей инициативе, память и характер | `CompanionConversation.java`, `CompanionMemoryFlow.java`, `entity/CompanionMemory.java`, `CompanionSoul.java` |
+| Разговор по своей инициативе, память и характер | `CompanionConversation.java`, `CompanionMemoryFlow.java`, `entity/CompanionMemory.java`, `CompanionSoul.java`, `CompanionTopics.java`, `CompanionMemoryCodec.java`, `CompanionBonds.java` |
 | Гитара и вечер у костра | `entity/CompanionCampfire.java`, `CompanionMusicLibrary.java`, `client/CompanionMusicPack.java`; подробности ниже |
-| Новогодний Олег | `entity/CompanionNewYear.java`, `client/CompanionNewYearCommands.java`, `CompanionSantaHatLayer.java`; тесты `CompanionNewYearTests` |
+| Новогодний Олег | `entity/CompanionNewYear.java`, `client/CompanionNewYearCommands.java`, `CompanionSantaHatLayer.java`, `client/CompanionLocalAnswers.java`; тесты `CompanionNewYearTests` |
 | Жесты по просьбе | `entity/CompanionGestures.java`, `client/CompanionGestureCommands.java`, `CompanionGestureModel.java`; тесты `CompanionGestureTests` |
 | Локальные настройки и диагностика | `OpenRouterConfig.java`, `CompanionDiagnostics.java`, [SECURITY.md](../SECURITY.md) |
 | Регрессии и структуры | `gametest/`, `entity/CompanionStairApproachTests.java`, `src/main/resources/data/aicompanion/structure/` |
