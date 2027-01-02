@@ -242,7 +242,7 @@ final class CompanionClimbToPlayer {
      * The blocks the player stands on, down the column of rock or soil under his feet (a pillar of his own too): the climb leaves them be. In the air
      * (a jump, a fall) the column is the one he will land on: the first solid block under him, and all below it.
      */
-    private static Set<BlockPos> support(ServerLevel level, Player player) {
+    static Set<BlockPos> support(ServerLevel level, Player player) {
         var box = player.getBoundingBox();
         Set<BlockPos> cells = new HashSet<>();
         int top = Mth.floor(box.minY - 1.0E-3);
