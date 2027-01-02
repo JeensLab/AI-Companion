@@ -150,7 +150,7 @@ final class CompanionRecovery {
         }
         if (active) return;
         BlockPos intent = owner.recoveryDestination();
-        if (!owner.canRecoverRoute() || intent == null || owner.isMiningAnimation() || owner.actionAnimation() != 0) { stalled = 0; observed = owner.position(); return; }
+        if (!owner.canRecoverRoute() || intent == null || guardsFoot(intent) || owner.isMiningAnimation() || owner.actionAnimation() != 0) { stalled = 0; observed = owner.position(); return; }
         if (observed == null || owner.position().distanceToSqr(observed) > .25) { observed = owner.position(); stalled = 0; return; }
         if (waitsForFallenPlayer(intent)) { stalled = 0; return; }
         boolean trying = !owner.getNavigation().isDone();
@@ -199,7 +199,7 @@ final class CompanionRecovery {
         return missing;
     }
     boolean canStart() {
-        return !active && owner.level().getGameTime() >= retryAfter && stalled >= DUE && owner.canRecoverRoute() && owner.onGround() && !guardsFoot(owner.recoveryDestination());
+        return !active && owner.level().getGameTime() >= retryAfter && stalled >= DUE && owner.canRecoverRoute() && owner.onGround();
     }
     void begin() {
         previousHand = owner.getMainHandItem().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(owner.getMainHandItem().getItem()).toString();
