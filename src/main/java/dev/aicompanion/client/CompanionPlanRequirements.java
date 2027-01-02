@@ -526,9 +526,12 @@ public final class CompanionPlanRequirements {
         while (verbs.find()) {
             String tail = text.substring(verbs.end()).stripLeading()
                     .replaceFirst("(?U)^(?:внутри|в)\\s+(?:нашем\\s+|нашего\\s+|этом\\s+)?дом[ае]\\s+", "");
+            // A reference can also precede the object: «поставь у сундука печь».
+            tail = tail.replaceFirst("(?U)^(?:у|напротив|(?:слева|справа)\\s+от)\\s+(?:\\p{L}+\\s+)?(?:сундука|верстака|печи|печки)\\s+", "")
+                    .replaceFirst("(?U)^у\\s+(?:нас|меня|себя|тебя)\\s+", "");
             // References such as 'near the workbench' are destinations, not another
             // requested block. Stop the object list at the next action or location.
-            objects.append(tail.split("(?U)\\b(рядом|возле|около|на|под|за|перед|к|внутри|в|с|сложи|сложить|забери|сделай|скажи|потом)\\b", 2)[0]).append(' ');
+            objects.append(tail.split("(?U)\\b(рядом|возле|около|у|от|между|напротив|на|под|за|перед|к|внутри|в|с|сложи|сложить|забери|сделай|скажи|потом)\\b", 2)[0]).append(' ');
         }
         // Only plain blocks have a fallback. A blast furnace must not also order a regular furnace.
         return objects.toString().replaceAll("(?U)\\b(?:(?:плавильн|доменн)\\p{L}*\\s+печ\\p{L}*|эндер[-\\s]*сундук\\p{L}*"

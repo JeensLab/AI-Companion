@@ -149,6 +149,20 @@ public final class CompanionSpecificationTests {
         h.succeed();
     }
     @GameTest(template = "empty")
+    public static void nearbyFurnitureIsNotASecondPlacement(GameTestHelper h) {
+        var empty = new CompanionReply("", List.of());
+        for (String phrase : List.of("Поставь печку у сундука", "Поставь печь справа от верстака",
+                "Установи печь между сундуком и верстаком", "Размести печь напротив сундука",
+                "Поставь у сундука печь", "Поставь у меня дома печку")) {
+            var steps = CompanionPlanRequirements.apply(phrase, empty).actions();
+            h.assertTrue(steps.size() == 1 && "minecraft:furnace".equals(steps.getFirst().item()), phrase + " -> " + steps);
+        }
+        var both = CompanionPlanRequirements.apply("Поставь сундук и печку у верстака", empty).actions();
+        h.assertValueEqual(both.stream().map(PlannedAction::item).toList(), List.of("minecraft:chest", "minecraft:furnace"), "Two objects");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void locationProtocolRejectsUnknownDestinations(GameTestHelper h) {
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"place_block\",\"item\":\"minecraft:chest\",\"location\":\"inside_house\"}]"));
         h.assertTrue(plan.getFirst().location().equals("inside_house"), "Interior location lost");
