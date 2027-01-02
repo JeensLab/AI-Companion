@@ -8,7 +8,7 @@ final class CompanionWorkStart {
     /** Jobs that go on while a drop still flies to him instead of waiting for the pickup first. */
     private static final Set<CompanionWork.Job> WORKING_PAST_LOOT = EnumSet.of(CompanionWork.Job.BLOCK, CompanionWork.Job.COME,
             CompanionWork.Job.COURSE, CompanionWork.Job.GUIDE, CompanionWork.Job.CAVE_EXIT, CompanionWork.Job.ROW,
-            CompanionWork.Job.HUNT, CompanionWork.Job.PICK_UP, CompanionWork.Job.PLACE);
+            CompanionWork.Job.HUNT, CompanionWork.Job.PICK_UP, CompanionWork.Job.PLACE, CompanionWork.Job.ORE);
     /** Jobs whose travel has its own end and reports: the field bench is not packed before. */
     private static final Set<CompanionWork.Job> NO_BENCH_PACK = EnumSet.of(CompanionWork.Job.SORT, CompanionWork.Job.COME,
             CompanionWork.Job.COURSE, CompanionWork.Job.HUNT, CompanionWork.Job.PLACE, CompanionWork.Job.HORSE);

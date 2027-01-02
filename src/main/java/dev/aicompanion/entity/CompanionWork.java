@@ -200,10 +200,24 @@ public final class CompanionWork {
     net.minecraft.world.phys.Vec3 dryAnchor;
     /** mine_ore: one kind, counted in ore blocks broken; the drop gained is reported from the bag. */
     public static final int MAX_ORE = 16;
+    /** The number an ore order without one carries: four, the amount the player expects when none is named. */
+    public static final int DEFAULT_ORE = 4;
     /** An order for every block of the kind that stands in the search box (the server resolves the count). */
     public static final int ALL_VISIBLE = -1;
     CompanionOre.Kind ore;
+    /** The ore count the order asked for: kept apart from requestedCount, which tool preparation overwrites. */
+    int oreRequested;
     int oreWanted, oreMined, oreDropsBefore, oreFound, oreUnreachable, orePickaxeAttempts;
+    int oreLootWait;
+    /** One answer of dropTaken for a block and a stand: remembered for a moment so a bridge being built is no search every tick. */
+    record DropSpot(long block, long stand) { }
+    static final int DROP_ANSWER_TICKS = 20;
+    final java.util.Map<DropSpot, Boolean> dropAnswers = new java.util.HashMap<>();
+    long dropAnswersAt = Long.MIN_VALUE, dropAnswersChanges = Long.MIN_VALUE;
+    /** An ore deed counted by what it brings, not against the player's whole stock: autonomy's own deed, a chain step, the rest of a split order. */
+    boolean oreBatch;
+    /** The promise was said once from the world at the order's start; a re-look keeps it. */
+    boolean orePromised;
     boolean oreDone, oreChoosing, oreLootRetried, stoneLootRetried;
     CompanionOre.Search oreSearch;
     List<BlockPos> oreCandidates;
@@ -656,7 +670,7 @@ public final class CompanionWork {
                 ore = CompanionOre.Kind.of(run.item);
                 if (ore == null) return CompanionActionResult.failed("Не понял, какую руду добыть: уголь, железо, медь, лазурит, золото, редстоун, алмазы или изумруды.");
                 if (run.count > MAX_ORE) return CompanionActionResult.failed("За раз добываю до " + MAX_ORE + " блоков руды.");
-                job = Job.ORE; phase = Phase.ORE_PICK; oreWanted = CompanionOreMining.wanted(run.count);
+                job = Job.ORE; phase = Phase.ORE_PICK; oreWanted = CompanionWorkOre.wanted(run.count); oreRequested = run.count;
             }
             case "dig_for_diamonds" -> {
                 if (run.count > 16) return CompanionActionResult.failed("За раз ищу до 16 алмазов.");
@@ -717,10 +731,11 @@ public final class CompanionWork {
         progress.reset();
         dryTicks = dryGathered = dryWalkTicks = 0; dryAnchor = null; dug.clear(); offFoot.clear(); stoneMining.endStoneChoice(); stoneTravel = null; stoneTravels = 0; travelFailed.clear(); owner.travel().reset(); trip.reset();
         oreOffFoot.clear(); oreNoTunnel.clear(); oreNoReturn.clear(); oreBlockedCells.clear(); pickaxeSense.reset(); shovelSense.reset();
-        oreMined = oreFound = oreUnreachable = orePickaxeAttempts = 0; oreDone = oreChoosing = oreLootRetried = false;
+        oreMined = oreFound = oreUnreachable = orePickaxeAttempts = 0; oreDone = oreChoosing = oreLootRetried = false; oreLootWait = 0;
+        dropAnswers.clear(); dropAnswersAt = Long.MIN_VALUE;
         oreSearch = null; oreCandidates = null; oreRejected.clear(); oreTunnel.clear(); oreExit = null;
         if (job == Job.ORE) {
-            oreDropsBefore = items.countCarried(ore.drop); oreMining.carryOn();
+            oreDropsBefore = items.countCarried(ore.drop); oreMining.carryOn(); CompanionWorkOre.beginOrder(this);
             // A second vein must not turn the first descent into the next job's surface.
             oreExit = owner.autonomy().running() ? owner.autonomy().center() : null;
         }
@@ -786,6 +801,7 @@ public final class CompanionWork {
         endPortal.cancel();
         stoneSearch = null; quarrySoil.clear(); quarryTried = selectingStone = false; exitCell = null; stairs = 0;
         oreTunnel.clear(); oreSearch = null; oreCandidates = null;
+        dropAnswers.clear(); dropAnswersAt = Long.MIN_VALUE;
         // An order's game or catch is let go with the order (a fish or a squid is no Animal): the melee goal would strike on.
         if (owner.getTarget() instanceof net.minecraft.world.entity.animal.Animal || owner.getTarget() != null && huntTargets.contains(owner.getTarget().getUUID())) owner.setTarget(null);
         gameTarget = null;
@@ -852,28 +868,6 @@ public final class CompanionWork {
     /** The stone held back mid-column falls where it was cut: the work that was cutting it is over (cancelled, his death, a hand-over done). */
     void releaseHeld() { for (CompanionMineSite.Held drop : mine.takeHeld()) owner.dropHarvest(drop.pos(), drop.drops()); }
     static final java.util.UUID NO_ID = new java.util.UUID(0, 0);
-
-    /**
-     * go_to_place: the normal walk to the marker's point, in legs like any long way (CompanionTravel), never a teleport.
-     * Arriving within a couple of blocks is the marker; no path at all is said as such.
-     */
-    void walkToPlace(ServerLevel level) {
-        if (owner.portals.leg.step(level)) return;
-        if (placeGoal == null) { finish(false, "Не знаю, куда идти."); return; }
-        if (escort.holds(level, placeGoal)) return;
-        String arrived = placeHome ? "Пришёл домой." : "Пришёл к метке «" + placeName + "»: " + placeGoal.toShortString() + ".";
-        if (owner.blockPosition().distSqr(placeGoal) <= 4) {
-            owner.portals.leg.done(); finish(true, arrived);
-            return;
-        }
-        owner.workStatus(placeHome ? "Иду домой." : "Иду к метке «" + placeName + "» на " + placeGoal.toShortString() + ".");
-        var step = owner.travel().toward(placeGoal, 2);
-        if (step == CompanionTravel.Step.WALKING) return;
-        owner.travel().reset();
-        if (step == CompanionTravel.Step.NEAR || owner.blockPosition().distSqr(placeGoal) <= 4)
-            { owner.portals.leg.done(); finish(true, arrived); }
-        else finish(false, placeHome ? "Домой дойти не смог: нет пути." : "До метки «" + placeName + "» дойти не смог: нет пути.");
-    }
 
     void buildHouse(ServerLevel level) {
         CompanionHouse active = templateJob ? templateHouse : house;
@@ -1090,4 +1084,10 @@ public final class CompanionWork {
         else if (tag.contains("StorageChest")) { storageElsewhere = new CompoundTag(); storageElsewhere.putLong("StorageChest", tag.getLong("StorageChest")); storageElsewhere.putString("StorageDimension", tag.getString("StorageDimension")); }
         owner.storageStatus(storageForAi());
     }
+    // ---- the ore order's promise (CompanionWorkOre) ----
+    public int orePromise(String item, int count) { return CompanionWorkOre.orePromise(this, item, count); }
+    int oreHeld() { return CompanionWorkOre.oreHeld(this); }
+    String dropId() { return CompanionWorkOre.dropId(this); }
+    boolean orePromiseMet() { return CompanionWorkOre.orePromiseMet(this); }
+    public static int orePromise(int count, int held, int onGround, int available) { return CompanionWorkOre.orePromise(null, count, held, onGround, available); }
 }

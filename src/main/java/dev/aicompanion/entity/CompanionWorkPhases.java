@@ -44,7 +44,7 @@ final class CompanionWorkPhases {
         map.put(CompanionWork.Phase.WOOD_DONE, (w, level) -> w.finish(w.owner.didLastTaskSucceed(), w.owner.getLastTaskResult()));
         map.put(CompanionWork.Phase.FURNACE, (w, level) -> w.furnaces.prepareFurnace(level));
         map.put(CompanionWork.Phase.COOK, (w, level) -> w.furnaces.cook(level));
-        map.put(CompanionWork.Phase.ORE_PICK, (w, level) -> w.oreMining.prepareOrePickaxe());
+        map.put(CompanionWork.Phase.ORE_PICK, (w, level) -> CompanionWorkOre.prepareOrePickaxe(w));
         map.put(CompanionWork.Phase.ORE, (w, level) -> w.oreMining.mineOre(level));
         map.put(CompanionWork.Phase.IRON, (w, level) -> w.oreMining.ironStep(level));
         map.put(CompanionWork.Phase.EXPEDITION, (w, level) -> w.expedition.tick(level));
@@ -72,7 +72,7 @@ final class CompanionWorkPhases {
         map.put(CompanionWork.Phase.COBBLE, (w, level) -> w.cobbleGen.tick(level));
         map.put(CompanionWork.Phase.GOLEM, (w, level) -> w.golem.tick(level));
         map.put(CompanionWork.Phase.PICKUP, (w, level) -> CompanionPickUp.tick(w, level));
-        map.put(CompanionWork.Phase.PLACE, (w, level) -> w.walkToPlace(level));
+        map.put(CompanionWork.Phase.PLACE, (w, level) -> CompanionWorkWay.walkToPlace(w, level));
         map.put(CompanionWork.Phase.GRIND, (w, level) -> w.grinding.tick(level));
         map.put(CompanionWork.Phase.SMITH, (w, level) -> w.smithing.tick(level));
         map.put(CompanionWork.Phase.BREW, (w, level) -> w.brewing.tick(level));
