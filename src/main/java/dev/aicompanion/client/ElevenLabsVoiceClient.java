@@ -7,7 +7,6 @@ import dev.aicompanion.CompanionDiagnostics;
 
 import javax.sound.sampled.AudioFormat;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
@@ -16,31 +15,40 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /** ElevenLabs REST adapter for captured PCM and Russian companion replies. */
-final class ElevenLabsVoiceClient {
+final class ElevenLabsVoiceClient implements VoiceTranscriber, VoiceSynthesizer {
     private static final String API = "https://api.elevenlabs.io/v1/";
     private static final AudioFormat VOICE_FORMAT = new AudioFormat(24_000, 16, 1, true, false);
-    private static final HttpClient HTTP = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(15))
-            .build();
+    static final ElevenLabsVoiceClient DEFAULT = new ElevenLabsVoiceClient(HttpTransport.shared(), API);
 
     private static final String MODEL = "eleven_flash_v2_5", LANGUAGE = "ru", OUTPUT = "pcm_24000";
 
-    private ElevenLabsVoiceClient() { }
+    private final HttpTransport transport;
+    private final String api;
+
+    ElevenLabsVoiceClient(HttpTransport transport, String api) {
+        this.transport = transport;
+        this.api = api.endsWith("/") ? api : api + "/";
+    }
 
     /** All that changes the sound of a line besides its text: the key of the kept audio. */
     static String sound(String voiceId) {
         return voiceId + "|" + MODEL + "|" + LANGUAGE + "|" + OUTPUT;
     }
 
-    static CompletableFuture<String> transcribe(byte[] audio, String key) {
+    @Override
+    public CompletableFuture<String> transcribe(byte[] audio, String key) {
         if (!ProviderKey.valid(key)) return CompletableFuture.failedFuture(ProviderKey.refused("ElevenLabs"));
-        return HTTP.sendAsync(transcriptionRequest(audio, key), HttpResponse.BodyHandlers.ofString()).thenApply(response -> {
+        return transport.sendAsync(buildTranscriptionRequest(audio, key), HttpResponse.BodyHandlers.ofString()).thenApply(response -> {
             requireSuccess(response, "распознавание речи");
             return transcript(response.body());
         });
     }
 
     static HttpRequest transcriptionRequest(byte[] audio, String key) {
+        return DEFAULT.buildTranscriptionRequest(audio, key);
+    }
+
+    HttpRequest buildTranscriptionRequest(byte[] audio, String key) {
         String boundary = UUID.randomUUID().toString();
         String headers = field(boundary, "model_id", "scribe_v3")
                 + field(boundary, "language_code", "rus")
@@ -61,12 +69,13 @@ final class ElevenLabsVoiceClient {
                 .build();
     }
 
-    static CompletableFuture<byte[]> synthesize(String text, String key, String voiceId, String trace) {
+    @Override
+    public CompletableFuture<byte[]> synthesize(String text, String key, String voiceId, String trace) {
         if (!ProviderKey.valid(key)) return CompletableFuture.failedFuture(ProviderKey.refused("ElevenLabs"));
         if (!voiceId.matches("[A-Za-z0-9_-]+")) {
             return CompletableFuture.failedFuture(new IllegalStateException("Укажи ID голоса ElevenLabs в настройках мода."));
         }
-        return HTTP.sendAsync(synthesisRequest(text, key, voiceId), HttpResponse.BodyHandlers.ofByteArray()).thenApply(response -> {
+        return transport.sendAsync(buildSynthesisRequest(text, key, voiceId), HttpResponse.BodyHandlers.ofByteArray()).thenApply(response -> {
             CompanionDiagnostics.event(trace, "http_result", "service", "elevenlabs_tts", "status", response.statusCode());
             CloudVoiceHint.requireVoice("ElevenLabs", response.statusCode());
             return voiceWav(response.body());
@@ -74,12 +83,16 @@ final class ElevenLabsVoiceClient {
     }
 
     static HttpRequest synthesisRequest(String text, String key, String voiceId) {
+        return DEFAULT.buildSynthesisRequest(text, key, voiceId);
+    }
+
+    HttpRequest buildSynthesisRequest(String text, String key, String voiceId) {
         JsonObject body = new JsonObject();
         body.addProperty("text", text);
         body.addProperty("model_id", MODEL);
         body.addProperty("language_code", LANGUAGE);
         return request("text-to-speech/" + voiceId + "?output_format=" + OUTPUT, key)
-                .header("Content-Type", "application/json")
+                .header("Content-Type", HttpJson.CONTENT_TYPE)
                 .POST(BodyPublishers.ofString(body.toString()))
                 .build();
     }
@@ -106,8 +119,8 @@ final class ElevenLabsVoiceClient {
         return VoicePcm.wrapAsWav(audio, VOICE_FORMAT);
     }
 
-    private static HttpRequest.Builder request(String path, String key) {
-        return HttpRequest.newBuilder(URI.create(API + path))
+    private HttpRequest.Builder request(String path, String key) {
+        return HttpRequest.newBuilder(URI.create(api + path))
                 .timeout(Duration.ofSeconds(60))
                 .header("xi-api-key", key);
     }

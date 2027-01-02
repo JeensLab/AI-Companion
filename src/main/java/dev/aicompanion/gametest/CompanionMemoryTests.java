@@ -818,6 +818,9 @@ public final class CompanionMemoryTests {
         String quiet = OpenRouterClient.buildSystemPrompt(persona, false, "лучший друг");
         h.assertTrue(!quiet.contains("Тон общения") && !quiet.contains("память о товарище"), "Memory rules leak while memory is off");
         h.assertTrue(quiet.contains("Разговаривай как приятель за совместной игрой"), "The persona lost its buddy base while memory is off");
+        String noSwear = OpenRouterClient.buildSystemPrompt(OpenRouterClient.buildPersona("Весёлый напарник.", "Гоша",
+                Map.of(dev.aicompanion.CompanionPersonality.Trait.SWEARING, 2), false), true, "лучший друг");
+        h.assertTrue(noSwear.contains("Игрок выключил мат"), "The disabled swearing rule did not reach the system prompt");
         String acquaintance = OpenRouterClient.buildSystemPrompt(persona, true, "знакомый");
         int rule = acquaintance.indexOf("Тон общения");
         h.assertTrue(rule >= 0 && !acquaintance.contains("вежливо") && acquaintance.substring(rule).contains("приятел"),

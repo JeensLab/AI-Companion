@@ -3,7 +3,6 @@ package dev.aicompanion.client;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -11,16 +10,20 @@ import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 
 /** Sends captured LINEAR16 audio to Inworld speech-to-text. */
-final class InworldSttClient {
+final class InworldSttClient implements VoiceTranscriber {
     private static final URI TRANSCRIBE = URI.create("https://api.inworld.ai/stt/v1/transcribe");
-    private static final HttpClient HTTP = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(15))
-            .build();
+    static final InworldSttClient DEFAULT = new InworldSttClient(HttpTransport.shared(), TRANSCRIBE);
 
-    private InworldSttClient() {
+    private final HttpTransport transport;
+    private final URI transcribeUri;
+
+    InworldSttClient(HttpTransport transport, URI transcribeUri) {
+        this.transport = transport;
+        this.transcribeUri = transcribeUri;
     }
 
-    static CompletableFuture<String> transcribe(byte[] audio, String credential) {
+    @Override
+    public CompletableFuture<String> transcribe(byte[] audio, String credential) {
         if (!ProviderKey.valid(credential)) return CompletableFuture.failedFuture(ProviderKey.refused("Inworld"));
         JsonObject config = new JsonObject();
         config.addProperty("modelId", "inworld/inworld-stt-1");
@@ -35,14 +38,13 @@ final class InworldSttClient {
         body.add("transcribeConfig", config);
         body.add("audioData", audioData);
 
-        HttpRequest request = HttpRequest.newBuilder(TRANSCRIBE)
+        HttpRequest request = HttpJson.json(HttpRequest.newBuilder(transcribeUri))
                 .timeout(Duration.ofSeconds(60))
                 .header("Authorization", "Basic " + credential)
-                .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build();
 
-        return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+        return transport.sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     if (response.statusCode() < 200 || response.statusCode() >= 300) {
                         throw new IllegalStateException(readError(response.body(), response.statusCode(), credential));

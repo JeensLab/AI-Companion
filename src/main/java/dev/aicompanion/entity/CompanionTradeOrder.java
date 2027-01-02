@@ -7,6 +7,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Items;
 
+import java.util.List;
+
 /**
  * What a trade_items step asks for: the goods (an item, and for a book its enchantment and level), optionally what to pay with, the
  * trader's profession, the player's word for a fresh villager, and the number asked (0: the player named none). It travels in the step's
@@ -14,15 +16,18 @@ import net.minecraft.world.item.Items;
  * {@code minecraft:} to what the model wrote bare (the trader line the model reads has none).
  */
 public record CompanionTradeOrder(String get, String enchantment, int level, String pay, String profession, boolean consent, int count) {
-    private static final int MAX_LEVEL = 10;
+    public static final int MAX_LEVEL = 10;
     /** Ten stacks: wheat and paper are sold by the stack (a farmer takes 20 wheat a deal), so 64 would be three deals. */
     public static final int MAX_COUNT = 640;
+    /** The free-text trade fields beside {@code item}, read by {@link #read} and offered by the plan schema. */
+    public static final String ENCHANTMENT_FIELD = "enchantment", PAY_FIELD = "pay", PROFESSION_FIELD = "profession";
+    public static final List<String> TEXT_FIELDS = List.of(ENCHANTMENT_FIELD, PAY_FIELD, PROFESSION_FIELD);
 
     /** The step's fields checked against the registries; anything wrong spoils the whole plan. Level 0 is any level. */
     public static CompanionTradeOrder read(JsonObject step) {
         String get = id(text(step, "item"));
         if (get.isEmpty() || !BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(get)) || BuiltInRegistries.ITEM.get(ResourceLocation.parse(get)) == Items.AIR) throw new IllegalStateException();
-        String enchantment = id(text(step, "enchantment"));
+        String enchantment = id(text(step, ENCHANTMENT_FIELD));
         int level = 0;
         if (step.has("level")) {
             level = step.get("level").getAsBigDecimal().intValueExact();
@@ -34,9 +39,9 @@ public record CompanionTradeOrder(String get, String enchantment, int level, Str
             var server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
             if (server != null && !server.registryAccess().registryOrThrow(Registries.ENCHANTMENT).containsKey(ResourceLocation.parse(enchantment))) throw new IllegalStateException();
         }
-        String pay = id(text(step, "pay"));
+        String pay = id(text(step, PAY_FIELD));
         if (!pay.isEmpty() && (!BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(pay)) || BuiltInRegistries.ITEM.get(ResourceLocation.parse(pay)) == Items.AIR)) throw new IllegalStateException();
-        String profession = id(text(step, "profession"));
+        String profession = id(text(step, PROFESSION_FIELD));
         if (!profession.isEmpty()) {
             if (!profession.startsWith("minecraft:")) throw new IllegalStateException();
             String key = profession.substring("minecraft:".length());

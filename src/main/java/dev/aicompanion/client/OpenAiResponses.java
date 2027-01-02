@@ -71,49 +71,14 @@ public final class OpenAiResponses {
     /** Normalize complete answers or an empty token-limit result, before the existing plan checks. */
     public static JsonObject completion(JsonObject response) {
         String status = string(response, "status");
-        boolean length = status.equals("incomplete") && response.has("incomplete_details")
-                && response.get("incomplete_details").isJsonObject()
-                && string(response.getAsJsonObject("incomplete_details"), "reason").equals("max_output_tokens");
+        boolean length = incompleteAtLimit(response, status);
         if (!status.equals("completed") && !length)
             throw new IllegalStateException("OpenAI не завершил ответ. Поручение не запущено; попробуй ещё раз.");
         if (!response.has("output") || !response.get("output").isJsonArray()) throw malformed();
         JsonArray calls = new JsonArray();
         StringBuilder text = new StringBuilder();
         // A limited answer may contain complete calls before an unfinished one. Never expose any of them.
-        if (!length) for (JsonElement element : response.getAsJsonArray("output")) {
-            if (!element.isJsonObject()) throw malformed();
-            JsonObject item = element.getAsJsonObject();
-            if (item.has("status") && !string(item, "status").equals("completed"))
-                throw new IllegalStateException("OpenAI не завершил часть ответа. Поручение не запущено.");
-            switch (string(item, "type")) {
-                case "reasoning" -> { /* Not dialogue and not a game command. */ }
-                case "message" -> {
-                    if (!string(item, "role").equals("assistant") || !item.has("content") || !item.get("content").isJsonArray()) throw malformed();
-                    for (JsonElement part : item.getAsJsonArray("content")) {
-                        if (!part.isJsonObject()) throw malformed();
-                        JsonObject content = part.getAsJsonObject();
-                        switch (string(content, "type")) {
-                            case "output_text" -> {
-                                if (!text.isEmpty()) text.append('\n');
-                                text.append(string(content, "text"));
-                            }
-                            case "refusal" -> throw new IllegalStateException("OpenAI отказался выполнять запрос. Поручение не запущено.");
-                            default -> throw malformed();
-                        }
-                    }
-                }
-                case "function_call" -> {
-                    JsonObject function = new JsonObject();
-                    function.addProperty("name", string(item, "name"));
-                    function.addProperty("arguments", string(item, "arguments"));
-                    JsonObject call = new JsonObject();
-                    call.addProperty("type", "function");
-                    call.add("function", function);
-                    calls.add(call);
-                }
-                default -> throw malformed();
-            }
-        }
+        if (!length) parseOutput(response.getAsJsonArray("output"), text, calls);
         // Completed silence is valid for ambient remarks; the foreground codec still rejects an empty plan.
         JsonObject message = new JsonObject();
         message.addProperty("content", text.toString());
@@ -124,14 +89,65 @@ public final class OpenAiResponses {
         JsonArray choices = new JsonArray(); choices.add(choice);
         JsonObject result = new JsonObject(); result.add("choices", choices);
         for (String field : new String[]{"id", "model"}) if (response.has(field)) result.add(field, response.get(field).deepCopy());
-        if (response.has("usage") && response.get("usage").isJsonObject()) {
-            JsonObject usage = response.getAsJsonObject("usage").deepCopy();
-            if (usage.has("output_tokens_details")) usage.add("completion_tokens_details", usage.get("output_tokens_details").deepCopy());
-            if (usage.has("input_tokens")) usage.add("prompt_tokens", usage.get("input_tokens"));
-            if (usage.has("input_tokens_details")) usage.add("prompt_tokens_details", usage.get("input_tokens_details").deepCopy());
-            result.add("usage", usage);
-        }
+        JsonObject usage = normalizeUsage(response);
+        if (usage != null) result.add("usage", usage);
         return result;
+    }
+
+    private static boolean incompleteAtLimit(JsonObject response, String status) {
+        return status.equals("incomplete") && response.has("incomplete_details")
+                && response.get("incomplete_details").isJsonObject()
+                && string(response.getAsJsonObject("incomplete_details"), "reason").equals("max_output_tokens");
+    }
+
+    private static void parseOutput(JsonArray output, StringBuilder text, JsonArray calls) {
+        for (JsonElement element : output) {
+            if (!element.isJsonObject()) throw malformed();
+            JsonObject item = element.getAsJsonObject();
+            if (item.has("status") && !string(item, "status").equals("completed"))
+                throw new IllegalStateException("OpenAI не завершил часть ответа. Поручение не запущено.");
+            switch (string(item, "type")) {
+                case "reasoning" -> { /* Not dialogue and not a game command. */ }
+                case "message" -> parseMessage(item, text);
+                case "function_call" -> parseFunctionCall(item, calls);
+                default -> throw malformed();
+            }
+        }
+    }
+
+    private static void parseMessage(JsonObject item, StringBuilder text) {
+        if (!string(item, "role").equals("assistant") || !item.has("content") || !item.get("content").isJsonArray()) throw malformed();
+        for (JsonElement part : item.getAsJsonArray("content")) {
+            if (!part.isJsonObject()) throw malformed();
+            JsonObject content = part.getAsJsonObject();
+            switch (string(content, "type")) {
+                case "output_text" -> {
+                    if (!text.isEmpty()) text.append('\n');
+                    text.append(string(content, "text"));
+                }
+                case "refusal" -> throw new IllegalStateException("OpenAI отказался выполнять запрос. Поручение не запущено.");
+                default -> throw malformed();
+            }
+        }
+    }
+
+    private static void parseFunctionCall(JsonObject item, JsonArray calls) {
+        JsonObject function = new JsonObject();
+        function.addProperty("name", string(item, "name"));
+        function.addProperty("arguments", string(item, "arguments"));
+        JsonObject call = new JsonObject();
+        call.addProperty("type", "function");
+        call.add("function", function);
+        calls.add(call);
+    }
+
+    private static JsonObject normalizeUsage(JsonObject response) {
+        if (!response.has("usage") || !response.get("usage").isJsonObject()) return null;
+        JsonObject usage = response.getAsJsonObject("usage").deepCopy();
+        if (usage.has("output_tokens_details")) usage.add("completion_tokens_details", usage.get("output_tokens_details").deepCopy());
+        if (usage.has("input_tokens")) usage.add("prompt_tokens", usage.get("input_tokens"));
+        if (usage.has("input_tokens_details")) usage.add("prompt_tokens_details", usage.get("input_tokens_details").deepCopy());
+        return usage;
     }
 
     private static String string(JsonObject object, String field) {

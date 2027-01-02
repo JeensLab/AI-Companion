@@ -1,6 +1,7 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionBond;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.vehicle.Boat;
@@ -66,7 +67,7 @@ public final class GameContext {
                 + ", сытость=" + player.getFoodData().getFoodLevel()
                 + ", предмет в руке=" + player.getMainHandItem().getHoverName().getString()
                 + ", " + SnapshotLines.playerItems(player)
-                + ", время мира=" + Math.floorMod(minecraft.level.getDayTime(), 24000L)
+                + ", время мира=" + Math.floorMod(minecraft.level.getDayTime(), CompanionBond.DAY_TICKS)
                 + ", время суток=" + (minecraft.level.dimensionType().hasSkyLight() ? timeOfDay(minecraft.level.getDayTime()) : "обычного цикла дня и ночи нет")
                 + ", дождь=" + (minecraft.level.isRaining() && minecraft.level.dimensionType().hasSkyLight())
                 + ", ближайшие монстры=" + (threats.isEmpty() ? "не замечены" : String.join(", ", threats))

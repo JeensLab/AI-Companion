@@ -19,7 +19,7 @@ public final class CompanionWorldClock {
 
     public enum Topic { DAWN, MORNING, SUNSET, NIGHT, TIME, MOON, RAIN, SLEEP }
 
-    private static final long DAY = 24000;
+    private static final long DAY = CompanionBond.DAY_TICKS;
     /** Where the parts of the day begin; GameContext.timeOfDay names them by the same numbers. */
     private static final long SUNSET = 12000, NIGHT = 13000, DAWN = 23000;
     /** «Уже утро» until noon, later the question is about the next one. */

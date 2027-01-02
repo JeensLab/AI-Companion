@@ -207,7 +207,7 @@ final class CompanionSocial {
         long now = owner.level().getGameTime();
         if (!initialized) { initialized = true; nextSpeech = next(now); }
         // By the clock, not by isDay(): a thunderstorm darkens the sky at noon and is no night.
-        long time = owner.level().getDayTime() % 24000;
+        long time = owner.level().getDayTime() % CompanionBond.DAY_TICKS;
         int band = !owner.level().dimensionType().hasFixedTime() && (time < 12542 || time >= 23460) ? 0 : 1;
         if (!environmentInitialized) { timeBand = band; environmentInitialized = true; }
         // Ahead of the time of day: his own word on the weather is to take the slot.
