@@ -39,9 +39,7 @@ final class CompanionScouting {
         Profession(String name) { this(name, name + "а", name + "ов"); }
 
         String count(int n) {
-            int last = n % 10, lastTwo = n % 100;
-            String form = last == 1 && lastTwo != 11 ? name
-                    : last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? few : many;
+            String form = dev.aicompanion.client.CompanionNumbers.plural(n, name, few, many);
             return (n == 1 ? "" : n + " ") + form.toLowerCase(Locale.ROOT);
         }
     }

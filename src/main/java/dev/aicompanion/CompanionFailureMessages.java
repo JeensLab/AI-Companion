@@ -5,6 +5,14 @@ import java.util.Locale;
 /** Spoken problems describe what matters to the player; engine receipts stay in the task journal. */
 public final class CompanionFailureMessages {
     public enum Kind { BAG, WOOD, MATERIALS, LAVA, WATER, ROUTE, ORE, STONE, FOOD, PLACE, TIMEOUT, HANDOVER, DIMENSION, NOT_LOADED, NO_PATH, GATHER, OTHER }
+    /** The shared spoken lines of refusal: the failure texts, the leaf order and the client dialogue say the same words. */
+    public static final String NO_MATERIALS = "На всё пока не хватает материалов.";
+    public static final String NO_MATERIALS_TO_FINISH = "Пока не хватает материалов, чтобы закончить.";
+    public static final String DID_NOT_COPE = "С этим пока не справился.";
+    public static final String ORE_DROP_LEFT = "Руду сломал, но выпавшее не достал.";
+    public static final String NO_LEAVES = "Рядом листвы не вижу.";
+    public static final String NO_SOIL_FOR_LEAVES = "До листвы не достану — дай земли.";
+    public static final String TOO_HIGH_FOR_A_COLUMN = "До листвы не достану даже со столбом.";
     /** A quoted name in an engine line («Метка «дом»…»): the player's own word, which a short line may repeat. */
     private static final java.util.regex.Pattern QUOTED = java.util.regex.Pattern.compile("«([^»]{1,24})»");
     /**
@@ -21,9 +29,9 @@ public final class CompanionFailureMessages {
     private static final java.util.regex.Pattern TALLY = java.util.regex.Pattern.compile("Переплавил всего \\d+ из \\d+[^.]*\\.");
     private CompanionFailureMessages() { }
     public static String primary(String report) {
-        int stopped = report.lastIndexOf("План остановлен:");
-        String text = stopped < 0 ? report : report.substring(stopped + "План остановлен:".length());
-        String own = text.split("В сумке:|У меня в сумке:|Известные места:|Цепочка:|Координаты:|Не выполнено:", 2)[0].strip();
+        int stopped = report.lastIndexOf(CompanionReport.STOPPED);
+        String text = stopped < 0 ? report : report.substring(stopped + CompanionReport.STOPPED.length());
+        String own = text.split(CompanionReport.PRIMARY_SPLIT, 2)[0].strip();
         // The order's own reason, without the walk note put after it: «нет пути» in that note is the walk's, not the order's.
         String withoutNote = TRIP_NOTE.matcher(own).replaceFirst("").strip();
         return withoutNote.isEmpty() ? own : withoutNote;
@@ -102,7 +110,7 @@ public final class CompanionFailureMessages {
         return switch (kind(report)) {
             case BAG -> "У меня сумка забита. Нужно освободить немного места.";
             case WOOD -> "Доступного дерева здесь больше не нашёл.";
-            case MATERIALS -> "Пока не хватает материалов, чтобы закончить.";
+            case MATERIALS -> NO_MATERIALS_TO_FINISH;
             case LAVA -> primary(report).contains("заткнуть нечем")
                     ? "Рядом лава, а заткнуть её нечем. Нужен булыжник или земля." + (primary(report).contains("над лавой") ? " И руда лежит над лавой, добыча сгорит." : "")
                     : primary(report).contains("лавопад") ? "Рядом лавопад, пробкой его не остановить. Руду не трогал."
@@ -129,8 +137,8 @@ public final class CompanionFailureMessages {
                     : primary(report).contains("к тебе пройти") ? "Не могу к тебе пройти, вещи остались у меня." : "Не дошёл до тебя, вещи остались у меня.";
             // The ore broken but its drop left where he cannot get at it (CompanionOreMining.finishOre).
             // A fish order without a rod: the shortage's own line («Удочки нет: рыбачить нечем.») is the answer.
-            case OTHER -> primary(report).contains("Выпавшее не достал") ? "Руду сломал, но выпавшее не достал."
-                    : primary(report).contains("Удочки нет") ? primary(report) : "С этим пока не справился.";
+            case OTHER -> primary(report).contains("Выпавшее не достал") ? ORE_DROP_LEFT
+                    : primary(report).contains("Удочки нет") ? primary(report) : DID_NOT_COPE;
             // A gather that gave its part («Собрал «…»: 1 из 4, …»): the count it names is the answer, not a flat refusal.
             case GATHER -> gatheredLine(report);
         };

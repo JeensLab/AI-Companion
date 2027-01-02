@@ -54,12 +54,7 @@ public final class CompanionSpeech {
             return CompletableFuture.failedFuture(new IllegalStateException(
                     "Запись слишком короткая. Удерживай клавишу микрофона, пока говоришь."));
         }
-        return limited(switch (listener) {
-            case INWORLD -> InworldSttClient.transcribe(audio, key);
-            case ELEVENLABS -> ElevenLabsVoiceClient.transcribe(audio, key);
-            case OPENROUTER -> OpenRouterSttClient.transcribe(audio, key);
-            case NONE -> throw new IllegalStateException("No listener");
-        }, RECOGNITION_LIMIT);
+        return limited(SpeechProviders.transcriber(listener).transcribe(audio, key), RECOGNITION_LIMIT);
     }
 
     /** How loud the recording was, in the journal: a silent microphone and a misheard phrase look alike in chat. */
@@ -272,11 +267,7 @@ public final class CompanionSpeech {
 
     private static CompletableFuture<byte[]> stored(SpeechEngine engine, String line, String key, String voiceId, String trace, long joinMs) {
         // The voices of Windows and macOS are free.
-        String sound = switch (engine) {
-            case INWORLD -> InworldTtsClient.sound(voiceId);
-            case ELEVENLABS -> ElevenLabsVoiceClient.sound(voiceId);
-            case WINDOWS, MACOS, NONE -> null;
-        };
+        String sound = SpeechProviders.synthesizer(engine).sound(voiceId);
         if (sound == null) return synthesize(engine, line, key, voiceId, trace);
         return STORE.get(engine + "|" + sound + "|" + line, () -> synthesize(engine, line, key, voiceId, trace), joinMs);
     }
@@ -288,13 +279,6 @@ public final class CompanionSpeech {
     }
 
     static CompletableFuture<byte[]> synthesize(SpeechEngine engine, String line, String key, String voiceId, String trace) {
-        // A local voice that hangs must not hold the queue: use the cloud request timeout.
-        return switch (engine) {
-            case WINDOWS -> WindowsVoice.synthesize(line).orTimeout(60, TimeUnit.SECONDS);
-            case MACOS -> MacOsVoice.synthesize(line).orTimeout(60, TimeUnit.SECONDS);
-            case INWORLD -> limited(InworldTtsClient.synthesize(line, key, voiceId, trace), VOICE_LIMIT);
-            case ELEVENLABS -> limited(ElevenLabsVoiceClient.synthesize(line, key, voiceId, trace), VOICE_LIMIT);
-            case NONE -> throw new IllegalStateException("Speech is disabled");
-        };
+        return SpeechProviders.synthesizer(engine).synthesize(line, key, voiceId, trace);
     }
 }

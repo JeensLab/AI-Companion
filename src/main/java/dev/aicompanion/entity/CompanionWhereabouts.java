@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.client.CompanionFarMarker;
+import dev.aicompanion.client.CompanionNumbers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -28,7 +29,7 @@ final class CompanionWhereabouts {
         if (c.distanceTo(player) <= CompanionWhereGoing.NEAR) return "Рядом с тобой.";
         int blocks = blocks(c, player);
         // «В 21 блоке», «в 11 блоках»: the prepositional case.
-        String word = blocks % 10 == 1 && blocks % 100 != 11 ? "блоке" : "блоках";
+        String word = CompanionNumbers.plural(blocks, "блоке", "блоках", "блоках");
         return "В " + blocks + " " + word + " от тебя" + height(c, player) + ". Координаты: " + coordinates(c);
     }
 

@@ -43,8 +43,7 @@ public final class CompanionGame {
         }
         /** «добыл 1 корову», «3 коровы», «5 коров». */
         public String count(int count) {
-            int last = count % 10, tens = count % 100;
-            return count + " " + (last == 1 && tens != 11 ? one : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? few : many);
+            return count + " " + dev.aicompanion.client.CompanionNumbers.plural(count, one, few, many);
         }
         /** The animal as the subject of a sentence: «корова», «свинья», «курица» — «Лежит рядом: курица (1)». */
         public String subject() {

@@ -54,8 +54,8 @@ final class CompanionAgendaWaits {
 
     /** The words that ask the player for food: as many portions as the stage still lacks. */
     static String bringFood(Milestone stage, CompanionFacts facts) {
-        int count = Math.max(1, CompanionMilestones.portionsShort(stage, facts)), last = count % 10, tens = count % 100;
-        String word = last == 1 && tens != 11 ? "порцию" : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? "порции" : "порций";
+        int count = Math.max(1, CompanionMilestones.portionsShort(stage, facts));
+        String word = dev.aicompanion.client.CompanionNumbers.plural(count, "порцию", "порции", "порций");
         return " Принеси хотя бы " + count + " " + word + ": хлеб или жареное мясо.";
     }
 

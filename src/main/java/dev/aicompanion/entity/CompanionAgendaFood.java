@@ -51,8 +51,8 @@ final class CompanionAgendaFood {
             data.setDirty();
             return true;
         }
-        int missing = Math.max(1, CompanionMilestones.portionsShort(milestone, facts)), last = missing % 10, tens = missing % 100;
-        String word = last == 1 && tens != 11 ? "порцию" : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? "порции" : "порций";
+        int missing = Math.max(1, CompanionMilestones.portionsShort(milestone, facts));
+        String word = dev.aicompanion.client.CompanionNumbers.plural(missing, "порцию", "порции", "порций");
         String why = "дичи не нашёл. Принеси хотя бы " + missing + " " + word + " — хлеб или жареное мясо — или покажи, где скот.";
         if (CompanionAgendaDetour.setAside(goal, c, milestone, why)) data.setDirty();
         else CompanionAgenda.block(data, owner, goal, c, why);

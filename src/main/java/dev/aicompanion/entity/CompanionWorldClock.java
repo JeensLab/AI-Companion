@@ -138,7 +138,6 @@ public final class CompanionWorldClock {
     }
 
     private static String plural(long count, String one, String few, String many) {
-        long last = count % 10, two = count % 100;
-        return last == 1 && two != 11 ? one : last >= 2 && last <= 4 && (two < 12 || two > 14) ? few : many;
+        return dev.aicompanion.client.CompanionNumbers.plural(count, one, few, many);
     }
 }
