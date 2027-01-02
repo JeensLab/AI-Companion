@@ -27,6 +27,8 @@ final class CompanionThrowOrder {
     private static final Pattern TO_PLAYER = Pattern.compile("(?U)\\b(?:мне|нам|под ноги|сюда)\\b");
     private static final Pattern SPARE = Pattern.compile("(?U)^(?:(?:все|весь|всю) )?(?:(?:это|эти|свое|свои|свой) )?(?:(?:лишн|ненужн)(?:ее|ое|ие|ые|ый|ий|юю)(?: (?:вещи|предметы|барахло|хлам|мусор))?"
             + "|(?:всякий )?(?:мусор|хлам)|(?:всякое )?барахло|что[- ](?:нибудь|то) (?:лишнее|ненужное))$");
+    /** «Освободи место в сумке»: the spare things. Without «в сумке» the words may ask him to step aside, and that is the model's. */
+    private static final Pattern MAKE_ROOM = Pattern.compile("(?U)^(?:(?:а|ну|давай)[, ]+)*освободи(?:те)?(?:[- ]?ка)? (?:себе )?(?:место|ячейку|ячейки) в (?:(?:своей|своем) )?(?:сумке|инвентаре)$");
     private static final Pattern EXCEPT = Pattern.compile("(?U)[,\\s]+(?:кроме|но не|только не)\\s+");
     private static final Pattern PARTS = Pattern.compile("(?U)\\s*,\\s*(?:и\\s+)?|\\s+и\\s+");
     private static final Pattern FILLER = Pattern.compile("(?U)\\b(?:еще|штук[иу]?|(?:тво|сво)(?:й|ю|я|е|и)|эт(?:от|у|и|о)|лишн\\p{L}*|ненужн\\p{L}*|запасн\\p{L}*)\\b");
@@ -43,6 +45,7 @@ final class CompanionThrowOrder {
         boolean question = text.trim().endsWith("?");
         String value = CompanionWorkCommands.plain(text.replaceAll("[?!.\\s]+$", ""), companionName);
         value = squeezed(PLACE.matcher(value).replaceAll(" "));
+        if (!question && MAKE_ROOM.matcher(value).find()) return "companion work " + CompanionThrowOut.ACTION + " 0 " + CompanionThrowOut.SPARE;
         var order = ORDER.matcher(value);
         if (!order.matches() || question && order.group(3) == null || TO_PLAYER.matcher(value).find()) return null;
         String things = order.group(1) != null ? order.group(1) : order.group(2) != null ? order.group(2) : order.group(3);

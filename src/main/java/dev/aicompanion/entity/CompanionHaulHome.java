@@ -93,7 +93,7 @@ final class CompanionHaulHome {
             Item item = stack.getItem();
             // However long ago it was made: the walk home may outlast the memory that keeps it from being eaten.
             int made = c.forPlayer.left(BuiltInRegistries.ITEM.getKey(item).toString(), 0);
-            if (brought) made = Math.max(made, c.freeCell.playersCount(item));
+            if (brought) made = Math.max(made, c.freeCell.broughtCount(item));
             // On top of what stays anyway: the player's torches are not his own stock of them.
             for (int i = slot; i < keeps.length && made > 0; i++) if (c.getItem(i).is(item)) {
                 int more = Math.min(made, c.getItem(i).getCount() - keeps[i]);

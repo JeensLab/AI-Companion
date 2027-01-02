@@ -81,6 +81,7 @@ public final class AICompanionMod {
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionBuildPlans::onBlockBroken);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionChopHelp::onBlockBroken);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionBoatCrossing::reserveBoatDrop);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionHandOver::keepTakenUp);
         // A player took a stack of a fall: the place's manifest loses it before any walk sets out for it.
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionDeathSpots::onPlayerPickup);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionLootWatches::onPlayerPickup);

@@ -684,19 +684,27 @@ final class CompanionCreeperGuard {
         if (!(owner.getLastHurtByMob() instanceof Monster foe) || foe instanceof Creeper || !foe.isAlive() || owner.tickCount - owner.getLastHurtByMobTimestamp() >= CAUGHT_TICKS
                 || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(foe) || owner.combat.unarmedOnTask() || !owner.combat.fairTarget(foe, owner.combat.provokes(foe))) return;
         owner.selectWeaponForCombat(); // the blow is certain now, and its weapon sets how soon the next one comes
-        Creeper burning = CompanionFuseBlow.target(owner, threats(level));
-        boolean landed = strike(burning != null ? burning : foe);
-        if (burning != null && landed) landed();
-        event(burning != null ? "struck_off" : "struck_back", burning, -1, "foe", foe.getType().toShortString(), "landed", landed);
+        owner.equipment.blowPastTheBow(() -> {
+            Creeper burning = CompanionFuseBlow.target(owner, threats(level));
+            boolean landed = blow(burning != null ? burning : foe);
+            if (burning != null && landed) landed();
+            event(burning != null ? "struck_off" : "struck_back", burning, -1, "foe", foe.getType().toShortString(), "landed", landed);
+        });
     }
 
     /** A blow of his landed on a creeper, the melee goal's or his own: the retreats behind it were a fight, not a flight. */
     void landed() { retreats = 0; }
 
-    /** A blow at the player's pace, shared with the melee goal; true when it hurt. */
+    /** A blow at the player's pace, shared with the melee goal; true when it hurt. With the bow out for a far foe it is the blade's, and the bow is back after it. */
     private boolean strike(Monster target) {
         if (!owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(target)) return false;
         owner.selectWeaponForCombat();
+        boolean[] landed = {false};
+        owner.equipment.blowPastTheBow(() -> landed[0] = blow(target));
+        return landed[0];
+    }
+
+    private boolean blow(Monster target) {
         owner.combat.swung();
         owner.swing(InteractionHand.MAIN_HAND);
         return owner.doHurtTarget(target);

@@ -105,9 +105,9 @@ final class CompanionRecovery {
     }
     /** Farther aside than this from the player no column of his ends by him (CompanionSpan bridges as far). */
     private static final int FAR = 24, LEFT = 8;
-    /** Where he took his column down last: none is raised there again to a player far off. */
-    private BlockPos left;
-    void leftColumn(BlockPos pos) { left = pos.immutable(); }
+    /** Where he took his column down last: none is raised there again to a player far off, nor by a guard who came down to stay at its foot (outOfReach: where the player stood then, else null) till he has the blocks to get to him. */
+    private BlockPos left, outOfReach;
+    void leftColumn(BlockPos pos, BlockPos outOfReach) { left = pos.immutable(); this.outOfReach = outOfReach; }
     boolean farOff(Vec3 to) { return to.subtract(owner.position()).horizontalDistance() > FAR; }
     /** On top of his column with the player far aside, and it goes no higher: the player no higher himself, something over it, or nothing to build of, and nothing to dig on through. */
     boolean endsShortOf(net.minecraft.server.level.ServerPlayer player) {
@@ -115,7 +115,19 @@ final class CompanionRecovery {
         if (destination == null) destination = player.blockPosition();
         return findDigTarget(level) == null;
     }
-    private boolean leftHere() { return left != null && farOff(destination.getCenter()) && feet().atY(0).closerThan(left.atY(0), LEFT); }
+    private boolean leftHere() {
+        return left != null && feet().atY(0).closerThan(left.atY(0), LEFT) && (farOff(destination.getCenter()) || guardsFoot(destination));
+    }
+    /** Down to guard at the foot, the player still up there: no rescue starts, neither here nor a step aside. Counted from the foot, so that a step toward the player does not make the blocks enough. */
+    private boolean guardsFoot(BlockPos to) {
+        return left != null && outOfReach != null && to != null && owner.protecting && owner.work.job != CompanionWork.Job.COME
+                && to.getY() - left.getY() > 1 && feet().atY(0).closerThan(left.atY(0), LEFT) && to.closerThan(outOfReach, LEFT) && shortOfBlocks(left, to);
+    }
+    /** His blocks do not take him there: a column up to that height and a bridge across from its top. */
+    boolean shortOfBlocks(BlockPos to) { return shortOfBlocks(feet(), to); }
+    private boolean shortOfBlocks(BlockPos feet, BlockPos to) {
+        return blocksCarried() < Math.max(0, to.getY() - feet.getY()) + Math.max(0, Math.max(Math.abs(to.getX() - feet.getX()), Math.abs(to.getZ() - feet.getZ())) - 1);
+    }
     /** A block of a column he raised, still the one he set. */
     boolean raised(BlockPos pos) { return raised.contains(pos.asLong()) && owner.placedByMe(pos); }
     void save(CompoundTag tag) { tag.putBoolean("PlayerFell", playerFell); tag.putLongArray("RaisedColumn", java.util.List.copyOf(raised)); }
@@ -136,9 +148,10 @@ final class CompanionRecovery {
             shutTo = null;
             if (owner.getLastTaskResult().equals(SHUT)) owner.workStatus("");
         }
+        if (!owner.protecting) outOfReach = null;
         if (active) return;
         BlockPos intent = owner.recoveryDestination();
-        if (!owner.canRecoverRoute() || intent == null || owner.isMiningAnimation() || owner.actionAnimation() != 0) { stalled = 0; observed = owner.position(); return; }
+        if (!owner.canRecoverRoute() || intent == null || guardsFoot(intent) || owner.isMiningAnimation() || owner.actionAnimation() != 0) { stalled = 0; observed = owner.position(); return; }
         if (observed == null || owner.position().distanceToSqr(observed) > .25) { observed = owner.position(); stalled = 0; return; }
         if (waitsForFallenPlayer(intent)) { stalled = 0; return; }
         boolean trying = !owner.getNavigation().isDone();
@@ -187,13 +200,19 @@ final class CompanionRecovery {
         return missing;
     }
     boolean canStart() {
-        return !active && owner.level().getGameTime() >= retryAfter && stalled >= DUE && owner.canRecoverRoute() && owner.onGround();
+        return !active && owner.level().getGameTime() >= retryAfter && stalled >= DUE && owner.canRecoverRoute() && owner.onGround()
+                && !heldOff();
     }
+    /** A ghast that keeps him from his bridge to the player ({@link CompanionSpan#keptOffBy}). */
+    boolean keptOffBy(net.minecraft.world.entity.LivingEntity one) { return span.keptOffBy(one); }
+
+    /** Waits by the start of his bridge for a ghast to go ({@link CompanionSpan#heldOff}). */
+    boolean heldOff() { return owner.level() instanceof ServerLevel level && span.heldOff(level); }
     void begin() {
         previousHand = owner.getMainHandItem().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(owner.getMainHandItem().getItem()).toString();
         active = true; begun++; elapsed = placed = dug = jumpTicks = 0; climbing = false; stairDirection = null; stepUp = aside = null; blockedStairs.clear(); asides = 0;
         destination = owner.recoveryDestination(); start = owner.position();
-        span.begin();
+        span.begin(destination);
         sites = owner.level() instanceof ServerLevel level ? CompanionPicking.sites(owner, level) : pos -> false; wild = null;
         var player = owner.getOwnerPlayer();
         exitingToPlayer = player != null && destination != null && destination.equals(player.blockPosition());
@@ -315,7 +334,7 @@ final class CompanionRecovery {
         for (int slot = 0; slot < owner.getContainerSize(); slot++) {
             ItemStack candidate = owner.getItem(slot);
             if (!spare(candidate)) continue;
-            int rank = CompanionTools.soilItem(candidate) ? 0 : candidate.is(ItemTags.PLANKS) ? 2 : 1;
+            int rank = CompanionTools.soilItem(candidate) ? 0 : candidate.is(ItemTags.PLANKS) ? 2 : candidate.is(Items.END_STONE) ? 3 : 1;
             if (rank < best) { best = rank; chosen = candidate; }
         }
         if (!chosen.isEmpty()) return owner.equipForSupport(BuiltInRegistries.ITEM.getKey(chosen.getItem()).toString()).success();
@@ -339,13 +358,15 @@ final class CompanionRecovery {
         if (!buildingBlock(stack) || owner.carriedForPlayer(stack) || stack.getCount() <= owner.work.handOver.reserved(stack)) return false;
         if (CompanionTools.soilItem(stack) || stack.is(Items.STONE) || stack.is(Items.NETHERRACK) || stack.is(Items.BASALT)) return true;
         if (stack.is(ItemTags.PLANKS)) return owner.workWoodSpare();
+        // Comes back only to a pickaxe (issue 473: 66 of it in the End, and not one block to climb out of a hole on).
+        if (stack.is(Items.END_STONE)) return CompanionPillarPlan.hasPickaxe(owner.temporaryPillar);
         long reserve = owner.workStoneReserve();
         return CompanionTools.count(owner, ItemTags.STONE_TOOL_MATERIALS) - reserve >= 1;
     }
     private boolean buildingBlock(ItemStack stack) {
         return !stack.isEmpty() && stack.getItem() instanceof BlockItem && (CompanionTools.soilItem(stack) || stack.is(ItemTags.PLANKS)
                 || stack.is(Items.COBBLESTONE) || stack.is(Items.STONE) || stack.is(Items.COBBLED_DEEPSLATE)
-                || stack.is(Items.NETHERRACK) || stack.is(Items.BASALT) || stack.is(Items.BLACKSTONE));
+                || stack.is(Items.NETHERRACK) || stack.is(Items.BASALT) || stack.is(Items.BLACKSTONE) || stack.is(Items.END_STONE));
     }
     /** A stair or tunnel cell of his mine, feet or head: a block set there shuts his own way, and the climb or the walk back cannot open it again. */
     private boolean ownMineCell(BlockPos cell) {
