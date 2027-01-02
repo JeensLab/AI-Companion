@@ -231,6 +231,17 @@ public final class CompanionFirstThroughTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 20)
+    public static void aQuestionAfterHisNameDoesNotSendHimThrough(GameTestHelper h) {
+        for (String phrase : new String[] {"иди в край, Олег?", "зайди в портал, Олег?", "войди в незер, Олег?!",
+                "пройди через портал Края, Олег?", "Олег, иди в Край?"})
+            h.assertTrue(!String.valueOf(CompanionLocalCommands.route(phrase, "Олег")).startsWith("companion enter_portal"),
+                    "A question sent him through: " + phrase);
+        h.assertValueEqual(CompanionLocalCommands.route("иди в край, Олег!", "Олег"), "companion enter_portal end", "Lost an order");
+        h.assertValueEqual(CompanionLocalCommands.route("войди в незер, Олег", "Олег"), "companion enter_portal nether", "Lost the Nether");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 20)
     public static void thePhrasesThatSendHimFirst(GameTestHelper h) {
         var before = CompanionWorkCommands.portalNear;
         try {
