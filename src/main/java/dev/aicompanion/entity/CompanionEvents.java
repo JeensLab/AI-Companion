@@ -137,10 +137,18 @@ public final class CompanionEvents {
     }
 
     /** A deed of his own (CompanionAutonomy), given the same way as the player's order, with its own trace and workId. */
-    static CompanionActionResult executeAutonomous(ServerPlayer player, String action, String item, int count) {
+    public static CompanionActionResult executeAutonomous(ServerPlayer player, String action, String item, int count) {
         return CompanionActionDispatcher.executeAutonomous(player, action, item, count);
     }
 
+    /** Whether the order being handed in now is a deed of his own (a batch, not the player's total). */
+    static boolean autonomousDispatch() { return CompanionActionDispatcher.autonomousDispatch(); }
+    /** A plan step counts its ore by what it brings, not by the stock already in the bag (CompanionServerPlanPort). */
+    public static void planOreGain(boolean on) { CompanionActionDispatcher.planOreGain(on); }
+    static boolean planOreGaining() { return CompanionActionDispatcher.planOreGaining(); }
+    /** The counts already asked for by the earlier steps of one split ore order; -1 when this step is no continuation. */
+    public static void planOreSplit(int before) { CompanionActionDispatcher.planOreSplit(before); }
+    static int planOreSplitBefore() { return CompanionActionDispatcher.planOreSplitBefore(); }
     /** What dies by Oleg's hand drops for him to pick up (the hunt's meat, leather, wool, feathers). */
     public static void onLivingDrops(net.neoforged.neoforge.event.entity.living.LivingDropsEvent event) {
         if (event.getEntity().level().isClientSide) return;

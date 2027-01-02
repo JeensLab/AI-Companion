@@ -9,6 +9,11 @@ import net.minecraft.server.level.ServerPlayer;
  * resolve the companion, check what the order means, tell his goals and habits and run one of the actions.
  */
 final class CompanionActionDispatcher {
+    /** True while a plan step whose ore counts only what it brings (a chain step, the rest of a split order) is handed in. Server thread only. */
+    private static boolean planOreGain;
+    /** What the earlier steps of one split ore order already asked for: -1 for any step that is no part of a split order. Server thread only. */
+    private static int planOreSplit = -1;
+
     private CompanionActionDispatcher() { }
 
     /** An order that cannot wait puts the rest of the dig aside before the order stops it; he digs it once he is free (CompanionParkedOrder). */
@@ -367,6 +372,15 @@ final class CompanionActionDispatcher {
 
     /** True while a step of a long goal is being given (not an order of the player: it does not end itself). Server thread only. */
     static boolean goalDispatching() { return CompanionDispatch.current().goal(); }
+
+    /** Whether the order being handed in now is a deed of his own (a batch, not the player's total). */
+    static boolean autonomousDispatch() { return CompanionDispatch.current().autonomous(); }
+    /** A plan step counts its ore by what it brings, not by the stock already in the bag (CompanionServerPlanPort). */
+    public static void planOreGain(boolean on) { planOreGain = on; }
+    static boolean planOreGaining() { return planOreGain; }
+    /** The counts already asked for by the earlier steps of one split ore order; -1 when this step is no continuation. */
+    public static void planOreSplit(int before) { planOreSplit = before; }
+    static int planOreSplitBefore() { return planOreSplit; }
 
     static CompanionActionResult executeGoal(ServerPlayer player, String action, String item, int count) {
         return executeGoal(player, action, item, count, "auto", dev.aicompanion.CompanionDiagnostics.newTrace(), "near_player");
