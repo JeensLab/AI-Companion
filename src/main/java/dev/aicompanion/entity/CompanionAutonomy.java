@@ -351,9 +351,9 @@ public final class CompanionAutonomy {
         // With materials already set aside, do not turn the last boards into an axe and a bench.
         boolean wood = (dig || carried().stream().anyMatch(stack -> stack.is(ItemTags.AXES)))
                 && !dream.waitingForWood(player) && reserve(ItemTags.LOGS) < WOOD_RESERVE && owner.hasRoomForLogs() && available(Deed.WOOD, now);
-        boolean stone = dig && reserve(ItemTags.STONE_TOOL_MATERIALS) < STONE_RESERVE && freeSlots() > 0 && available(Deed.STONE, now);
+        boolean stone = dig && reserve(ItemTags.STONE_TOOL_MATERIALS) < STONE_RESERVE && CompanionTools.freeSlots(owner) > 0 && available(Deed.STONE, now);
         boolean store = available(Deed.STORE, now) && CompanionWork.surplusCount(owner) > 0;
-        if (store && freeSlots() <= BAG_FREE_SLOTS) return Deed.STORE;
+        if (store && CompanionTools.freeSlots(owner) <= BAG_FREE_SLOTS) return Deed.STORE;
         // An explicit delivery can empty the working bag. Use his own stored supplies before looking for another tree.
         if (logs() < 4 && reserve(ItemTags.LOGS) > logs() && available(Deed.TAKE_WOOD, now)) return Deed.TAKE_WOOD;
         if (stone() < 8 && reserve(ItemTags.STONE_TOOL_MATERIALS) > stone() && available(Deed.TAKE_STONE, now)) return Deed.TAKE_STONE;
@@ -401,7 +401,7 @@ public final class CompanionAutonomy {
 
     private boolean fishingReady(ServerLevel level, long now) {
         if (fishingMinutes == 0 || now < nextFishing || !available(Deed.FISH, now)
-                || count(Items.FISHING_ROD) == 0 || freeSlots() < 2 || owner.isInWater() || !owner.onGround()) return false;
+                || count(Items.FISHING_ROD) == 0 || CompanionTools.freeSlots(owner) < 2 || owner.isInWater() || !owner.onGround()) return false;
         var player = owner.getOwnerPlayer();
         if (player == null || owner.distanceToSqr(player) > 12 * 12) return false;
         nextFishing = now + 30 * 20;
@@ -632,11 +632,6 @@ public final class CompanionAutonomy {
     }
 
     // ---- what he carries ----
-    private int freeSlots() {
-        int free = 0;
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).isEmpty()) free++;
-        return free;
-    }
     private int logs() { return CompanionTools.count(owner, ItemTags.LOGS); }
     private int stone() { return CompanionTools.count(owner, ItemTags.STONE_TOOL_MATERIALS); }
     private int rawMeat() {

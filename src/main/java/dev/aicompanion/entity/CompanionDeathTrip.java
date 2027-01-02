@@ -723,7 +723,7 @@ public final class CompanionDeathTrip {
 
     /** A full bag is made room in by letting the cheapest junk go, never a diamond; what is dropped is marked as junk. */
     private void makeRoom(ServerLevel level) {
-        while (room() == 0) {
+        while (CompanionTools.freeSlots(c) == 0) {
             int worst = -1;
             double worstWorth = Double.MAX_VALUE;
             for (int slot = 0; slot < c.getContainerSize(); slot++) {
@@ -739,13 +739,6 @@ public final class CompanionDeathTrip {
             // Junk he let go to make room: never part of a death place again, whoever picks it up.
             if (junk != null) junk.getPersistentData().putBoolean(CompanionBag.JUNK, true);
         }
-    }
-
-    /** An empty slot: a new stack needs one, a half stack of dirt will not take a diamond. */
-    private int room() {
-        int free = 0;
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isEmpty()) free++;
-        return free;
     }
 
     /**

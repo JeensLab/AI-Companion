@@ -5,6 +5,7 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.level.block.Blocks;
 import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.CompanionDiagnostics;
+import dev.aicompanion.OpenRouterConfig;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import java.util.LinkedHashMap;
@@ -28,6 +29,8 @@ final class CompanionSocial {
     private final CompanionUrgent urgent = new CompanionUrgent();
     private String urgentKey = "";
     private final CompanionInstantLines lines = new CompanionInstantLines();
+    /** Scales the pauses between ready remarks on the world (CompanionInstantLines). */
+    private int commentIntervalPercent = OpenRouterConfig.DEFAULT_WORLD_COMMENT_INTERVAL_PERCENT;
     /** The tick a call was last said at (a monster's name) or may next be said at (the others): the name's pause is the player's, changed any time. */
     private final java.util.EnumMap<CompanionInstantLines.Event, Long> nextShout = new java.util.EnumMap<>(CompanionInstantLines.Event.class);
     /** Until then a fuse warning or a call behind is still being heard: a call behind waits for a fuse, a monster's name for both. */
@@ -96,7 +99,7 @@ final class CompanionSocial {
         if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < shoutDue(event) || player == null
                 || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice
                 || !fuse && now < warningHeardThrough || backOff(event) && now < nameHeardThrough) return false;
-        nextShout.put(event, event == CompanionInstantLines.Event.FOE ? now : now + Math.max(100, event.gap));
+        nextShout.put(event, event == CompanionInstantLines.Event.FOE ? now : now + Math.max(100, commentGap(event)));
         if (event != CompanionInstantLines.Event.FOE) warningHeardThrough = now + 60;
         else nameHeardThrough = now + 60;
         String line = lines.next(event, owner.getRandom());
@@ -153,18 +156,26 @@ final class CompanionSocial {
     boolean warningHeard() { return owner.level().getGameTime() < warningHeardThrough; }
     /** His ready remark on an event: the ordinary pacing and pause per event, but not left to chance. True when it was said. */
     boolean line(CompanionInstantLines.Event event) {
+        return line(event, commentGap(event));
+    }
+
+    /** The same with the pause the caller set for this remark. */
+    boolean line(CompanionInstantLines.Event event, int gap) {
         if (event.warning) return false;
         // A first-time line is said once, so only with the owner within earshot to hear it.
         var player = owner.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
         if (lines.firstAhead(event) && (player == null || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice)) return false;
         int before = socialSequence();
-        offer("line:" + event.name(), () -> CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()), event.gap, true);
+        offer("line:" + event.name(), () -> CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()), gap, true);
         if (socialSequence() == before) return false;
         lines.said(event);
         CompanionDiagnostics.event("", "instant_line", "line", event.name());
         return true;
     }
+    /** The pause between two lines of an event, scaled by the player's setting. */
+    int commentGap(CompanionInstantLines.Event event) { return event.gap * commentIntervalPercent / 100; }
+    void setCommentIntervalPercent(int percent) { commentIntervalPercent = percent; }
     /** An ordinary remark could be said now: he talks and is safe, the pause is over and the owner is within earshot. */
     boolean remarkDue() {
         var player = owner.getOwnerPlayer();
@@ -215,7 +226,7 @@ final class CompanionSocial {
         if (timeBand >= 0 && band != timeBand) observe("time:" + band, band == 1 ? "В мире наступает ночь." : "В мире наступило утро.");
         timeBand = band;
         fightTalk.tick(this);
-        // Once in ten seconds, not every second: the grudge itself is paced by its event (five minutes).
+        // Once in ten seconds, not every second: the grudge itself is paced by its own pause (the event's five minutes unless set).
         if (owner.tickCount % 200 == 0) CompanionGrumble.remember(owner, this);
         var threats = owner.level().getEntitiesOfClass(Monster.class, owner.getBoundingBox().inflate(8),
                 monster -> CompanionHostiles.observed(owner, monster, 8));

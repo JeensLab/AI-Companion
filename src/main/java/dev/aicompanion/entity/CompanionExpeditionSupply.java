@@ -134,13 +134,7 @@ final class CompanionExpeditionSupply {
     /** A full bag fails the whole chain: the rubble he already throws out when a diamond has no slot goes out first, only as many stacks as the chain needs. */
     private void makeSlots() {
         if (!(owner.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
-        while (freeSlots() < CRAFT_SLOTS && CompanionExpeditionDig.tossSpare(owner, level)) { }
-    }
-
-    private int freeSlots() {
-        int free = 0;
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).isEmpty()) free++;
-        return free;
+        while (CompanionTools.freeSlots(owner) < CRAFT_SLOTS && CompanionExpeditionDig.tossSpare(owner, level)) { }
     }
 
     private boolean craft(String item) {

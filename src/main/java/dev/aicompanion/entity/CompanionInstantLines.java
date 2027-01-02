@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.OpenRouterConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -65,8 +66,8 @@ public final class CompanionInstantLines {
         FLEE_ASK(true, 0, null, List.of("Их очень много, давай валить отсюда!", "Их слишком много, давай уйдём отсюда!", "Не вытянем, давай уходить!", "Толпа, не справимся, давай бежим!")),
         DANGER_ARMOUR(true, 0, null, List.of("Без брони не полезу!", "Без брони туда соваться глупо!", "Я без брони, не пойду на них!", "Без доспехов не полезу, они сильнее!")),
         DANGER_HEALTH(true, 0, null, List.of("Мало здоровья, не полезу!", "Я ранен, туда нельзя!", "Здоровья мало, не потяну!", "Я ранен, в таком виде не полезу!")),
-        /** An odd grudge of an offended Oleg, an ordinary remark of his own: once in five minutes. */
-        GRUDGE(false, 20 * 60 * 5, null, List.of("Помню, как ты меня бил. Всё помню.", "Помню, как ты меня лупил, между прочим.",
+        /** An odd grudge of an offended Oleg, an ordinary remark of his own: once in the grudge pause (five minutes by default). */
+        GRUDGE(false, 20 * 60 * OpenRouterConfig.DEFAULT_GRUDGE_MINUTES, null, List.of("Помню, как ты меня бил. Всё помню.", "Помню, как ты меня лупил, между прочим.",
                 "Ты меня бил, а я не забыл.", "Синяки-то помню, как ты меня бил.")),
         DIAMOND(false, 20 * 60 * 20, "Ого, алмазы! Первый раз вижу их вживую.", List.of("Глянь, алмазы блестят.",
                 "Алмазы рядом, не проходи мимо.", "Вон алмазная руда, только железной киркой бери.", "Опять алмазы, живём!")),
@@ -128,6 +129,12 @@ public final class CompanionInstantLines {
 
     /** Whether he speaks of the weather and of a blast (the player's setting). */
     public static void setWorldComments(CompanionEntity companion, boolean on) { companion.social.world.configure(on); }
+
+    /** The same, with the pause between such remarks in percent of the usual one (the player's setting). */
+    public static void setWorldComments(CompanionEntity companion, boolean on, int percent) {
+        companion.social.world.configure(on);
+        companion.social.setCommentIntervalPercent(percent);
+    }
 
     /** Whether a monster he newly sees is named and glanced at, and the pause in seconds between two names (the player's setting). */
     public static void setFoeCalls(CompanionEntity companion, boolean on, int seconds) { companion.social.foeSight.configure(on, seconds); }

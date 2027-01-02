@@ -3,7 +3,6 @@ package dev.aicompanion.client;
 import dev.aicompanion.entity.CompanionRoad;
 import dev.aicompanion.entity.CompanionWhereGoing;
 
-import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
@@ -11,11 +10,8 @@ import java.util.regex.Pattern;
  * whole message counts. A bare «что дальше?» in the middle of a talk with the model, or with a plan in the queue, is about that and stays the model's.
  */
 public final class CompanionRoadSpeech {
-    /** No plan of the player's is under way and the model answers nothing: the client looks at its queue; tests set their own. */
-    public static volatile BooleanSupplier idle = () -> true;
     /** This long after the model's words the next «что дальше?» goes on with them. */
     private static final long TALK_SECONDS = 60;
-    private static volatile long spokeAt = System.nanoTime() - TALK_SECONDS * 1_000_000_000L;
 
     private static final Pattern NEXT = Pattern.compile("(?U)(?:(?:ну|и|а|так|ладно|хорошо|ок|окей)[\\s,]+)*(?:"
             + "что(?:\\s+(?:нам|мне|мы|будем|теперь|делать|делаем|сделать)){0,3}\\s+дальше(?:\\s+(?:нам|мне|мы|будем|делать|делаем|сделать)){0,3}"
@@ -28,19 +24,15 @@ public final class CompanionRoadSpeech {
 
     private CompanionRoadSpeech() { }
 
-    /** The model has just said something ({@link CompanionMemoryFlow}). */
-    static void modelSpoke() { spokeAt = System.nanoTime(); }
-
-    /** As at the start of the game: tests leave no talk behind for one another. */
-    public static void forgetTalk() { spokeAt = System.nanoTime() - TALK_SECONDS * 1_000_000_000L; }
-
     /** The command of the question, null for any other message. {@code said}: in lower case, without «ё» and without his name. */
-    static String parse(String said) { return parse(said, (System.nanoTime() - spokeAt) / 1_000_000_000L); }
+    public static String parse(String said, RoadSpeechState state) {
+        return parse(said, state.idle(), state.sinceModel());
+    }
 
-    /** {@code sinceModel}: seconds since the model's last words. */
-    public static String parse(String said, long sinceModel) {
+    /** The same with the caller's own queue state and time since the model's last words. */
+    public static String parse(String said, boolean idle, long sinceModel) {
         String command = "companion " + CompanionWhereGoing.ACTION + " " + CompanionRoad.ASKED;
-        if (NEXT.matcher(said).matches()) return idle.getAsBoolean() && sinceModel >= TALK_SECONDS ? command : null;
+        if (NEXT.matcher(said).matches()) return idle && sinceModel >= TALK_SECONDS ? command : null;
         var needed = NEEDED.matcher(said);
         if (!needed.matches()) return null;
         return command + " " + (needed.group("end") != null ? CompanionRoad.END : needed.group("nether") != null ? CompanionRoad.NETHER : CompanionRoad.DRAGON);

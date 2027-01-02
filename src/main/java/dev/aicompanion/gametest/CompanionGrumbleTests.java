@@ -64,6 +64,8 @@ public final class CompanionGrumbleTests {
         g.setOn(true);
         h.assertTrue(g.hit(1020, false) == Step.FIRST, "Blows with the switch off were counted");
         h.assertTrue(OpenRouterConfig.HIT_GRUMBLE.getDefault(), "The switch does not open on");
+        h.assertTrue(OpenRouterConfig.HIT_GRUMBLE_SECONDS.getDefault() == 60 && OpenRouterConfig.GRUDGE_MINUTES.getDefault() == 5,
+                "The grumble pauses do not keep their usual defaults");
         h.succeed();
     }
 
@@ -140,7 +142,7 @@ public final class CompanionGrumbleTests {
         c.hurt(c.damageSources().mobAttack(zombie), 1);
         zombie.discard();
         h.assertTrue(c.socialSequence() == 0, "A word for a blow by a stranger or a mob: " + c.socialObservation());
-        CompanionGrumble.configure(c, false);
+        CompanionGrumble.configure(c, false, OpenRouterConfig.HIT_GRUMBLE_SECONDS.getDefault(), OpenRouterConfig.GRUDGE_MINUTES.getDefault());
         hit(c, p);
         h.assertTrue(c.socialSequence() == 0, "A word with the switch off: " + c.socialObservation());
         h.succeed();

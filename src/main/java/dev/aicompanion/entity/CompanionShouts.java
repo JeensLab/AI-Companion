@@ -4,6 +4,7 @@ import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.CompanionShoutLines;
 import dev.aicompanion.CompanionShoutLines.Kind;
+import dev.aicompanion.OpenRouterConfig;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
@@ -22,26 +23,41 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
  * flags alone; the rest reads the world. Nothing is saved: a reload forgets a pending shout.
  */
 public final class CompanionShouts {
-    /** At most one in ten seconds, whatever happens. */
-    static final int GAP = 200;
-    /** A word on an ordinary kill, one or several at once, waits half a minute after any shout: a night of fighting is not a stream of them. */
-    static final int PLAIN_GAP = 600;
-
     /** The limits, without a world. Times are game ticks. */
     public static final class Pace {
         /** Kills this close together are one shout; a fight is over after ten seconds without a kill or a foe of his. */
         static final int SETTLE = 10, FIGHT_END = 200, LONG_FIGHT = 400, LONG_FIGHT_KILLS = 5, PLAIN_PER_FIGHT = 2;
-        /** A word on the same turn of mood once a minute: fire that goes out and catches again is no news. */
-        static final int MOOD_GAP = 1200, PERIL_LASTED = 40;
+        /** A word on the same turn of mood once per mood pause (a minute by default): fire that goes out and catches again is no news. */
+        static final int PERIL_LASTED = 40;
+        /** An ordinary kill waits this many times the shout pause. */
+        private static final int PLAIN_FACTOR = 3;
 
-        private boolean on = true;
+        private int gap, plainGap, moodGap;
+        private boolean on;
         private long lastShout = Long.MIN_VALUE / 2, lastAlarm = Long.MIN_VALUE / 2, lastRelief = Long.MIN_VALUE / 2;
         private Kind pending;
         private int pendingKills, fightKills, plainSaid;
         private long pendingSince, firstKill, lastKill, lastFight, perilSince = -1;
         private boolean mooded;
 
+        /** The pauses the player's settings open with: the defaults of the config. */
+        public Pace() {
+            configure(true, OpenRouterConfig.DEFAULT_BATTLE_SHOUT_SECONDS, OpenRouterConfig.DEFAULT_BATTLE_MOOD_SECONDS);
+        }
+
         public void setOn(boolean on) { this.on = on; }
+
+        /** The player's setting: the shortest pause between shouts and the pause for the same turn of mood. */
+        void configure(boolean on, int shoutSeconds, int moodSeconds) {
+            this.on = on;
+            gap = 20 * shoutSeconds;
+            plainGap = PLAIN_FACTOR * gap;
+            moodGap = 20 * moodSeconds;
+        }
+
+        int gap() { return gap; }
+        int plainGap() { return plainGap; }
+        int moodGap() { return moodGap; }
 
         /** A kill of his own. */
         public void kill(long now, Kind kind) {
@@ -84,7 +100,7 @@ public final class CompanionShouts {
             }
             // The turn of mood goes ahead of a kill: it tells more.
             if (mood != null) due = mood;
-            if (due == null || !on || !quiet || now - lastShout < (plain(due) ? PLAIN_GAP : GAP)) return null;
+            if (due == null || !on || !quiet || now - lastShout < (plain(due) ? plainGap : gap)) return null;
             lastShout = now;
             if (due == Kind.ALARM) lastAlarm = now;
             else if (due == Kind.RELIEF) lastRelief = now;
@@ -99,12 +115,12 @@ public final class CompanionShouts {
             if (!mooded) { mooded = true; perilSince = peril ? now : -1; return null; }
             if (peril && perilSince < 0) {
                 perilSince = now;
-                return now - lastAlarm >= MOOD_GAP ? Kind.ALARM : null;
+                return now - lastAlarm >= moodGap ? Kind.ALARM : null;
             }
             if (!peril && perilSince >= 0) {
                 boolean lasted = now - perilSince >= PERIL_LASTED;
                 perilSince = -1;
-                return lasted && now - lastRelief >= MOOD_GAP ? Kind.RELIEF : null;
+                return lasted && now - lastRelief >= moodGap ? Kind.RELIEF : null;
             }
             return null;
         }
@@ -113,7 +129,9 @@ public final class CompanionShouts {
     private final Pace pace = new Pace();
 
     /** The player's setting (CompanionPreferences). */
-    public static void configure(CompanionEntity companion, boolean on) { companion.social.shouts.pace.setOn(on); }
+    public static void configure(CompanionEntity companion, boolean on, int shoutSeconds, int moodSeconds) {
+        companion.social.shouts.pace.configure(on, shoutSeconds, moodSeconds);
+    }
 
     /** A mob died (CompanionHappeningEvents): only a hostile one that he himself killed, so never a pet's, a player's or a farm animal. */
     static void fell(LivingDeathEvent event) {

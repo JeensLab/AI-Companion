@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionMemoryFlow;
 import dev.aicompanion.client.CompanionRoadSpeech;
+import dev.aicompanion.client.RoadSpeechState;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionBonds;
@@ -140,12 +141,17 @@ public final class CompanionRoadGuideTests {
     /** A bare «что дальше?» with a plan in the queue, or right after the model's words, is about them; the place named is always the road's. */
     @GameTest(template = "empty")
     public static void whatNextInTheMiddleOfAnotherMatterIsTheModels(GameTestHelper h) {
-        var idle = CompanionRoadSpeech.idle;
-        try {
-            CompanionRoadSpeech.idle = () -> false;
-            h.assertTrue(route("что дальше?", List.of()) == null && (ROAD + " end").equals(route("что нужно для Края?", List.of())), "With a plan in the queue: " + route("что дальше?", List.of()));
-        } finally { CompanionRoadSpeech.idle = idle; }
-        h.assertTrue(ROAD.equals(CompanionRoadSpeech.parse("что дальше?", 60)) && CompanionRoadSpeech.parse("что дальше?", 59) == null, "The minute after the model's words is not kept");
+        var busy = new RoadSpeechState(() -> false, () -> 0L);
+        h.assertTrue(CompanionRoadSpeech.parse("что дальше?", busy) == null && (ROAD + " end").equals(route("что нужно для Края?", List.of())), "With a plan in the queue: " + route("что дальше?", List.of()));
+        long[] now = {1_000_000_000L * 100};
+        var talking = new RoadSpeechState(() -> true, () -> now[0]);
+        talking.modelSpoke();
+        now[0] += 59 * 1_000_000_000L;
+        h.assertTrue(CompanionRoadSpeech.parse("что дальше?", talking) == null, "The minute after the model's words ended one second early");
+        now[0] += 1_000_000_000L;
+        h.assertTrue(ROAD.equals(CompanionRoadSpeech.parse("что дальше?", talking)), "The minute after the model's words was not kept");
+        talking.forgetTalk();
+        h.assertTrue(ROAD.equals(CompanionRoadSpeech.parse("что дальше?", talking)), "Forgotten talk still kept the question back");
         h.succeed();
     }
 
@@ -249,13 +255,14 @@ public final class CompanionRoadGuideTests {
     /** «И что дальше?» after his own topic, joke, remark or offer goes on with it. */
     @GameTest(template = "empty")
     public static void whatNextAfterHisOwnTalkIsTheModels(GameTestHelper h) {
+        var speech = new RoadSpeechState(() -> true, System::nanoTime);
         try {
             for (String source : List.of("topic", "joke", "autonomous", "activity_offer")) {
-                CompanionRoadSpeech.forgetTalk();
-                CompanionMemoryFlow.companionSaid(source, "Слушай, что было.");
-                h.assertTrue(route("и что дальше?", List.of()) == null, "After «" + source + "»: " + route("и что дальше?", List.of()));
+                speech.forgetTalk();
+                CompanionMemoryFlow.companionSaid(source, "Слушай, что было.", speech);
+                h.assertTrue(route("и что дальше?", List.of(), speech) == null, "After «" + source + "»: " + route("и что дальше?", List.of(), speech));
             }
-        } finally { CompanionRoadSpeech.forgetTalk(); }
+        } finally { speech.forgetTalk(); }
         h.succeed();
     }
 
@@ -297,6 +304,10 @@ public final class CompanionRoadGuideTests {
     }
 
     private static String route(String phrase, List<String> markers) { return CompanionLocalCommands.route(phrase, "Олег", markers, true); }
+
+    private static String route(String phrase, List<String> markers, RoadSpeechState speech) {
+        return CompanionLocalCommands.route(phrase, "Олег", markers, true, speech);
+    }
 
     private static void geared(CompanionEntity c) {
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE)); c.setItem(1, new ItemStack(Items.DIAMOND_SWORD));

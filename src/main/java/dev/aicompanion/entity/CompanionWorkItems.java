@@ -79,8 +79,7 @@ final class CompanionWorkItems {
 
     /** A bench set down from the bag has a cell to come back to after the pickaxe made at it took one. */
     boolean roomForTheBenchBack() {
-        int carried = countCarried(Items.CRAFTING_TABLE), free = 0;
-        for (int slot = 0; slot < w.owner.getContainerSize(); slot++) if (w.owner.getItem(slot).isEmpty()) free++;
+        int carried = countCarried(Items.CRAFTING_TABLE), free = CompanionTools.freeSlots(w.owner);
         return carried > 1 || free >= (carried == 1 ? 1 : 2);
     }
 
