@@ -503,8 +503,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 var position = super.getPosition(); var owner = getOwnerPlayer();
                 // Not to a cell over the shaft of his closed stairs (ticket 159, 1 run in 100), nor any stroll while a shooter aims at him.
                 return position != null && owner != null && position.distanceToSqr(owner.position()) <= 64
-                        && !CompanionExpeditionRetreat.shutOut(CompanionEntity.this, net.minecraft.core.BlockPos.containing(position).below(2))
-                        && !CompanionOffEdge.aimed(CompanionEntity.this) ? position : null;
+                        && !CompanionExpeditionRetreat.shutOut(CompanionEntity.this, net.minecraft.core.BlockPos.containing(position).below(2)) && !CompanionOffEdge.aimed(CompanionEntity.this) ? position : null;
             }
             @Override public void start() { ((CompanionNavigation)getNavigation()).stroll(wantedX, wantedY, wantedZ, speedModifier); }
         });
@@ -1042,6 +1041,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean hasObtainBaseline(String item) { return bag.hasObtainBaseline(item); }
     /** What the running obtain order itself brought, never what the bag held before it. */
     public int obtainGathered(String item) { return bag.obtainGathered(item); }
+    public int orePromise(String item, int count) { return work.orePromise(item, count); }
     public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds, java.util.Set<String> barren) { return bag.obtainPlan(item, count, newOnly, allowOwnBuilds, barren); }
     public CompanionActionResult alreadyMade(String itemId) {
         var id = ResourceLocation.tryParse(itemId);
