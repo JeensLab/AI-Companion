@@ -625,9 +625,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 .build());
     }
 
-    /** Client only: whether his owner's marker outlines him through walls right now (CompanionMarker). */
+    /** Client only: whether his owner's marker outlines him through walls right now (CompanionMarker); server state never carries it. */
     private boolean clientOutlined;
-    /** Client only: the marker sets whether this companion is outlined; server state never carries it. */
     public void setClientOutlined(boolean outlined) { clientOutlined = outlined; }
     @Override public boolean isCurrentlyGlowing() { return super.isCurrentlyGlowing() || level().isClientSide && clientOutlined; }
     @Override public int getTeamColor() { return level().isClientSide && getTeam() == null && clientOutlined ? 0xFFD54A : super.getTeamColor(); }
@@ -1043,6 +1042,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean hasObtainBaseline(String item) { return bag.hasObtainBaseline(item); }
     /** What the running obtain order itself brought, never what the bag held before it. */
     public int obtainGathered(String item) { return bag.obtainGathered(item); }
+    public int orePromise(String item, int count) { return work.orePromise(item, count); }
     public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds, java.util.Set<String> barren) { return bag.obtainPlan(item, count, newOnly, allowOwnBuilds, barren); }
     public CompanionActionResult alreadyMade(String itemId) {
         var id = ResourceLocation.tryParse(itemId);

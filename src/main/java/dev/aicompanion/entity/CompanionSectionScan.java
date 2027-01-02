@@ -29,17 +29,26 @@ final class CompanionSectionScan {
 
     /** The sections of the flat box between {@code minY} and {@code maxY} that hold a block of these kinds. */
     static List<Section> sections(ServerLevel level, int centerX, int centerZ, int radius, int minY, int maxY, Predicate<BlockState> kind) {
+        return sections(level, centerX, centerZ, radius, minY, maxY, kind, checked -> { });
+    }
+
+    /** The same sections, reporting how many sections of loaded chunks were looked at to find them. */
+    static List<Section> sections(ServerLevel level, int centerX, int centerZ, int radius, int minY, int maxY, Predicate<BlockState> kind,
+                                  java.util.function.LongConsumer checked) {
         List<Section> found = new ArrayList<>();
+        long looked = 0;
         for (int cx = (centerX - radius) >> 4; cx <= (centerX + radius) >> 4; cx++)
             for (int cz = (centerZ - radius) >> 4; cz <= (centerZ + radius) >> 4; cz++) {
                 var chunk = level.getChunkSource().getChunkNow(cx, cz);
                 if (chunk == null) continue;
                 for (int index = level.getSectionIndex(minY); index <= level.getSectionIndex(maxY); index++) {
+                    looked++;
                     var section = chunk.getSection(index);
                     if (section.hasOnlyAir() || !section.maybeHas(kind)) continue;
                     found.add(new Section(cx, cz, index));
                 }
             }
+        checked.accept(looked);
         return found;
     }
 
