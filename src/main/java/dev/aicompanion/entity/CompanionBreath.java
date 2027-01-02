@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BubbleColumnBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -18,8 +19,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Air like a player's: with his eyes in water and less than a third of his air left, he drops what he is doing (the work is only
- * paused), swims to the nearest cell where his head is out of the water, waits there for a full breath and goes back to it.
+ * Air like a player's: with his eyes in water and less than a third of his air left, or no more than the way up or back to air takes,
+ * he drops what he is doing (the work is only paused), swims to the nearest cell where his head is out of the water, waits there for a
+ * full breath and goes back to it. Deep open water over him he simply goes straight up.
  * A flooded tunnel with a ceiling does not let him float up on his own (FloatGoal), and nothing else counts his air.
  * <p>
  * The way is his own plain search over the cells he fits in, not the route search: that one starts from the top of the water
@@ -28,7 +30,11 @@ import java.util.Map;
  */
 final class CompanionBreath {
     /** How far around him air is looked for, in blocks across and above/below, and how many cells the look may visit. */
-    private static final int RADIUS = 12, DOWN = 2, UP = 10, VISITED = 12000;
+    private static final int RADIUS = 12, DOWN = 10, UP = 10, VISITED = 12000;
+    /** Under a roof the way back to air is measured this often while less than two thirds of his air is left. */
+    private static final int LOOK_BACK = 20;
+    /** The straight swim at air seen through the walls goes no deeper: far under the rock there is always some cave or the void. */
+    private static final int THROUGH_WALLS_DOWN = 2;
     /** The way is looked for again this often (ticks), or at once when he is off it. */
     private static final int AGAIN = 10;
     /** The block over his water is broken only up to deepslate's hardness, and from no farther than a player's reach of it. */
@@ -46,6 +52,7 @@ final class CompanionBreath {
     private boolean active;
     private int unreachable;
     private long nextSearch;
+    private long nextLook;
     /** The cells to swim through, his own first; empty with no way. */
     private List<BlockPos> way = List.of();
     private BlockPos nearest;
@@ -55,7 +62,22 @@ final class CompanionBreath {
     private boolean eyesInWater() { return c.isEyeInFluid(FluidTags.WATER); }
 
     // No order cancels this: «стоп» or a new order stops the work, and he still swims up for his breath like a player would.
-    boolean canUse() { return c.isAlive() && (active || eyesInWater() && c.getAirSupply() < c.getMaxAirSupply() / 3); }
+    boolean canUse() { return c.isAlive() && (active || eyesInWater() && shortOfAir()); }
+
+    /**
+     * A third of his air left, or less than the swim to air takes (ticket 456: at a third he had eighteen blocks of water over him, or a
+     * long way back under rock). Up open water that is its depth; under a roof the steps of the way, looked for once a second.
+     */
+    private boolean shortOfAir() {
+        int air = c.getAirSupply(), max = c.getMaxAirSupply();
+        if (air < max / 3) return true;
+        int overhead = CompanionSwimming.waterOverhead(c);
+        if (overhead != CompanionSwimming.NO_WAY_UP) return air < overhead * CompanionSwimming.TICKS_UP_A_BLOCK;
+        long now = c.level().getGameTime();
+        if (air >= max * 2 / 3 || now < nextLook) return false;
+        nextLook = now + LOOK_BACK;
+        return air < (wayToAir().size() - 1) * CompanionSwimming.TICKS_UP_A_BLOCK;
+    }
     boolean canContinue() { return active && c.isAlive() && (eyesInWater() || c.getAirSupply() < c.getMaxAirSupply()); }
 
     void begin() {
@@ -92,6 +114,8 @@ final class CompanionBreath {
             BlockPos next = way.get(at + 1);
             c.getMoveControl().setWantedPosition(next.getX() + .5, next.getY(), next.getZ() + .5, 1.0);
             if (next.getY() > c.getBlockY()) c.getJumpControl().jump();
+            // Down he does not sink by himself in any time: the game's own sinking for a player's Shift in water.
+            else if (next.getY() < c.getBlockY() && c.isInWater()) c.setDeltaMovement(c.getDeltaMovement().add(0, -.04, 0));
         } else if (way.isEmpty() && cut != null) cutAir();
         // No way to any air and nothing over him to break: still towards the nearest through the walls, not standing still.
         else if (way.isEmpty() && nearest != null) c.getMoveControl().setWantedPosition(nearest.getX() + .5, nearest.getY(), nearest.getZ() + .5, 1.0);
@@ -99,7 +123,8 @@ final class CompanionBreath {
 
     private void search(long now) {
         nextSearch = now + AGAIN;
-        way = wayToAir();
+        way = straightUp();
+        if (way.isEmpty()) way = wayToAir();
         if (!way.isEmpty()) { unreachable = 0; dropCut(); return; }
         nearest = nearestAir();
         // The cut once chosen is kept while it holds (a drift of his does not move it and throw away the cracks), until its patience runs out.
@@ -199,6 +224,23 @@ final class CompanionBreath {
         nextSearch = 0;
     }
 
+    /**
+     * Open water deeper than the look round him: the column over him, cheap at any depth a breath reaches. Empty when shallower (the
+     * nearest air may be off to a side) or shut: a roof, a block in the water, a bubble column that drags down.
+     */
+    private List<BlockPos> straightUp() {
+        int overhead = CompanionSwimming.waterOverhead(c);
+        if (overhead <= UP || overhead == CompanionSwimming.NO_WAY_UP) return List.of();
+        List<BlockPos> column = new ArrayList<>();
+        for (BlockPos p = c.blockPosition(); column.size() <= overhead + 1; p = p.above()) {
+            var state = c.level().getBlockState(p);
+            if (!fits(p) || state.is(Blocks.BUBBLE_COLUMN) && state.getValue(BubbleColumnBlock.DRAG_DOWN)) return List.of();
+            column.add(p);
+            if (headOut(p)) return column;
+        }
+        return List.of();
+    }
+
     /** From his cell to the nearest cell (by steps) where his head is out of the water, through the water and air he fits in; empty if none. */
     private List<BlockPos> wayToAir() {
         BlockPos at = c.blockPosition();
@@ -229,7 +271,7 @@ final class CompanionBreath {
     private BlockPos nearestAir() {
         BlockPos at = c.blockPosition();
         BlockPos best = null;
-        for (BlockPos p : BlockPos.betweenClosed(at.offset(-RADIUS, -DOWN, -RADIUS), at.offset(RADIUS, UP, RADIUS)))
+        for (BlockPos p : BlockPos.betweenClosed(at.offset(-RADIUS, -THROUGH_WALLS_DOWN, -RADIUS), at.offset(RADIUS, UP, RADIUS)))
             if (c.level().hasChunkAt(p) && headOut(p) && (best == null || p.distSqr(at) < best.distSqr(at))) best = p.immutable();
         return best;
     }

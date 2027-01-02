@@ -245,6 +245,90 @@ public final class CompanionBreathTests {
         });
     }
 
+    /** Eighteen blocks of open water over him and air still to spare: he goes straight up and no one says the way is shut. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void underEighteenBlocksOfOpenWaterHeSurfaces(GameTestHelper h) { openWater(h, 300, 0); }
+
+    /** The same with most of his air already spent: he cannot make it without a few blows of drowning, but he still goes straight up. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void underEighteenBlocksWithSpentAirHeStillSurfaces(GameTestHelper h) { openWater(h, 90, 8); }
+
+    /** A shaft of water 3 by 3 with its bed at y 1 and {@code DEEP} blocks of water over it, open sky; the player on the rim. */
+    private static void openWater(GameTestHelper h, int air, float drowned) {
+        int DEEP = 18;
+        box(h, 8, 1, 8, 14, DEEP + 1, 14, Blocks.STONE);
+        box(h, 10, 2, 10, 12, DEEP + 1, 12, Blocks.WATER);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 11, 2, 11);
+        ServerPlayer owner = h.makeMockServerPlayerInLevel();
+        BlockPos stand = h.absolutePos(new BlockPos(9, DEEP + 2, 9));
+        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        owner.setInvulnerable(true);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setSearchRadius(16); c.setLifestyle(false, false);
+        var watch = new Watch(h, c);
+        long[] out = {0};
+        boolean[] shut = {false};
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.startWork("come", "", 1).success(), "Come order not accepted");
+            c.setAirSupply(air);
+        });
+        h.onEachTick(() -> {
+            if (h.getTick() > 5 && c.getLastTaskResult().contains("воздух")) shut[0] = true;
+            if (h.getTick() > 5 && out[0] == 0 && !c.isEyeInFluid(FluidTags.WATER)) {
+                out[0] = h.getTick();
+                AICompanionMod.LOGGER.info("SURFACED from {} blocks in {} ticks, air {}", DEEP, out[0] - 5, c.getAirSupply());
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(!shut[0], "Said the way up is shut: " + c.getLastTaskResult());
+            h.assertTrue(out[0] > 0, "Not up: alive " + c.isAlive() + " air " + c.getAirSupply() + " at " + h.relativePos(c.blockPosition()).toShortString());
+            h.assertTrue(watch.health >= c.getMaxHealth() - drowned, "Drowned: health down to " + watch.health + ", air down to " + watch.air);
+        });
+    }
+
+    /**
+     * Playthrough 02.01 (ticket 456), the cells as the world had them: his stairs broke into a flooded cave under the sea, the float took
+     * him up under a rock overhang, and the only air he could still reach was the way he had come, eight blocks down and ten across. He
+     * swims down to it; the sea's surface is sixty-five cells away.
+     */
+    @GameTest(template = "drown_under_overhang", timeoutTicks = 600)
+    public static void underARockOverhangHeSwimsBackDownToAir(GameTestHelper h) { underTheOverhang(h, 100, 15, 15); }
+
+    /** The same spot with two thirds of his air still there: he turns back at once, not at a third, and hardly drowns at all. */
+    @GameTest(template = "drown_under_overhang", timeoutTicks = 600)
+    public static void underARockOverhangWithAirToSpareHeTurnsBackInTime(GameTestHelper h) { underTheOverhang(h, 199, 20, DROWNED_AT_MOST); }
+
+    private static void underTheOverhang(GameTestHelper h, int air, float health, float drowned) {
+        seaWalls(h);
+        CompanionEntity c = oleg(h, 8, 8);
+        c.setFollowing(false);
+        BlockPos at = h.absolutePos(new BlockPos(8, 12, 6));
+        c.teleportTo(at.getX() + .5, at.getY() + .2, at.getZ() + .2);
+        var watch = new Watch(h, c);
+        boolean[] shut = {false};
+        // The player waits in the air of the cave the stairs broke into.
+        BlockPos waits = h.absolutePos(new BlockPos(10, 5, 16));
+        ((ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId())).teleportTo(waits.getX() + .5, waits.getY(), waits.getZ() + .5);
+        h.runAfterDelay(5, () -> { c.setAirSupply(air); c.setHealth(health); });
+        h.onEachTick(() -> { if (h.getTick() > 5 && c.getLastTaskResult().contains("воздух")) shut[0] = true; });
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 5 && !c.isEyeInFluid(FluidTags.WATER) && c.getAirSupply() >= c.getMaxAirSupply(),
+                    "Not breathing: alive " + c.isAlive() + " air " + c.getAirSupply() + " health " + c.getHealth() + " at " + h.relativePos(c.blockPosition()).toShortString());
+            AICompanionMod.LOGGER.info("OVERHANG from air {}: health {} lowest air {} tick {}", air, watch.health, watch.air, h.getTick());
+            h.assertTrue(health - watch.health <= drowned, "Drowned: health down to " + watch.health + ", air down to " + watch.air);
+            h.assertTrue(!shut[0], "Said the way up is shut: " + c.getLastTaskResult());
+        });
+    }
+
+    /** The sea round the cut-out cells of drown_under_overhang is held in: its sides were open water in the world. */
+    private static void seaWalls(GameTestHelper h) {
+        box(h, -1, 0, -1, -1, 17, 22, Blocks.BARRIER); box(h, 18, 0, -1, 18, 17, 22, Blocks.BARRIER);
+        box(h, -1, 0, -1, 18, 17, -1, Blocks.BARRIER); box(h, -1, 0, 22, 18, 17, 22, Blocks.BARRIER);
+        box(h, -1, 0, -1, 18, 0, 22, Blocks.BARRIER);
+    }
+
     /** The flooded tunnel from x 7 to 25 shut at both ends, stone all round (the nearest air he sees is the chamber behind the wall), this over the water. */
     private static void sealedTunnel(GameTestHelper h, Block ceiling) {
         box(h, 0, 1, 3, 30, 13, 29, Blocks.STONE);
