@@ -127,7 +127,7 @@ public final class CompanionLocalCommands {
         if (resume || "companion goal defer".equals(command) || "companion goal cancel".equals(command)) {
             String rest = GOAL_ASIDE.matcher(text).replaceAll(" ");
             if (resume) rest = RESUME_ASIDE.matcher(rest).replaceAll(" ");
-            if (GOAL_CONDITION.matcher(rest).find()) command = PLAIN_STOP.matcher(text).find() ? "companion stop" : null;
+            if (rest.contains("?") || GOAL_CONDITION.matcher(rest).find()) command = PLAIN_STOP.matcher(text).find() ? "companion stop" : null;
         }
         // A question and an order go to the model together. A separate stop still takes effect immediately.
         if (command != null && !"companion stop".equals(command) && asksAboutStop(text)) command = null;
@@ -860,8 +860,8 @@ public final class CompanionLocalCommands {
     public static String cancelReason(String text, String action) {
         boolean cancel = "companion stop".equals(action) && MENTIONED_STOP.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'))
                 .replaceAll(" ").matches("(?sU).*\\b(отмена|отмени)\\b.*");
-        // The «отмени» in «Стоп! Отмени цель, если что» belongs to the condition, not to the immediate pause.
-        if (cancel && PLAIN_STOP.matcher(text).find() && GOAL_CONDITION.matcher(text).find()
+        // A separate stop still pauses work when the goal change is conditional or only a question.
+        if (cancel && PLAIN_STOP.matcher(text).find() && (text.contains("?") || GOAL_CONDITION.matcher(text).find())
                 && text.matches("(?isU).*\\b(?:отмени|отмена)\\b[^.!?]*\\b(?:цель|цели|дракона)\\b.*")) return "local_command";
         return cancel ? PLAYER_CANCEL : URGENT_COMMANDS.contains(action) ? URGENT_ORDER : "local_command";
     }

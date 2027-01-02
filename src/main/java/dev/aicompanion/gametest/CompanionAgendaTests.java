@@ -440,6 +440,21 @@ public final class CompanionAgendaTests {
     @GameTest(template = "tall_tree", batch = "agenda", timeoutTicks = 3000)
     public static void stopHoldsGoal(GameTestHelper h) { holdsUntilResume(h, "stop"); }
 
+    @GameTest(template = "empty")
+    public static void questionsAboutGoalChangesLeaveTheGoalAlone(GameTestHelper h) {
+        for (String phrase : List.of("Ты сказал «отмени цель»?", "Олег, отложи цель?", "Что значит «вернись к цели»?",
+                "Забудь про дракона, Олег?", "Что делает команда «отложи цель»?")) {
+            String command = CompanionLocalCommands.route(phrase, "Олег");
+            h.assertTrue(command == null, phrase + " -> " + command);
+        }
+        String stop = CompanionLocalCommands.route("Стоп! Отмени цель?", "Олег");
+        h.assertValueEqual(stop, "companion stop", "Lost a separate stop");
+        h.assertValueEqual(CompanionLocalCommands.cancelReason("Стоп! Отмени цель?", stop), "local_command", "Cancelled instead of pausing");
+        h.assertValueEqual(CompanionLocalCommands.route("Как там цель?", "Олег"), "companion goal status", "Lost a status question");
+        h.assertValueEqual(CompanionLocalCommands.route("Отмени цель, Олег!", "Олег"), "companion goal cancel", "Lost cancellation");
+        h.succeed();
+    }
+
     /** «Отмени цель» ends the goal for good, while «стоп», «отмена» and «отмени задачу» stay the stop of the work. */
     @GameTest(template = "tall_tree", batch = "agenda", timeoutTicks = 600)
     public static void cancelPhraseCancels(GameTestHelper h) {
