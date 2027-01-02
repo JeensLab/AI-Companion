@@ -3,18 +3,14 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -23,35 +19,15 @@ import java.util.UUID;
 final class CompanionPetWork {
     private enum Stage { BAIT, ANSWER, GIFT, PERMISSION, HABITAT_PERMISSION, HABITAT_SEARCH, FEED, FIND, HOME }
     private static final int GROUND_BAIT_RADIUS = 16;
-    private static final int PARROT_LURE_RADIUS = 12;
     private static final int FEED_LIMIT = 12;
     private static final int ANSWER_WAIT_SECONDS = 20;
     private static final int GIFT_WAIT_SECONDS = 45;
     private static final int HABITAT_SEARCH_SECONDS = 60;
-    private static final String[] CAT_PRAISE = {
-            "Так у нас уже есть кот. Ты посмотри, какие у него усы!",
-            "У нас свой есть, домашний. Я бы нашего мурлыку ни на кого не променял.",
-            "А наш чем плох? По-моему, самый красивый кот во всей деревне.",
-            "Есть у нас кот. Лучший, между прочим. Можешь у него самого спросить."
-    };
-    private static final String[] DOG_PRAISE = {
-            "У нас уже есть свой пёс. Стоит мне позвать, и он тут как тут.",
-            "А наш пёс чем плох? Я бы его ни на кого не променял.",
-            "Есть у нас собака. Отличный напарник для прогулок!"
-    };
-    private static final String[] PARROT_PRAISE = {
-            "У нас уже есть свой попугай. Видел, какое у него оперение?",
-            "Наш пернатый уже с нами. И слух у него получше моего!",
-            "Есть у нас попугай. Отличный попутчик, особенно когда дорога длинная."
-    };
-    private static final String[] NO_CAT = {
-            "Рядом не вижу бездомной кошки. Если встретишь одну, позови меня.",
-            "Тут тихо, даже мяуканья не слышно. Бездомных кошек рядом не нашёл."
-    };
 
     private final CompanionWork work;
     private final CompanionEntity owner;
     final CompanionPet kind;
+    private final PetSpecies species;
     private final Set<UUID> skippedStrays = new HashSet<>();
     private final Set<UUID> skippedBait = new HashSet<>();
     private int searchRadius;
@@ -69,6 +45,7 @@ final class CompanionPetWork {
         this.work = work;
         this.owner = work.owner;
         this.kind = kind;
+        this.species = kind.species;
         this.searchRadius = CompanionPet.DEFAULT_SEARCH_RADIUS;
     }
 
@@ -78,51 +55,31 @@ final class CompanionPetWork {
 
     void setEnabled(boolean value) {
         enabled = value;
-        if (!value && work.activePet == this) finish(false, "Поручение о " + kind.about + " остановил. " + keptBait());
+        if (!value && work.activePet == this) finish(false, "Поручение о " + kind.about + " остановил. " + species.keptBait());
     }
 
     String cancelLine() {
-        return switch (kind) {
-            case CAT -> "Ладно, займёмся котом потом. Рыбу приберегу.";
-            case DOG -> "Ладно, займёмся собакой потом. Кости приберегу.";
-            case PARROT -> "Ладно, займёмся попугаем потом. Семена приберегу.";
-        };
+        return species.cancelLine();
     }
 
     private String keptBait() {
-        return switch (kind) {
-            case CAT -> "Рыбу сохранил.";
-            case DOG -> "Кости сохранил.";
-            case PARROT -> "Семена сохранил.";
-        };
+        return species.keptBait();
     }
 
     private String noPet() {
-        return switch (kind) {
-            case CAT -> "Своего кота у меня пока нет.";
-            case DOG -> "Своей собаки у меня пока нет.";
-            case PARROT -> "Своего попугая у меня пока нет.";
-        };
+        return species.noPet();
     }
 
-    private String ourPet() { return (kind == CompanionPet.DOG ? "нашу " : "нашего ") + kind.whom; }
+    private String ourPet() { return species.ourPet(); }
 
-    String destination() { return kind == CompanionPet.PARROT ? "джунгли" : "деревню"; }
+    String destination() { return species.destination(); }
 
     private String foundWild() {
-        return switch (kind) {
-            case CAT -> "бездомную кошку";
-            case DOG -> "дикого волка";
-            case PARROT -> "дикого попугая";
-        };
+        return species.foundWild();
     }
 
     private String baitForPet() {
-        return switch (kind) {
-            case CAT -> "сырую рыбу для кота";
-            case DOG -> "кости для собаки";
-            case PARROT -> "семена для попугая";
-        };
+        return species.baitForPet();
     }
 
     private int baitCount() {
@@ -130,12 +87,7 @@ final class CompanionPetWork {
     }
 
     private int wrongBaitCount() {
-        return switch (kind) {
-            case CAT -> work.items.countCarried(Items.COOKED_COD) + work.items.countCarried(Items.COOKED_SALMON);
-            case DOG -> work.items.countCarried(Items.BONE_MEAL);
-            case PARROT -> work.items.carriedItems().stream().filter(stack -> stack.is(ItemTags.PARROT_POISONOUS_FOOD))
-                    .mapToInt(ItemStack::getCount).sum();
-        };
+        return species.wrongBaitCount(work.items);
     }
 
     private CompanionPetBonds bonds(ServerLevel level) { return CompanionPetBonds.get(level.getServer(), kind); }
@@ -146,22 +98,11 @@ final class CompanionPetWork {
     }
 
     private String praise(ServerLevel level, CompanionPetBonds.Pet pet) {
-        var lines = switch (kind) {
-            case CAT -> CAT_PRAISE;
-            case DOG -> DOG_PRAISE;
-            case PARROT -> PARROT_PRAISE;
-        };
+        var lines = species.praiseLines();
         int reply = Math.floorMod(praiseLine++, lines.length + 1);
         if (reply == lines.length) {
             boolean justFed = level.getServer().overworld().getGameTime() - pet.fedAt() < 600;
-            return switch (kind) {
-                case CAT -> justFed ? "У нас свой красавец уже есть. И рыбой я его только что угостил!"
-                        : "Свой мурлыка у нас уже есть. Вот бы и мне так уметь хвост трубой держать.";
-                case DOG -> justFed ? "У нас уже есть пёс. Только что угостил его косточкой!"
-                        : "Свой пёс уже есть. Как меня увидит, сразу хвостом виляет.";
-                case PARROT -> justFed ? "У нас свой красавец уже есть. Только что семечки у меня клевал!"
-                        : "Есть у нас попугай. Никто так здорово не передразнивает мобов.";
-            };
+            return species.praiseExtra(justFed);
         }
         return lines[reply];
     }
@@ -173,11 +114,7 @@ final class CompanionPetWork {
         String proposedCourse = taming ? CompanionCourse.petSearchCourse(item, kind) : null;
         if (count != 1 || item != null && !item.isEmpty() && !item.equals("resources") && !(sit && item.equals("home")) && proposedCourse == null)
             return CompanionActionResult.failed("Не понял поручение о " + kind.about + ".");
-        if (!enabled) return CompanionActionResult.failed(switch (kind) {
-            case CAT -> "«Свой кот» выключен в настройках поведения.";
-            case DOG -> "«Своя собака» выключена в настройках поведения.";
-            case PARROT -> "«Свой попугай» выключен в настройках поведения.";
-        });
+        if (!enabled) return CompanionActionResult.failed(species.disabledLine());
         var pet = bonds(level).pet(owner);
         if (!taming) return beginPetOrder(level, action, sit, item, pet);
         if (pet != null) return CompanionActionResult.ok(praise(level, pet));
@@ -194,14 +131,14 @@ final class CompanionPetWork {
             }
             boolean onlyPets = !level.getEntitiesOfClass(kind.animal, new AABB(owner.blockPosition()).inflate(searchRadius),
                     other -> other.isAlive() && other.isTame() && other.distanceToSqr(owner) <= searchRadius * searchRadius).isEmpty();
-            return CompanionActionResult.failed(switch (kind) {
-                case CAT -> onlyPets ? "Тут усатые есть, но у каждого уже есть дом." : NO_CAT[Math.floorMod(emptyLine++, NO_CAT.length)];
-                case DOG -> onlyPets ? "Тут есть собаки, но все уже с хозяевами." : "Рядом не нашёл дикого волка, которого можно приручить.";
-                case PARROT -> onlyPets ? "Все попугаи поблизости уже ручные." : "Диких попугаев рядом не вижу. Они водятся в джунглях.";
-            });
+            return CompanionActionResult.failed(species.noStrayLine(onlyPets, this::nextEmptyLine));
         }
         beginTaming(level, animal, owner.blockPosition());
         return null;
+    }
+
+    private int nextEmptyLine() {
+        return emptyLine++;
     }
 
     private void beginTaming(ServerLevel level, TamableAnimal animal, BlockPos origin) {
@@ -231,7 +168,7 @@ final class CompanionPetWork {
         }
         var animal = loadedPet(level, pet.id());
         if (animal == null)
-            return CompanionActionResult.failed("Сейчас не вижу " + (kind == CompanionPet.DOG ? "собаки" : kind.whom)
+            return CompanionActionResult.failed("Сейчас не вижу " + species.missingPetNoun()
                     + ". Последнее место — " + pet.lastSeen().pos().toShortString() + ".");
         if (sit && "home".equals(item)) {
             var place = owner.places.home();
@@ -253,9 +190,7 @@ final class CompanionPetWork {
     }
 
     private void setSitting(TamableAnimal animal, boolean sit) {
-        if (sit && kind == CompanionPet.PARROT && animal.getVehicle() == owner) animal.stopRiding();
-        animal.setOrderedToSit(sit);
-        if (sit && kind == CompanionPet.DOG) animal.setTarget(null);
+        species.setSitting(owner, animal, sit);
         animal.getNavigation().stop();
     }
 
@@ -295,16 +230,8 @@ final class CompanionPetWork {
             case ANSWER, GIFT -> "Жду " + baitForPet() + ".";
             case PERMISSION -> "Жду ответа, поискать ли приманку рядом и в сундуках.";
             case HABITAT_PERMISSION -> "Жду ответа, идти ли искать " + destination() + ".";
-            case HABITAT_SEARCH -> switch (kind) {
-                case CAT -> "Ищу бездомную кошку в деревне.";
-                case DOG -> "Ищу дикого волка у деревни.";
-                case PARROT -> "Ищу дикого попугая в джунглях.";
-            };
-            case FEED -> switch (kind) {
-                case CAT -> "Подманиваю кота рыбой.";
-                case DOG -> "Подманиваю волка костью.";
-                case PARROT -> "Подманиваю попугая семенами.";
-            };
+            case HABITAT_SEARCH -> species.habitatSearchText();
+            case FEED -> species.luringText();
             case FIND -> "Ищу " + ourPet() + ".";
             case HOME -> "Веду " + ourPet() + " домой.";
             case null -> "Поручение о " + kind.about + ".";
@@ -324,16 +251,8 @@ final class CompanionPetWork {
                 case HOME -> "Так и не смог привести " + kind.whom + " домой.";
                 case ANSWER, PERMISSION -> "Не дождался ответа. Приручение отложим.";
                 case HABITAT_PERMISSION -> "Не дождался ответа. Останемся здесь.";
-                case HABITAT_SEARCH -> switch (kind) {
-                    case CAT -> "В деревне бездомной кошки пока не нашёл.";
-                    case DOG -> "У деревни дикого волка пока не нашёл.";
-                    case PARROT -> "Осмотрелся в джунглях, но попугая пока не нашёл.";
-                };
-                case GIFT -> switch (kind) {
-                    case CAT -> "Рыбы так и не дождался. Займёмся котом в другой раз.";
-                    case DOG -> "Костей так и не дождался. Займёмся собакой в другой раз.";
-                    case PARROT -> "Семян так и не дождался. Займёмся попугаем в другой раз.";
-                };
+                case HABITAT_SEARCH -> species.habitatTimeout();
+                case GIFT -> species.giftTimeout();
                 case FEED -> "Подманить " + kind.whom + " так и не получилось. " + keptBait();
                 case BAIT -> throw new IllegalStateException("Bait search timeout already handled");
             });
@@ -343,12 +262,7 @@ final class CompanionPetWork {
             if (owner.petQuestion(kind) == 0) {
                 enter(level, Stage.HABITAT_PERMISSION, ANSWER_WAIT_SECONDS);
                 owner.petQuestion(kind, work.activeTaskId(), CompanionPet.Question.HABITAT_PERMISSION);
-                String nearby = switch (kind) {
-                    case CAT -> "Рядом кошек не вижу.";
-                    case DOG -> "Рядом волков не вижу.";
-                    case PARROT -> "Рядом попугаев не вижу.";
-                };
-                owner.petSay(nearby + " Можем пойти " + CompanionCourse.where(habitatCourse) + " поискать " + destination() + ". Пойдём?");
+                owner.petSay(species.nearbyNone() + " Можем пойти " + CompanionCourse.where(habitatCourse) + " поискать " + destination() + ". Пойдём?");
             }
             return;
         }
@@ -360,11 +274,7 @@ final class CompanionPetWork {
             if (stage == Stage.ANSWER && owner.petQuestion(kind) == 0) { askForBait(level); return; }
             if (wrongBaitCount() > wrongBaitBefore) {
                 wrongBaitBefore = wrongBaitCount();
-                owner.petSay(switch (kind) {
-                    case CAT -> "Спасибо! Для кота нужна сырая треска или сырой лосось.";
-                    case DOG -> "Для волка нужны целые кости. Костную муку он не возьмёт.";
-                    case PARROT -> "Для попугая нужны семена. Печеньем его кормить опасно.";
-                });
+                owner.petSay(species.wrongBaitLine());
             }
             return;
         }
@@ -380,8 +290,7 @@ final class CompanionPetWork {
         long now = level.getGameTime();
         if (owner.petQuestion(kind) == 0) {
             owner.petQuestion(kind, work.activeTaskId(), CompanionPet.Question.HABITAT_SEARCH);
-            String place = kind == CompanionPet.PARROT ? "в джунглях" : "в деревне";
-            owner.petSay("Ну вот, мы " + place + ". Давай искать " + kind.whom + " здесь. Когда найдёшь, скажи.");
+            owner.petSay("Ну вот, мы " + species.habitatPhrase() + ". Давай искать " + kind.whom + " здесь. Когда найдёшь, скажи.");
             nextHabitatScan = now + 20;
         } else if (now >= nextHabitatScan) {
             nextHabitatScan = now + 20;
@@ -396,11 +305,7 @@ final class CompanionPetWork {
             return;
         }
         owner.petQuestion(kind, 0);
-        String found = playerReported ? switch (kind) {
-            case CAT -> "Ага, вижу кошку!";
-            case DOG -> "Ага, вижу волка!";
-            case PARROT -> "Ага, вижу попугая!";
-        } : "О, сам нашёл " + foundWild() + "!";
+        String found = playerReported ? species.foundReportedLine() : species.foundSelfLine();
         beginTaming(level, animal, origin);
         if (stage == Stage.ANSWER) askForBait(level, found + " ");
         else owner.petSay(found);
@@ -481,14 +386,7 @@ final class CompanionPetWork {
     }
 
     private void finishWithoutBait() {
-        finish(false, switch (kind) {
-            case CAT -> fed > 0 ? "Угощение кот принял, а дружить пока думает. Рыба кончилась, отложим."
-                    : "Сырой рыбы так и не нашёл. Займёмся котом в другой раз.";
-            case DOG -> fed > 0 ? "Кости кончились, а волк пока не приручился. Попробуем в другой раз."
-                    : "Костей так и не нашёл. Займёмся собакой в другой раз.";
-            case PARROT -> fed > 0 ? "Семена кончились, а попугай ещё дичится. Попробуем в другой раз."
-                    : "Семян так и не нашёл. Займёмся попугаем в другой раз.";
-        });
+        finish(false, species.noBaitLine(fed > 0));
     }
 
     private void askForBait(ServerLevel level) { askForBait(level, ""); }
@@ -499,12 +397,7 @@ final class CompanionPetWork {
         wrongBaitBefore = wrongBaitCount();
         enter(level, Stage.ANSWER, ANSWER_WAIT_SECONDS);
         owner.petQuestion(kind, work.activeTaskId());
-        String question = switch (kind) {
-            case CAT -> fed > 0 ? "Кот пока не приручился. У тебя есть ещё сырая рыба?" : "У тебя сырой трески или лосося не найдётся? Хочу кота угостить.";
-            case DOG -> fed > 0 ? "Волк пока не приручился. У тебя есть ещё кости?" : "У тебя есть кости? Хочу волка приручить.";
-            case PARROT -> fed > 0 ? "Попугай пока дичится. У тебя ещё семян не осталось?" : "У тебя есть семена? Хочу попугая угостить.";
-        };
-        owner.petSay(preface + question);
+        owner.petSay(preface + species.baitQuestion(fed > 0));
     }
 
     void answer(long workId, String answer) {
@@ -513,11 +406,7 @@ final class CompanionPetWork {
                 || level.getGameTime() >= stageUntil) return;
         if ("cancel".equals(answer)) {
             owner.petQuestion(kind, 0);
-            work.finish(CompanionActionResult.cancelled(waitingForHabitat() ? "Ладно, останемся здесь." : switch (kind) {
-                case CAT -> "Ладно, займёмся котом в другой раз.";
-                case DOG -> "Ладно, займёмся собакой в другой раз.";
-                case PARROT -> "Ладно, займёмся попугаем в другой раз.";
-            }));
+            work.finish(CompanionActionResult.cancelled(waitingForHabitat() ? "Ладно, останемся здесь." : species.answerCancelled()));
             return;
         }
         if (waitingForHabitat()) {
@@ -528,11 +417,9 @@ final class CompanionPetWork {
                 owner.petQuestion(kind, 0);
                 stage = null;
                 owner.workStatus("Идём " + direction + " искать " + destination() + ".");
-                String place = kind == CompanionPet.PARROT ? "джунгли" : "деревня";
-                owner.petSay("Пойдём " + direction + ". Посмотрим, есть ли там " + place + ".");
+                owner.petSay("Пойдём " + direction + ". Посмотрим, есть ли там " + species.habitatPlace() + ".");
             } else if ("clarify".equals(answer)) {
-                String place = kind == CompanionPet.PARROT ? "джунгли" : "деревня";
-                owner.petSay("Пока не знаю, где " + place + ". Предлагаю пойти " + direction + ". Пойдём или останемся здесь?");
+                owner.petSay("Пока не знаю, где " + species.habitatPlace() + ". Предлагаю пойти " + direction + ". Пойдём или останемся здесь?");
             }
             return;
         }
@@ -564,11 +451,7 @@ final class CompanionPetWork {
             }
             case "yes", "gift" -> {
                 if (stage == Stage.ANSWER) enter(level, Stage.GIFT, GIFT_WAIT_SECONDS);
-                owner.petSay(switch (kind) {
-                    case CAT -> "Кинь мне пару сырых рыбок или положи их в мою сумку.";
-                    case DOG -> "Кинь мне пару костей или положи их в мою сумку.";
-                    case PARROT -> "Кинь мне горсть семян или положи их в мою сумку.";
-                });
+                owner.petSay(species.giftLine());
             }
         }
     }
@@ -613,10 +496,9 @@ final class CompanionPetWork {
             else askForBait(level);
             return;
         }
-        int lureRadius = kind == CompanionPet.PARROT ? PARROT_LURE_RADIUS : 6;
+        int lureRadius = species.lureRadius();
         if (!owner.hasLineOfSight(animal) || owner.distanceToSqr(animal) > lureRadius * lureRadius) {
-            double reach = kind == CompanionPet.PARROT ? lureRadius : 3.5;
-            walkTowardStray(level, animal, reach);
+            walkTowardStray(level, animal, species.feedReach());
             return;
         }
         var hand = baitHand();
@@ -632,7 +514,7 @@ final class CompanionPetWork {
             owner.getNavigation().stop();
             lure = new Lure(animal);
             // Parrots wander even when airborne. Let an interested bird fly down to the seeds.
-            animal.goalSelector.addGoal(kind == CompanionPet.PARROT ? 1 : 3, lure);
+            animal.goalSelector.addGoal(species.lureGoalPriority(), lure);
         }
         owner.getLookControl().setLookAt(animal, 30, 30);
         if (owner.distanceToSqr(animal) > 2 * 2) {
@@ -651,15 +533,11 @@ final class CompanionPetWork {
         owner.swing(hand);
         fed++;
         nextFeed = level.getGameTime() + 18;
-        if (kind == CompanionPet.PARROT) animal.playSound(SoundEvents.PARROT_EAT, 1, 1);
-        if (animal.getRandom().nextInt(kind == CompanionPet.PARROT ? 10 : 3) == 0 && bonds(level).adopt(level, owner, animal)) {
+        species.lureSound(animal);
+        if (animal.getRandom().nextInt(species.tameRollBound()) == 0 && bonds(level).adopt(level, owner, animal)) {
             owner.petPresent(kind, true);
             owner.observeEvent(kind.id, "Приручил " + foundWild() + ".");
-            finish(true, switch (kind) {
-                case CAT -> "Получилось! Теперь у нас свой кот.";
-                case DOG -> "Получилось! Теперь у нас своя собака.";
-                case PARROT -> "Смотри, уже берёт семечки с руки! Теперь у нас свой попугай.";
-            });
+            finish(true, species.tamedLine());
         } else {
             level.broadcastEntityEvent(animal, (byte) 6);
             if (fed == FEED_LIMIT) finish(false, "Угощение принял, а дружить пока думает. Дадим ему время.");
@@ -691,11 +569,7 @@ final class CompanionPetWork {
         if (animal != null) {
             lastSeen = animal.blockPosition();
             if (owner.distanceToSqr(animal) <= 4 * 4 && owner.hasLineOfSight(animal)) {
-                finish(true, switch (kind) {
-                    case CAT -> "Вот наш мурлыка, я его нашёл!";
-                    case DOG -> "Вот наша собака, я её нашёл!";
-                    case PARROT -> animal.getVehicle() == owner ? "Наш попугай у меня на плече!" : "А вот и наш попугай!";
-                });
+                finish(true, species.foundPetLine(animal.getVehicle() == owner));
                 return;
             }
             owner.movementIntent(lastSeen);
@@ -755,7 +629,7 @@ final class CompanionPetWork {
 
         Lure(TamableAnimal animal) {
             this.animal = animal;
-            setFlags(kind == CompanionPet.PARROT ? EnumSet.of(Flag.MOVE) : EnumSet.of(Flag.MOVE, Flag.LOOK));
+            setFlags(species.lureFlags());
         }
 
         /** It is by his hand: a step away after this is no stall, neither of the animal nor of his way to it. */
@@ -773,26 +647,15 @@ final class CompanionPetWork {
         }
 
         @Override public boolean canUse() {
-            int radius = kind == CompanionPet.PARROT ? PARROT_LURE_RADIUS : 8;
+            int radius = species.lureCanUseRadius();
             return stage == Stage.FEED && kind.isStray(animal) && owner.isAlive() && owner.level() == animal.level()
                     && baitHand() != null && animal.distanceToSqr(owner) <= radius * radius && animal.hasLineOfSight(owner);
         }
 
-        @Override public boolean requiresUpdateEveryTick() { return kind == CompanionPet.PARROT; }
+        @Override public boolean requiresUpdateEveryTick() { return species.requiresUpdateEveryTick(); }
 
         @Override public void tick() {
-            animal.getLookControl().setLookAt(owner, 30, 30);
-            if (animal.distanceToSqr(owner) <= 1.5 * 1.5) animal.getNavigation().stop();
-            else if (kind == CompanionPet.PARROT) {
-                // Flying paths may end in a treetop. Fly toward the visible food with the bird's own movement controller.
-                var hand = owner.getEyePosition().subtract(0, .45, 0);
-                if (animal.level().noBlockCollision(animal, animal.getBoundingBox().move(hand.subtract(animal.position())))) {
-                    animal.getNavigation().stop();
-                    animal.getMoveControl().setWantedPosition(hand.x, hand.y, hand.z, .8);
-                }
-            } else if (animal.tickCount % 10 == 0 || animal.getNavigation().isDone()) {
-                animal.getNavigation().moveTo(owner, .6);
-            }
+            species.lureTick(animal, owner);
         }
 
         @Override public void stop() { animal.getNavigation().stop(); }

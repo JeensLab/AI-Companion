@@ -41,7 +41,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -87,12 +89,14 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private static final EntityDataAccessor<Boolean> DATA_PET_LINE = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     static final EntityDataAccessor<Optional<BlockPos>> DATA_SHOULDER_RECORD = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
     static final EntityDataAccessor<Integer> DATA_WATER_QUESTION = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Boolean> DATA_CAT_PRESENT = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Boolean> DATA_DOG_PRESENT = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Boolean> DATA_PARROT_PRESENT = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Long> DATA_CAT_QUESTION = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.LONG);
-    private static final EntityDataAccessor<Long> DATA_DOG_QUESTION = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.LONG);
-    private static final EntityDataAccessor<Long> DATA_PARROT_QUESTION = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.LONG);
+    private static final Map<CompanionPet, EntityDataAccessor<Boolean>> PET_PRESENT = new EnumMap<>(CompanionPet.class);
+    private static final Map<CompanionPet, EntityDataAccessor<Long>> PET_QUESTION = new EnumMap<>(CompanionPet.class);
+    static {
+        for (CompanionPet kind : CompanionPet.values()) {
+            PET_PRESENT.put(kind, SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN));
+            PET_QUESTION.put(kind, SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.LONG));
+        }
+    }
     private static final EntityDataAccessor<Integer> DATA_PET_QUESTION_MODE = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Long> DATA_SAY_TIME = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.LONG);
     static final EntityDataAccessor<Integer> DATA_EXPRESSION = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
@@ -332,20 +336,12 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public CompanionPet.Question petQuestionMode() { return CompanionPet.Question.values()[entityData.get(DATA_PET_QUESTION_MODE)]; }
     public boolean awaitsPetSearchPermission() { return petQuestionMode() == CompanionPet.Question.BAIT_PERMISSION; }
     private static EntityDataAccessor<Long> petQuestionData(CompanionPet kind) {
-        return switch (kind) {
-            case CAT -> DATA_CAT_QUESTION;
-            case DOG -> DATA_DOG_QUESTION;
-            case PARROT -> DATA_PARROT_QUESTION;
-        };
+        return PET_QUESTION.get(kind);
     }
     void petPresent(CompanionPet kind, boolean present) { entityData.set(petPresentData(kind), present); }
     public boolean hasPet(CompanionPet kind) { return entityData.get(petPresentData(kind)); }
     private static EntityDataAccessor<Boolean> petPresentData(CompanionPet kind) {
-        return switch (kind) {
-            case CAT -> DATA_CAT_PRESENT;
-            case DOG -> DATA_DOG_PRESENT;
-            case PARROT -> DATA_PARROT_PRESENT;
-        };
+        return PET_PRESENT.get(kind);
     }
     public void setPetEnabled(CompanionPet kind, boolean enabled) { work.pet(kind).setEnabled(enabled); }
     public void setHorseEnabled(boolean enabled) { horse.setEnabled(enabled); }
@@ -580,9 +576,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         builder.define(DATA_SAMPLE_CRAFT_QUESTION, 0L);
         builder.define(DATA_PET_LINE, false); builder.define(DATA_WATER_QUESTION, 0);
         builder.define(DATA_SHOULDER_RECORD, Optional.empty());
-        builder.define(DATA_CAT_PRESENT, false); builder.define(DATA_CAT_QUESTION, 0L);
-        builder.define(DATA_DOG_PRESENT, false); builder.define(DATA_DOG_QUESTION, 0L);
-        builder.define(DATA_PARROT_PRESENT, false); builder.define(DATA_PARROT_QUESTION, 0L);
+        for (var accessor : PET_PRESENT.values()) builder.define(accessor, false);
+        for (var accessor : PET_QUESTION.values()) builder.define(accessor, 0L);
         builder.define(DATA_PET_QUESTION_MODE, CompanionPet.Question.BAIT.ordinal());
         builder.define(DATA_EXPRESSION, 0); builder.define(DATA_SOCIAL_SAFE, false); builder.define(DATA_FIGHTING, false); builder.define(DATA_LEADING, 0);
         builder.define(DATA_CAMPFIRE, CompanionCampfire.STANDING); builder.define(DATA_CAMPFIRE_TUNE, "");
