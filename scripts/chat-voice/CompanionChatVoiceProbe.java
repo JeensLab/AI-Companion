@@ -24,6 +24,9 @@ import java.util.concurrent.CompletableFuture;
 /** Exercise both client entry points in an offline world and compare the resulting tasks. */
 @EventBusSubscriber(modid = AICompanionMod.MOD_ID, value = Dist.CLIENT)
 public final class CompanionChatVoiceProbe {
+    private static final CompanionClientSession CLIENT = new CompanionClientSession(
+            new CompanionActionExecutor(new CompanionParkLink(), new CompanionPlanGenerations(), Minecraft::getInstance),
+            WorkContext.defaults());
     private record Scenario(String text, List<String> steps) {}
     private record Result(List<PlannedAction> steps, int replacements, boolean previousCancelled) {}
     private static final List<Scenario> CASES = List.of(
@@ -67,19 +70,19 @@ public final class CompanionChatVoiceProbe {
         Scenario scenario = CASES.get(index / 2);
         boolean voice = index % 2 == 1;
         if (!sent) {
-            CompanionActionExecutor.cancelPendingPlans("", "world_changed");
+            CLIENT.actions().cancelPendingPlans("", "world_changed");
             if (scenario.steps().contains("stop")) {
                 // Start an order before the stop so a no-op cannot pass as a cancellation.
-                CompanionActionExecutor.execute(List.of(new PlannedAction("gather_stone", 0, 64)));
+                CLIENT.actions().execute(List.of(new PlannedAction("gather_stone", 0, 64)));
             }
-            firstId = CompanionActionExecutor.tasks().stream().mapToLong(CompanionTaskQueue.View::id).max().orElse(0);
-            generation = CompanionActionExecutor.currentPlanGeneration();
-            sentBeforeInput = CompanionActionExecutor.messageSent();
+            firstId = CLIENT.actions().tasks().stream().mapToLong(CompanionTaskQueue.View::id).max().orElse(0);
+            generation = CLIENT.actions().currentPlanGeneration();
+            sentBeforeInput = CLIENT.actions().messageSent();
             if (voice) {
                 CompanionChatScreen.processVoiceInBackground(CompletableFuture.completedFuture(scenario.text()),
-                        CompanionActivityClient.question());
+                        CompanionActivityClient.question(CLIENT), CLIENT.actions().beginRecording(), CLIENT);
             } else {
-                var screen = new CompanionChatScreen();
+                var screen = new CompanionChatScreen(CLIENT);
                 client.setScreen(screen);
                 for (char letter : scenario.text().toCharArray()) screen.charTyped(letter, 0);
                 if (!screen.typing()) throw new IllegalStateException("Chat input was empty");
@@ -98,12 +101,12 @@ public final class CompanionChatVoiceProbe {
         if (!tasks.isEmpty() && tasks.getFirst().status() != CompanionTaskQueue.Status.COMPLETED) return false;
         if (types.contains("gather_stone") && steps.getLast().count() != 8)
             throw new IllegalStateException("Unexpected stone count: " + steps.getLast().count());
-        boolean cancelled = CompanionActionExecutor.tasks().stream()
+        boolean cancelled = CLIENT.actions().tasks().stream()
                 .anyMatch(task -> task.id() == firstId && task.status() == CompanionTaskQueue.Status.CANCELLED);
         if (scenario.steps().contains("stop") && !cancelled) throw new IllegalStateException("Stop did not cancel the old order");
-        if (!scenario.steps().isEmpty() && CompanionActionExecutor.stands(sentBeforeInput))
+        if (!scenario.steps().isEmpty() && CLIENT.actions().stands(sentBeforeInput))
             throw new IllegalStateException("An earlier request survived " + scenario.text());
-        var result = new Result(steps, (int) (CompanionActionExecutor.currentPlanGeneration() - generation), cancelled);
+        var result = new Result(steps, (int) (CLIENT.actions().currentPlanGeneration() - generation), cancelled);
         if (!voice) chat = result;
         else {
             if (!result.equals(chat)) throw new IllegalStateException(scenario.text() + " chat=" + chat + " voice=" + result);
@@ -115,7 +118,7 @@ public final class CompanionChatVoiceProbe {
     }
 
     private static List<CompanionTaskQueue.View> tasks() {
-        return CompanionActionExecutor.tasks().stream().filter(task -> task.id() > firstId)
+        return CLIENT.actions().tasks().stream().filter(task -> task.id() > firstId)
                 .sorted(Comparator.comparingLong(CompanionTaskQueue.View::id)).toList();
     }
 }

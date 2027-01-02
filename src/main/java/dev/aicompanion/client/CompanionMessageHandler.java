@@ -28,32 +28,32 @@ final class CompanionMessageHandler {
      * Only an unhandled message goes to the model.
      */
     static boolean handle(String text, String trace, String again, long recording, BooleanSupplier craftReply, Supplier<ItemStack> sample,
-                          Consumer<String> localOrder) {
+                          Consumer<String> localOrder, CompanionClientSession session) {
         boolean answer = CompanionWholeStockQuestion.heard(text, companionName());
         if (!answer && craftReply.getAsBoolean()) return true;
-        if (!answer && CompanionActivityClient.answer(text, trace)) return true;
-        if (!answer && trySampleOrder(text, trace, sample.get())) return true;
-        String action = answer ? null : companionAction(text, again);
+        if (!answer && CompanionActivityClient.answer(text, trace, session)) return true;
+        if (!answer && trySampleOrder(text, trace, sample.get(), session)) return true;
+        String action = answer ? null : companionAction(text, again, session);
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return true;
         if (CompanionIdentity.isNameQuestion(text)) { replyWithName(text, trace); return true; }
         if (answerDream(action, text, trace)) return true;
         if (answerWorldClock(action, text, trace)) return true;
         if (answerMemoryCommand(action, trace)) return true;
-        if (answerAbilities(action, text, trace)) return true;
+        if (answerAbilities(action, text, trace, session)) return true;
         if (answerFact(action, text, trace)) return true;
-        if (CompanionWhereGoingClient.answer(action, text, trace)) return true;
-        if (answerGoOn(action, text, trace, recording)) return true;
+        if (CompanionWhereGoingClient.answer(action, text, trace, session)) return true;
+        if (answerGoOn(action, text, trace, recording, session)) return true;
         if (clarifyPlace(action, text, trace)) return true;
         if (answerPlaceForget(action, text, trace)) return true;
         if (action != null && Minecraft.getInstance().getConnection() != null) {
-            if (CompanionGhostPlacement.offer(action)) return true;
-            if (refusedAway(text, action, trace, recording)) return true;
+            if (CompanionGhostPlacement.offer(action, session)) return true;
+            if (refusedAway(text, action, trace, recording, session)) return true;
             localOrder.accept(action);
             return true;
         }
         // For an unknown pickup name the model picks from nearby drops, without planning a whole order.
-        return pickupByMeaning(text, trace) || hushInFight(text, trace);
+        return pickupByMeaning(text, trace, session) || hushInFight(text, trace);
     }
 
     /**
@@ -211,7 +211,7 @@ final class CompanionMessageHandler {
     }
 
     /** «Продолжай»: the server says first whether anything waits for the word; if not, and he is at work, he answers and the plans in the queue stay. */
-    private static boolean answerGoOn(String action, String text, String trace, long recording) {
+    private static boolean answerGoOn(String action, String text, String trace, long recording, CompanionClientSession session) {
         // «Дальше к дракону» names its goal, yet said to him at it, it is answered as the bare word is.
         boolean onward = "companion goal resume long".equals(action) && CompanionLocalCommands.onwardToDragon(text, companionName());
         if (!onward && !"companion goal resume".equals(action)) return false;
@@ -220,22 +220,23 @@ final class CompanionMessageHandler {
         if (server == null || client.player == null || client.level == null) return false;
         var playerId = client.player.getUUID();
         var world = client.level;
-        boolean queued = CompanionActionExecutor.tasks().stream().anyMatch(CompanionTaskQueue.View::open);
-        var asked = CompanionActionExecutor.goOnMark();
+        var executor = session.actions();
+        boolean queued = executor.tasks().stream().anyMatch(CompanionTaskQueue.View::open);
+        var asked = executor.goOnMark();
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
             String answer = player == null ? null : onward ? dev.aicompanion.entity.CompanionGoOn.onward(player, queued)
                     : dev.aicompanion.entity.CompanionGoOn.answer(player, queued);
             client.execute(() -> {
                 if (client.level != world) return;
-                asked.answered(CompanionActionExecutor.goOnMark(), trace, answer, said -> {
+                asked.answered(executor.goOnMark(), trace, answer, said -> {
                     CompanionDiagnostics.event(trace, "message_route", "route", "local_go_on");
                     OpenRouterClient.recordLocalExchange(text, said);
                     addVoiceReply(said, trace, "local_go_on");
                 }, () -> {
-                    if (refusedAway(text, action, trace, recording)) return;
+                    if (refusedAway(text, action, trace, recording, session)) return;
                     OpenRouterClient.recordPlayerOrder(text);
-                    runLocalCommand(action, trace);
+                    runLocalCommand(action, trace, session);
                 });
             });
         });
@@ -254,7 +255,7 @@ final class CompanionMessageHandler {
     }
 
     /** «Что ты умеешь», «расскажи 10 умений»: his real abilities from the code's registry, answered without the model. */
-    private static boolean answerAbilities(String action, String text, String trace) {
+    private static boolean answerAbilities(String action, String text, String trace, CompanionClientSession session) {
         CompanionAbilities.leadsToBuildings(OpenRouterConfig.LEAD_TO_BUILDINGS.get());
         CompanionAbilities.swordAtDragon(OpenRouterConfig.DRAGON_BLADE.get());
         CompanionAbilities.crystals(OpenRouterConfig.CRYSTAL_CAGES.get(), OpenRouterConfig.CRYSTAL_BY_HAND.get());
@@ -265,7 +266,7 @@ final class CompanionMessageHandler {
                 OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled(), OpenRouterConfig.ROOM_ENTRY.get(),
                 OpenRouterConfig.BUILD_PLAYER_BLOCKS.get(), OpenRouterConfig.BUILD_SITE_CHEST.get(), OpenRouterConfig.BUILD_FOUNDATION.get(),
                 OpenRouterConfig.CHOP_HELP.get(), OpenRouterConfig.BUILD_WAY.get(), OpenRouterConfig.IRON_DOORS.get(),
-                OpenRouterConfig.COMPANION_CAMERA.get(), OpenRouterConfig.DANGER_SENSE.get());
+                OpenRouterConfig.COMPANION_CAMERA.get(), OpenRouterConfig.DANGER_SENSE.get(), session.work());
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;

@@ -13,8 +13,11 @@ import net.minecraft.world.entity.player.Inventory;
 
 /** Compact gear, bag and player inventory, with a live preview of the actual equipped companion. */
 public final class CompanionInventoryScreen extends AbstractContainerScreen<CompanionMenu> {
-    public CompanionInventoryScreen(CompanionMenu menu, Inventory inventory, Component title) {
+    public final CompanionClientSession session;
+
+    public CompanionInventoryScreen(CompanionMenu menu, Inventory inventory, Component title, CompanionClientSession session) {
         super(menu, inventory, title);
+        this.session = session;
         imageWidth = 300;
         imageHeight = 248;
         inventoryLabelX = 12;
@@ -24,7 +27,7 @@ public final class CompanionInventoryScreen extends AbstractContainerScreen<Comp
 
     @Override protected void init() {
         super.init();
-        CompanionNavigation.tabs(this, "Инвентарь", leftPos + 11, topPos + 57, 162, 16, this::addRenderableWidget);
+        CompanionNavigation.tabs(this, "Инвентарь", leftPos + 11, topPos + 57, 162, 16, this::addRenderableWidget, session);
         var sort = new SortButton(leftPos + 161, topPos + 76, 12, button -> { if (sortBag(descending)) descending = !descending; });
         sort.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
                 "Отсортировать инвентарь Олега")));

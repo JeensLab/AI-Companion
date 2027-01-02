@@ -13,11 +13,11 @@ import java.util.function.Consumer;
 
 final class CompanionNavigation {
     private CompanionNavigation() { }
-    static void tabs(Screen parent, String selected, int x, int y, int width, Consumer<Button> add) {
-        tabs(parent, selected, x, y, width, 20, add);
+    static void tabs(Screen parent, String selected, int x, int y, int width, Consumer<Button> add, CompanionClientSession session) {
+        tabs(parent, selected, x, y, width, 20, add, session);
     }
 
-    static void tabs(Screen parent, String selected, int x, int y, int width, int height, Consumer<Button> add) {
+    static void tabs(Screen parent, String selected, int x, int y, int width, int height, Consumer<Button> add, CompanionClientSession session) {
         String[] labels = selected.equals("Инвентарь") ? new String[]{"Задачи", "Чат"}
                 : new String[]{"Задачи", "Чат", "Инвентарь", "Настройки"};
         int tabWidth = (width - (labels.length - 1) * 3) / labels.length;
@@ -25,10 +25,10 @@ final class CompanionNavigation {
             String label = labels[i];
             Button button = Button.builder(Component.literal(label), b -> {
                 switch (label) {
-                    case "Задачи" -> show(new CompanionTasksScreen());
-                    case "Чат" -> show(new CompanionChatScreen());
+                    case "Задачи" -> show(new CompanionTasksScreen(session));
+                    case "Чат" -> show(new CompanionChatScreen(session));
                     case "Инвентарь" -> inventory();
-                    case "Настройки" -> show(new CompanionSettingsScreen(parent instanceof CompanionInventoryScreen ? new CompanionTasksScreen() : parent));
+                    case "Настройки" -> show(new CompanionSettingsScreen(parent instanceof CompanionInventoryScreen ? new CompanionTasksScreen(session) : parent, session));
                 }
             }).bounds(x + i * (tabWidth + 3), y, i == labels.length - 1 ? width - i * (tabWidth + 3) : tabWidth, height).build();
             button.active = !label.equals(selected);

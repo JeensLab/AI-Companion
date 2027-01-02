@@ -21,6 +21,7 @@ public final class CompanionMarkersScreen extends CompanionMenuPage {
     private static final int ROW = 20;
     private EditBox name, x, y, z;
     private final List<Button> rowButtons = new ArrayList<>();
+    private final CompanionClientSession session;
     private List<CompanionMarkerBoard.Place> places = List.of();
     private UUID selected;
     private String notice = "";
@@ -29,8 +30,9 @@ public final class CompanionMarkersScreen extends CompanionMenuPage {
     /** A refresh asked for while a read was in flight: it runs once that read is done, never lost. */
     private boolean refreshQueued;
 
-    public CompanionMarkersScreen(Screen parent) {
+    public CompanionMarkersScreen(Screen parent, CompanionClientSession session) {
         super(parent, "Метки на карте");
+        this.session = session;
     }
 
     @Override protected void init() {
@@ -43,7 +45,7 @@ public final class CompanionMarkersScreen extends CompanionMenuPage {
         rowButtons.clear();
         configToggle(left, top, frame.cardsWidth(), controlHeight, "Метки на карте",
                 "Выключено: Олег не узнаёт названия меток и не ходит к ним; список здесь остаётся и включается обратно.",
-                OpenRouterConfig.MARKERS, CompanionPreferences::sync);
+                OpenRouterConfig.MARKERS, () -> CompanionPreferences.sync(session));
         name = new EditBox(this.font, left, top + pitch, w - addWidth - 4, controlHeight, Component.literal("Название"));
         name.setHint(Component.literal("Название метки, до 24 символов").withStyle(net.minecraft.ChatFormatting.GRAY));
         name.setMaxLength(24);

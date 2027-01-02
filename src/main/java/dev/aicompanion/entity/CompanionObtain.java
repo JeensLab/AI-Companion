@@ -43,7 +43,7 @@ public final class CompanionObtain {
     static final int MAX_STEPS = 16;
     static final String NO_LAVA = "Рядом нечего копать: ни обсидиана, ни лавы — отведи меня туда, где они есть.";
     static final int MAX_DEPTH = 6;
-    static final String FLINT = "minecraft:flint";
+    public static final String FLINT = "minecraft:flint";
     static final int FLINT_STEP = 8;
     static final String LOGS = CompanionWoodKeys.LOGS, PLANKS = CompanionWoodKeys.PLANKS, STONE = CompanionWoodKeys.STONE;
     final ServerLevel level;

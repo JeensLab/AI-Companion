@@ -5,7 +5,7 @@ import dev.aicompanion.client.CompanionGoOnMark;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionMemoryFlow;
 import dev.aicompanion.client.CompanionParkLink;
-import dev.aicompanion.client.CompanionWorkCommands;
+import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.client.CompanionTaskQueue;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgenda;
@@ -551,10 +551,11 @@ public final class CompanionGoOnTests {
 
     /** The command of the words with the server's sign read for this player, as the client reads it. */
     private static PlannedAction onward(ServerPlayer player, String said) {
-        var before = CompanionWorkCommands.dragonGoal;
-        try {
-            CompanionWorkCommands.dragonGoal = () -> CompanionAgenda.dragonGoal(player.getUUID());
-            return word(said);
-        } finally { CompanionWorkCommands.dragonGoal = before; }
+        var context = WorkContext.defaults().withDragonGoal(() -> CompanionAgenda.dragonGoal(player.getUUID()));
+        return word(said, context);
+    }
+
+    private static PlannedAction word(String said, WorkContext context) {
+        return CompanionLocalCommands.action(CompanionLocalCommands.route(said, "Олег", context));
     }
 }

@@ -54,7 +54,7 @@ final class CompanionCraftOrder {
         var said = CompanionNumbers.parse(wanted);
         boolean counted = !said.rest().equals(wanted);
         String noun = furnace(said.rest());
-        if (OTHER_SENSE.contains(noun) || !noun.matches("(?U)\\p{L}+(?:[ -]\\p{L}+)*")) return null;
+        if (OTHER_SENSE.contains(noun) || !CompanionOrderWords.NOUN.matcher(noun).matches()) return null;
         List<Item> found = CompanionItemLookup.exactly(noun, names);
         if (found.size() != 1) return null;
         Item item = found.getFirst();

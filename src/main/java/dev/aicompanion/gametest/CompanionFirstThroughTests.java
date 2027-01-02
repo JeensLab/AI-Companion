@@ -4,7 +4,7 @@ import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
-import dev.aicompanion.client.CompanionWorkCommands;
+import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.entity.CompanionChunks;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -210,37 +210,31 @@ public final class CompanionFirstThroughTests {
 
     @GameTest(template = "empty", timeoutTicks = 20)
     public static void goingInTogetherNeedsAnActualPortalOrItsName(GameTestHelper h) {
-        var before = CompanionWorkCommands.portalNear;
-        try {
-            for (boolean near : new boolean[]{false, true}) {
-                CompanionWorkCommands.portalNear = () -> near;
-                for (String phrase : new String[] {"заходим", "Олег, заходим!", "Давай, заходим."}) {
-                    String order = CompanionLocalCommands.route(phrase, "Олег");
-                    h.assertTrue(near ? "companion enter_portal".equals(order) : order == null || !order.startsWith("companion enter_portal"),
-                            "Wrong portal decision for " + phrase + ", near=" + near);
-                }
-                for (String phrase : new String[] {"не заходим", "заходим?", "заходим, Олег?", "заходим в дом", "он сказал заходим в портал",
-                        "заходим в край деревни", "заходим в портал и копаем", "когда заходим в портал?", "заходим в портал Края?"})
-                    h.assertTrue(!String.valueOf(CompanionLocalCommands.route(phrase, "Олег")).startsWith("companion enter_portal"),
-                            "Entered on " + phrase);
-                h.assertValueEqual(CompanionLocalCommands.route("Олег, заходим в портал Края", "Олег"), "companion enter_portal end", "End");
-                h.assertValueEqual(CompanionLocalCommands.route("заходим в Незер", "Олег"), "companion enter_portal nether", "Nether");
+        for (boolean near : new boolean[]{false, true}) {
+            var context = WorkContext.defaults().withPortalNear(() -> near);
+            for (String phrase : new String[] {"заходим", "Олег, заходим!", "Давай, заходим."}) {
+                String order = CompanionLocalCommands.route(phrase, "Олег", context);
+                h.assertTrue(near ? "companion enter_portal".equals(order) : order == null || !order.startsWith("companion enter_portal"),
+                        "Wrong portal decision for " + phrase + ", near=" + near);
             }
-        } finally { CompanionWorkCommands.portalNear = before; }
+            for (String phrase : new String[] {"не заходим", "заходим?", "заходим, Олег?", "заходим в дом", "он сказал заходим в портал",
+                    "заходим в край деревни", "заходим в портал и копаем", "когда заходим в портал?", "заходим в портал Края?"})
+                h.assertTrue(!String.valueOf(CompanionLocalCommands.route(phrase, "Олег", context)).startsWith("companion enter_portal"),
+                        "Entered on " + phrase);
+            h.assertValueEqual(CompanionLocalCommands.route("Олег, заходим в портал Края", "Олег", context), "companion enter_portal end", "End");
+            h.assertValueEqual(CompanionLocalCommands.route("заходим в Незер", "Олег", context), "companion enter_portal nether", "Nether");
+        }
         h.succeed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 20)
     public static void thePhrasesThatSendHimFirst(GameTestHelper h) {
-        var before = CompanionWorkCommands.portalNear;
-        try {
-            for (boolean near : new boolean[] {true, false}) {
-                CompanionWorkCommands.portalNear = () -> near;
-                for (String phrase : new String[] {"Олег, заходи первым", "давай ты первый", "иди первым", "ты первым, пожалуйста", "зайди туда первым"})
-                    h.assertTrue("companion enter_portal".equals(CompanionLocalCommands.route(phrase, "Олег")) == near, "«" + phrase + "», a portal near " + near + ": " + CompanionLocalCommands.route(phrase, "Олег"));
-                h.assertTrue(!"companion enter_portal".equals(CompanionLocalCommands.route("не заходи первым", "Олег")), "«Не заходи первым» sent him in");
-            }
-        } finally { CompanionWorkCommands.portalNear = before; }
+        for (boolean near : new boolean[] {true, false}) {
+            var context = WorkContext.defaults().withPortalNear(() -> near);
+            for (String phrase : new String[] {"Олег, заходи первым", "давай ты первый", "иди первым", "ты первым, пожалуйста", "зайди туда первым"})
+                h.assertTrue("companion enter_portal".equals(CompanionLocalCommands.route(phrase, "Олег", context)) == near, "«" + phrase + "», a portal near " + near + ": " + CompanionLocalCommands.route(phrase, "Олег", context));
+            h.assertTrue(!"companion enter_portal".equals(CompanionLocalCommands.route("не заходи первым", "Олег", context)), "«Не заходи первым» sent him in");
+        }
         h.assertValueEqual(CompanionLocalCommands.route("заходи первым в портал", "Олег"), "companion enter_portal", "«заходи первым в портал»");
         for (String phrase : new String[] {"зайди в портал края", "прыгай в портал в край", "заходи в край первым", "иди в энд"})
             h.assertValueEqual(CompanionLocalCommands.route(phrase, "Олег"), "companion enter_portal end", "«" + phrase + "»");

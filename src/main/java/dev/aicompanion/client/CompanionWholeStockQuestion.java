@@ -21,7 +21,7 @@ public final class CompanionWholeStockQuestion {
     private static final Pattern EVERY = Pattern.compile("(?U)\\b(?:все|всю|весь|всех|всего|всей|целиком|полностью)\\b");
     /** «Всё отдай» answers; «отдай всё железо», a verb with its thing, is an order of its own. */
     private static final Pattern VERB = Pattern.compile("(?U)отда\\p{L}*|дай|давай|сделай|делай|забери|возьми|скрафти");
-    private static final Pattern WORD = Pattern.compile("(?U)\\d+|\\p{L}+");
+    private static final Pattern WORD = CompanionOrderWords.WORD;
     private static final long WAIT = java.time.Duration.ofMinutes(1).toNanos();
 
     /** {@code open}: the places in {@code steps} the answer is said of; every other step keeps its own amount. */
@@ -111,7 +111,7 @@ public final class CompanionWholeStockQuestion {
     /** The plan of {@code asked} with what the words say; null when they are no answer to it. */
     private static Resolved resolve(Waiting asked, String words) {
         var mentions = CompanionThingAmounts.mentions(words, false);
-        var numbers = Pattern.compile("\\d+").matcher(words).results().map(match -> Integer.parseInt(match.group())).toList();
+        var numbers = CompanionOrderWords.DIGITS.matcher(words).results().map(match -> Integer.parseInt(match.group())).toList();
         boolean every = EVERY.matcher(words).find();
         boolean named = mentions.stream().anyMatch(mention -> mention.noun() >= 0 || mention.noun() == -1);
         var said = WORD.matcher(words).results().map(MatchResult::group).filter(word -> !word.equals(name)).toList();

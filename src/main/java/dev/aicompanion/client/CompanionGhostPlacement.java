@@ -147,11 +147,11 @@ final class CompanionGhostPlacement {
         return true;
     }
 
-    static void show(String name) {
-        show(name, true);
+    static void show(String name, CompanionClientSession clientSession) {
+        show(name, true, clientSession);
     }
 
-    private static void show(String name, boolean cursor) {
+    private static void show(String name, boolean cursor, CompanionClientSession clientSession) {
         Minecraft minecraft = Minecraft.getInstance();
         if (confirming || minecraft.level == null || minecraft.player == null) return;
         if (minecraft.getSingleplayerServer() == null) {
@@ -159,7 +159,7 @@ final class CompanionGhostPlacement {
             return;
         }
         if (menu == null || name != null && !name.equals(menu.chosen())) {
-            menu = new CompanionBuildingsScreen(name == null ? lastChosen : name);
+            menu = new CompanionBuildingsScreen(name == null ? lastChosen : name, clientSession);
             world = minecraft.level;
             if (spot == null) follow(minecraft);
             showingPreview = OpenRouterConfig.BUILD_LIVE_PREVIEW.get();
@@ -306,15 +306,15 @@ final class CompanionGhostPlacement {
     }
 
     /** While the cursor is free the catalogue handles its own keys. */
-    static void tick(ClientTickEvent.Pre event) {
+    static void tick(ClientTickEvent.Pre event, CompanionClientSession clientSession) {
         Minecraft minecraft = Minecraft.getInstance();
-        CompanionBuildSites.tick(minecraft);
+        CompanionBuildSites.tick(minecraft, clientSession.actions());
         // The thumbnails too: one being read for the world left behind is never answered, and none would be read after it.
         if (menu != null && (minecraft.level != world || minecraft.player == null)) { close(); CompanionBuildThumbnails.clear(); }
         if (minecraft.level == null || minecraft.player == null) { drain(); return; }
-        if (minecraft.screen == null && OPEN.consumeClick() && !confirming) show(null, menu != null || !OpenRouterConfig.BUILD_LIVE_PREVIEW.get());
+        if (minecraft.screen == null && OPEN.consumeClick() && !confirming) show(null, menu != null || !OpenRouterConfig.BUILD_LIVE_PREVIEW.get(), clientSession);
         if (menu == null) {
-            if (pollTicks-- <= 0) { pollTicks = POLL_TICKS; if (!offerNextHouse()) poll(); }
+            if (pollTicks-- <= 0) { pollTicks = POLL_TICKS; if (!offerNextHouse(clientSession)) poll(clientSession); }
             drain();
             return;
         }
@@ -337,7 +337,7 @@ final class CompanionGhostPlacement {
         if (!nudge.equals(BlockPos.ZERO)) { locked = true; spot = spot.offset(nudge); }
         while (FOLLOW.consumeClick()) { locked = false; heightOffset = 0; }
         if (!locked) follow(minecraft);
-        if (CONFIRM.consumeClick() && preview != null) confirm();
+        if (CONFIRM.consumeClick() && preview != null) confirm(clientSession);
         drain();
     }
 
@@ -362,19 +362,19 @@ final class CompanionGhostPlacement {
     }
 
     /** Direct orders for catalogue buildings go through the same selector as the tasks window and B. */
-    static boolean offer(String command) {
+    static boolean offer(String command, CompanionClientSession clientSession) {
         Minecraft minecraft = Minecraft.getInstance();
         if (!command.startsWith("companion work build_house ") || minecraft.level == null || minecraft.player == null || minecraft.getSingleplayerServer() == null) return false;
         String item = CompanionLocalCommands.actions(command).getFirst().item();
         var building = CompanionVillageBuildings.resolve(item, minecraft.level.getBiome(minecraft.player.blockPosition()));
         if (building == null) return false;
-        show(building.name());
+        show(building.name(), clientSession);
         return true;
     }
 
     private static void drain() { for (KeyMapping key : KEYS) while (key.consumeClick()) { } }
 
-    private static void poll() {
+    private static void poll(CompanionClientSession clientSession) {
         int id = requestId;
         onServer(CompanionBuildPlacement::pendingName, pending -> {
             if (menu != null || id != requestId) return;
@@ -382,7 +382,7 @@ final class CompanionGhostPlacement {
             if (pending.equals(hiddenRequest)) return;
             var screen = Minecraft.getInstance().screen;
             // Over a half-typed line it would take the text and turn the next letters into its own keys: asked again in half a second.
-            if (screen == null || screen instanceof CompanionChatScreen chat && !chat.typing() || screen instanceof CompanionTasksScreen) show(pending);
+            if (screen == null || screen instanceof CompanionChatScreen chat && !chat.typing() || screen instanceof CompanionTasksScreen) show(pending, clientSession);
         });
     }
 
@@ -391,12 +391,12 @@ final class CompanionGhostPlacement {
         return spot.offset(-preview.sizeX() / 2, heightOffset, -preview.sizeZ() / 2);
     }
 
-    private static void confirm() {
+    private static void confirm(CompanionClientSession clientSession) {
         if (CompanionBuildSites.occupied(corner(), preview)) {
             Minecraft.getInstance().gui.setOverlayMessage(Component.literal("Здесь уже запланирована постройка. Выбери другое место."), false);
             return;
         }
-        if (foundationSelected()) { confirmFoundation(); return; }
+        if (foundationSelected()) { confirmFoundation(clientSession); return; }
         confirming = true;
         var session = menu;
         String name = menu.chosen();
@@ -409,7 +409,7 @@ final class CompanionGhostPlacement {
             else if (answer.foundation() != null && OpenRouterConfig.BUILD_FOUNDATION.get()) {
                 message(answer.why());
                 foundationFor = answer.foundation();
-                show(CompanionFoundation.NAME, true);
+                show(CompanionFoundation.NAME, true, clientSession);
             } else if (answer.why() != null) message(answer.why());
             else {
                 var confirmedSite = new CompanionBuildPlacement.Site(name, at, turn);
@@ -417,14 +417,14 @@ final class CompanionGhostPlacement {
                 ghost = new CompanionBuildGhost();
                 close();
                 if (!answer.order()) { message("Принято, строю здесь."); return; }
-                order(confirmedSite);
+                order(confirmedSite, clientSession);
                 if (answer.queued()) message("Место запомнил. Построю, как закончу то, чем занят.");
             }
         });
         if (!sent) confirming = false;
     }
 
-    private static void confirmFoundation() {
+    private static void confirmFoundation(CompanionClientSession clientSession) {
         if (!OpenRouterConfig.BUILD_FOUNDATION.get()) return;
         var session = menu;
         var plan = foundationPlan();
@@ -436,7 +436,7 @@ final class CompanionGhostPlacement {
             if (answer == null) { message("Не смог проверить фундамент. Нажми ещё раз."); return; }
             if (answer.isPresent()) { message(answer.get()); return; }
             var order = new CompanionFoundationOrder(plan, house, world.dimension().location().toString());
-            var task = CompanionActionExecutor.executeFoundation(order);
+            var task = clientSession.actions().executeFoundation(order);
             if (task == null) { message("Такой фундамент уже в списке задач или мир закрыт."); return; }
             var placed = new PlacedFoundation(world.dimension(), plan.corner(), preview, ghost);
             placedFoundations.add(placed);
@@ -444,24 +444,24 @@ final class CompanionGhostPlacement {
             aim();
             close();
             message("Фундамент " + plan.width() + "×" + plan.depth() + " добавлен в задачи.");
-            task.completion().whenComplete((report, error) -> Minecraft.getInstance().execute(() -> finishFoundation(placed, order, task, report, error)));
+            task.completion().whenComplete((report, error) -> Minecraft.getInstance().execute(() -> finishFoundation(placed, order, task, report, error, clientSession)));
         })) confirming = false;
     }
 
     private static void finishFoundation(PlacedFoundation placed, CompanionFoundationOrder order, CompanionTaskQueue.Task task,
-                                         String report, Throwable error) {
+                                         String report, Throwable error, CompanionClientSession clientSession) {
         if (!placedFoundations.remove(placed)) return;
         placed.mesh.close();
         if (Minecraft.getInstance().level == null) return;
         if (task.status() == CompanionTaskQueue.Status.COMPLETED && order.house() != null) {
             nextHouse.ready(order);
-            if (offerNextHouse()) return;
+            if (offerNextHouse(clientSession)) return;
         }
         if (error != null) message("Поручение по фундаменту прервалось.");
         else if (report != null && !report.isBlank()) message(CompanionDialogue.summarize(List.of(order.step()), report));
     }
 
-    private static boolean offerNextHouse() {
+    private static boolean offerNextHouse(CompanionClientSession clientSession) {
         var minecraft = Minecraft.getInstance();
         var order = nextHouse.take(minecraft.level.dimension().location().toString(), menu != null || minecraft.screen != null);
         if (order == null) return false;
@@ -470,7 +470,7 @@ final class CompanionGhostPlacement {
         spot = house.corner().offset(order.plan().width() / 2, 0, order.plan().depth() / 2);
         heightOffset = 0;
         locked = true;
-        show(house.name(), false);
+        show(house.name(), false, clientSession);
         message("Фундамент готов. Подтверди место дома.");
         return true;
     }
@@ -490,8 +490,8 @@ final class CompanionGhostPlacement {
         }
     }
 
-    static void order(CompanionBuildPlacement.Site site) {
-        CompanionChatScreen.runLocalCommand("companion work build_house 1 " + site.item().replace(' ', '_'), CompanionDiagnostics.newTrace());
+    static void order(CompanionBuildPlacement.Site site, CompanionClientSession clientSession) {
+        CompanionChatScreen.runLocalCommand("companion work build_house 1 " + site.item().replace(' ', '_'), CompanionDiagnostics.newTrace(), clientSession);
     }
 
     static void render(RenderLevelStageEvent event) {

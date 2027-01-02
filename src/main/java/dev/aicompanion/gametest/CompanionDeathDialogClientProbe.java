@@ -5,9 +5,13 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionActionExecutor;
 import dev.aicompanion.client.CompanionChatScreen;
+import dev.aicompanion.client.CompanionClientSession;
+import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanCodec;
+import dev.aicompanion.client.CompanionPlanGenerations;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionTaskQueue;
+import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionPlayerDeaths;
@@ -42,6 +46,9 @@ import java.util.concurrent.CompletableFuture;
 public final class CompanionDeathDialogClientProbe {
     private static final String DIRECT = "Отведи меня на место моей последней смерти";
     private static final String GUIDE_OFFER = "Помню. Хочешь, отведу тебя туда?";
+    private static final CompanionClientSession CLIENT = new CompanionClientSession(
+            new CompanionActionExecutor(new CompanionParkLink(), new CompanionPlanGenerations(), Minecraft::getInstance),
+            WorkContext.defaults());
     private static long deadline;
     private static int stage;
     private static long previousTask;
@@ -111,9 +118,10 @@ public final class CompanionDeathDialogClientProbe {
                 case 6 -> {
                     if (chatCount("Какой раз тебя интересует?") < 2) return;
                     previousTask = lastTask();
-                    var voice = CompanionChatScreen.class.getDeclaredMethod("processVoiceInBackground", CompletableFuture.class, long.class);
+                    var voice = CompanionChatScreen.class.getDeclaredMethod("processVoiceInBackground",
+                            CompletableFuture.class, long.class, long.class, CompanionClientSession.class);
                     voice.setAccessible(true);
-                    voice.invoke(null, CompletableFuture.completedFuture("gjcktlybq"), 0L);
+                    voice.invoke(null, CompletableFuture.completedFuture("gjcktlybq"), 0L, CLIENT.actions().beginRecording(), CLIENT);
                     stage++;
                 }
                 case 7 -> {
@@ -251,7 +259,7 @@ public final class CompanionDeathDialogClientProbe {
     }
 
     private static void submit(Minecraft mc, String text) {
-        var screen = new CompanionChatScreen();
+        var screen = new CompanionChatScreen(CLIENT);
         mc.setScreen(screen);
         var input = screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst().orElseThrow();
         input.setValue(text);
@@ -260,7 +268,7 @@ public final class CompanionDeathDialogClientProbe {
 
     private static boolean guideCompleted(int number, GlobalPos selected) throws ReflectiveOperationException {
         check(chatCount("Меток пока нет") == 0, "The chat intercepted death guidance as a named marker");
-        var task = CompanionActionExecutor.tasks().stream().filter(candidate -> candidate.id() > previousTask
+        var task = CLIENT.actions().tasks().stream().filter(candidate -> candidate.id() > previousTask
                 && candidate.steps().getFirst().type().equals("guide_death")).findFirst().orElse(null);
         if (task == null) return false;
         check(task.steps().getFirst().count() == number, "Task selected the wrong death");
@@ -271,7 +279,7 @@ public final class CompanionDeathDialogClientProbe {
     }
 
     private static long lastTask() {
-        return CompanionActionExecutor.tasks().stream().mapToLong(CompanionTaskQueue.View::id).max().orElse(0);
+        return CLIENT.actions().tasks().stream().mapToLong(CompanionTaskQueue.View::id).max().orElse(0);
     }
 
     private static long chatCount(String text) throws ReflectiveOperationException {

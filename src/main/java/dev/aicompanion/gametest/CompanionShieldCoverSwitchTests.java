@@ -5,8 +5,8 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
-import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.entity.CompanionBodyguard;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.gametest.framework.GameTest;
@@ -93,16 +93,9 @@ public final class CompanionShieldCoverSwitchTests {
     @GameTest(template = "empty")
     public static void theCoverIsNamedOnlyWithTheSwitchOn(GameTestHelper h) {
         String command = CompanionLocalCommands.route("расскажи все умения", "Олег");
-        var before = CompanionWorkCommands.shieldCoverOn;
-        try {
-            CompanionWorkCommands.shieldCoverOn = () -> true;
-            Set<String> on = items(CompanionAbilities.answer(command));
-            CompanionWorkCommands.shieldCoverOn = () -> false;
-            Set<String> off = items(CompanionAbilities.answer(command));
-            h.assertTrue(on.remove("прикрываю тебя щитом от стрел") && on.equals(off), "The switch must remove only the cover phrase: " + off);
-        } finally {
-            CompanionWorkCommands.shieldCoverOn = before;
-        }
+        Set<String> on = items(CompanionAbilities.answer(command, WorkContext.defaults().withShieldCoverOn(() -> true)));
+        Set<String> off = items(CompanionAbilities.answer(command, WorkContext.defaults().withShieldCoverOn(() -> false)));
+        h.assertTrue(on.remove("прикрываю тебя щитом от стрел") && on.equals(off), "The switch must remove only the cover phrase: " + off);
         h.succeed();
     }
 

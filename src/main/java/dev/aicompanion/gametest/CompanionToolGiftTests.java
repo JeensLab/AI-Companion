@@ -4,7 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionLocalCommands;
-import dev.aicompanion.client.CompanionWorkCommands;
+import dev.aicompanion.client.WorkContext;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionToolGift;
@@ -636,19 +636,14 @@ public final class CompanionToolGiftTests {
     /** The words that mean «keep it», and those that do not; with no tool waiting none of them does. */
     @GameTest(template = "empty")
     public static void theWordsForKeepingAndForGiving(GameTestHelper h) {
-        var before = CompanionWorkCommands.giftOpen;
         List<String> keeping = List.of("держи, это тебе", "Олег, это тебе", "на, это тебе!", "это тебе", "это тебе подарок", "оставь себе",
                 "оставь её себе", "это подарок", "держи, оставь себе");
-        try {
-            CompanionWorkCommands.giftOpen = () -> true;
-            for (String said : keeping) h.assertTrue("companion keep_gift".equals(route(said)), said);
-            for (String said : List.of("держи", "это тебе?", "не оставляй себе", "это не тебе", "оставь себе пару досок", "что тебе оставить себе",
-                    "оставь меня", "это тебе не поможет")) h.assertTrue(!"companion keep_gift".equals(route(said)), said);
-            CompanionWorkCommands.giftOpen = () -> false;
-            for (String said : keeping) h.assertTrue(!"companion keep_gift".equals(route(said)), "With no gift: " + said);
-        } finally {
-            CompanionWorkCommands.giftOpen = before;
-        }
+        var open = WorkContext.defaults().withGiftOpen(() -> true);
+        var closed = WorkContext.defaults().withGiftOpen(() -> false);
+        for (String said : keeping) h.assertTrue("companion keep_gift".equals(route(said, open)), said);
+        for (String said : List.of("держи", "это тебе?", "не оставляй себе", "это не тебе", "оставь себе пару досок", "что тебе оставить себе",
+                "оставь меня", "это тебе не поможет")) h.assertTrue(!"companion keep_gift".equals(route(said, open)), said);
+        for (String said : keeping) h.assertTrue(!"companion keep_gift".equals(route(said, closed)), "With no gift: " + said);
         h.assertTrue(!CompanionLocalCommands.cancelsPlans("companion keep_gift"), "It drops the plans");
         h.assertTrue("companion work give_items 2 pickaxe".equals(route("дай две кирки")), "дай две кирки");
         for (String said : List.of("не давай кирку", "у тебя есть кирка?")) {
@@ -691,6 +686,10 @@ public final class CompanionToolGiftTests {
     }
 
     private static String route(String said) { return CompanionLocalCommands.route(said, "Олег", List.of(), false); }
+
+    private static String route(String said, WorkContext context) {
+        return CompanionLocalCommands.route(said, "Олег", List.of(), false, context);
+    }
 
     private static CompanionEntity setup(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.DIRT);

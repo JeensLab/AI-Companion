@@ -29,11 +29,13 @@ public final class CompanionPlanCodec {
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
             "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot");
     /** Flint is dug out of gravel, which drops it rarely: one step asks for at most this much. */
-    static final String FLINT = "minecraft:flint";
+    static final String FLINT = dev.aicompanion.entity.CompanionObtain.FLINT;
     static final int FLINT_STEP = 8;
     static final int FLINT_DEFAULT = 2;
     /** The items a gather_loose order may name: the loose blocks the server digs with a shovel, and the flint in gravel. */
     private static final Set<String> LOOSE_ITEMS = Set.of("minecraft:sand", "minecraft:red_sand", "minecraft:gravel", FLINT);
+    /** The slot values a plan may carry; an equipment slot is read by the actions that use one. */
+    private static final Set<String> SLOTS = Set.of("auto", "mainhand", "offhand", "head", "chest", "legs", "feet");
     /** The stone dug by name where it shows (CompanionPickable): obtain_item's, not gather_stone's, which digs any stone. */
     private static final Set<String> NAMED_STONE = Set.of("minecraft:granite", "minecraft:diorite", "minecraft:andesite", "minecraft:tuff", "minecraft:calcite",
             "minecraft:cobbled_deepslate");
@@ -343,7 +345,7 @@ public final class CompanionPlanCodec {
                 if ("survey_terrain".equals(type) && (count != 1 || !slot.equals("auto") || !dev.aicompanion.terrain.TerrainSurvey.TOPICS.contains(item))) throw invalid();
                 if (("recall_landmark".equals(type) || "guide_landmark".equals(type)) &&
                         (count != 1 || !slot.equals("auto") || !dev.aicompanion.terrain.LandmarkMemory.validQuery(item))) throw invalid();
-                if (!Set.of("auto", "mainhand", "offhand", "head", "chest", "legs", "feet").contains(slot)) throw invalid();
+                if (!SLOTS.contains(slot)) throw invalid();
                 // «…и отдай мне»: break_block carries it in the slot, the field the step has no other use for.
                 // ponytail: a boolean of PlannedAction when a second step wants one; until then the slot spares a record change in every constructor call.
                 if ("break_block".equals(type)) slot = step.has("give") && step.get("give").getAsBoolean() ? "give" : "auto";
@@ -461,8 +463,18 @@ public final class CompanionPlanCodec {
     /** These rules apply to both the decoded plan and the steps produced by the player's wording. */
     static void requireValidSteps(List<PlannedAction> steps) {
         if (steps.size() > MAX_STEPS) throw invalid();
+        requireValidSlots(steps);
         requireStandalone(steps);
         requirePortalLast(steps);
+    }
+
+    /** The internal grind markers are only a disenchant_item's own; no other step may carry them. */
+    private static void requireValidSlots(List<PlannedAction> steps) {
+        for (PlannedAction step : steps) {
+            if (dev.aicompanion.entity.CompanionGrinding.marker(step.slot()) && !dev.aicompanion.entity.CompanionGrinding.ACTION.equals(step.type())) throw invalid();
+            if (dev.aicompanion.entity.CompanionGrinding.ACTION.equals(step.type())
+                    && !dev.aicompanion.entity.CompanionGrinding.unsaid(step.slot()) && !SLOTS.contains(step.slot())) throw invalid();
+        }
     }
 
     /** A long goal, death conversation or boat order has its own execution path. */

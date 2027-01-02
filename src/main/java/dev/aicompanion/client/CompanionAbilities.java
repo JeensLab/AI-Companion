@@ -262,11 +262,27 @@ public final class CompanionAbilities {
                 foundationEnabled, chopHelpEnabled, buildWayEnabled, ironDoorsEnabled, cameraEnabled, true);
     }
 
+    /** The answer with the caller's world lookups: the shield-cover ability follows the same switch as the command router. */
+    public static String answer(String command, WorkContext context) {
+        return answer(command, RANDOM, true, true, true, true, true, true, true, true,
+                true, true, true, true, true, true, true, true, context);
+    }
+
     static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
                          boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
                          boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled,
                          boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled, boolean cameraEnabled,
                          boolean dangerSenseEnabled) {
+        return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
+                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
+                foundationEnabled, chopHelpEnabled, buildWayEnabled, ironDoorsEnabled, cameraEnabled, dangerSenseEnabled, WorkContext.defaults());
+    }
+
+    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
+                         boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
+                         boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled,
+                         boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled, boolean cameraEnabled,
+                         boolean dangerSenseEnabled, WorkContext context) {
         List<Ability> available = ALL.stream()
                 .filter(ability -> dreamsEnabled || !ability.actions().contains(dev.aicompanion.dream.Dreams.QUESTION))
                 .filter(ability -> cameraEnabled || !ability.actions().contains(CAMERA_ACTION))
@@ -301,7 +317,7 @@ public final class CompanionAbilities {
                 .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat"))
                 .filter(ability -> CompanionHaulCommands.on() || !ability.phrase().equals(CARRY_HOME_PHRASE))
                 .filter(ability -> CompanionMoveCommands.on() || !ability.phrase().equals(MOVE_PHRASE))
-                .filter(ability -> CompanionWorkCommands.shieldCoverOn.getAsBoolean() || !ability.phrase().equals(SHIELD_COVER_PHRASE))
+                .filter(ability -> context.shieldCoverOn().getAsBoolean() || !ability.phrase().equals(SHIELD_COVER_PHRASE))
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.BOW_DISTANCE.get() || !ability.phrase().equals(BOW_DISTANCE_PHRASE))
                 .filter(ability -> dangerSenseEnabled || !ability.phrase().equals(DANGER_PHRASE)).toList();
         List<Ability> shown = selection(available, count(command), random);

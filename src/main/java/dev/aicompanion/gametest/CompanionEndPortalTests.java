@@ -373,23 +373,22 @@ public final class CompanionEndPortalTests {
     public static void aBarePortalPhraseByTheEndsFramesOpensIt(GameTestHelper h) {
         ring(h, 1, false);
         var level = h.getLevel();
-        var previous = dev.aicompanion.client.CompanionWorkCommands.endFrameNear;
-        try {
-            // The player by the ring, beside it, a block above it and 30 blocks off: the client's look round him finds a frame.
-            for (BlockPos at : List.of(new BlockPos(X + 2, 1, Z - 1), new BlockPos(X - 3, 1, Z + 2), new BlockPos(X + 2, 2, Z + 2), new BlockPos(X + 30, 1, Z + 2))) {
-                BlockPos player = h.absolutePos(at);
-                dev.aicompanion.client.CompanionWorkCommands.endFrameNear = () -> dev.aicompanion.entity.CompanionEndPortal.frameNear(level, player);
-                for (String phrase : List.of("активируй портал", "Олег, открой портал", "зажги портал")) {
-                    String routed = CompanionLocalCommands.route(phrase, "Олег");
-                    h.assertTrue(routed != null && routed.contains("open_end_portal"), "«" + phrase + "» at " + at.toShortString() + " → " + routed);
-                }
+        // The player by the ring, beside it, a block above it and 30 blocks off: the client's look round him finds a frame.
+        for (BlockPos at : List.of(new BlockPos(X + 2, 1, Z - 1), new BlockPos(X - 3, 1, Z + 2), new BlockPos(X + 2, 2, Z + 2), new BlockPos(X + 30, 1, Z + 2))) {
+            BlockPos player = h.absolutePos(at);
+            var context = dev.aicompanion.client.WorkContext.defaults()
+                    .withEndFrameNear(() -> dev.aicompanion.entity.CompanionEndPortal.frameNear(level, player));
+            for (String phrase : List.of("активируй портал", "Олег, открой портал", "зажги портал")) {
+                String routed = CompanionLocalCommands.route(phrase, "Олег", context);
+                h.assertTrue(routed != null && routed.contains("open_end_portal"), "«" + phrase + "» at " + at.toShortString() + " → " + routed);
             }
-            // 20 blocks above the ring (it looks 16 up and down) no frame is near: the bare phrase is the model's, as by a frame of the Nether.
-            BlockPos far = h.absolutePos(new BlockPos(X + 2, 21, Z + 2));
-            dev.aicompanion.client.CompanionWorkCommands.endFrameNear = () -> dev.aicompanion.entity.CompanionEndPortal.frameNear(level, far);
-            String routed = CompanionLocalCommands.route("активируй портал", "Олег");
-            h.assertTrue(routed == null || !routed.contains("open_end_portal"), "Far from the frames → " + routed);
-        } finally { dev.aicompanion.client.CompanionWorkCommands.endFrameNear = previous; }
+        }
+        // 20 blocks above the ring (it looks 16 up and down) no frame is near: the bare phrase is the model's, as by a frame of the Nether.
+        BlockPos far = h.absolutePos(new BlockPos(X + 2, 21, Z + 2));
+        var farContext = dev.aicompanion.client.WorkContext.defaults()
+                .withEndFrameNear(() -> dev.aicompanion.entity.CompanionEndPortal.frameNear(level, far));
+        String routed = CompanionLocalCommands.route("активируй портал", "Олег", farContext);
+        h.assertTrue(routed == null || !routed.contains("open_end_portal"), "Far from the frames → " + routed);
         h.succeed();
     }
 

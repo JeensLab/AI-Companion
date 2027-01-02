@@ -134,12 +134,12 @@ final class CompanionBuildSites {
     }
 
     /** Stops the work and keeps the site, its chest and the memory of the walls for «Продолжить». */
-    static void pause(Site site) {
-        CompanionActionExecutor.stopBuild(site, false);
+    static void pause(Site site, CompanionActionExecutor actions) {
+        actions.stopBuild(site, false);
         CompanionGhostPlacement.onServer(player -> CompanionBuildPlans.pause(player, site), stopped -> ticks = 0);
     }
 
-    static void tick(Minecraft mc) {
+    static void tick(Minecraft mc, CompanionActionExecutor actions) {
         if (world != mc.level || mc.player == null) clear();
         if (mc.level == null || mc.player == null || mc.getSingleplayerServer() == null || checking || ticks-- > 0) return;
         world = mc.level;
@@ -150,7 +150,7 @@ final class CompanionBuildSites {
             checking = false;
             if (snapshot == null) return;
             Set<String> queued = new HashSet<>();
-            for (var task : CompanionActionExecutor.tasks()) {
+            for (var task : actions.tasks()) {
                 if (task.status() != CompanionTaskQueue.Status.RUNNING && task.status() != CompanionTaskQueue.Status.QUEUED
                         && task.status() != CompanionTaskQueue.Status.WAITING) continue;
                 for (var step : task.steps()) if ("build_house".equals(step.type())) queued.add(step.item());
@@ -275,7 +275,7 @@ final class CompanionBuildSites {
         return true;
     }
 
-    static void click(InputEvent.MouseButton.Pre event) {
+    static void click(InputEvent.MouseButton.Pre event, CompanionClientSession session) {
         if (event.getAction() == GLFW.GLFW_PRESS && event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT
                 && pointing() && pointed.chest != null && OpenRouterConfig.BUILD_SITE_CHEST.get()) {
             Site site = pointed.chest;
@@ -285,10 +285,10 @@ final class CompanionBuildSites {
         }
         if (Minecraft.getInstance().screen == null && event.getAction() == GLFW.GLFW_PRESS
                 && (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_LEFT || event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT)
-                && clickButton()) event.setCanceled(true);
+                && clickButton(session)) event.setCanceled(true);
     }
 
-    static boolean clickButton() {
+    static boolean clickButton(CompanionClientSession session) {
         if (!pointing() || pointed.button == null) return false;
         var placed = pointed.placed;
         var site = placed.site;
@@ -301,11 +301,11 @@ final class CompanionBuildSites {
         placed.confirmUntil = 0;
         placed.busyUntil = world.getGameTime() + 8;
         if (pointed.button == CompanionBuildBoard.Button.RESUME) {
-            CompanionChatScreen.resumeBuild(site.item(), true);
+            CompanionChatScreen.resumeBuild(site.item(), true, session);
         } else if (cancel) {
-            CompanionActionExecutor.stopBuild(site, true);
+            session.actions().stopBuild(site, true);
             remove(site);
-        } else pause(site);
+        } else pause(site, session.actions());
         ticks = 0;
         return true;
     }

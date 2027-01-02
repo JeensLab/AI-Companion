@@ -32,8 +32,6 @@ final class CompanionGiveOrder {
     /** Words that change nothing in the order. «Мой» is not one: it asks for the player's own thing. */
     private static final Pattern FILLER = Pattern.compile("(?U)\\b(?:мне|нам|под ноги|сюда|еще|уже|немного|чуть[- ]?чуть|штук[иу]?|(?:тво|сво)(?:й|ю|я|е|и)"
             + "|люб(?:ой|ую|ое|ые)|как(?:ой|ую|ое|ие)[- ]?нибудь|лишн\\p{L}*|запасн\\p{L}*)\\b");
-    private static final Pattern EVERY = Pattern.compile("(?U)\\b(?:все|всю|весь)\\b");
-    private static final Pattern NOUN = Pattern.compile("(?U)\\p{L}+(?:[ -]\\p{L}+)*");
     /** «Кинь снежком», «дай мечом»: what to throw or hit with, not what is asked for. A «шлем» only looks like it. */
     private static final Pattern WITH = Pattern.compile("(?U)\\b(?!шлем\\b)\\p{L}+(?:ом|ем|ами|ями)\\b|\\p{L}+(?:ой|ою|ью)$");
     /** A rod thrown to nobody in particular is cast, and an eye of ender shows the way to the stronghold. */
@@ -60,15 +58,15 @@ final class CompanionGiveOrder {
         if (!order.matches() || order.group(3) != null && !TO_PLAYER.matcher(value).find()) return null;
         String thing = order.group(1) != null ? order.group(1) : order.group(2) != null ? order.group(2) : order.group(3);
         String wanted = squeezed(FILLER.matcher(thing).replaceAll(" "));
-        boolean every = EVERY.matcher(wanted).find();
-        String rest = squeezed(EVERY.matcher(wanted).replaceAll(" "));
+        boolean every = CompanionOrderWords.EVERY.matcher(wanted).find();
+        String rest = squeezed(CompanionOrderWords.EVERY.matcher(wanted).replaceAll(" "));
         var said = CompanionNumbers.parse(rest);
         boolean counted = !said.rest().equals(rest);
         boolean many = said.count() == CompanionNumbers.AS_MANY || said.count() == CompanionNumbers.MORE;
         // A «0», a number over a stack, two numbers, «все пять»: the model's.
         if (said.count() == CompanionNumbers.UNCLEAR || counted && (every || !many && (said.count() < 1 || said.count() > MOST))) return null;
         String noun = CompanionCraftOrder.furnace(said.rest());
-        if (!NOUN.matcher(noun).matches() || CompanionCraftOrder.OTHER_SENSE.contains(noun)) return null;
+        if (!CompanionOrderWords.NOUN.matcher(noun).matches() || CompanionCraftOrder.OTHER_SENSE.contains(noun)) return null;
         String kind = CompanionGiftKind.named(noun);
         Item item = kind == null ? only(noun, names) : null;
         if (kind == null && item == null || thrownWith(noun, item, names)) return null;

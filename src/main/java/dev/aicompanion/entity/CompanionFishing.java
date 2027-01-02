@@ -44,7 +44,7 @@ public final class CompanionFishing {
     /** Until «стоп» is at most this long, as a walk by a heading is (CompanionCourse): the plan's step ends with what he caught. */
     public static final int LIMIT_SECONDS = 20 * 60;
     static final String NO_ROD = "Удочки нет: рыбачить нечем.";
-    static final String ROD = "minecraft:fishing_rod";
+    public static final String ROD = "minecraft:fishing_rod";
     /** Blocks above and below him water is looked for. */
     private static final int DEPTH = 12;
     /** Blocks out from the bank the bobber is cast at most, as a player's throw. */

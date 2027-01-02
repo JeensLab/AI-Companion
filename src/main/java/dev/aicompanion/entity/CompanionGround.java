@@ -19,7 +19,7 @@ public enum CompanionGround {
     RED_SAND("minecraft:red_sand", Blocks.RED_SAND, Items.RED_SAND, "красный песок", "красного песка"),
     GRAVEL("minecraft:gravel", Blocks.GRAVEL, Items.GRAVEL, "гравий", "гравия"),
     /** Flint falls out of gravel blocks at random: counted by the flint in the bag; gravel is dug, put down again and re-dug. */
-    FLINT("minecraft:flint", Blocks.GRAVEL, Items.FLINT, "кремень", "кремня");
+    FLINT(CompanionObtain.FLINT, Blocks.GRAVEL, Items.FLINT, "кремень", "кремня");
 
     /** How far up a loose column is followed. */
     private static final int COLUMN_DEPTH = 48;

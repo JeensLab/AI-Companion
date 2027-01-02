@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 final class CompanionWhereGoingClient {
     private CompanionWhereGoingClient() { }
 
-    static boolean answer(String action, String text, String trace) {
+    static boolean answer(String action, String text, String trace, CompanionClientSession session) {
         String asked = "companion " + CompanionWhereGoing.ACTION;
         // «Что ты делаешь?» is the same kind of question («… now»), answered from the same facts.
         String here = asked + " " + CompanionWhereGoing.HERE;
@@ -29,7 +29,7 @@ final class CompanionWhereGoingClient {
                 if (client.level != world) return;
                 // The server has no data for the question about the road: the model answers, nothing is made up.
                 if (CompanionRoad.ASK_MODEL.equals(result.message())) {
-                    CompanionChatScreen.askModel(text, trace, CompanionActionExecutor.askedNow(), CompanionChatScreen.deathTurn());
+                    CompanionChatScreen.askModel(text, trace, session.actions().askedNow(), CompanionChatScreen.deathTurn(), session);
                     return;
                 }
                 OpenRouterClient.recordLocalExchange(text, result.message());

@@ -2,6 +2,7 @@ package dev.aicompanion.client.settings;
 
 import com.google.gson.JsonObject;
 import dev.aicompanion.client.CompanionAmbientClient;
+import dev.aicompanion.client.CompanionClientSession;
 import dev.aicompanion.client.CompanionPreferences;
 import net.minecraft.Util;
 import net.minecraft.client.gui.components.Button;
@@ -25,9 +26,11 @@ final class CompanionAdvancedSettingsScreen extends CompanionMenuPage {
     private static final SystemToast.SystemToastId FILE_STATUS = new SystemToast.SystemToastId();
     private Button exportButton, importButton;
     private boolean choosing;
+    private final CompanionClientSession session;
 
-    CompanionAdvancedSettingsScreen(Screen parent) {
+    CompanionAdvancedSettingsScreen(Screen parent, CompanionClientSession session) {
         super(parent, CompanionStartCard.Mode.ADVANCED_SETTINGS.title);
+        this.session = session;
     }
 
     @Override protected void init() {
@@ -35,7 +38,7 @@ final class CompanionAdvancedSettingsScreen extends CompanionMenuPage {
         for (int i = 0; i < SECTIONS.size(); i++) {
             var section = SECTIONS.get(i);
             card(frame.cardsX(), frame.cardsTop() + i * frame.cardStep(), frame.cardsWidth(), frame.cardStep() - 4,
-                    section.title(), section.hint(), i, () -> minecraft.setScreen(CompanionSettingsPage.section(this, section)));
+                    section.title(), section.hint(), i, () -> minecraft.setScreen(CompanionSettingsPage.section(this, section, session)));
         }
         int h = OUTER_BUTTON_HEIGHT, y = frame.backY(), right = frame.x() + frame.width();
         String exportLabel = "Экспорт", importLabel = "Импорт";
@@ -101,7 +104,7 @@ final class CompanionAdvancedSettingsScreen extends CompanionMenuPage {
                 return;
             }
             CompanionAmbientClient.resetFishingInvitations();
-            CompanionPreferences.sync();
+            CompanionPreferences.sync(session);
             report("Настройки импортированы", file.path.getFileName().toString());
         };
         if (prepared.newServer() == null) {

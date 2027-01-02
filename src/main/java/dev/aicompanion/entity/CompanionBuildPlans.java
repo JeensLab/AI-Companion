@@ -320,7 +320,7 @@ public final class CompanionBuildPlans {
 
     public static boolean remove(ServerPlayer player, Site site) {
         var owner = CompanionEvents.getOwnedCompanion(player);
-        if (owner == null || !stop(player, site, "План отменён игроком.")) return false;
+        if (owner == null || !stop(player, site, dev.aicompanion.CompanionPlanText.CANCELLED)) return false;
         var saved = owner.work.buildPlans;
         owner.work.templateHouse.forgetSite(site);
         var plan = saved.detach(site);
