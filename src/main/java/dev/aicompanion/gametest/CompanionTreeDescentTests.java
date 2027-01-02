@@ -158,7 +158,7 @@ public final class CompanionTreeDescentTests {
         var order = CompanionEvents.executeAction(owner, "protect", "", 1);
         h.assertTrue(order.success() && c.isProtecting(), order.message());
         h.runAfterDelay(500, () -> {
-            h.assertTrue(c.isAlive() && c.getHealth() == health, "Took damage coming down");
+            h.assertTrue(c.isAlive() && c.getHealth() == health, "Took damage coming down: " + c.getHealth() + " of " + health + ", " + c.getLastDamageSource() + ", at " + h.relativePos(c.blockPosition()));
             h.assertTrue(h.relativePos(c.blockPosition()).getY() == FOOT.getY(), "Not guarding at the foot: " + c.watchDetail());
             for (int y = FOOT.getY(); y <= TRUNK.getY() + 1; y++) h.assertBlockPresent(Blocks.END_STONE, PLAYER.atY(y));
             h.succeed();
