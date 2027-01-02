@@ -131,15 +131,20 @@ final class CompanionAgendaTogether {
     /**
      * At the End's portal there is nothing left to get ready (game 02.01: the goal taken in the portal room sent him up from the open portal):
      * a frame in sight, and the portal open or eyes between the two for every empty one. Short of eyes the goal gets ready as ever.
-     * Looked for when the goal is taken, at «продолжай» and down in his mine between two steps, not every tick. True when that is news.
+     * Looked for when the goal is taken, at «продолжай» and down in his mine between two steps, not every tick. True when he is at the portal.
      */
     static boolean atPortal(Goal goal, CompanionEntity c) {
-        if (!goal.playbook().equals("defeat_ender_dragon") || goal.reached.contains(STRONGHOLD)) return false;
+        if (!goal.playbook().equals("defeat_ender_dragon")) return false;
         int empty = CompanionEndPortal.emptySeen(c);
         if (empty < 0 || CompanionFacts.of(c).ours(Items.ENDER_EYE) < empty) return false;
         framesCounted(c, empty);
+        // Nor once more for the bow from here by himself; «продолжай» to the words at the End's door is still his to take (again).
+        goal.bowTried.add(END);
         return true;
     }
+
+    /** {@link #atPortal} between two steps: only while the stronghold is news to the goal, and then the step is picked anew. */
+    static boolean foundAtPortal(Goal goal, CompanionEntity c) { return !goal.reached.contains(STRONGHOLD) && atPortal(goal, c); }
 
     /**
      * Before the way to the Nether a shield, once: up between his shots, it spares him a quarter to two fifths of what blazes take of him. One that does not come off
@@ -278,9 +283,11 @@ final class CompanionAgendaTogether {
 
     /** «Продолжай»: the put off is tried again, and at home what he makes alone is looked over, unless they stand at the End's portal already. */
     static void again(Goal goal, CompanionEntity c) {
+        // The words at the End's door offer to go for arrows; after «стой», a failed way up or another step nothing of the kind was offered.
+        boolean offered = goal.state == State.TOGETHER && END.equals(goal.announced);
         goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.bowLine = ""; goal.blazesSaid = 0; goal.bowTried.clear();
         if (c.level().dimension() != Level.OVERWORLD) return;
-        atPortal(goal, c);
+        if (!offered) atPortal(goal, c);
         // They set out by the player's own word too, with no step of the goal that said so (game 30.12: from the open portal up for cobblestone).
         if (goal.reached.contains(STRONGHOLD)) goal.reached.add(SET_OUT); else goal.reached.remove(SET_OUT);
     }
@@ -307,7 +314,7 @@ final class CompanionAgendaTogether {
         CompanionAgendaData data = CompanionAgendaData.get(c.getServer());
         Goal goal = data.active(c.getOwnerId());
         if (goal == null || !goal.playbook().equals("defeat_ender_dragon")) return;
-        goal.reached.removeIf(key -> key.startsWith(CompanionMilestones.FRAMES_LEFT) || key.equals(TWELVE));
+        goal.reached.removeIf(key -> key.startsWith(CompanionMilestones.FRAMES_LEFT) || key.equals(TWELVE) || key.equals(BOW_AGAIN));
         // By the ring: the stronghold is found, however they came to it.
         goal.reached.add(STRONGHOLD); goal.reached.add(SET_OUT);
         if (CompanionFacts.of(c).ours(Items.ENDER_EYE) >= empty) goal.reached.add("eyes");

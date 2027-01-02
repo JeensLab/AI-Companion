@@ -117,13 +117,22 @@ public final class CompanionEndPortal {
 
     /**
      * The frames still empty of the ring by him, 0 with its portal open; -1 unless he, or the player beside him, sees a frame of it:
-     * asked with no word of the player's, so nothing is learnt through stone.
+     * asked with no word of the player's, so nothing is learnt through stone. With the player away, 0 for an open portal in the player's
+     * sight: they have found it, and nothing is left to get ready.
      */
     static int emptySeen(CompanionEntity c) {
-        if (!(c.level() instanceof ServerLevel level) || level.dimension() != net.minecraft.world.level.Level.OVERWORLD || !frameNear(level, c.blockPosition())) return -1;
-        List<BlockPos> frames = ringNear(level, c.blockPosition());
+        if (!(c.level() instanceof ServerLevel level) || level.dimension() != net.minecraft.world.level.Level.OVERWORLD) return -1;
         var player = c.getOwnerPlayer();
-        if (frames.stream().noneMatch(frame -> seen(level, c, frame) || CompanionFacts.beside(player, c) && seen(level, player, frame))) return -1;
+        if (CompanionFacts.beside(player, c)) return emptyBy(level, c.blockPosition(), c, player);
+        int here = emptyBy(level, c.blockPosition(), c);
+        if (here >= 0 || player == null || !player.isAlive() || player.level() != level) return here;
+        return emptyBy(level, player.blockPosition(), player) == 0 ? 0 : -1;
+    }
+
+    private static int emptyBy(ServerLevel level, BlockPos from, net.minecraft.world.entity.Entity... viewers) {
+        if (!frameNear(level, from)) return -1;
+        List<BlockPos> frames = ringNear(level, from);
+        if (frames.stream().noneMatch(frame -> java.util.Arrays.stream(viewers).anyMatch(viewer -> seen(level, viewer, frame)))) return -1;
         if (frames.stream().anyMatch(frame -> Direction.Plane.HORIZONTAL.stream().anyMatch(side -> level.getBlockState(frame.relative(side)).is(Blocks.END_PORTAL))))
             return 0;
         return (int) frames.stream().map(level::getBlockState).filter(state -> state.is(Blocks.END_PORTAL_FRAME) && !state.getValue(EndPortalFrameBlock.HAS_EYE)).count();

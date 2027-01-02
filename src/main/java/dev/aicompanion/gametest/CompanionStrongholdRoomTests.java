@@ -137,6 +137,47 @@ public final class CompanionStrongholdRoomTests {
         });
     }
 
+    /**
+     * The game of 02.01 on the stuck world: the goal had come to the stronghold and set out, and a try for the bow's arrows was kept with it.
+     * The open portal two blocks up, three bows, not one arrow: «стоп», «победи дракона».
+     */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void aTryForArrowsKeptFromTheRoadDoesNotTakeHimFromThePortal(GameTestHelper h) {
+        var s = keptTry(h);
+        portal(h, true, 0, 3, 0);
+        s.start();
+        stays(h, s, "открыть портал и войти в Край");
+    }
+
+    /** The same game: the player is at the open portal and he is not by him. «Продолжай»: he comes to the player and does not go up. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void withThePlayerAtTheOpenPortalHeComesToHimAndNotUp(GameTestHelper h) {
+        var s = keptTry(h);
+        // The whole way to the player is under the roof, as in a stronghold.
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
+        for (int z = 0; z <= 20; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(7, y, z), Blocks.STONE);
+        portal(h, true, 14, 1, 17);
+        var far = h.absolutePos(new BlockPos(30, 1, 30));
+        s.p().teleportTo(h.getLevel(), far.getX() + .5, far.getY(), far.getZ() + .5, 0, 0);
+        h.assertTrue(s.c().distanceTo(s.p()) > 32, "The player is beside him");
+        int y = s.c().blockPosition().getY();
+        s.order("goal_resume");
+        h.onEachTick(() -> {
+            h.assertTrue(s.c().blockPosition().getY() < y + 2, "Off up to " + h.relativePos(s.c().blockPosition()) + ": " + s.told());
+            if (h.getTick() > 400 && s.c().distanceTo(s.p()) < 10) h.succeed();
+        });
+    }
+
+    /** Down in his mine, stopped, with what the stuck world kept of the goal. */
+    private static CompanionDragonGoalTests.Scene keptTry(GameTestHelper h) {
+        var s = deep(h);
+        for (int slot : new int[]{8, 12, 20}) s.c().setItem(slot, ItemStack.EMPTY);
+        s.start();
+        s.order("stop");
+        for (String kept : new String[]{"set_out", "trip:stronghold", "bow_again", "eyes"}) s.restore(kept);
+        return s;
+    }
+
     /** Neither climbs nor mines: for ten seconds no higher than a hop beside the player, and at the end he waits at the step of {@code mark}. */
     private static void stays(GameTestHelper h, CompanionDragonGoalTests.Scene s, String mark) {
         int y = s.c().blockPosition().getY();
@@ -165,11 +206,16 @@ public final class CompanionStrongholdRoomTests {
     }
 
     /** The ring of the End's twelve frames east of him, its portal open or not. */
-    private static void portal(GameTestHelper h, boolean open) {
+    private static void portal(GameTestHelper h, boolean open) { portal(h, open, 0, 1, 0); }
+
+    /** Moved east and south by so much, its frames at height {@code y} on stone. */
+    private static void portal(GameTestHelper h, boolean open, int east, int y, int south) {
         for (int i = -1; i <= 1; i++) {
-            h.setBlock(new BlockPos(9, 1, 8 + i), Blocks.END_PORTAL_FRAME); h.setBlock(new BlockPos(13, 1, 8 + i), Blocks.END_PORTAL_FRAME);
-            h.setBlock(new BlockPos(11 + i, 1, 6), Blocks.END_PORTAL_FRAME); h.setBlock(new BlockPos(11 + i, 1, 10), Blocks.END_PORTAL_FRAME);
-            if (open) for (int x = 10; x <= 12; x++) h.setBlock(new BlockPos(x, 1, 8 + i), Blocks.END_PORTAL);
+            for (BlockPos frame : new BlockPos[]{new BlockPos(9, y, 8 + i), new BlockPos(13, y, 8 + i), new BlockPos(11 + i, y, 6), new BlockPos(11 + i, y, 10)}) {
+                for (int below = 1; below < y; below++) h.setBlock(frame.offset(east, below - y, south), Blocks.STONE_BRICKS);
+                h.setBlock(frame.offset(east, 0, south), Blocks.END_PORTAL_FRAME);
+            }
+            if (open) for (int x = 10; x <= 12; x++) h.setBlock(new BlockPos(x + east, y, 8 + i + south), Blocks.END_PORTAL);
         }
     }
 }
