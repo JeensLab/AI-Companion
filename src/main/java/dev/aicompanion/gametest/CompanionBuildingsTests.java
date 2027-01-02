@@ -348,6 +348,24 @@ public final class CompanionBuildingsTests {
         });
     }
 
+    /** The same of a 2x2 tree: its last four logs hang side by side. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void theHangingTopOfAWideVillageTreeIsTaken(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        var leaf = Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1);
+        for (int x = 20; x <= 21; x++) for (int z = 16; z <= 17; z++) {
+            h.setBlock(new BlockPos(x, 3, z), Blocks.OAK_LOG);
+            h.setBlock(new BlockPos(x, 4, z), leaf);
+        }
+        village(h, new BlockPos(8, 1, 8), new BlockPos(25, 6, 25));
+        CompanionEntity c = spawn(h);
+        c.startWork("gather_block", "minecraft:oak_log", 4);
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still gathering: " + c.getLastTaskResult());
+            h.assertTrue(count(h, Blocks.OAK_LOG) == 0 && carried(c, Items.OAK_LOG) == 4, "The top stays in the air: " + c.getLastTaskResult());
+        });
+    }
+
     /** A house as the plains build it: log posts at the corners, cobblestone and plank walls between them, no crown near. */
     private static void house(GameTestHelper h, int west, int north) {
         for (int x = 0; x <= 4; x++) for (int z = 0; z <= 4; z++) for (int y = 1; y <= 3; y++) {

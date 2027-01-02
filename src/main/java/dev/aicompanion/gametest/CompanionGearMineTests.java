@@ -24,10 +24,12 @@ import static dev.aicompanion.gametest.CompanionDiamondGoalTests.*;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionGearMineTests {
-    private static final int TIMEOUT = 24000, SHORT = 3000, ROCK_DEPTH = GROUND - 6;
+    private static final String EMPTY = "Пусто. Алмазов 0, нужно 3, копаю дальше.";
+    private static final int FEW_CELLS = 6, TIMEOUT = 24000, SHORT = 3000, ROCK_DEPTH = GROUND - 6;
 
     private CompanionGearMineTests() { }
 
+    @AfterBatch(batch = "gear_mine_empty") public static void afterEmpty(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine") public static void afterMine(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_shut") public static void afterShut(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_death") public static void afterDeath(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -75,6 +77,41 @@ public final class CompanionGearMineTests {
                 phase[0] = 1;
             }
             if (phase[0] == 1 && count(c, Items.DIAMOND_PICKAXE) == 1) h.succeed();
+        });
+    }
+
+    /** The trips for diamonds that dig and bring none are told with the count, once: another one with the same count says nothing new. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_empty", timeoutTicks = TIMEOUT)
+    public static void anEmptyTripIsToldOnceWithTheCount(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = miner(h, new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.IRON_INGOT, 4));
+        Rig r = bind(h, c, 3);
+        gear(h, r);
+        // The pickaxes are taken from him a few cells into each of two trips, so the trip ends with nothing, and given back for the next.
+        int[] trips = {0}, dug = {0}, told = {0}, serial = {0}, after = {0};
+        java.util.List<ItemStack> taken = new java.util.ArrayList<>();
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time, trips " + trips[0] + " told " + told[0] + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            if (c.autonomyLineSerial() != serial[0]) {
+                serial[0] = c.autonomyLineSerial();
+                if (EMPTY.equals(c.autonomyLine())) told[0]++;
+            }
+            h.assertTrue(told[0] <= 1, "Told again");
+            boolean busy = c.isWorking() || c.isGatheringTask();
+            if (taken.isEmpty() && busy && c.mineSite().openedTotal() > dug[0] + FEW_CELLS) {
+                for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND})
+                    if (c.getItemBySlot(slot).is(Items.IRON_PICKAXE) || c.getItemBySlot(slot).is(Items.STONE_PICKAXE)) { taken.add(c.getItemBySlot(slot)); c.setItemSlot(slot, ItemStack.EMPTY); }
+                for (int i = 0; i < c.getContainerSize(); i++)
+                    if (c.getItem(i).is(Items.IRON_PICKAXE) || c.getItem(i).is(Items.STONE_PICKAXE)) { taken.add(c.getItem(i)); c.setItem(i, ItemStack.EMPTY); }
+            } else if (!taken.isEmpty() && !busy) {
+                for (ItemStack stack : taken)
+                    for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).isEmpty()) { c.setItem(i, stack); break; }
+                taken.clear();
+                dug[0] = c.mineSite().openedTotal();
+                trips[0]++;
+            }
+            // The agenda judges a trip within a second of its end.
+            if (trips[0] >= 2 && ++after[0] > 100) { h.assertTrue(told[0] == 1, "Not told: " + c.autonomyLine()); h.succeed(); }
         });
     }
 

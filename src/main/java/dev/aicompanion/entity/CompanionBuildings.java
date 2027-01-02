@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.ArrayDeque;
 import java.util.Collection;
@@ -187,15 +188,16 @@ final class CompanionBuildings {
     }
 
     /**
-     * A single log with a living crown and nothing to stand on is the last of a tree being felled. Else only logs more than one
-     * block high with a living crown at their top are a tree. A leaf fallen against a meeting point's ring or a
-     * bench does not make one of it; a natural log lying in a village is left too, no loss.
+     * Logs of one level, no wider than a 2x2 trunk, with a living crown and nothing under any of them are the last of a tree
+     * being felled. Else only logs more than one block high with a living crown at their top are a tree. A leaf fallen against
+     * a meeting point's ring or a bench does not make one of it; a natural log lying in a village is left too, no loss.
      */
     private static boolean crownOnTop(ServerLevel level, Set<BlockPos> logs) {
-        int low = Integer.MAX_VALUE, high = Integer.MIN_VALUE;
-        for (BlockPos log : logs) { low = Math.min(low, log.getY()); high = Math.max(high, log.getY()); }
-        boolean hanging = logs.size() == 1 && unsupported(level, logs.iterator().next().below());
-        for (BlockPos log : logs) if ((hanging || high > low && log.getY() == high) && crownBeside(level, log)) return true;
+        var box = BoundingBox.encapsulatingPositions(logs).orElse(null);
+        if (box == null) return false;
+        boolean flat = box.getYSpan() == 1;
+        boolean hanging = flat && box.getXSpan() <= 2 && box.getZSpan() <= 2 && logs.stream().allMatch(log -> unsupported(level, log.below()));
+        for (BlockPos log : logs) if ((hanging || !flat && log.getY() == box.maxY()) && crownBeside(level, log)) return true;
         return false;
     }
 

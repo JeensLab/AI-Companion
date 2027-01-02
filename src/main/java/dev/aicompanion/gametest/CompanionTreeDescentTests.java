@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionPlayerBuilds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -140,9 +141,100 @@ public final class CompanionTreeDescentTests {
         });
     }
 
+    /** Issue #260: told to guard with the player on another column, higher: down to the foot, and no column up again from the dirt. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void guardOrderBringsHimDownWhenThePlayerIsOutOfReach(GameTestHelper h) { guardsAtTheFoot(h, 0); }
+
+    /** The same with three blocks in the bag: enough for the height, not for the bridge across from the top. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void guardOrderBringsHimDownWithTooFewBlocksForTheBridge(GameTestHelper h) { guardsAtTheFoot(h, 3); }
+
+    /** He stays at the foot, and the player's own column of end stone is not dug for steps. */
+    private static void guardsAtTheFoot(GameTestHelper h, int blocks) {
+        CompanionEntity c = onPillars(h, true);
+        if (blocks > 0) c.setItem(2, new ItemStack(Items.COBBLESTONE, blocks));
+        float health = c.getHealth();
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var order = CompanionEvents.executeAction(owner, "protect", "", 1);
+        h.assertTrue(order.success() && c.isProtecting(), order.message());
+        h.runAfterDelay(500, () -> {
+            h.assertTrue(c.isAlive() && c.getHealth() == health, "Took damage coming down: " + c.getHealth() + " of " + health + ", " + c.getLastDamageSource() + ", at " + h.relativePos(c.blockPosition()));
+            h.assertTrue(h.relativePos(c.blockPosition()).getY() == FOOT.getY(), "Not guarding at the foot: " + c.watchDetail());
+            for (int y = FOOT.getY(); y <= TRUNK.getY() + 1; y++) h.assertBlockPresent(Blocks.END_STONE, PLAYER.atY(y));
+            h.succeed();
+        });
+    }
+
+    /** The same order, but he is wounded and a husk stands at the foot: he stays on top, as he did before. */
+    @GameTest(template = "tall_tree", timeoutTicks = 260)
+    public static void aWoundedGuardDoesNotComeDownToTheFoeAtTheFoot(GameTestHelper h) {
+        CompanionEntity c = onPillars(h, true);
+        c.setHealth(4);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var husk = h.spawn(EntityType.HUSK, FOOT.east(2));
+        husk.setNoAi(true);
+        husk.setTarget(owner);
+        var order = CompanionEvents.executeAction(owner, "protect", "", 1);
+        h.assertTrue(order.success() && c.isProtecting(), order.message());
+        h.runAfterDelay(200, () -> {
+            h.assertTrue(c.getY() == h.absolutePos(TRUNK.above()).getY(), "Went down wounded to the husk: " + c.watchDetail());
+            h.assertBlockPresent(Blocks.DIRT, TRUNK);
+            h.succeed();
+        });
+    }
+
+    /** The player far higher, more than one rescue climbs, and blocks enough for it: up to him, not down. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aGuardWithBlocksForTheClimbGoesUpNotDown(GameTestHelper h) {
+        CompanionEntity c = onPillars(h, true);
+        CompanionSingleRouteTests.box(h, 4, 17, 4, 27, 30, 27, Blocks.AIR);
+        for (int y = TRUNK.getY() + 2; y <= TRUNK.getY() + 12; y++) h.setBlock(PLAYER.atY(y), Blocks.END_STONE);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var higher = h.absolutePos(PLAYER.atY(TRUNK.getY() + 13)).getBottomCenter();
+        owner.teleportTo(higher.x, higher.y, higher.z);
+        c.setItem(2, new ItemStack(Items.COBBLESTONE, 64));
+        double top = c.getY();
+        var order = CompanionEvents.executeAction(owner, "protect", "", 1);
+        h.assertTrue(order.success() && c.isProtecting(), order.message());
+        h.onEachTick(() -> h.assertTrue(c.getY() > top - .5, "Went down with the blocks to go up: " + c.watchDetail()));
+        h.succeedWhen(() -> h.assertTrue(c.getY() >= top + 10, "Not past the first eight blocks: " + (c.getY() - top) + " | " + c.watchDetail()));
+    }
+
+    /** Told to stay, he stays on his column, however far out of reach the player is. */
+    @GameTest(template = "tall_tree", timeoutTicks = 260)
+    public static void toldToStayHeKeepsHisColumnWithThePlayerOutOfReach(GameTestHelper h) {
+        CompanionEntity c = onPillars(h, true);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var order = CompanionEvents.executeAction(owner, "wait", "", 1);
+        h.assertTrue(order.success(), order.message());
+        h.runAfterDelay(200, () -> {
+            h.assertTrue(c.getY() == h.absolutePos(TRUNK.above()).getY(), "Left the column told to stay");
+            h.assertBlockPresent(Blocks.DIRT, TRUNK);
+            h.succeed();
+        });
+    }
+
+    /** The player on a column of one block, twelve up, and he with the blocks for one beside it: he comes up by the player and does not fall off at the top. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void upBesideThePlayersColumnHeDoesNotFallOff(GameTestHelper h) {
+        CompanionEntity c = onPillars(h, true);
+        for (int y = FOOT.getY(); y <= TRUNK.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.AIR);
+        var foot = h.absolutePos(PLAYER.east()).getBottomCenter();
+        c.moveTo(foot.x, foot.y, foot.z);
+        c.setItem(2, new ItemStack(Items.DIRT, 14));
+        float health = c.getHealth();
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        h.onEachTick(() -> h.assertTrue(c.getHealth() >= health, "Fell: " + c.getHealth() + " at " + h.relativeVec(c.position()) + ", dirt " + CompanionSingleRouteTests.count(c, Items.DIRT)));
+        h.succeedWhen(() -> {
+            h.assertTrue(c.getY() > owner.getY() - 1.5 && c.onGround(), "Not up by the player: " + h.relativeVec(c.position()) + " | " + c.watchDetail());
+            h.assertTrue(h.getTick() > 400, "Not yet");
+        });
+    }
+
     private record GuardScene(CompanionEntity companion, EnderMan enderman) {}
 
-    private static GuardScene guardOnPillars(GameTestHelper h, boolean columnDescent) {
+    /** His dirt column, and the player two blocks over its top on an end stone one. */
+    private static CompanionEntity onPillars(GameTestHelper h, boolean columnDescent) {
         CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 16, 27, Blocks.AIR);
         CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.END_STONE);
         for (int y = FOOT.getY(); y <= TRUNK.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.DIRT);
@@ -151,10 +243,18 @@ public final class CompanionTreeDescentTests {
         var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         owner.setGameMode(GameType.SURVIVAL);
         var upper = h.absolutePos(PLAYER.atY(TRUNK.getY() + 2)).getBottomCenter();
+        for (int y = FOOT.getY(); y <= TRUNK.getY() + 1; y++)
+            CompanionPlayerBuilds.get(h.getLevel().getServer()).record(owner.getUUID(), h.getLevel(), h.absolutePos(PLAYER.atY(y)), Blocks.END_STONE.defaultBlockState());
         owner.teleportTo(upper.x, upper.y, upper.z);
         c.setColumnDescent(columnDescent);
         c.setItem(0, new ItemStack(Items.IRON_SWORD));
         c.setItem(1, new ItemStack(Items.IRON_SHOVEL));
+        return c;
+    }
+
+    private static GuardScene guardOnPillars(GameTestHelper h, boolean columnDescent) {
+        CompanionEntity c = onPillars(h, columnDescent);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         var enderman = h.spawn(EntityType.ENDERMAN, PLAYER.east(2).south(8));
         enderman.setNoAi(true);
         enderman.setTarget(owner);
