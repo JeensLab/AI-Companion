@@ -79,6 +79,8 @@ final class CompanionPortalClimb {
     /** Two cells before the portal's plane where he can stand there, not one: a bridge laid to the very next cell carried him on into the portal. */
     private BlockPos before(ServerLevel level, BlockPos portal) {
         var c = course.w.owner;
+        // A floor of a fortress (CompanionFortressFoot) is gone up to itself.
+        if (!level.getBlockState(portal).is(net.minecraft.world.level.block.Blocks.NETHER_PORTAL)) return portal;
         BlockPos next = c.portals.entry(level, portal), out = next.offset(next.getX() - portal.getX(), 0, next.getZ() - portal.getZ());
         return CompanionMiningNavigation.standable(c, out) ? out : next;
     }
