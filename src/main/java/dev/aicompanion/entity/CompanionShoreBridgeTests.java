@@ -300,7 +300,7 @@ public final class CompanionShoreBridgeTests {
         // At the edge nearest the island, as he waited in the game.
         BlockPos edge = h.absolutePos(new BlockPos(5, FLOOR, 22));
         c.teleportTo(edge.getX() + .5, edge.getY(), edge.getZ() + .5);
-        c.recovery.leftColumn(c.blockPosition());
+        c.recovery.leftColumn(c.blockPosition(), null);
         return c;
     }
 
