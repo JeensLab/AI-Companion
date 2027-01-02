@@ -116,6 +116,62 @@ public final class CompanionAfloatTests {
         });
     }
 
+    /** Ticket 328: out in the sea, the shore beyond both the bench's reach and four blocks, a craft ordered was refused where he swam. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void farFromTheShoreHeSwimsOutAndMakesTheLadder(GameTestHelper h) {
+        CompanionEntity companion = swimmingFarOut(h);
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(count(companion, Items.LADDER) == 3, companion.getLastTaskResult());
+        });
+    }
+
+    /** The same for a craft the work prepares itself (the pickaxe), which walks ashore but looked no farther than four blocks. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void farFromTheShoreHeSwimsOutAndMakesThePickaxe(GameTestHelper h) {
+        CompanionEntity companion = pond(h, 4);
+        companion.setItem(0, new ItemStack(Items.SPRUCE_PLANKS, 4));
+        companion.setItem(1, new ItemStack(Items.SPRUCE_LOG, 5));
+        h.runAfterDelay(5, () -> h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "craft_item", "minecraft:wooden_pickaxe", 1).success(), "Craft order refused"));
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(count(companion, Items.WOODEN_PICKAXE) == 1, companion.getLastTaskResult());
+        });
+    }
+
+    /** No way out of the water (walls round the pond): the refusal stays, with nothing spent. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void withNoShoreInReachTheBenchIsStillRefused(GameTestHelper h) {
+        CompanionEntity companion = swimmingFarOut(h);
+        for (int x = 21; x <= 31; x++) for (int z = 21; z <= 31; z++) if (x == 21 || x == 31 || z == 21 || z == 31)
+            for (int y = DEPTH + 1; y <= DEPTH + 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 40 && !companion.isGatheringTask() && !companion.isWorking(), "Work still active: " + companion.getLastTaskResult());
+            h.assertTrue(!companion.didLastTaskSucceed() && companion.getLastTaskResult().contains("безопасное место для верстака"), companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.OAK_PLANKS) == 4 && count(companion, Items.STICK) == 7, "Materials spent");
+        });
+    }
+
+    /** «Стоп» on the way to the shore ends the craft: no bench and no ladder later. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void stopOnTheWayToTheShoreEndsTheCraft(GameTestHelper h) {
+        CompanionEntity companion = swimmingFarOut(h);
+        h.runAfterDelay(12, companion::stopGatheringForPlayer);
+        h.runAfterDelay(300, () -> {
+            h.assertTrue(!companion.isWorking() && count(companion, Items.LADDER) == 0 && count(companion, Items.OAK_PLANKS) == 4, companion.getLastTaskResult());
+            h.succeed();
+        });
+    }
+
+    /** In the middle of a pond five blocks from each shore, ordered a ladder with sticks and planks for the bench in the bag. */
+    private static CompanionEntity swimmingFarOut(GameTestHelper h) {
+        CompanionEntity companion = pond(h, 4);
+        companion.setItem(0, new ItemStack(Items.STICK, 7));
+        companion.setItem(1, new ItemStack(Items.OAK_PLANKS, 4));
+        h.runAfterDelay(5, () -> h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "craft_item", "minecraft:ladder", 1).success(), "Craft order refused"));
+        return companion;
+    }
+
     private static CompanionEntity pond(GameTestHelper h) { return pond(h, 2); }
 
     /** Stone to {@link #DEPTH} with a pond of {@code half} blocks each way round 26, 26; he floats in the middle, the owner stands on the bank. */
