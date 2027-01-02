@@ -75,6 +75,8 @@ final class CompanionCrystalBlow {
     private static final int PICKAXE_STONE = 3, DIG_ROUND = 3;
     private static final double DIG_REACH = 4;
     private static final int CRAFT_AGAIN = 20 * 5;
+    /** The longest he waits on the way out of a hole (CompanionRecovery starts after some seconds of standing), and how often before a block is laid. */
+    private static final int OUT_LONGEST = 20 * 30, OUTS = 3;
 
     private final CompanionEntity c;
     private final CompanionBlockBreaking breaking;
@@ -93,6 +95,8 @@ final class CompanionCrystalBlow {
     /** A pickaxe did not come of the bag (no cell for the bench): not tried again before this tick. */
     private int noCraftUntil;
     private int worked, rise, waitsSince = -1;
+    /** Since when he is on the way out of a hole (-1: he is not), the rescue count then, and the times at it. */
+    private int outSince = -1, outRun, outs;
     private boolean raising, forWantOfArrows, toldAway, toldClimb;
     private final Map<UUID, Integer> tries = new HashMap<>();
     /** Columns he could not so much as begin, by where he stood then: no try at the crystal, and tried again from elsewhere. */
@@ -152,7 +156,7 @@ final class CompanionCrystalBlow {
 
     /** The same however long it takes: he goes on trying. His bucket's water still to be scooped up is no bucket he lacks. */
     boolean hopes(ServerLevel level, List<EndCrystal> open) {
-        return allowed() && (c.waterBucket.hasPools() || noWay.values().stream().anyMatch(this::fresh) || open.stream().anyMatch(one -> {
+        return allowed() && (c.waterBucket.hasPools() || shutOut() || open.stream().anyMatch(one -> {
             Foot foot = column(level, one);
             return ready(level, one, foot) && (!sound(level, foot) || dragonBy(level, foot.at(), DRAGON_FAR));
         }));
@@ -183,7 +187,7 @@ final class CompanionCrystalBlow {
         if (foot.rise() <= carried() && !bars) return true;
         if (!pickaxe && !canMakePickaxe(level)) return false;
         int missing = foot.rise() - (pickaxe ? carried() : blocks() - PICKAXE_STONE);
-        return missing <= 0 || (digs() || canMakePickaxe(level)) && room() && stonesBy(level, foot.at()) >= missing;
+        return missing <= 0 || (digs() || canMakePickaxe(level)) && room() && stonesBy(level, foot) >= missing;
     }
 
     /** A pickaxe of his own for the End's stone, in his hand or not: one he carries for the player is none. */
@@ -232,8 +236,8 @@ final class CompanionCrystalBlow {
     }
 
     /**
-     * Whether he may dig this block for a column at {@code column}: the End's stone, seen and within reach, the top of the ground with
-     * nothing on it and more under it, nobody standing there, not under his own feet, and no player's.
+     * Whether he may dig this block for a column: the End's stone, seen and within reach, the top of the ground with nothing on it
+     * and more under it, nobody standing there, not under his own feet, and no player's.
      */
     private boolean diggable(ServerLevel level, BlockPos at, Predicate<BlockPos> theirs) {
         BlockPos feet = c.blockPosition();
@@ -261,8 +265,14 @@ final class CompanionCrystalBlow {
         return around;
     }
 
-    /** As many of those as a column at {@code column} leaves him: not the ones by its foot. */
-    private int stonesBy(ServerLevel level, BlockPos column) { return (int) stones(level).stream().filter(at -> !byFoot(at, column)).count(); }
+    /**
+     * For a column to {@code top}, {@code rise} blocks high: not by its foot, and not under the ground it stands on. Each layer dug is a
+     * new «top» round him, and with no floor to it he dug himself a pit twelve deep (the live End, 02.01).
+     */
+    private static boolean forColumn(BlockPos at, BlockPos top, int rise) { return !byFoot(at, top) && at.getY() >= top.getY() - rise - 1; }
+
+    /** As many of the stones round him as that column leaves him. */
+    private int stonesBy(ServerLevel level, Foot foot) { return (int) stones(level).stream().filter(at -> forColumn(at, foot.at(), foot.rise())).count(); }
 
     /** One more block of the End's stone for the column, its drop picked up like any harvest. False when there is none to dig or to keep. */
     private boolean gather(ServerLevel level) {
@@ -274,7 +284,7 @@ final class CompanionCrystalBlow {
         // Asked of the chosen one before every blow: he or the player may have stepped onto it. Another is looked for only then.
         if (quarry == null || !diggable(level, quarry, CompanionPlayerBuilds.get(level.getServer()).anyonesPlaced(level))) {
             lookedAt = -1;
-            quarry = stones(level).stream().filter(at -> !byFoot(at, cell))
+            quarry = stones(level).stream().filter(at -> forColumn(at, cell, rise))
                     .min(Comparator.comparingDouble(at -> c.distanceToSqr(Vec3.atCenterOf(at)))).orElse(null);
             breaking.reset();
             if (quarry == null) return false;
@@ -312,7 +322,7 @@ final class CompanionCrystalBlow {
                 ? "А дашь ведро воды — залезу и на высокие: сорвусь, так на воду." : "";
         boolean pickaxe = CompanionPillarPlan.hasPickaxe(c.temporaryPillar);
         // The stone is by him and the pickaxe at hand: only the room for it is lacking.
-        if (!room() && (digs() || canMakePickaxe(level)) && stonesBy(level, lowest.at()) > 0) return "Сумка полна — камень Края на столб положить некуда. Освободи место, накопаю и залезу.";
+        if (!room() && (digs() || canMakePickaxe(level)) && stonesBy(level, lowest) > 0) return "Сумка полна — камень Края на столб положить некуда. Освободи место, накопаю и залезу.";
         // With no pickaxe only dirt counts as carried: the stone in his bag is enough the moment he has one.
         int missing = least - (pickaxe ? carried() : blocks());
         if (missing <= 0) return "А дашь кирку — залезу и разобью вплотную.";
@@ -439,11 +449,17 @@ final class CompanionCrystalBlow {
             }
         }
         BlockPos foot = cell.below(rise);
+        if (outSince >= 0) {
+            // Till the rescue has had its turn, or he is up.
+            if (c.recovery.begun() == outRun && c.tickCount - outSince < OUT_LONGEST && below(foot)) { climbOut(foot); return false; }
+            outSince = -1;
+        }
         if (!raising && !c.blockPosition().closerThan(foot, BESIDE)) {
             CompanionTravel.Step step = c.work.route.legs(foot, BESIDE - 2);
             if (step == CompanionTravel.Step.WALKING) return false;
             c.travel().reset();
             if (step != CompanionTravel.Step.NEAR) {
+                if (climbOut(foot)) return false;
                 // Nor to another column of this crystal's.
                 for (BlockPos other : BlockPos.betweenClosed(cell.offset(-2 * AROUND, 0, -2 * AROUND), cell.offset(2 * AROUND, 0, 2 * AROUND))) noWay.put(other.immutable(), new From(c.blockPosition(), c.tickCount));
                 event("end_crystal_by_hand_no_way", "legs");
@@ -451,9 +467,9 @@ final class CompanionCrystalBlow {
                 return false;
             }
         }
-        waitsSince = -1;
         if (!raising && rise > carried()) {
-            if (!gather(level)) {
+            if (gather(level)) waitsSince = -1;
+            else {
                 // A full bag is no fault of the place.
                 if (room()) noWay.put(cell, new From(c.blockPosition(), c.tickCount));
                 event("end_crystal_by_hand_no_way", "blocks");
@@ -469,12 +485,18 @@ final class CompanionCrystalBlow {
         if (outcome == CompanionPillar.Outcome.FAILED) {
             // No block laid: no way to its foot from here. Another cell, or the same from another place.
             if (c.temporaryPillar.supportCount() == 0) {
+                if (below(foot)) {
+                    raising = false;
+                    if (climbOut(foot)) return false;
+                }
                 noWay.put(cell, new From(c.blockPosition(), c.tickCount));
                 event("end_crystal_by_hand_no_way", c.temporaryPillar.failureReason());
                 release();
             } else failed(c.temporaryPillar.failureReason());
             return false;
         }
+        // A block up, or at the top: the way was there after all, and the waiting for one is over.
+        if (c.temporaryPillar.supportCount() > 0 || outcome == CompanionPillar.Outcome.READY) { waitsSince = -1; outs = 0; }
         if (outcome != CompanionPillar.Outcome.READY) return false;
         c.getNavigation().stop();
         if (!stand.equals(cell) && !steppedIn(level)) return false;
@@ -498,6 +520,30 @@ final class CompanionCrystalBlow {
         c.doHurtTarget(crystal);
         release();
         return true;
+    }
+
+    /** Lower than a step under the ground his column stands on. */
+    private boolean below(BlockPos foot) { return c.blockPosition().getY() < foot.getY() - 1; }
+
+    /**
+     * No way to the column from down in a hole, with blocks in the bag: out first, by the rescue any walk of his has (a block under
+     * his feet, a step cut), which takes a way he means and stands for. False: not in a hole, or he has tried enough.
+     */
+    private boolean climbOut(BlockPos foot) {
+        if (outSince < 0) {
+            if (outs >= OUTS || !below(foot) || c.recovery.blocksCarried() == 0) return false;
+            outs++;
+            outSince = c.tickCount;
+            outRun = c.recovery.begun();
+            event("end_crystal_by_hand_climbs_out", "");
+        }
+        c.getNavigation().stop();
+        return true;
+    }
+
+    /** Where he means to get while he waits in a hole ({@link #climbOut}), for the rescue of a walk (CompanionEntity.recoveryDestination); null otherwise. */
+    BlockPos wayOutTo() {
+        return outSince >= 0 && allowed() && c.tickCount - outSince < OUT_LONGEST ? cell.below(rise) : null;
     }
 
     /**
@@ -549,6 +595,7 @@ final class CompanionCrystalBlow {
         crystal = null;
         quarry = null;
         c.travel().reset();
+        outSince = -1;
         if (breaking.busy()) { breaking.reset(); c.putToolAway(); }
         c.temporaryPillar.aside = aside;
         aside = false;
@@ -556,11 +603,23 @@ final class CompanionCrystalBlow {
         raising = false;
     }
 
+    /** The fight's look leaves the work: into the journal with why (the live End, 02.01: a column came down with no line of it). */
+    void drop() {
+        if (crystal != null) event("end_crystal_by_hand_dropped", !crystal.isAlive() ? "crystal_gone" : !allowed() ? "not_allowed"
+                // As after /data on him, which loads him anew.
+                : c.temporaryPillar.isRecovering() ? "column_taken_down" : c.inventoryViewers > 0 ? "inventory"
+                : c.hasActiveWorkOrder() && !climbing() ? "work_order" : forWantOfArrows && c.archery.armed() ? "arrows" : "fight");
+        release();
+    }
+
+    /** He found no way to a column from about here, and not long ago. */
+    boolean shutOut() { return noWay.values().stream().anyMatch(this::fresh); }
+
     /** The player's order: every crystal is tried anew. */
-    void ordered() { tries.clear(); noWay.clear(); }
+    void ordered() { tries.clear(); noWay.clear(); outs = 0; }
 
     /** The fight is over. */
-    void newFight() { release(); tries.clear(); noWay.clear(); toldAway = toldClimb = false; waitsSince = -1; }
+    void newFight() { release(); tries.clear(); noWay.clear(); outs = 0; toldAway = toldClimb = false; waitsSince = -1; }
 
     /** The player's switch, sent by the client like the others. */
     void setOn(boolean on) { this.on = on; }

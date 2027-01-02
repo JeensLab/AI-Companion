@@ -32,7 +32,7 @@ public final class CompanionCrystalBlowTests {
     private CompanionCrystalBlowTests() { }
 
     /** One dragon and one crystal at a time, as in CompanionEndCrystalTests. */
-    private static void clean(ServerLevel level) {
+    static void clean(ServerLevel level) {
         CompanionFixtureCleanup.afterAtomicTests(level);
         for (EnderDragon dragon : level.getDragons()) dragon.discard();
         java.util.List<EndCrystal> crystals = new java.util.ArrayList<>();
@@ -735,7 +735,7 @@ public final class CompanionCrystalBlowTests {
     private static EndCrystal tower(GameTestHelper h, int radius) { return tower(h, radius, TOP); }
 
     /** A pillar as the game makes them (SpikeFeature), the crystal on its bedrock, and a dragon with no mind high overhead. */
-    private static EndCrystal tower(GameTestHelper h, int radius, int top) {
+    static EndCrystal tower(GameTestHelper h, int radius, int top) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y < 48; y++) h.setBlock(new BlockPos(x, y, z), y <= GROUND ? Blocks.BEDROCK : Blocks.AIR);
         for (int k = -radius; k <= radius; k++) for (int l = -radius; l <= radius; l++)
             if (k * k + l * l <= radius * radius + 1) for (int y = GROUND + 1; y <= top; y++) h.setBlock(new BlockPos(X + k, y, Z + l), Blocks.OBSIDIAN);
@@ -750,7 +750,7 @@ public final class CompanionCrystalBlowTests {
         return crystal;
     }
 
-    private static CompanionEntity fighter(GameTestHelper h, int blocks, boolean bow) {
+    static CompanionEntity fighter(GameTestHelper h, int blocks, boolean bow) {
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), X, GROUND + 1, 8);
         var owner = h.makeMockServerPlayerInLevel();
         Vec3 beside = h.absoluteVec(new Vec3(X - 2.5, GROUND + 1, 7.5));
@@ -769,7 +769,7 @@ public final class CompanionCrystalBlowTests {
         return c;
     }
 
-    private static int count(CompanionEntity c, Item item) {
+    static int count(CompanionEntity c, Item item) {
         int count = c.getMainHandItem().is(item) ? c.getMainHandItem().getCount() : 0;
         for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
         return count;
