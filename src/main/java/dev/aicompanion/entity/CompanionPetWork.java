@@ -652,7 +652,7 @@ final class CompanionPetWork {
         fed++;
         nextFeed = level.getGameTime() + 18;
         if (kind == CompanionPet.PARROT) animal.playSound(SoundEvents.PARROT_EAT, 1, 1);
-        if (animal.getRandom().nextInt(kind == CompanionPet.PARROT ? 10 : 3) == 0 && bonds(level).adopt(level, owner, animal)) {
+        if (work.tames(kind, animal) && bonds(level).adopt(level, owner, animal)) {
             owner.petPresent(kind, true);
             owner.observeEvent(kind.id, "Приручил " + foundWild() + ".");
             finish(true, switch (kind) {

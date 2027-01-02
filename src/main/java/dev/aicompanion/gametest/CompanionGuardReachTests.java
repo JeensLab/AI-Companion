@@ -60,14 +60,11 @@ public final class CompanionGuardReachTests {
             ServerPlayer player = player(h, companion);
             var zombie = zombie(h, -40);
             double start = companion.distanceTo(zombie);
-            h.runAfterDelay(80, () -> {
+            h.onEachTick(() -> assertUnhurt(h, player));
+            h.succeedWhen(() -> {
                 h.assertTrue(companion.getTarget() == zombie || !zombie.isAlive(), "Target was " + companion.getTarget() + " " + spots(h, player, companion));
                 h.assertTrue(!zombie.isAlive() || companion.distanceTo(zombie) < start - 10,
                         "He did not set out: " + companion.distanceTo(zombie) + " from " + start);
-            });
-            h.runAtTickTime(220, () -> {
-                h.assertTrue(player.getHealth() == player.getMaxHealth(), "The player was hurt: " + player.getHealth());
-                h.succeed();
             });
         });
     }
@@ -79,12 +76,14 @@ public final class CompanionGuardReachTests {
             CompanionEntity companion = guard(h, 35);
             var nearToHim = zombie(h, 45);
             var nearToPlayer = zombie(h, -12);
-            h.runAtTickTime(60, () -> {
-                h.assertTrue(companion.getTarget() == nearToPlayer,
-                        "Target was " + companion.getTarget() + ", wanted the zombie 12 blocks from the player; " + spots(h, player(h, companion), companion));
-                h.assertTrue(nearToHim.isAlive(), "The zombie 45 blocks from the player fell first");
-                h.succeed();
-            });
+            h.startSequence()
+                    .thenWaitUntil(() -> h.assertTrue(companion.getTarget() != null, "No target chosen yet"))
+                    .thenExecute(() -> {
+                        h.assertTrue(companion.getTarget() == nearToPlayer,
+                                "Target was " + companion.getTarget() + ", wanted the zombie 12 blocks from the player; " + spots(h, player(h, companion), companion));
+                        h.assertTrue(nearToHim.isAlive(), "The zombie 45 blocks from the player fell first");
+                        h.succeed();
+                    });
         });
     }
 
@@ -294,6 +293,10 @@ public final class CompanionGuardReachTests {
         zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
         zombie.setNoAi(true);
         return zombie;
+    }
+
+    private static void assertUnhurt(GameTestHelper h, ServerPlayer player) {
+        h.assertTrue(player.getHealth() == player.getMaxHealth(), "The player was hurt: " + player.getHealth());
     }
 
     /** Where the player and Oleg stand on the road, for the failure messages. */

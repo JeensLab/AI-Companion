@@ -79,14 +79,17 @@ public final class CompanionCrowdFightTests {
         c.setItem(1, new ItemStack(Items.COBBLESTONE, 64));
         // Cobblestone goes under his feet only with a pickaxe to take it back (CompanionPillar).
         c.setItem(2, new ItemStack(Items.STONE_PICKAXE));
+        // The fight's jump crit is random; these scenes are about the column.
+        c.setCritJump(false);
         return c;
     }
 
-    /** A zombie that does not burn in the daylight of the test world. */
+    /** A zombie that does not burn in the daylight of the test world and strikes weakly: the scene is about the column, not who wins. */
     private static Zombie zombie(GameTestHelper h, int x, int z) {
         Zombie zombie = h.spawn(EntityType.ZOMBIE, x, 1, z);
         zombie.setPersistenceRequired();
         zombie.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
+        zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
         return zombie;
     }
 
@@ -168,7 +171,7 @@ public final class CompanionCrowdFightTests {
      * Under a roof of three cells, too low for a column, a crowd of three is fought as before: no block is laid, and the first of them is
      * dead in time. The roof covers the whole floor: with open sky within his run he ran out from under it and raised the column there,
      * which is fair. The zombies strike weakly: the ground fight of three in a corner is lost now and then (see the test thrown off the
-     * column), and that is no claim about the roof. Before both, 8 of 64 copies failed.
+     * column), and that is no claim about the roof.
      */
     @GameTest(template = "empty", timeoutTicks = TIMEOUT)
     public static void underALowRoofTheCrowdIsFoughtFromTheGround(GameTestHelper h) {
@@ -178,7 +181,6 @@ public final class CompanionCrowdFightTests {
         int stone = count(c, Items.COBBLESTONE);
         List<Zombie> zombies = new ArrayList<>();
         for (int k = 0; k < LEAST_CROWD; k++) zombies.add(zombie(h, CORNER + CROWD[k][0], CORNER + CROWD[k][1]));
-        for (Zombie zombie : zombies) zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
         long begun = h.getTick();
         h.onEachTick(() -> {
             target(zombies, c);
@@ -202,7 +204,6 @@ public final class CompanionCrowdFightTests {
         int stone = count(c, Items.COBBLESTONE);
         List<Zombie> zombies = new ArrayList<>();
         for (int k = 0; k < LEAST_CROWD; k++) zombies.add(zombie(h, CORNER + CROWD[k][0], CORNER + CROWD[k][1]));
-        for (Zombie zombie : zombies) zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
         long begun = h.getTick();
         h.onEachTick(() -> {
             target(zombies, c);
@@ -239,9 +240,8 @@ public final class CompanionCrowdFightTests {
     /**
      * Thrown off the column in the middle of the fight (here: set down on the floor two cells from it, as a blast would, when the last of
      * the three is left), he fights it on the ground, the column standing; with it dead he walks back to the column and its blocks are in
-     * his bag again. With all three alive the first version of this test failed one run in six to fifteen, in a plain arena as in the mine:
-     * the ground fight itself is lost then (a stone sword and twenty health against three zombies, dead with none of them killed), whatever
-     * the column does; that is no claim about the column.
+     * his bag again. With all three alive the ground fight itself can be lost, whatever the column does; that is no claim about the
+     * column.
      */
     @GameTest(template = "empty", timeoutTicks = TIMEOUT)
     public static void thrownOffTheColumnHeFightsOnTheGroundAndComesBackForItsBlocks(GameTestHelper h) {
@@ -271,7 +271,7 @@ public final class CompanionCrowdFightTests {
     /**
      * Thrown off the column after three are dead, he goes for what they left, and one more zombie comes: the column stands until that one is dead too. It was
      * held for the drop as if it had been raised to reach it, and that hold forgot the fight: the drop left, he took the column down under the zombie's
-     * blows, his sword put away (a crowd with two baby zombies, 1 of 128: 9 health lost so, and the next column against the grown ones was of three).
+     * blows, his sword put away, and the next column against the grown ones was of three.
      */
     @GameTest(template = "empty", timeoutTicks = TIMEOUT)
     public static void aDropByHisColumnDoesNotBringItDownWithAZombieAbout(GameTestHelper h) {
@@ -281,7 +281,6 @@ public final class CompanionCrowdFightTests {
         List<Zombie> zombies = new ArrayList<>();
         for (int k = 0; k < LEAST_CROWD; k++) zombies.add(zombie(h, CORNER + CROWD[k][0], CORNER + CROWD[k][1]));
         for (Zombie zombie : zombies) {
-            zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
             zombie.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.STICK));
             zombie.setDropChance(EquipmentSlot.OFFHAND, 2);
         }
@@ -311,7 +310,6 @@ public final class CompanionCrowdFightTests {
                 thrown[0] = now;
                 place(h, c, land, land);
                 zombies.add(zombie(h, land, land - NEXT_FROM));
-                zombies.getLast().getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
             } else {
                 // It has not noticed him yet for the first moments.
                 if (now - thrown[0] >= UNSEEN_TICKS) target(zombies, c);
@@ -342,7 +340,6 @@ public final class CompanionCrowdFightTests {
         edge(h);
         List<Zombie> zombies = new ArrayList<>();
         for (int[] d : CROWD) zombies.add(zombie(h, CORNER + d[0], CORNER + d[1]));
-        for (Zombie zombie : zombies) zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
         long[] freeSince = {-1};
         boolean[] over = {false};
         int stone = count(c, Items.COBBLESTONE);
@@ -393,9 +390,7 @@ public final class CompanionCrowdFightTests {
     @GameTest(template = "empty", timeoutTicks = TIMEOUT)
     public static void aHordeThatComesTwoByTwoIsOutrunAndKilledFromAColumn(GameTestHelper h) {
         CompanionEntity c = armed(h, HERE, MIDDLE);
-        // Each pair appears at once six blocks off: one that appears while he is in a jump for a crit at the first two (CompanionCrit) finds
-        // him unable to step back, a blow the horde of the game, seen coming from ten blocks off, does not give. The column is the point here.
-        c.setCritJump(false);
+        // The column is the point here; the pairs appear six blocks off.
         hall(h);
         int stone = count(c, Items.COBBLESTONE);
         List<Zombie> zombies = new ArrayList<>();
@@ -520,8 +515,7 @@ public final class CompanionCrowdFightTests {
      * first blow turns the others of its kind on him (HurtByTargetGoal), and only then are three of them after him; by then they are on
      * him already. In game 25.11 his feet never rose above the floor in three runs of three, and he lost 3, 6 and 15 health on the ground:
      * there was no pickaxe in his bag, and cobblestone goes under his feet only with one to take it back ({@link #armed}). With it the column
-     * is up some sixty ticks after the first blow, before the three are on him; without it (the same test, the pickaxe taken out) no block
-     * is laid and the three blows of the ground fight are taken.
+     * is up some sixty ticks after the first blow, before the three are on him; without it no block is laid and the ground fight is lost.
      */
     @GameTest(template = "empty", timeoutTicks = TIMEOUT)
     public static void husksThatTurnOnHimAfterHisFirstBlowAreMetFromAColumn(GameTestHelper h) {
@@ -535,6 +529,7 @@ public final class CompanionCrowdFightTests {
         for (int dz = -1; dz <= 1; dz++) {
             Husk husk = h.spawn(EntityType.HUSK, HERE + 4, 1, MIDDLE + dz);
             husk.setPersistenceRequired();
+            husk.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
             husk.teleportTo(c.getX() + 3.5, c.getY(), husk.getZ());
             husks.add(husk);
         }

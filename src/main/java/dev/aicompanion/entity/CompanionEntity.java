@@ -859,6 +859,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean markersEnabled() { return markersEnabled; }
     public void setMarkersEnabled(boolean on) { markersEnabled = on; }
     public void setCritJump(boolean on) { combat.crit.on = on; }
+    /** For GameTests: a taming feed always tames or never tames, without the animal's random roll. */ public void setTamingFeed(boolean tames) { work.setTamingFeed(tames); }
     public void setSwordSweep(boolean on) { combat.sweep = on; }
     public void setBowDistance(boolean on) { archery.distance.on = on; }
     public boolean diamondMine() { return diamondMine; }
@@ -1155,8 +1156,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     }
 
     void putAt(AABB target) {
-        teleportTo(target.minX + getBbWidth() / 2.0D, target.minY, target.minZ + getBbWidth() / 2.0D);
-        stuckTicks = 0;
+        teleportTo(target.minX + getBbWidth() / 2.0D, target.minY, target.minZ + getBbWidth() / 2.0D); stuckTicks = 0;
     }
 
     /** Solid ground under the spot, so he stays there instead of falling back into the block. */

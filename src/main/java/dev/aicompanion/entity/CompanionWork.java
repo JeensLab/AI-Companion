@@ -9,6 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -85,6 +86,9 @@ public final class CompanionWork {
     final CompanionChores chores = new CompanionChores(this);
     final java.util.EnumMap<CompanionPet, CompanionPetWork> petOrders = new java.util.EnumMap<>(CompanionPet.class);
     CompanionPetWork activePet;
+    /** For GameTests: a taming feed always tames or never tames; null lets the animal's own roll decide. */
+    private Boolean tamingFeed; void setTamingFeed(boolean tames) { tamingFeed = tames; }
+    boolean tames(CompanionPet kind, TamableAnimal animal) { return tamingFeed != null ? tamingFeed : animal.getRandom().nextInt(kind == CompanionPet.PARROT ? 10 : 3) == 0; }
     CompanionPetWork pet(CompanionPet kind) { return petOrders.get(kind); }
     final CompanionBlockBreaking breaking;
     final CompanionToolSense pickaxeSense, shovelSense;
@@ -371,16 +375,12 @@ public final class CompanionWork {
                         + lots.stream().map(lot -> lot.pos.toShortString() + ":" + lot.count + "/" + lot.ready + (lot.loaded ? "L" : "") + (lot.emptied ? "E" : "") + (lot.gaveUp ? "G" : "")).toList() : "");
     }
     public void pause() {
-        breaking.reset(); owner.placement.niche.stop();
-        resetApproach();
+        breaking.reset(); owner.placement.niche.stop(); resetApproach();
         if (caveExit != null) caveExit.pause();
     }
 
     /** Ticks the creeper guard held the work off are not the order's: its deadline, and an expedition's step time, move by them. */
-    void credit(long ticks) {
-        if (job == Job.EXPEDITION) expedition.credit(ticks);
-        else if (job != null) deadline += ticks;
-    }
+    void credit(long ticks) { if (job == Job.EXPEDITION) expedition.credit(ticks); else if (job != null) deadline += ticks; }
 
     /**
      * Stone materials this work still needs in the bag; an escape pillar must not use them (review 22.10, В8: the furnace stone
