@@ -155,6 +155,14 @@ public final class CompanionPlanRepeatTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void aMarkerIsNotConfirmedBeforeTheServerAcceptsIt(GameTestHelper h) {
+        var reply = CompanionPlanCodec.decode(toolCall("{\"steps\":[{\"action\":\"remember_place\",\"item\":\"дача\"}]}"));
+        h.assertTrue(reply.text().isEmpty(), "Already claimed the marker: " + reply.text());
+        h.assertTrue(reply.actions().size() == 1 && reply.actions().getFirst().item().equals("дача"), "Lost the marker");
+        h.succeed();
+    }
+
     /** «Запомни это место как дача и патрулируй дом→дача 50 раз»: remembering once, then the route fifty times. */
     @GameTest(template = "empty")
     public static void aRememberedPlaceBesideARepeatRunsOnce(GameTestHelper h) {
@@ -171,7 +179,7 @@ public final class CompanionPlanRepeatTests {
         h.assertTrue("дом".equals(queued.get(1).item()) && "дача".equals(queued.get(2).item())
                 && "дом".equals(queued.get(3).item()) && "дача".equals(queued.get(100).item()),
                 "The route is out of order: " + queued.subList(0, 4) + " … " + queued.getLast());
-        h.assertTrue(reply.text().contains("Запомнил это место как «дача»") && reply.text().contains("— 50 раз."),
+        h.assertTrue(reply.text().contains("Попробую запомнить место «дача»") && reply.text().contains("— 50 раз."),
                 "The player does not hear the place and the count: " + reply.text());
         h.succeed();
     }

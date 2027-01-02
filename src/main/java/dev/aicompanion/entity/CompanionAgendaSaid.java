@@ -4,6 +4,7 @@ import dev.aicompanion.entity.CompanionAgendaData.Goal;
 import dev.aicompanion.entity.CompanionMilestones.Milestone;
 import net.minecraft.world.item.Items;
 
+import java.util.List;
 import java.util.UUID;
 
 /** What a long goal remembers of its own steps, so that it neither goes back to one nor speaks of it for nothing. */
@@ -21,6 +22,17 @@ final class CompanionAgendaSaid {
      */
     static void once(Goal goal, CompanionEntity c, String line) {
         if (goal.heard.add(line)) c.autonomySay(line);
+    }
+
+    /**
+     * A trip for diamonds that dug and brought none: told with the count, which only a trip with diamonds changes, so never twice the same and
+     * at most once in two trips.
+     */
+    static void emptyTrip(Goal goal, CompanionEntity c, Milestone trip, List<Integer> before, CompanionFacts facts) {
+        int have = facts.carried(Items.DIAMOND);
+        // The second and third numbers of a mine step's progress: the diamonds and the opened cells it began with (Milestone.progress).
+        if (CompanionAgendaMine.ironTrip(trip) || !c.diamondMine() || before == null || have > before.get(1) || facts.mineOpened() <= before.get(2)) return;
+        once(goal, c, "Пусто. Алмазов " + have + ", нужно " + trip.count() + ", копаю дальше.");
     }
 
     /**

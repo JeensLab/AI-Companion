@@ -38,7 +38,7 @@ final class CompanionLava {
 
     /** What he plugs lava with, cheapest first. Never sand or gravel (they fall through lava), never tools or valuables. */
     private static final List<Item> PLUGS = List.of(Items.COBBLESTONE, Items.COBBLED_DEEPSLATE, Items.DIRT, Items.NETHERRACK,
-            Items.STONE, Items.ANDESITE, Items.DIORITE, Items.GRANITE, Items.TUFF, Items.BLACKSTONE, Items.BASALT);
+            Items.STONE, Items.ANDESITE, Items.DIORITE, Items.GRANITE, Items.TUFF, Items.BLACKSTONE, Items.BASALT, Items.END_STONE);
 
     /**
      * Why an ore may not be opened now: its drop would fall into lava, lava would run in and there is nothing to plug it with, a lava fall
@@ -242,7 +242,8 @@ final class CompanionLava {
     /** The rank of the plug in this slot (0 is the cheapest), or -1 if what lies there is no plug or is carried for the player. */
     private static int plugRank(CompanionEntity owner, int slot) {
         ItemStack stack = owner.getItem(slot);
-        return owner.carriedForPlayer(stack) ? -1 : PLUGS.indexOf(stack.getItem());
+        // The End's stone, the dearest of them, comes back only to a pickaxe.
+        return owner.carriedForPlayer(stack) || stack.is(Items.END_STONE) && !CompanionPillarPlan.hasPickaxe(owner.temporaryPillar) ? -1 : PLUGS.indexOf(stack.getItem());
     }
 
     /**
