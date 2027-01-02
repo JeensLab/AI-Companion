@@ -72,6 +72,8 @@ final class CompanionExpeditionStairsUp {
     private final Map<String, String> shutBy = new LinkedHashMap<>();
     /** A side was left for want of a block to lay its floor, at the stand he is planning from: said as the reason if no side is left. */
     private boolean noFloor;
+    /** A side was left because its floor would cork his old stairs; and, with no other side left, such a floor is laid after all. */
+    private boolean corked, corks;
     private String why = "";
 
     CompanionExpeditionStairsUp(CompanionWork w, CompanionExpeditionDig dig) { this(w, dig, true, null); }
@@ -151,8 +153,10 @@ final class CompanionExpeditionStairsUp {
         boolean up = here.getY() < goal.getY();
         noFloor = false;
         shutBy.clear();
-        if (step(level, here, up, false)) return true;
-        if (up && step(level, here, false, true)) return true;
+        corks = corked = false;
+        if (step(level, here, up, false) || up && step(level, here, false, true)) return true;
+        corks = corked;
+        if (corks && (step(level, here, up, false) || up && step(level, here, false, true))) return true;
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "stairs_up_shut", "entity", owner.getUUID(), "from", here, "goal", goal, "sides", shutBy);
         why = closed();
         return false;
@@ -181,6 +185,7 @@ final class CompanionExpeditionStairsUp {
         shut.addAll(kept);
         Predicate<BlockPos> built = CompanionShaftPlan.nearBuilt(level, here.offset(-1, 0, -1), here.offset(1, 3, 1), BUILT_NEAR, owner::placedByMe);
         for (Set<BlockPos> forbidden : List.of(shut, kept)) {
+            if (corked && !corks && forbidden != shut) break;
             CompanionShaftPlan.Avoid avoid = new CompanionShaftPlan.Avoid(forbidden, own.refused(), built, waded);
             for (Direction d : order(here)) {
                 String side = d.getName() + (up ? "_up" : "_level");
@@ -192,8 +197,8 @@ final class CompanionExpeditionStairsUp {
                 // The floor of a step of his stairs, or a step over one of them (its floor would be laid into it): see keepsStairs.
                 if (keepsStairs && (column.stream().anyMatch(w.mine::carriesStand) || w.mine.carriesStand(step.below(2)))) { shutBy.put(side, "own_stairs"); continue; }
                 // To the surface too, another side comes first: a floor laid into the feet or the head of an old step corks the stairs, and no walk up them
-                // breaks his own block (run 0101b: two minutes shut in under it). Only with every other side shut is it laid there.
-                if (forbidden == shut && (w.mine.carriesStand(step.below(2)) || w.mine.carriesStand(step.below(3)))) { shutBy.put(side, "own_stairs"); continue; }
+                // breaks his own block (run 0101b: two minutes shut in under it). Only with every other side shut, up and level, is it laid there (plan).
+                if (!corks && (w.mine.carriesStand(step.below(2)) || w.mine.carriesStand(step.below(3)))) { corked = true; shutBy.put(side, "own_stairs"); continue; }
                 CompanionShaftPlan.Hazard hazard = CompanionShaftPlan.assess(level, here, column, List.of(step.below()), w.mine.seals(), avoid, true);
                 switch (hazard.kind()) {
                     case BLOCKED -> { shutBy.put(side, hazard.rule().equals("shunned") ? "built_near" : hazard.rule()); continue; }
