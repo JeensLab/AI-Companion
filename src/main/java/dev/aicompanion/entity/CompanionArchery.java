@@ -46,7 +46,7 @@ final class CompanionArchery {
     /** What hangs higher over his feet than this the blade does not reach: the bow stays out for it right below it too. */
     private static final double OVERHEAD = 3;
     /** Past this he does not shoot; past the second he walks closer while drawing. */
-    private static final double FARTHEST = 32;
+    static final double FARTHEST = 32;
     static final double WALK_UP_FROM = 20;
     /** A full draw's arrow, as BowItem shoots it; the game's gravity on arrows. */
     private static final float ARROW_SPEED = 3F, SPREAD = 1F;
@@ -64,6 +64,7 @@ final class CompanionArchery {
 
     final CompanionEntity c;
     final CompanionBowDistance distance;
+    private final CompanionArrowSaving saving;
     private boolean aiming;
     private int pause, held, bladeUntil, asideUntil;
     /** Arrows in a row that took no health of one foe: from one spot he sent fifty at one blaze (game 31.12), and with the blade had its rod in half a minute. */
@@ -75,7 +76,7 @@ final class CompanionArchery {
     private BlockPos aside;
     private LivingEntity blocked;
 
-    CompanionArchery(CompanionEntity c) { this.c = c; distance = new CompanionBowDistance(c); }
+    CompanionArchery(CompanionEntity c) { this.c = c; distance = new CompanionBowDistance(c); saving = new CompanionArrowSaving(c); }
 
     private boolean ownBow(ItemStack stack) { return stack.getItem() instanceof BowItem && !c.carriedForPlayer(stack); }
 
@@ -115,7 +116,7 @@ final class CompanionArchery {
         // alone (he does not dive with a bow either, CompanionSwimming.WadingFloatGoal); one under him within it is shot at any distance.
         if (target.isInWater() && CompanionSwimming.waterOverhead(target) > ARROW_WATER_REACH) return false;
         if (target.isInWater() && c.isInWater() && target.getY() < c.getY() - .5) return true;
-        return target instanceof FlyingMob || range >= (aiming || beyondTheBlade(target) ? BLADE_RANGE : BOW_RANGE) || distance.holdsBow(target, range, aiming);
+        return (target instanceof FlyingMob || range >= (aiming || beyondTheBlade(target) ? BLADE_RANGE : BOW_RANGE) || distance.holdsBow(target, range, aiming)) && !saving.spares(target);
     }
 
     /** The blade does not get to it: it hangs over his head, or is a shooter there is no way to, at which the melee goal does not go (game 30.12: a blaze four blocks off shot at him while he stood with the sword). */
@@ -136,7 +137,7 @@ final class CompanionArchery {
     private void tick(LivingEntity target) {
         c.getLookControl().setLookAt(target, 30F, 30F);
         c.lookAt(target, 30F, 30F);
-        if (c.distanceTo(target) > WALK_UP_FROM) { if (c.getNavigation().isDone()) c.getNavigation().moveTo(target, 1D); }
+        if (c.distanceTo(target) > WALK_UP_FROM) { if (c.getNavigation().isDone() && !c.recovery.heldOff()) c.getNavigation().moveTo(target, 1D); }
         else if (!steppingAside()) c.getNavigation().stop();
         // The walk is over within a block of the cell: the line past a friend beside him wants its very middle.
         else if (c.getNavigation().isDone()) c.getMoveControl().setWantedPosition(aside.getX() + .5, aside.getY(), aside.getZ() + .5, 1);
@@ -300,8 +301,14 @@ final class CompanionArchery {
 
     /** The game looks only four blocks up and down for a target: a ghast or a phantom hangs higher. */
     static final class FlierTargetGoal extends NearestAttackableTargetGoal<FlyingMob> {
-        FlierTargetGoal(CompanionEntity c) { super(c, FlyingMob.class, 10, true, false, target -> c.archery.armed() && c.combat.fliesAtOwner(target)); }
+        FlierTargetGoal(CompanionEntity c) { super(c, FlyingMob.class, 10, true, false, target -> c.archery.armed() && (c.combat.fliesAtOwner(target) || c.recovery.keptOffBy(target))); }
         @Override protected AABB getTargetSearchArea(double range) { return mob.getBoundingBox().inflate(range); }
+        /** A ghast gone out of a bow's reach, or with nobody to shoot it for any more, is let go: with a target in hand he lays no bridge. */
+        @Override public boolean canContinueToUse() {
+            var c = (CompanionEntity) mob;
+            return super.canContinueToUse() && (!(c.getTarget() instanceof net.minecraft.world.entity.monster.Ghast ghast)
+                    || c.distanceTo(ghast) <= FARTHEST && (c.combat.fliesAtOwner(ghast) || c.recovery.keptOffBy(ghast)));
+        }
     }
 
     /** Beside the melee goal: only one of the two has a target at a time, and they hand it over by distance. */

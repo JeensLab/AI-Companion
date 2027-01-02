@@ -63,6 +63,7 @@ public final class CompanionEndPortal {
         if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Не могу без загруженного мира.");
         ring = ringNear(level, c.blockPosition());
         if (ring.isEmpty()) return CompanionActionResult.failed("Не вижу рядом рамки портала Края: подведи меня к ней.");
+        w.course.under.been(level);
         CompanionActionResult answer = open(level) ? CompanionActionResult.ok("Портал Края уже открыт.")
                 // A ring a player set wrong (a frame turned outward, one missing): full of eyes and no portal, no success of his.
                 : empty(level).isEmpty() ? CompanionActionResult.failed("Во всех рамках уже есть очи, а портал не открылся: рамка собрана не так.")

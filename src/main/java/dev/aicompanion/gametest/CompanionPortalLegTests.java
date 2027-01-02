@@ -353,7 +353,16 @@ public final class CompanionPortalLegTests {
         for (int dz = 0; dz <= 32; dz += 16) s.nether.setChunkForced(from.getX() >> 4, from.getZ() + dz >> 4, true);
         // A chunk ticks what is in it only with those two about it made: made here, not while the ticks run.
         for (int x = -2; x <= 2; x++) for (int z = -2; z <= 4; z++) s.nether.getChunk((from.getX() >> 4) + x, (from.getZ() >> 4) + z);
+        forgetPaths(s.nether, from.offset(-1, -1, 1), end.offset(1, 2, 1));
         return end;
+    }
+
+    /**
+     * A block set in a chunk that does not tick yet tells the level nothing (Level.markAndNotifyBlock), and the level keeps the path type it had
+     * worked out for the cell: the wall of an earlier scene's room there stayed a wall to the search, with «no way» out of the portal.
+     */
+    private static void forgetPaths(ServerLevel level, BlockPos from, BlockPos to) {
+        BlockPos.betweenClosed(from, to).forEach(level.getPathTypeCache()::invalidate);
     }
 
     private static void afterPassage(ServerLevel level) {
@@ -736,6 +745,7 @@ public final class CompanionPortalLegTests {
         var lit = Blocks.NETHER_PORTAL.defaultBlockState().setValue(NetherPortalBlock.AXIS, Direction.Axis.X);
         for (int dx = -1; dx <= 2; dx++) for (int dy = 1; dy <= 5; dy++)
             nether.setBlock(room.offset(dx, dy, 0), dx == -1 || dx == 2 || dy == 1 || dy == 5 ? Blocks.OBSIDIAN.defaultBlockState() : lit, 18);
+        forgetPaths(nether, room.offset(-7, 0, -7), room.offset(7, 6, 7));
         BlockPos mark = room.offset(5, 1, 5);
         // The test server's ticks outrun the threads that bring the room's chunks to life: he stood frozen on the edge of one for 900 of them,
         // and the walk had «no way». Till the whole room ticks, a tick there takes some time.

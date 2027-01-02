@@ -158,14 +158,17 @@ final class CompanionFangStep {
         if (Math.hypot(spot.x - owner.getX(), spot.z - owner.getZ()) > ARRIVED) owner.getMoveControl().setWantedPosition(spot.x, spot.y, spot.z, SPEED);
     }
 
-    /** The goal holds the melee one off: the foe that struck him, else his target, gets the ready blow if it is in reach (no jump). */
+    /**
+     * The goal holds the melee one off: the foe that struck him, else his target, gets the ready blow if it is in reach (no jump).
+     * With the bow out for a far foe the blow is the blade's all the same, and the bow is back after it.
+     */
     private void strikeInReach() {
         var hurt = owner.getLastHurtByMob();
         var foe = hurt != null && owner.isWithinMeleeAttackRange(hurt) ? hurt : owner.getTarget();
         if (!(foe instanceof Monster monster) || monster instanceof Creeper || !monster.isAlive() || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(monster)
                 || owner.combat.unarmedOnTask() || !owner.combat.fairTarget(monster, owner.combat.provokes(monster))) return;
         owner.selectWeaponForCombat();
-        owner.combat.strike(monster, owner.getSensing().hasLineOfSight(monster), false);
+        owner.equipment.blowPastTheBow(() -> owner.combat.strike(monster, owner.getSensing().hasLineOfSight(monster), false));
     }
 
     /** Priority 1, below the creeper guard, the TNT run and the breath: they end it at once; the melee walk waits. */

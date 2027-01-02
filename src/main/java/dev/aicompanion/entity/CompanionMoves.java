@@ -39,7 +39,7 @@ final class CompanionMoves {
     private static final float JUMP = 8;
     /** Ticks a block of ladder takes: up by the game's climb, 0.2 a tick; down at the 0.15 a tick a climber's fall is held to. */
     private static final float LADDER_UP = 5, LADDER_DOWN = 7;
-    /** Blocks of water up to the air that he swims up: as far up as CompanionBreath looks for air (his breath lasts some 16 at the float's pace). */
+    /** Blocks of water up to the air that his route swims straight up: well within one breath (CompanionBreath goes up deeper water still). */
     private static final int AIR_WITHIN = 10;
 
     /** Extra ticks of each block laid into lava for a bridge: the walk of some four blocks, so a way round that short is walked, the world left alone. */

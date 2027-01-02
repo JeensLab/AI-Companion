@@ -30,6 +30,8 @@ public final class CompanionBonds extends SavedData {
         CompanionBond bond = new CompanionBond();
         CompanionHappenings happenings = new CompanionHappenings();
         long lastSeen = -1;
+        /** The way to the stronghold as his companion knew it (CompanionCourseMemory): the next one after a death knows it too. */
+        CompoundTag way = new CompoundTag();
         /** Real-time millis when the slot was made; a fresh slot is the newest until its owner is seen, so it is not the first to go. */
         long created = System.currentTimeMillis();
 
@@ -83,6 +85,7 @@ public final class CompanionBonds extends SavedData {
         setDirty();
         if (own == null) return;
         kept.memory.append(own.memory);
+        if (kept.way.isEmpty()) kept.way = own.way;
         own.happenings.all().forEach(event -> kept.happenings.add(event.key(), event.text(), event.gameTime(), event.importance()));
         kept.lastSeen = Math.max(kept.lastSeen, own.lastSeen);
     }
@@ -237,6 +240,16 @@ public final class CompanionBonds extends SavedData {
         setDirty();
     }
 
+    CompoundTag way(UUID owner) {
+        Slot slot = slots.get(owner);
+        return slot == null ? new CompoundTag() : slot.way.copy();
+    }
+
+    void way(UUID owner, CompoundTag way) {
+        slot(owner).way = way;
+        setDirty();
+    }
+
     @Override public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag owners = new ListTag();
         for (var entry : slots.entrySet()) {
@@ -245,6 +258,7 @@ public final class CompanionBonds extends SavedData {
             owner.put("Memory", entry.getValue().memory.save());
             owner.put("Bond", entry.getValue().bond.save());
             owner.put("Happenings", entry.getValue().happenings.save());
+            if (!entry.getValue().way.isEmpty()) owner.put("Way", entry.getValue().way.copy());
             if (entry.getValue().lastSeen >= 0) owner.putLong("LastSeen", entry.getValue().lastSeen);
             owners.add(owner);
         }
@@ -262,6 +276,7 @@ public final class CompanionBonds extends SavedData {
             slot.memory = CompanionMemory.load(owner.getCompound("Memory"));
             slot.bond = CompanionBond.load(owner.getCompound("Bond"));
             slot.happenings = CompanionHappenings.load(owner.getCompound("Happenings"));
+            slot.way = owner.getCompound("Way").copy();
             slot.lastSeen = owner.contains("LastSeen") ? owner.getLong("LastSeen") : -1;
             slot.created = 0;
             bonds.slots.put(owner.getUUID("Owner"), slot);

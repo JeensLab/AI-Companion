@@ -54,7 +54,8 @@ public final class CompanionThrowOutTests {
                 {"выброси 10 земли", "minecraft:dirt*10"}, {"выброси пару перьев и порох", "minecraft:feather*2,minecraft:gunpowder"},
                 {"выброси кирку", "pickaxe*1"}, {"выброси железную кирку", "minecraft:iron_pickaxe*1"}, {"выбрось гнилую плоть", "minecraft:rotten_flesh*1"},
                 {"выброси лишнее", "spare"}, {"выброси всё лишнее", "spare"}, {"выкинь весь мусор", "spare"}, {"выброси лишние вещи, пожалуйста", "spare"},
-                {"выброси лишнее, кроме пороха", "spare,-minecraft:gunpowder"}, {"выброси землю и всё лишнее", "minecraft:dirt,spare"}}) {
+                {"выброси лишнее, кроме пороха", "spare,-minecraft:gunpowder"}, {"выброси землю и всё лишнее", "minecraft:dirt,spare"},
+                {"освободи место в сумке", "spare"}, {"Олег, освободи ячейку в инвентаре", "spare"}}) {
             String command = route(said[0]);
             h.assertTrue(("companion work drop_items 0 " + said[1]).equals(command), "«" + said[0] + "» became " + command);
         }
@@ -68,7 +69,7 @@ public final class CompanionThrowOutTests {
         for (String phrase : new String[]{"не выбрасывай порох", "не выкидывай землю", "порох не выбрасывай", "зачем ты выбросил порох?", "зачем ты выбросил порох",
                 "ты выбросил порох?", "выбросил порох", "выкинуть порох?", "выброси порох потом", "потом выброси порох", "выброси порох и иди домой",
                 "выброси порох, а землю оставь", "Вася, выброси порох", "выброси всё", "выброси всё кроме алмазов", "выброси что-нибудь", "выброси это", "выброси",
-                "выброси из головы", "выброси мой порох", "если найдёшь, выброси порох", "он сказал выброси порох", "выброси порох в сундук", "выброси снежок в крипера"}) {
+                "выброси из головы", "освободи место", "освободи сумку", "не освобождай место в сумке", "выброси мой порох", "если найдёшь, выброси порох", "он сказал выброси порох", "выброси порох в сундук", "выброси снежок в крипера"}) {
             String command = route(phrase);
             h.assertTrue(command == null || !command.contains("drop_items"), "«" + phrase + "» became " + command);
         }
@@ -384,6 +385,49 @@ public final class CompanionThrowOutTests {
         h.assertTrue(both.message().contains(name) && both.message().contains(new ItemStack(Items.BREAD).getHoverName().getString()), both.message());
         String spoken = CompanionDialogue.summarize(actions, "Подождал.\nПлан остановлен: " + both.message());
         h.assertTrue(spoken.equals(both.message()), "Spoken: " + spoken);
+        h.succeed();
+    }
+
+    /** Ticket 340: «выброси диорит, туф, порох и семена» — every throw of the plan is named, not the last step alone. */
+    @GameTest(template = "large_search", timeoutTicks = 200)
+    public static void everyThrowOfThePlanIsNamed(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        Item[] items = {Items.DIORITE, Items.TUFF, Items.GUNPOWDER, Items.WHEAT_SEEDS};
+        int[] counts = {12, 7, 3, 5};
+        List<PlannedAction> actions = new java.util.ArrayList<>();
+        for (int i = 0; i < items.length; i++) {
+            c.setItem(i, new ItemStack(items[i], counts[i]));
+            actions.add(new PlannedAction("drop_items", 0, 0, BuiltInRegistries.ITEM.getKey(items[i]).toString()));
+        }
+        var told = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-throw-all", () -> false))
+                .thenApply(CompanionPlanRunner.Outcome::report);
+        h.succeedWhen(() -> {
+            h.assertTrue(told.isDone() && !told.isCompletedExceptionally(), "Plan still running or broken: " + told);
+            String spoken = CompanionDialogue.summarize(actions, told.join());
+            for (int i = 0; i < items.length; i++)
+                h.assertTrue(spoken.contains("«" + new ItemStack(items[i]).getHoverName().getString() + "» ×" + counts[i]), "Said: " + spoken);
+            h.assertTrue(spoken.startsWith("Выбросил: ") && spoken.lastIndexOf("Выбросил") == 0, "Not one line: " + spoken);
+        });
+    }
+
+    /** A step that did not throw, refused or asked about, is said as such after what did go; one step alone is said as it was. */
+    @GameTest(template = "large_search")
+    public static void aThrowNotDoneIsNotSaidAsDone(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIORITE, 12));
+        c.setItem(1, new ItemStack(Items.DIAMOND, 2));
+        var diorite = new PlannedAction("drop_items", 0, 0, "minecraft:diorite");
+        var tuff = new PlannedAction("drop_items", 0, 0, "minecraft:tuff");
+        var diamond = new PlannedAction("drop_items", 0, 0, "minecraft:diamond");
+        var done = run(h, c, diorite);
+        var none = run(h, c, tuff);
+        var asked = run(h, c, diamond);
+        h.assertTrue(done.success() && !none.success() && asked.message().endsWith(CompanionThrowOut.ASK), done.message() + none.message() + asked.message());
+        String spoken = CompanionDialogue.summarize(List.of(diorite, tuff, diamond), done.message() + "\nПлан остановлен: " + none.message() + "\nНе выполнено: выбросить вещи");
+        h.assertTrue(spoken.equals(done.message() + " " + none.message() + " Остальное пока не выбрасывал."), "Said: " + spoken);
+        spoken = CompanionDialogue.summarize(List.of(diorite, diamond), done.message() + "\nПлан остановлен: " + asked.message());
+        h.assertTrue(spoken.equals(done.message() + " " + asked.message()), "Said: " + spoken);
+        h.assertTrue(CompanionDialogue.summarize(List.of(diorite), done.message()).equals(done.message()), "One step: " + done.message());
         h.succeed();
     }
 

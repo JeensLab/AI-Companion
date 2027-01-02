@@ -34,13 +34,13 @@ public final class CompanionEyeCourseTests {
     public static void theEyeLeadsHimToTheStrongholdInThreeThrows(GameTestHelper h) {
         CompanionEntity c = arena(h);
         ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
-        c.setItem(0, new ItemStack(Items.ENDER_EYE, 3));
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 15));
         Set<UUID> thrown = new HashSet<>();
         h.onEachTick(() -> {
             player.teleportTo(c.getX() - 3, c.getY(), c.getZ());
             for (EyeOfEnder eye : h.getLevel().getEntitiesOfClass(EyeOfEnder.class, c.getBoundingBox().inflate(40))) thrown.add(eye.getUUID());
         });
-        var accepted = CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+        var accepted = lead(player);
         h.assertTrue(accepted.success() && accepted.message().contains("к крепости"), "Not accepted: " + accepted.message());
         long id = c.activeWorkId();
         h.succeedWhen(() -> {
@@ -61,11 +61,11 @@ public final class CompanionEyeCourseTests {
     public static void hisOnlyEyeBrokenHeStopsAndSaysWhereItFlew(GameTestHelper h) {
         CompanionEntity c = arena(h);
         ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
-        var none = CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+        var none = lead(player);
         h.assertTrue(!none.success() && none.message().contains("Нет ока") && !c.isWorking(), "With no eye: " + none.message());
         c.setItem(0, new ItemStack(Items.ENDER_EYE));
         h.onEachTick(() -> h.getLevel().getEntitiesOfClass(EyeOfEnder.class, c.getBoundingBox().inflate(40), eye -> eye.tickCount > 20).forEach(Entity::discard));
-        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        h.assertTrue(lead(player).success(), "Not accepted: " + c.getLastTaskResult());
         long id = c.activeWorkId();
         h.succeedWhen(() -> {
             CompanionActionResult result = c.workResult(id);
@@ -88,7 +88,7 @@ public final class CompanionEyeCourseTests {
             player.teleportTo(c.getX() - 3, c.getY(), c.getZ());
             h.getLevel().getEntitiesOfClass(EyeOfEnder.class, c.getBoundingBox().inflate(40), eye -> eye.tickCount > 20).forEach(Entity::discard);
         });
-        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        h.assertTrue(lead(player).success(), "Not accepted: " + c.getLastTaskResult());
         long[] id = {c.activeWorkId()};
         String[] atOrder = {null};
         h.succeedWhen(() -> {
@@ -113,7 +113,7 @@ public final class CompanionEyeCourseTests {
         CompanionEntity c = arena(h);
         ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         c.setItem(0, new ItemStack(Items.ENDER_EYE));
-        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        h.assertTrue(lead(player).success(), "Not accepted: " + c.getLastTaskResult());
         boolean[] stopped = {false};
         h.onEachTick(() -> {
             if (stopped[0] || h.getLevel().getEntitiesOfClass(EyeOfEnder.class, c.getBoundingBox().inflate(40), eye -> eye.tickCount > 20).isEmpty()) return;
@@ -134,7 +134,7 @@ public final class CompanionEyeCourseTests {
         CompanionEntity c = arena(h);
         ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         c.setItem(0, new ItemStack(Items.ENDER_EYE));
-        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        h.assertTrue(lead(player).success(), "Not accepted: " + c.getLastTaskResult());
         long[] walk = {0};
         h.onEachTick(() -> {
             player.teleportTo(c.getX() - 3, c.getY(), c.getZ());
@@ -176,7 +176,7 @@ public final class CompanionEyeCourseTests {
         c.setPos(c.getX(), c.getY() + 3, c.getZ());
         player.teleportTo(player.getX(), c.getY(), player.getZ());
         c.setItem(0, new ItemStack(Items.ENDER_EYE));
-        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        h.assertTrue(lead(player).success(), "Not accepted: " + c.getLastTaskResult());
         long id = c.activeWorkId();
         ItemEntity[] drop = {null}, other = {null};
         boolean[] swam = {false};
@@ -223,7 +223,7 @@ public final class CompanionEyeCourseTests {
         var leaves = Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true);
         for (int x = START_X + 8; x <= START_X + 16; x++) for (int z = LINE - 4; z <= LINE + 4; z++) h.setBlock(new BlockPos(x, 8, z), leaves);
         c.setItem(0, new ItemStack(Items.ENDER_EYE));
-        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        h.assertTrue(lead(player).success(), "Not accepted: " + c.getLastTaskResult());
         long id = c.activeWorkId();
         boolean[] said = {false};
         h.onEachTick(() -> said[0] |= c.autonomyLine().contains("Моё око упало"));
@@ -244,8 +244,8 @@ public final class CompanionEyeCourseTests {
         ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         // One place whereever it is asked from, as in the game; on this companion, the finder is shared by the scenes running at once.
         c.work.course.under.place = h.absolutePos(new BlockPos(START_X + FAR, 0, LINE));
-        c.setItem(0, new ItemStack(Items.ENDER_EYE, 8));
-        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 20));
+        h.assertTrue(lead(player).success(), "Not accepted: " + c.getLastTaskResult());
         long[] id = {c.activeWorkId()};
         int[] left = {-1};
         h.onEachTick(() -> {
@@ -271,8 +271,8 @@ public final class CompanionEyeCourseTests {
         CompanionEntity c = arena(h);
         ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         c.work.course.under.place = h.absolutePos(new BlockPos(START_X + FAR, 0, LINE));
-        c.setItem(0, new ItemStack(Items.ENDER_EYE, 8));
-        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 20));
+        h.assertTrue(lead(player).success(), "Not accepted: " + c.getLastTaskResult());
         long[] id = {c.activeWorkId()};
         Set<UUID> thrown = new HashSet<>();
         boolean[] stopped = {false};
@@ -303,8 +303,8 @@ public final class CompanionEyeCourseTests {
         CompanionEntity c = arena(h);
         ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         c.work.course.under.place = h.absolutePos(new BlockPos(START_X + 24, 0, LINE));
-        c.setItem(0, new ItemStack(Items.ENDER_EYE, 8));
-        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 20));
+        h.assertTrue(lead(player).success(), "Not accepted: " + c.getLastTaskResult());
         long[] id = {c.activeWorkId()};
         Set<UUID> thrown = new HashSet<>();
         int[] second = {0};
@@ -335,8 +335,8 @@ public final class CompanionEyeCourseTests {
         CompanionEntity c = arena(h);
         ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         c.work.course.under.place = h.absolutePos(new BlockPos(START_X + 24, 0, LINE));
-        c.setItem(0, new ItemStack(Items.ENDER_EYE, 8));
-        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 20));
+        h.assertTrue(lead(player).success(), "Not accepted: " + c.getLastTaskResult());
         long[] id = {c.activeWorkId()};
         boolean[] stopped = {false};
         h.onEachTick(() -> {
@@ -384,7 +384,7 @@ public final class CompanionEyeCourseTests {
     private static void eyeLands(GameTestHelper h, CompanionEntity c, BlockPos where) {
         ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         c.setItem(0, new ItemStack(Items.ENDER_EYE));
-        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        h.assertTrue(lead(player).success(), "Not accepted: " + c.getLastTaskResult());
         ItemEntity[] drop = {null};
         h.onEachTick(() -> {
             player.teleportTo(c.getX() - 3, c.getY(), c.getZ());
@@ -405,8 +405,14 @@ public final class CompanionEyeCourseTests {
         });
     }
 
+    /** «Веди к крепости» from one with no eye to spare for the frames: told that he keeps them, the player says it again. */
+    static CompanionActionResult lead(ServerPlayer player) {
+        var result = CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+        return result.success() || !result.message().contains("эти берегу") ? result : CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+    }
+
     /** A stone floor over bedrock with a bedrock border; he stands at (START_X, 2, LINE), the player behind him; the stronghold is FAR blocks east of where it is asked for. */
-    private static CompanionEntity arena(GameTestHelper h) {
+    static CompanionEntity arena(GameTestHelper h) {
         CompanionCourse.stronghold = (level, from) -> level.dimension() == Level.OVERWORLD ? from.offset(FAR, 0, 0) : null;
         CompanionCourse.secondThrow = 40;
         for (int x = 0; x < 128; x++) for (int z = 0; z < 128; z++) {

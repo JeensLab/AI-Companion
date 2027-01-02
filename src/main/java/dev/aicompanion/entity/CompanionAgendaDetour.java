@@ -315,12 +315,23 @@ final class CompanionAgendaDetour {
         return flintToMake(c);
     }
 
-    /** As {@link #wanted}, for a stack already in the bag: the first of gravel while he carries no flint. A flint is never thrown out anyway. */
+    /**
+     * As {@link #wanted}, for a stack already in the bag: the first of gravel while a flint and steel has no flint, or the goal is short of
+     * arrows, whose flint comes of it placed and broken again (ticket 451). A flint is never thrown out anyway.
+     */
     static boolean keeps(CompanionEntity c, ItemStack stack) {
-        if (!stack.is(Items.GRAVEL) || carried(c, Items.FLINT) > 0) return false;
+        if (!stack.is(Items.GRAVEL)) return false;
         for (int slot = 0; slot < c.getContainerSize(); slot++)
-            if (c.getItem(slot).is(Items.GRAVEL)) return c.getItem(slot) == stack && flintToMake(c);
+            if (c.getItem(slot).is(Items.GRAVEL))
+                return c.getItem(slot) == stack && (carried(c, Items.FLINT) == 0 && flintToMake(c) || arrowsToMake(c));
         return false;
+    }
+
+    private static boolean arrowsToMake(CompanionEntity c) {
+        if (c.getServer() == null || c.getOwnerId() == null) return false;
+        Goal goal = CompanionAgendaData.get(c.getServer()).active(c.getOwnerId());
+        Milestone bow = goal == null || !goal.state.outstanding() ? null : goal.book().milestone("bow");
+        return bow != null && (carried(c, Items.BOW) == 0 || carried(c, Items.ARROW) < bow.count());
     }
 
     private static boolean flintToMake(CompanionEntity c) {
