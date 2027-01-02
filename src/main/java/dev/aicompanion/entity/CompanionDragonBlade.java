@@ -385,15 +385,6 @@ public final class CompanionDragonBlade {
         return true;
     }
 
-    /** Whether the straight way there goes over the lane before its head, which he is not let into. */
-    private boolean crossesLane(double x, double z) {
-        double length = Math.hypot(x - c.getX(), z - c.getZ());
-        int steps = (int) Math.ceil(length / .5);
-        for (int i = 1; i <= steps && i * .5 <= 3; i++)
-            if (c.dragonBreath.ram.inLane(c.getX() + (x - c.getX()) * i / steps, c.getZ() + (z - c.getZ()) * i / steps, 0)) return true;
-        return false;
-    }
-
     /** The height his feet come to at x, z from the height y, up by a jump or down by a safe drop; NaN with a wall or a hole there. */
     private double footing(double x, double y, double z) {
         double half = c.getBbWidth() / 2, top = Double.NEGATIVE_INFINITY;
@@ -433,10 +424,8 @@ public final class CompanionDragonBlade {
         }
         // The walk itself may get past what the look stops at; what is not clear (a cloud, the wings) is no way at all.
         if (shut != null) return shut;
-        // Both ways are shut: while it breathes he stays where he is safe, straight is under its wings and through what lies there. Nor does he
-        // go straight across the lane before its head: the ring walks him back out of it, in and out again, over and over.
-        boolean stay = waiting ? waitOk(c.getBoundingBox()) : crossesLane(tx, tz);
-        return java.util.List.of(stay ? c.position() : to);
+        // Both ways are shut: while it breathes he stays where he is safe, straight is under its wings and through what lies there.
+        return java.util.List.of(waiting && waitOk(c.getBoundingBox()) ? c.position() : to);
     }
 
     void tick() {
@@ -468,10 +457,17 @@ public final class CompanionDragonBlade {
         Vec3 next = way.get(wayAt);
         double away = Math.hypot(next.x - c.getX(), next.z - c.getZ());
         boolean last = wayAt == way.size() - 1;
-        if (away <= (last ? NEAR : WAY_NEAR)) {
-            if (last) { c.getNavigation().stop(); return; }
+        boolean there = away <= (last ? NEAR : WAY_NEAR);
+        if (there && !last) {
             wayAt++;
             wayBest = Double.MAX_VALUE;
+            return;
+        }
+        // He stands: at the end of the way, or with the lane before its head right ahead (the way was chosen farther off, or the head has turned
+        // since): walked into, the ring walks him back out, over and over. Short of the stand the way is chosen again now and then.
+        if (there || !waiting && laneAhead(next)) {
+            c.getNavigation().stop();
+            if (c.tickCount - wayMovedAt >= LOOK_EVERY && Math.hypot(stand.x - c.getX(), stand.z - c.getZ()) > NEAR) wayFor = null;
             return;
         }
         if (away + .1 < wayBest) { wayBest = away; wayMovedAt = c.tickCount; }
@@ -479,6 +475,14 @@ public final class CompanionDragonBlade {
         c.travel().reset();
         c.getNavigation().stop();
         walkTo(next.x, next.y, next.z);
+    }
+
+    /** Whether the straight way to {@code to} goes over the lane before its head within the next three blocks. */
+    private boolean laneAhead(Vec3 to) {
+        double dx = to.x - c.getX(), dz = to.z - c.getZ(), length = Math.hypot(dx, dz);
+        for (double ahead = .5; ahead <= Math.min(length, 3); ahead += .5)
+            if (c.dragonBreath.ram.inLane(c.getX() + dx * ahead / length, c.getZ() + dz * ahead / length, 0)) return true;
+        return false;
     }
 
     /** Straight there at a sprint (a sitting with nobody by lasts five seconds), over a step in the ground: with no path, the steering itself jumps only right under its aim. Not up into the bite: under its head he passes by a hand. */
