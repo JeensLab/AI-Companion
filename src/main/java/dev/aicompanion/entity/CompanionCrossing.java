@@ -33,7 +33,7 @@ final class CompanionCrossing {
     /** Without a step, a block laid or dug for so long the way is searched anew. */
     private static final int AT_ONCE = 5, STILL = 20 * 20, GAINLESS = 20 * 30;
     /** A ghast this near that he sees: off the bridge, till none is seen for a while; one that stays that long ends the way. */
-    private static final int GHAST = 48, QUIET = 20 * 8, BESIEGED = 20 * 75;
+    static final int GHAST = 48, QUIET = 20 * 8, BESIEGED = 20 * 75;
     /** The lava he is stopped by is tried again from another place only: this far off. */
     private static final int ELSEWHERE = 8;
 
@@ -129,7 +129,7 @@ final class CompanionCrossing {
         boolean bridge = overSea(level, owner.blockPosition());
         if (stage == Stage.WALK) {
             if (!bridge && owner.onGround()) shore = owner.blockPosition();
-            if (!bridge || shore == null || now % 10 != 0 || !ghast(level)) return false;
+            if (!bridge || shore == null || now % 10 != 0 || !ghast(level, owner)) return false;
             stage = Stage.SHORE; driven = seen = now;
             owner.getNavigation().stop();
             course.say("Над лавой гаст, на мосту мы как в тире. Отхожу на берег, пока не улетит, и зову товарища за собой.", "Гаст! Отходим с моста на берег.");
@@ -139,10 +139,10 @@ final class CompanionCrossing {
         // One that has shot him is still about while it lives in reach, seen or not: it is heard from behind the wall he hides from it.
         if (owner.waterBucket.shooters.latest() instanceof Ghast by) foe = by;
         boolean about = foe != null && foe.isAlive() && foe.level() == level && foe.distanceToSqr(owner) <= GHAST * GHAST;
-        if (now % 10 == 0 && (about || ghast(level))) seen = now;
+        if (now % 10 == 0 && (about || ghast(level, owner))) seen = now;
         var feet = owner.blockPosition();
         // Shot at, off the bridge and out of its sight (CompanionCover took him there) is shore enough: not walked back into the open.
-        if (feet.getX() == shore.getX() && feet.getZ() == shore.getZ() || foe != null && !bridge && nav.isDone() && !ghast(level)) { if (now - seen >= QUIET) search(level); }
+        if (feet.getX() == shore.getX() && feet.getZ() == shore.getZ() || foe != null && !bridge && nav.isDone() && !ghast(level, owner)) { if (now - seen >= QUIET) search(level); }
         else if (nav.isDone()) {
             Path back = nav.search(Set.of(shore), 0);
             if (back != CompanionNavigation.BUSY) {
@@ -271,13 +271,12 @@ final class CompanionCrossing {
         else search(level);
     }
 
-    private boolean ghast(ServerLevel level) {
-        var owner = course.w.owner;
+    static boolean ghast(ServerLevel level, CompanionEntity owner) {
         return !level.getEntitiesOfClass(Ghast.class, owner.getBoundingBox().inflate(GHAST), ghast -> ghast.isAlive() && owner.hasLineOfSight(ghast)).isEmpty();
     }
 
     /** On a bridge: no floor on two sides of the one he stands on. */
-    private static boolean overSea(ServerLevel level, BlockPos feet) {
+    static boolean overSea(ServerLevel level, BlockPos feet) {
         int none = 0;
         for (Direction side : Direction.Plane.HORIZONTAL) {
             BlockPos under = feet.below().relative(side);

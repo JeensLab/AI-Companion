@@ -44,6 +44,8 @@ final class CompanionAgendaTogether {
     static final String SET_OUT = "set_out";
     /** Kept with the goal: the bow put off is being made after all, though they have set out; nothing else made at home is looked at again. */
     static final String BOW_AGAIN = "bow_again";
+    /** The end of the dragon's line while he is too wounded for it with nothing to eat. */
+    static final String HURT_WAIT = ", но я ранен, а есть нечего: дай еды — подлечусь и пойду.";
     /** Kept with the goal: eyes for every frame have been in the two bags. Once fewer, the spare is what was thrown, and nobody goes back for it. */
     static final String TWELVE = "twelve";
     /** Kept so too: the goal has set about a shield for the Nether, made or not; it does not again. */
@@ -376,6 +378,7 @@ final class CompanionAgendaTogether {
 
     /** What the two of them do next: said once as the wait begins, and the same in «как там цель», on the screen and to the model. */
     static String words(Milestone next, CompanionFacts facts) {
+        // Wounded with nothing to eat he waits, and says so instead (game 02.01: six minutes of «бьём вместе» and not a blow).
         return switch (next.kind()) {
             case TRIP -> (next.key().equals(END) ? shortAtTheEnd(facts) : "")
                     + "Дальше вместе: " + next.label(false) + "." + switch (next.key()) {
@@ -399,7 +402,7 @@ final class CompanionAgendaTogether {
                         : (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(String.join(", ", lacks), facts)
                         : "Сделаю очи Края, как только дашь мне: " + String.join(", ", lacks) + ".") + recount(next);
             }
-            case DRAGON -> "Остался дракон Края: бьём его вместе.";
+            case DRAGON -> "Остался дракон Края" + (CompanionEating.starved(facts.companion()) ? HURT_WAIT : ": бьём его вместе.");
             case PIECE, MATERIALS, FOOD, STOCK, BOW, PORTAL, EXPEDITION -> next.label(false);
         };
     }
