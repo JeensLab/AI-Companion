@@ -54,6 +54,10 @@ public final class CompanionAbilities {
     public static void dreams(boolean on) { dreamsEnabled = on; }
 
     private static final String BUILDINGS_PHRASE = "веду к деревне или особняку, в пустыню или джунгли, говорю, где они";
+    private static final String FARM_CROPS = "farm_crops", HARVEST_CROPS = "harvest_crops", USE_BONE_MEAL = "use_bone_meal", COMPOST_ITEMS = "compost_items";
+    private static final String BUILD_PORTAL = "build_portal", BUILD_COBBLE_GEN = "build_cobble_gen", BUILD_GOLEM = "build_golem";
+    private static final List<String> FARM_ACTIONS = List.of(FARM_CROPS, HARVEST_CROPS, USE_BONE_MEAL);
+    private static final String FARM_PHRASE = "делаю грядки, удобряю их костной мукой, собираю урожай";
     private static volatile boolean leadsToBuildings = true;
 
     /** The player's switch «Водить к постройкам», noted before an answer. */
@@ -104,7 +108,8 @@ public final class CompanionAbilities {
                     List.of("PICK", "COOK", "SMELT_IRON", "IRON_PICK", "SWORD", "SHIELD", "COLLECT")),
             new Ability("варю на зельеварке зелья лечения, огнестойкости и силы", List.of("brew_potions"), List.of()),
             new Ability("строю дом, деревенские постройки, башню, стену и загон", List.of("build_house", "build_pen"), List.of()),
-            new Ability("делаю грядки, удобряю их костной мукой, собираю урожай и компост", List.of("farm_crops", "harvest_crops", "use_bone_meal", "compost_items"), List.of()),
+            new Ability(FARM_PHRASE, FARM_ACTIONS, List.of()),
+            new Ability("делаю костную муку в компостере из лишнего", List.of(COMPOST_ITEMS), List.of()),
             new Ability("раскладываю вещи в сундуки, бочки, печи и воронки, забираю их оттуда", List.of("store_items", "take_items", "sort_chests"),
                     List.of("STORE", "TAKE_WOOD", "TAKE_STONE")),
             new Ability(CARRY_HOME_PHRASE, List.of("store_items", "come"), List.of()),
@@ -122,7 +127,9 @@ public final class CompanionAbilities {
             new Ability("подбираю то, что лежит рядом, и воткнувшиеся стрелы", List.of("pick_up"), List.of()),
             new Ability("запоминаю места и твой дом, вожу тебя туда", List.of("remember_place", "go_to_place", "set_home"), List.of()),
             new Ability(PORTAL_ROAD_PHRASE, List.of("go_to_place"), List.of()),
-            new Ability("строю портал, генератор булыжника, голема и снеговика", List.of("build_portal", "build_cobble_gen", "build_golem"), List.of()),
+            new Ability("строю портал в Незер и зажигаю его", List.of(BUILD_PORTAL), List.of()),
+            new Ability("строю генератор булыжника из своих вёдер", List.of(BUILD_COBBLE_GEN), List.of()),
+            new Ability("строю снеговика и железного голема", List.of(BUILD_GOLEM), List.of()),
             // The Nether trip is no plan action of its own: obtain_item sends him through a lit portal nearby and back.
             new Ability("хожу в Незер за кварцем и незераком, если рядом портал", List.of("obtain_item"), List.of()),
             new Ability("иду в нужную сторону и захожу первым в портал Незера или Края", List.of("walk_heading", "enter_portal"), List.of()),
@@ -293,6 +300,9 @@ public final class CompanionAbilities {
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
                 .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS))
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.PORTAL_ROAD.get() || !ability.phrase().equals(PORTAL_ROAD_PHRASE))
+                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.FARMING.get() || !ability.phrase().equals(FARM_PHRASE))
+                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.PORTAL_BUILD.get() || !ability.actions().contains(BUILD_PORTAL))
+                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.COBBLE_GEN.get() || !ability.actions().contains(BUILD_COBBLE_GEN))
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.UNDERWATER_BET.get() || !ability.actions().contains(BREATH_BET_ACTION))
                 .filter(ability -> horseEnabled || !ability.actions().contains("tame_horse"))
                 .filter(ability -> CompanionBrewCommands.on() || !ability.actions().contains("brew_potions"))

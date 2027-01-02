@@ -34,6 +34,24 @@ public final class CompanionCobbleGenTests {
 
     private CompanionCobbleGenTests() { }
 
+    /** The generator switch off: the order is refused at once, nothing is dug or poured and his buckets stay full. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void switchedOffCobbleGenRefusesTheOrder(GameTestHelper h) {
+        platform(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.LAVA_BUCKET));
+        c.setItem(1, new ItemStack(Items.WATER_BUCKET));
+        dev.aicompanion.entity.CompanionCobbleGen.setOn(c, false);
+        var future = run(h, c, "сделай генератор булыжника");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("выключен") && report.contains("булыжника"), "Not said that the generator is off: " + report);
+            h.assertTrue(count(c, Items.LAVA_BUCKET) == 1 && count(c, Items.WATER_BUCKET) == 1 && find(h, Blocks.COBBLESTONE).isEmpty()
+                    && find(h, Blocks.LAVA).isEmpty() && find(h, Blocks.WATER).isEmpty(), "Touched: " + c.getStoredItemsSummary());
+        });
+    }
+
     /**
      * On a platform in the air, said in the player's words (no model): a cobblestone grows beside the lava in a channel he dug, the
      * water next to its hole, the two empty buckets are in his bag, and he never burnt. Nothing but what he carried was used.

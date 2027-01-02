@@ -275,6 +275,31 @@ public final class CompanionRoute {
     void walk(Path path) { CompanionMiningNavigation.walk(w.owner, path); }
     void walk(Path path, double speed) { CompanionMiningNavigation.walk(w.owner, path, speed); }
 
+    /** What one tick of a walk to stand cells came to: no leg was tried, a new leg is walked, or the walk gave out and why. */
+    enum WalkState { CONTINUE, RETRY, WALK, FAIL, EMPTY, LEGS }
+    private static final String NO_STAND = "no stand", OUT_OF_LEGS = "legs";
+    record Walk(WalkState state, Path path, int legs, String why) {
+        /** Whether the walk goes on this tick: the leg already walked, a search begun, or its cells spent (ask again next tick). */
+        boolean keep() { return state == WalkState.CONTINUE || state == WalkState.RETRY || state == WalkState.WALK; }
+    }
+
+    /**
+     * One tick of a walk to one of these cells: the leg already walked goes on, else a search for a way to them is made; the
+     * path and the legs tried are handed back for the caller to keep. A search whose cells were spent (busy, or not run at
+     * all in a jump) takes no leg and asks again next tick. No way, no stand or no progress after {@code limit} legs is
+     * false, the reason in {@code why}.
+     */
+    Walk tick(Set<BlockPos> cells, Path path, int legs, int limit) {
+        if (path != null && !legOver()) return new Walk(WalkState.CONTINUE, path, legs, null);
+        if (cells.isEmpty()) return new Walk(WalkState.EMPTY, path, legs, NO_STAND);
+        if (++legs > limit) return new Walk(WalkState.LEGS, path, legs, OUT_OF_LEGS);
+        Reach reach = cells(cells, 0);
+        if (reach.busy() || NOT_SEARCHED.equals(reach.reason())) return new Walk(WalkState.RETRY, path, legs - 1, reach.reason());
+        if (!reach.found()) return new Walk(WalkState.FAIL, path, legs, reach.reason());
+        walk(reach.path());
+        return new Walk(WalkState.WALK, reach.path(), legs, reach.reason());
+    }
+
     /** The leg being walked is over (or he is stuck in it): time for the next search. */
     boolean legOver() { return done() || stuck(); }
     /** The leg is walked to its end / he cannot get on along it. */

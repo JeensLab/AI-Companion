@@ -882,7 +882,7 @@ public final class CompanionWork {
             case COBBLE -> cobbleGen.tick(level);
             case GOLEM -> golem.tick(level);
             case PICKUP -> CompanionPickUp.tick(this, level);
-            case PLACE -> walkToPlace(level);
+            case PLACE -> CompanionWorkWay.walkToPlace(this, level);
             case GRIND -> grinding.tick(level); case SMITH -> smithing.tick(level); case BREW -> brewing.tick(level);
             case COMPOST -> composting.tick(level);
             case CHORE -> chores.tick(level);
@@ -912,28 +912,6 @@ public final class CompanionWork {
     /** The stone held back mid-column falls where it was cut: the work that was cutting it is over (cancelled, his death, a hand-over done). */
     void releaseHeld() { for (CompanionMineSite.Held drop : mine.takeHeld()) owner.dropHarvest(drop.pos(), drop.drops()); }
     static final java.util.UUID NO_ID = new java.util.UUID(0, 0);
-
-    /**
-     * go_to_place: the normal walk to the marker's point, in legs like any long way (CompanionTravel), never a teleport.
-     * Arriving within a couple of blocks is the marker; no path at all is said as such.
-     */
-    void walkToPlace(ServerLevel level) {
-        if (owner.portals.leg.step(level)) return;
-        if (placeGoal == null) { finish(false, "Не знаю, куда идти."); return; }
-        if (escort.holds(level, placeGoal)) return;
-        String arrived = placeHome ? "Пришёл домой." : "Пришёл к метке «" + placeName + "»: " + placeGoal.toShortString() + ".";
-        if (owner.blockPosition().distSqr(placeGoal) <= 4) {
-            owner.portals.leg.done(); finish(true, arrived);
-            return;
-        }
-        owner.workStatus(placeHome ? "Иду домой." : "Иду к метке «" + placeName + "» на " + placeGoal.toShortString() + ".");
-        var step = owner.travel().toward(placeGoal, 2);
-        if (step == CompanionTravel.Step.WALKING) return;
-        owner.travel().reset();
-        if (step == CompanionTravel.Step.NEAR || owner.blockPosition().distSqr(placeGoal) <= 4)
-            { owner.portals.leg.done(); finish(true, arrived); }
-        else finish(false, placeHome ? "Домой дойти не смог: нет пути." : "До метки «" + placeName + "» дойти не смог: нет пути.");
-    }
 
     void buildHouse(ServerLevel level) {
         CompanionHouse active = templateJob ? templateHouse : house;
@@ -1060,8 +1038,7 @@ public final class CompanionWork {
         stoneSearch = new CompanionStoneSearch(level, owner.blockPosition(), owner.getSearchRadius(), CompanionQuarry.mineFloors(owner), pos -> dive.under(level, pos));
         stoneCandidates = null; rejected.clear(); quarrySoil.clear(); quarryTried = false; dryAnchor = null; offFoot.clear(); stoneMining.endStoneChoice();
         returnRouteBlocked = false; nextReturnCheck = 0; returnMisses = 0; resetTarget();
-        dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "work_replanned", "entity", owner.getUUID(),
-                "reason", "terrain_changed_after_route_recovery", "attempt", recoveryReplans, "collected", gathered, "requested", wantedStone);
+        entityEvent("work_replanned", "reason", "terrain_changed_after_route_recovery", "attempt", recoveryReplans, "collected", gathered, "requested", wantedStone);
     }
     void resetTarget() {
         clearCracks(); target = null; resetApproach(); route.abandon();
@@ -1150,6 +1127,16 @@ public final class CompanionWork {
         if (tag.contains("StorageChest") && owner.level().dimension().location().toString().equals(tag.getString("StorageDimension"))) rememberedChest = BlockPos.of(tag.getLong("StorageChest"));
         else if (tag.contains("StorageChest")) { storageElsewhere = new CompoundTag(); storageElsewhere.putLong("StorageChest", tag.getLong("StorageChest")); storageElsewhere.putString("StorageDimension", tag.getString("StorageDimension")); }
         owner.storageStatus(storageForAi());
+    }
+
+    /** A journal event of this work's companion, with where he stands first and then these pairs. */
+    void event(String name, Object... fields) {
+        dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), name, new Object[]{"at", owner.blockPosition().toShortString()}, fields);
+    }
+
+    /** The same with his id first, for what is said of him and not of his place. */
+    void entityEvent(String name, Object... fields) {
+        dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), name, new Object[]{"entity", owner.getUUID()}, fields);
     }
     // ---- the ore order's promise (CompanionWorkOre) ----
     public int orePromise(String item, int count) { return CompanionWorkOre.orePromise(this, item, count); }

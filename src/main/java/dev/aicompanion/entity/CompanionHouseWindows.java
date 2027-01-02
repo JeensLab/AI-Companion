@@ -2,8 +2,6 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -153,13 +151,10 @@ final class CompanionHouseWindows {
         }
         ItemStack held = owner.getMainHandItem();
         // A pane joins what stands beside it, as one set down by the player does.
-        if (!level.setBlock(pos, Block.updateFromNeighbourShapes(state, level, pos), 3)) { unreached.add(pos); return CompanionHouse.Result.working(); }
-        owner.animateAction(1, pos, held);
-        owner.rememberPlaced(pos);
-        held.shrink(1);
-        owner.setChanged();
-        owner.swing(InteractionHand.MAIN_HAND);
-        level.playSound(null, pos, state.getSoundType().getPlaceSound(), SoundSource.BLOCKS, .65F, 1F);
+        if (!CompanionPlacement.placeHeldBlock(level, owner, pos, Block.updateFromNeighbourShapes(state, level, pos), held, true, false)) {
+            unreached.add(pos);
+            return CompanionHouse.Result.working();
+        }
         owner.workStatus("Вставляю окна.");
         owner.work.cooldown = 5;
         owner.work.progressed();

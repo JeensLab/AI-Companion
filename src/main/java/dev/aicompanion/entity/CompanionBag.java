@@ -350,7 +350,7 @@ final class CompanionBag {
                 wanted -> whyNot(serverLevel, wanted, targetOwn.test(wanted)),
                 wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel)
                         : new ItemStack(wanted).is(net.minecraft.tags.ItemTags.PLANKS) ? breaksPlanks || !c.pickUpNearby() ? CompanionObsidian.Loose.NONE : CompanionPickUp.only(c, serverLevel, wanted) : CompanionObsidian.loose(c, serverLevel, wanted),
-                newOnly, barren);
+                newOnly, barren, c.work.obsidian.on);
     }
 
     /**

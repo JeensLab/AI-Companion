@@ -194,7 +194,7 @@ public final class CompanionAutonomy {
             explain = true;
             // Leave roaming/waiting so the work can begin, without following the player out of this area.
             if (!owner.isProtecting() && !owner.hasActiveWorkOrder() && (owner.isRoaming() || !owner.isFollowing())) owner.endAutonomousDeed();
-            event("autonomy_enabled", "again", was, "workArea", center(), "dimension", workDimension);
+            owner.work.entityEvent("autonomy_enabled", "again", was, "workArea", center(), "dimension", workDimension);
             var player = owner.getOwnerPlayer();
             String blocked = was && deed == null && player != null && owner.level() instanceof ServerLevel level ? danger(level, player) : null;
             return CompanionActionResult.ok(blocked == null ? "Понял, ищу полезное дело здесь. Если понадоблюсь — позови." : REASONS.get(blocked));
@@ -204,7 +204,7 @@ public final class CompanionAutonomy {
         boolean dropped = deed != null;
         owner.batches().endOwnChains();
         if (dropped) drop("autonomy_disabled");
-        event("autonomy_disabled");
+        owner.work.entityEvent("autonomy_disabled");
         return CompanionActionResult.ok(dropped ? "Понял, бросаю своё дело и просто буду рядом." : "Понял, просто буду рядом.");
     }
 
@@ -231,7 +231,7 @@ public final class CompanionAutonomy {
             default -> false;
         };
         halted = stopped = held && ("stop".equals(action) || "wait".equals(action));
-        if (held != wasHeld) { owner.syncAutonomy(); event(held ? "autonomy_held" : "autonomy_released", "action", action); }
+        if (held != wasHeld) { owner.syncAutonomy(); owner.work.entityEvent(held ? "autonomy_held" : "autonomy_released", "action", action); }
     }
 
     /** A «wait» inside a plan is a pause, not the player's «стой»: he stays where he is, but nothing waits for a call to move him again. */
@@ -527,7 +527,7 @@ public final class CompanionAutonomy {
             result = CompanionEvents.executeAutonomous(player, action, item, count);
         } finally { starting = false; }
         long id = owner.activeWorkId();
-        event("autonomy_deed_started", "deed", action, "item", item, "count", count, "accepted", result.success(), "workId", id, "message", result.message());
+        owner.work.entityEvent("autonomy_deed_started", "deed", action, "item", item, "count", count, "accepted", result.success(), "workId", id, "message", result.message());
         if (!result.success() || id == 0) { if (next != Deed.COLLECT) finished(next, result); return; }
         deed = next; deedWorkId = id;
         if (next == Deed.COOK || next == Deed.SMELT_IRON) { owner.markDeedParkable(id); owner.work.ownChain = true; }
@@ -576,7 +576,7 @@ public final class CompanionAutonomy {
         if (was == Deed.WOOD) woodNext = false;
         if (was == Deed.STONE) woodNext = true;
         owner.syncAutonomy();
-        event("autonomy_deed_finished", "deed", was.action, "success", result.success(), "status", result.status(), "message", result.message());
+        owner.work.entityEvent("autonomy_deed_finished", "deed", was.action, "success", result.success(), "status", result.status(), "message", result.message());
         // What did not work out in the help is not explained aloud: nobody asked for it.
         if (was == Deed.HELP_CHOP || was == Deed.HELP_GIVE) { chopHelp.finished(was, result); return; }
         if (result.status() == CompanionActionResult.Status.CANCELLED) return;
@@ -596,7 +596,7 @@ public final class CompanionAutonomy {
     /** Ends the deed; his own harvest round him is still picked up, nothing is dropped or lost. */
     private void drop(String reason) {
         Deed was = deed;
-        event("autonomy_deed_dropped", "deed", was == null ? "" : was.action, "reason", reason);
+        owner.work.entityEvent("autonomy_deed_dropped", "deed", was == null ? "" : was.action, "reason", reason);
         // Still his deed while it is cancelled: the journal says «сам, без просьбы».
         owner.endAutonomousDeed();
         deed = null; deedWorkId = 0; idleTicks = 0;
@@ -619,16 +619,9 @@ public final class CompanionAutonomy {
         String spoken = dev.aicompanion.client.CompanionDialogue.speakable(text);
         said.add(spoken);
         while (said.size() > 16) said.removeFirst();
-        event("autonomy_said", "text", spoken, "full", text);
+        owner.work.entityEvent("autonomy_said", "text", spoken, "full", text);
         owner.autonomySay(spoken, false);
         owner.workStatus(text);
-    }
-
-    private void event(String name, Object... fields) {
-        Object[] all = new Object[fields.length + 2];
-        all[0] = "entity"; all[1] = owner.getUUID();
-        System.arraycopy(fields, 0, all, 2, fields.length);
-        dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), name, all);
     }
 
     // ---- what he carries ----

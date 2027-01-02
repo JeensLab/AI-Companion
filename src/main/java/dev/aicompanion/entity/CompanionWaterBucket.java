@@ -116,7 +116,7 @@ final class CompanionWaterBucket {
         if (douse(level)) return;
         if (c.onGround() || c.isInWater() || c.isPassenger() || c.isFallFlying() || c.getDeltaMovement().y >= 0
                 || level.dimensionType().ultraWarm()) return;
-        int slot = waterBucket();
+        int slot = CompanionContainers.slotOf(c, Items.WATER_BUCKET);
         if (slot < 0) return;
         Landing landing = landing(level);
         if (landing == null) return;
@@ -135,7 +135,7 @@ final class CompanionWaterBucket {
      */
     private boolean douse(ServerLevel level) {
         if (!extinguishOn || !burning(c) || !c.onGround() || dousing()) return false;
-        int slot = waterBucket();
+        int slot = CompanionContainers.slotOf(c, Items.WATER_BUCKET);
         BlockPos cell = douseCell(level);
         if (slot < 0 || cell == null || !inReach(level, cell)) return false;
         pour(level, slot, cell, 0, true);
@@ -169,10 +169,10 @@ final class CompanionWaterBucket {
     }
 
     /** Whether he can put out a fire where he stands: a water bucket in his bag, outside the Nether, his cell clear of lava. */
-    boolean canDouseHere(ServerLevel level) { return waterBucket() >= 0 && douseCell(level) != null; }
+    boolean canDouseHere(ServerLevel level) { return CompanionContainers.slotOf(c, Items.WATER_BUCKET) >= 0 && douseCell(level) != null; }
 
     /** Whether he has a water bucket to put out a fire with, here in this dimension. */
-    boolean hasBucketFor(ServerLevel level) { return waterBucket() >= 0 && !level.dimensionType().ultraWarm(); }
+    boolean hasBucketFor(ServerLevel level) { return CompanionContainers.slotOf(c, Items.WATER_BUCKET) >= 0 && !level.dimensionType().ultraWarm(); }
 
     /** Lava in a cell next to this one, face to face: water poured there would turn it. */
     static boolean touchesLava(ServerLevel level, BlockPos cell) {
@@ -197,11 +197,6 @@ final class CompanionWaterBucket {
         // A twentieth short of the reach: the forecast is the game's arithmetic, not its every rounding.
         float loss = loss(level, new Landing(c.getBoundingBox(), fall, ground));
         return (loss >= WORTH || loss >= c.getHealth()) && feet + c.getEyeHeight() <= REACH - .05;
-    }
-
-    private int waterBucket() {
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.WATER_BUCKET)) return slot;
-        return -1;
     }
 
     /**

@@ -7,6 +7,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
@@ -197,6 +198,23 @@ public final class CompanionContainers {
             case "fuel" -> new int[] {furnace ? 1 : 4};
             default -> furnace ? new int[] {2} : new int[] {0, 1, 2};
         };
+    }
+
+    /** The first slot of his bag holding this item, -1 when none. */
+    static int slotOf(CompanionEntity owner, Item item) {
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).is(item)) return slot;
+        return -1;
+    }
+
+    /** The first slot of this container holding this item, -1 when none (a null container: none). */
+    static int slotOf(Container container, Item item) { return slotOf(container, item, (chest, slot) -> true); }
+
+    /** The first slot of this container holding this item that the filter allows, -1 when none. */
+    static int slotOf(Container container, Item item, java.util.function.BiPredicate<Container, Integer> allowed) {
+        if (container == null) return -1;
+        for (int slot = 0; slot < container.getContainerSize(); slot++)
+            if (container.getItem(slot).is(item) && allowed.test(container, slot)) return slot;
+        return -1;
     }
 
     /** Whether a take order may empty this slot without naming a cell: of a furnace or a brewing stand only what is done. */

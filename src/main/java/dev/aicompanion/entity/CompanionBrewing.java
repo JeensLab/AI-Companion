@@ -357,8 +357,8 @@ public final class CompanionBrewing {
         CompanionEntity c = w.owner;
         Item item = fetch.keySet().iterator().next();
         // The chest is chosen once, not on every step of the way to it.
-        if (source == null || slot(CompanionContainers.chestAt(level, source), item) < 0)
-            source = CompanionBrewPlaces.chests(w, level).stream().filter(pos -> slot(CompanionContainers.chestAt(level, pos), item) >= 0)
+        if (source == null || CompanionContainers.slotOf(CompanionContainers.chestAt(level, source), item) < 0)
+            source = CompanionBrewPlaces.chests(w, level).stream().filter(pos -> CompanionContainers.slotOf(CompanionContainers.chestAt(level, pos), item) >= 0)
                     .min(java.util.Comparator.comparingDouble(pos -> pos.distSqr(c.blockPosition()))).orElse(null);
         BlockPos at = source;
         if (at == null) { end(false, "Из сундука пропало: " + name(item) + "."); return; }
@@ -370,7 +370,7 @@ public final class CompanionBrewing {
         w.heading = null;
         Container chest = CompanionContainers.chestAt(level, at);
         w.openedChest = opened = at; w.animateChest(level, at, 1); CompanionContainers.playOpen(level, at);
-        int slot = slot(chest, item);
+        int slot = CompanionContainers.slotOf(chest, item);
         ItemStack stack = chest.getItem(slot), offered = stack.copyWithCount(Math.min(stack.getCount(), fetch.get(item)));
         int asked = offered.getCount();
         c.storeLoot(offered);
@@ -380,11 +380,6 @@ public final class CompanionBrewing {
         c.animateAction(3, at, new ItemStack(item));
         fetch.merge(item, -moved, (had, less) -> had + less > 0 ? had + less : null);
         nextAt = level.getGameTime() + 2 * PACE;
-    }
-
-    private static int slot(Container chest, Item item) {
-        if (chest != null) for (int slot = 0; slot < chest.getContainerSize(); slot++) if (chest.getItem(slot).is(item)) return slot;
-        return -1;
     }
 
     private void craft(ServerLevel level, Item item, int count) {

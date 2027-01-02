@@ -155,7 +155,7 @@ public final class CompanionGolem {
         // His pumpkin already on the body is carved, whatever else he carries (next()).
         if ((onHead || !carvedCarried()) && w.items.countCarried(Items.SHEARS) == 0) return shortage("Вырезать тыкву нечем — нужны ножницы.", Items.SHEARS, 1);
         site = chosen;
-        event("golem_site", "kind", kind, "base", chosen.base().toShortString(), "axis", chosen.axis(), "resumed", chosen == stopped);
+        w.event("golem_site", "kind", kind, "base", chosen.base().toShortString(), "axis", chosen.axis(), "resumed", chosen == stopped);
         return null;
     }
 
@@ -184,7 +184,7 @@ public final class CompanionGolem {
             c.workStatus(site.kind() == Kind.SNOW ? "Иду к месту снеговика." : "Иду к месту голема.");
             if (!step.cell().equals(aimed)) { aimed = step.cell(); stands = standsFor(level, step.cell()); legs = 0; path = null; }
             if (path != null && w.route.legOver() && stands.remove(c.blockPosition())) path = null;
-            if (!walk()) { event("golem_no_way", "step", step, "stands", stands.size(), "legs", legs); end(NO_WAY); }
+            if (!walk()) { w.event("golem_no_way", "step", step, "stands", stands.size(), "legs", legs); end(NO_WAY); }
             return;
         }
         w.route.stop();
@@ -243,13 +243,7 @@ public final class CompanionGolem {
         waitingSince = 0;
         if (!c.getMainHandItem().is(item) && !c.equipForWork(BuiltInRegistries.ITEM.getKey(item).toString()).success()) { end("Не могу взять блок в руку: в сумке нет места."); return false; }
         ItemStack held = c.getMainHandItem();
-        if (!held.is(item) || !level.setBlock(cell, state, 3)) { end(TAKEN); return false; }
-        c.animateAction(1, cell, held);
-        held.shrink(1);
-        c.setChanged();
-        c.swing(InteractionHand.MAIN_HAND);
-        level.playSound(null, cell, state.getSoundType().getPlaceSound(), SoundSource.BLOCKS, .65F, 1F);
-        level.gameEvent(c, GameEvent.BLOCK_PLACE, cell);
+        if (!held.is(item) || !CompanionPlacement.placeHeldBlock(level, c, cell, state, held, false, true)) { end(TAKEN); return false; }
         c.workStatus("Ставлю " + (site.kind() == Kind.SNOW ? "снеговика." : "голема."));
         w.cooldown = 4;
         return true;
@@ -278,7 +272,7 @@ public final class CompanionGolem {
     private void stood(ServerLevel level, Set<UUID> before) {
         Class<? extends AbstractGolem> type = site.kind() == Kind.IRON ? IronGolem.class : SnowGolem.class;
         golem = level.getEntitiesOfClass(type, site.room().inflate(2), mob -> mob.isAlive() && !before.contains(mob.getUUID())).stream().findFirst().orElse(null);
-        event("golem_stood", "kind", site.kind(), "golem", golem == null ? "none" : golem.getUUID(), "head", level.getBlockState(site.head()));
+        w.event("golem_stood", "kind", site.kind(), "golem", golem == null ? "none" : golem.getUUID(), "head", level.getBlockState(site.head()));
         if (golem == null) { end(NOT_ALIVE); return; }
         stoodAt = level.getGameTime();
         w.cooldown = 4;
@@ -296,7 +290,7 @@ public final class CompanionGolem {
         String said = "Готово, " + site.kind().word + " голем стоит на " + at.getX() + ", " + at.getY() + ", " + at.getZ() + ".";
         // Decision 11: in the rain a snow golem is built and the player warned.
         if (site.kind() == Kind.SNOW && level.isRainingAt(at)) said += RAIN;
-        event("golem_done", "kind", site.kind(), "base", at.toShortString());
+        w.event("golem_done", "kind", site.kind(), "base", at.toShortString());
         stopped = null;
         reset();
         w.finish(true, said);
@@ -326,7 +320,7 @@ public final class CompanionGolem {
     private void say(ServerLevel level, String line) {
         ServerPlayer owner = c.getOwnerPlayer();
         if (owner != null && owner.level() == level) owner.sendSystemMessage(Component.literal(c.getName().getString() + ": " + line));
-        event("golem_said", "line", line);
+        w.event("golem_said", "line", line);
     }
 
     private static CompanionActionResult shortage(String message, Item item, int count) {
@@ -419,21 +413,8 @@ public final class CompanionGolem {
 
     /** One tick of the walk to the stand cells: false when there is no way (or no progress after {@link #LEGS} walks). */
     private boolean walk() {
-        CompanionRoute route = w.route;
-        if (path != null && !route.legOver()) return true;
-        if (stands.isEmpty() || ++legs > LEGS) return false;
-        CompanionRoute.Reach reach = route.cells(stands, 0);
-        if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) { legs--; return true; }
-        if (!reach.found()) return false;
-        path = reach.path();
-        route.walk(path);
-        return true;
-    }
-
-    private void event(String name, Object... fields) {
-        Object[] head = {"at", c.blockPosition().toShortString()};
-        Object[] all = java.util.Arrays.copyOf(head, head.length + fields.length);
-        System.arraycopy(fields, 0, all, head.length, fields.length);
-        dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), name, all);
+        CompanionRoute.Walk step = w.route.tick(stands, path, legs, LEGS);
+        path = step.path(); legs = step.legs();
+        return step.keep();
     }
 }

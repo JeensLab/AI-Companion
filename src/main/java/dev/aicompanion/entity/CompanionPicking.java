@@ -537,16 +537,17 @@ public final class CompanionPicking {
             Vec3 end = Vec3.atBottomCenterOf(path.getEndNode().asBlockPos());
             if (c.distanceToSqr(end) < 1 && ++waited < LAST_STEP) { c.getMoveControl().setWantedPosition(end.x, end.y, end.z, .7); return true; }
         }
-        if (stands.isEmpty() || ++legs > LEGS) return false;
-        CompanionRoute.Reach reach = route.cells(stands, 0);
-        // He is in the air or the search goes on: asked again at the next tick.
-        // Not for ever: under a ledge in running water no search came about and he stood there until the watchdog (in game 12.11).
-        if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) { legs--; return ++waited < WAIT; }
-        if (!reach.found()) { noWay = true; return false; }
-        waited = 0;
-        path = reach.path();
-        route.walk(path);
-        return true;
+        CompanionRoute.Walk step = route.tick(stands, path, legs, LEGS);
+        path = step.path(); legs = step.legs();
+        return switch (step.state()) {
+            case CONTINUE -> true;
+            // He is in the air or the search goes on: asked again at the next tick.
+            // Not for ever: under a ledge in running water no search came about and he stood there until the watchdog (in game 12.11).
+            case RETRY -> ++waited < WAIT;
+            case WALK -> { waited = 0; yield true; }
+            case FAIL -> { noWay = true; yield false; }
+            case EMPTY, LEGS -> false;
+        };
     }
 
     /** A leaf crown keeps its six; the way builds up to its span; switched off, an ordinary block takes no column. */
@@ -586,16 +587,14 @@ public final class CompanionPicking {
     private boolean approach(Set<BlockPos> feet) {
         // The leg already being walked is the way there: searched again only when it is over, as a walk to a stand is. Asked
         // afresh every tick it barely moved him — eight ticks of a walk are not eight blocks (the stair he cannot climb, 18.11).
-        if (path != null && !w.route.legOver()) return true;
-        if (++legs > LEGS) return false;
-        CompanionRoute.Reach reach = w.route.cells(feet, 0);
-        if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) { legs--; return ++waited < WAIT; }
-        if (!reach.found()) return false;
-        waited = 0;
-        path = reach.path();
-        w.route.walk(path);
-        c.workStatus("Иду к стволу: " + name() + ".");
-        return true;
+        CompanionRoute.Walk step = w.route.tick(feet, path, legs, LEGS);
+        path = step.path(); legs = step.legs();
+        return switch (step.state()) {
+            case CONTINUE -> true;
+            case RETRY -> ++waited < WAIT;
+            case WALK -> { waited = 0; c.workStatus("Иду к стволу: " + name() + "."); yield true; }
+            case FAIL, EMPTY, LEGS -> false;
+        };
     }
 
     /** His own column is taken back before the drops on the ground are walked to: the pickup waits while it stands. */

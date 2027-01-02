@@ -106,6 +106,10 @@ public final class CompanionPreferences {
                 dev.aicompanion.entity.CompanionDiveDig.setEnabled(companion, OpenRouterConfig.DIVE_DIG.get());
                 dev.aicompanion.entity.CompanionBrewing.setOn(companion, OpenRouterConfig.BREWING.get());
                 dev.aicompanion.entity.CompanionSmithing.setOn(companion, OpenRouterConfig.NETHERITE_UPGRADE.get());
+                dev.aicompanion.entity.CompanionFarming.setOn(companion, OpenRouterConfig.FARMING.get());
+                dev.aicompanion.entity.CompanionObsidian.setOn(companion, OpenRouterConfig.OBSIDIAN_MINING.get());
+                dev.aicompanion.entity.CompanionPortalBuild.setOn(companion, OpenRouterConfig.PORTAL_BUILD.get());
+                dev.aicompanion.entity.CompanionCobbleGen.setOn(companion, OpenRouterConfig.COBBLE_GEN.get());
                 companion.setDiamondMine(OpenRouterConfig.DIAMOND_MINE.get());
                 dev.aicompanion.entity.CompanionFarRange.setOn(companion, OpenRouterConfig.HUNT_FARTHER.get());
                 dev.aicompanion.entity.CompanionLavaByEar.of(companion).setOn(OpenRouterConfig.LAVA_BY_EAR.get());

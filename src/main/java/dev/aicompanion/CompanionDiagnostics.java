@@ -53,6 +53,17 @@ public final class CompanionDiagnostics {
     public static boolean enabled() { return enabled; }
 
     public static void event(String trace, String event, Object... fields) {
+        emit(trace, event, fields);
+    }
+
+    /** The same with a fixed head of key/value pairs ahead of the event's own fields. */
+    public static void event(String trace, String event, Object[] head, Object... fields) {
+        Object[] all = java.util.Arrays.copyOf(head, head.length + fields.length);
+        System.arraycopy(fields, 0, all, head.length, fields.length);
+        emit(trace, event, all);
+    }
+
+    private static void emit(String trace, String event, Object[] fields) {
         if (!enabled) return;
         try {
             JsonObject row = new JsonObject();
