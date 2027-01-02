@@ -599,6 +599,10 @@ public final class CompanionBridgeDescentTests {
                     "A bridge saved in another dimension was restored: " + report(active[0]));
             h.assertTrue(nether[0].getBlockState(cell[0]).is(Blocks.DIRT),
                     "The bridge saved in the overworld took the Nether's dirt: " + nether[0].getBlockState(cell[0]));
+            // Left forced, the chunk keeps the Nether awake for every scene after this one.
+            active[0].discard();
+            ChunkPos chunk = new ChunkPos(cell[0]);
+            nether[0].setChunkForced(chunk.x, chunk.z, false);
         });
     }
 
