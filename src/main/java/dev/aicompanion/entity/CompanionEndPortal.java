@@ -105,7 +105,11 @@ public final class CompanionEndPortal {
                 || player != null && player.level() == c.level() && near(c.level(), player.blockPosition(), Blocks.END_PORTAL));
     }
 
-    private static boolean near(net.minecraft.world.level.Level level, BlockPos from, Block block) {
+    private static boolean near(net.minecraft.world.level.Level level, BlockPos from, Block block) { return !inBox(level, from, block, 1).isEmpty(); }
+
+    /** The blocks of that kind in the box round {@code from}, no more than {@code most}. */
+    private static List<BlockPos> inBox(net.minecraft.world.level.Level level, BlockPos from, Block block, int most) {
+        List<BlockPos> found = new ArrayList<>();
         BlockPos min = from.offset(-NEAR, -NEAR_Y, -NEAR), max = from.offset(NEAR, NEAR_Y, NEAR);
         int bottom = Math.max(min.getY(), level.getMinBuildHeight()), top = Math.min(max.getY(), level.getMaxBuildHeight() - 1);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
@@ -120,10 +124,13 @@ public final class CompanionEndPortal {
                 for (int x = Math.max(min.getX(), cx << 4); x <= Math.min(max.getX(), (cx << 4) + 15); x++)
                     for (int y = Math.max(bottom, sy << 4); y <= Math.min(top, (sy << 4) + 15); y++)
                         for (int z = Math.max(min.getZ(), cz << 4); z <= Math.min(max.getZ(), (cz << 4) + 15); z++)
-                            if (chunk.getBlockState(pos.set(x, y, z)).is(block)) return true;
+                            if (chunk.getBlockState(pos.set(x, y, z)).is(block)) {
+                                found.add(pos.immutable());
+                                if (found.size() == most) return found;
+                            }
             }
         }
-        return false;
+        return found;
     }
 
     /**
@@ -172,9 +179,7 @@ public final class CompanionEndPortal {
 
     /** The frames of the ring whose frame is nearest to him: those at its height within a ring's width of it. */
     private static List<BlockPos> ringNear(ServerLevel level, BlockPos from) {
-        List<BlockPos> frames = new ArrayList<>();
-        for (BlockPos pos : BlockPos.betweenClosed(from.offset(-NEAR, -NEAR_Y, -NEAR), from.offset(NEAR, NEAR_Y, NEAR)))
-            if (level.hasChunkAt(pos) && level.getBlockState(pos).is(Blocks.END_PORTAL_FRAME)) frames.add(pos.immutable());
+        List<BlockPos> frames = inBox(level, from, Blocks.END_PORTAL_FRAME, Integer.MAX_VALUE);
         BlockPos nearest = frames.stream().min(Comparator.comparingDouble(pos -> pos.distSqr(from))).orElse(null);
         if (nearest == null) return List.of();
         frames.removeIf(pos -> pos.getY() != nearest.getY() || Math.abs(pos.getX() - nearest.getX()) > RING || Math.abs(pos.getZ() - nearest.getZ()) > RING);
