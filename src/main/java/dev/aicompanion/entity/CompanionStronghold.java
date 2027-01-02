@@ -85,9 +85,17 @@ final class CompanionStronghold {
         rooms = roomsAt(level, owner.blockPosition());
         if (rooms.isEmpty() && player != null && player.level() == level) rooms = roomsAt(level, player.blockPosition());
         if (rooms.stream().noneMatch(Room::portal)) return false;
+        been(level);
         stage(level, Stage.WALK);
         cutThrough = false; fails = 0;
         return true;
+    }
+
+    /** He stands in it, whoever showed the way: known from now on, and no eye is thrown to find it again. */
+    void been(ServerLevel level) {
+        if (!course.sites.on()) return;
+        var start = level.structureManager().getStructureWithPieceAt(course.w.owner.blockPosition(), StructureTags.EYE_OF_ENDER_LOCATED);
+        if (start.isValid()) course.memory.found(level, start.getChunkPos().getMiddleBlockPosition(0), true);
     }
 
     /** The walk has come over the place: stairs down to it, else it is over here. */

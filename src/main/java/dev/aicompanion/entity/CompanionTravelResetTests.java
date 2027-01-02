@@ -179,6 +179,26 @@ public final class CompanionTravelResetTests {
     @GameTest(template = "marathon_far", batch = "tp_ledge", timeoutTicks = 300)
     public static void aShortTeleportOntoTheLedgeIsSeen(GameTestHelper h) { teleportedBack(h, 24, 22); }
 
+    /** Ticket 471: a stroll beside the player walked down a ledge three blocks high, with no way back up. A step of one is still walked. */
+    @GameTest(template = "empty")
+    public static void aStrollDoesNotDropOffALedge(GameTestHelper h) {
+        CompanionEntity c = floor(h);
+        box(h, 0, 1, 0, 10, 3, 31, Blocks.DIRT);
+        box(h, 11, 1, 20, 14, 2, 31, Blocks.DIRT);
+        var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(8.5, 4, 16.5));
+        c.teleportTo(at.x, at.y, at.z);
+        h.runAfterDelay(10, () -> {
+            var nav = (CompanionNavigation) c.getNavigation();
+            var down = h.absolutePos(new BlockPos(13, 1, 16));
+            nav.stroll(down.getX(), down.getY(), down.getZ(), .65);
+            h.assertTrue(nav.isDone(), "A stroll down the ledge: " + nav.getPath());
+            var step = h.absolutePos(new BlockPos(12, 3, 22));
+            nav.stroll(step.getX(), step.getY(), step.getZ(), .65);
+            h.assertFalse(nav.isDone(), "No stroll down one step");
+            h.succeed();
+        });
+    }
+
     /** On foot, a teleport of three to six blocks is seen: along, aside, up and down. */
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void teleportsOfAFewBlocksAreSeen(GameTestHelper h) {
@@ -462,6 +482,8 @@ public final class CompanionTravelResetTests {
         var player = owned(h, c, 20, 6, 27);
         c.setFollowing(false);
         c.setSearchRadius(64);
+        // The idle stroll goes up to eight blocks from the player, farther than the six asked at the end (ticket 471).
+        c.goalSelector.removeAllGoals(goal -> goal instanceof net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal);
         h.onEachTick(() -> {
             int t = (int) h.getTick() - 10;
             if (t < 0) return;

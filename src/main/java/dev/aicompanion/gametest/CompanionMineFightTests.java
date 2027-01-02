@@ -505,7 +505,7 @@ public final class CompanionMineFightTests {
         });
     }
 
-    private static void cavernUnderTheBridge(GameTestHelper h, CompanionEntity c, List<BlockPos> stairs) {
+    static void cavernUnderTheBridge(GameTestHelper h, CompanionEntity c, List<BlockPos> stairs) {
         BlockPos top = stairs.get(BRIDGE_FROM), bottom = stairs.get(BRIDGE_TO);
         for (int x = top.getX() - BRIDGE_SIDE; x <= top.getX() + BRIDGE_SIDE; x++) for (int z = bottom.getZ(); z <= top.getZ() + 1; z++) for (int y = bottom.getY() - CAVERN_DEPTH; y <= top.getY() + 2; y++) {
             h.getLevel().setBlock(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 2 | 16);
@@ -515,7 +515,7 @@ public final class CompanionMineFightTests {
     }
 
     /** It stands where it is, as the creepers of the run did: with a target a mob takes a fall of twelve blocks, and the floor of the cavern is ten under the shelf. */
-    private static <M extends Mob> M still(M mob) {
+    static <M extends Mob> M still(M mob) {
         mob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
         return mob;
     }

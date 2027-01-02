@@ -127,6 +127,54 @@ public final class CompanionCreeperEscapeTests {
         });
     }
 
+    /**
+     * Struck back at a zombie as the guard runs, the bow out for a foe far off: the blow is the sword's from the bag, and the bow is in hand
+     * again. With the sword already in hand it stays there.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void struckBackWithTheBowOutItIsTheSwordThatStrikes(GameTestHelper h) throws ReflectiveOperationException {
+        rock(h);
+        CompanionEntity c = rig(h);
+        BlockPos foot = chamber(h);
+        place(c, foot.offset(STAND, 0, 0));
+        c.tickCount = 300;
+        Object guard = field(c, CompanionEntity.class, "creeperGuard");
+        var strikeBack = guard.getClass().getDeclaredMethod("strikeBack", net.minecraft.server.level.ServerLevel.class);
+        strikeBack.setAccessible(true);
+        var near = zombie(h, foot.offset(STAND + 1, 0, 0));
+        var far = zombie(h, foot.offset(STAND - 5, 0, 5));
+        c.setTarget(far);
+        c.setLastHurtByMob(near);
+        ItemStack sword = c.getMainHandItem();
+        float health = near.getHealth();
+        strikeBack.invoke(guard, h.getLevel());
+        h.assertTrue(near.getHealth() < health && c.getMainHandItem() == sword, "With the sword in hand: zombie " + near.getHealth() + ", hand " + c.getMainHandItem());
+
+        c.setItem(0, sword);
+        c.setItem(1, new ItemStack(Items.ARROW, 64));
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+        Object combat = field(c, CompanionEntity.class, "combat");
+        var nextSwing = combat.getClass().getDeclaredField("nextSwing");
+        nextSwing.setAccessible(true);
+        nextSwing.setInt(combat, 0);
+        near.invulnerableTime = 0;
+        near.setHealth(near.getMaxHealth());
+        strikeBack.invoke(guard, h.getLevel());
+        float lost = near.getMaxHealth() - near.getHealth();
+        h.assertTrue(lost >= 3, "Struck with what was not the sword: " + lost);
+        h.assertTrue(c.getMainHandItem().is(Items.BOW) && c.getItem(0).is(Items.STONE_SWORD), "Not as before the blow: hand " + c.getMainHandItem() + " | " + report(c));
+        h.succeed();
+    }
+
+    private static net.minecraft.world.entity.monster.Zombie zombie(GameTestHelper h, BlockPos at) {
+        var zombie = EntityType.ZOMBIE.create(h.getLevel());
+        zombie.moveTo(at.getX() + .5, at.getY(), at.getZ() + .5, 0, 0);
+        zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
+        h.getLevel().addFreshEntity(zombie);
+        return zombie;
+    }
+
     private static Object field(Object of, Class<?> in, String name) throws ReflectiveOperationException {
         var field = in.getDeclaredField(name);
         field.setAccessible(true);

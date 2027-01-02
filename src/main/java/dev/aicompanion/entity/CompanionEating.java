@@ -36,13 +36,41 @@ final class CompanionEating {
         // is free while he eats (the mine probe: dead from 19 health in 100 ticks with sixteen loaves in the bag). Neither the twenty-tick beat
         // holds it nor a foe farther than a zombie's arm, and the next meal starts the tick this one ends, while the wound is below the line.
         boolean urgent = needsMealNow(serverLevel) || expedition && c.getHealth() <= EXPEDITION_EATS_BELOW;
+        // The End's fight waits for his health (a tall column asks nearly all of it): he eats up to it, however small the wound.
+        boolean held = c.endCrystals.heldByHealth();
         // A potion comes before the meal: it heals at once, and one meal following another would never let him reach for it.
         if (drinking.auto(serverLevel)) return;
-        if (!urgent && (c.tickCount % 20 != 0 || missing < 4 && c.getHealth() > c.getMaxHealth() / 2 && !mends)) return;
+        if (!urgent && (c.tickCount % 20 != 0 || missing < 4 && c.getHealth() > c.getMaxHealth() / 2 && !mends && !held)) return;
         if (!urgent && c.getTarget() != null && c.getTarget().isAlive() && (expedition ? c.distanceToSqr(c.getTarget()) < ARMS_REACH_SQR : c.distanceToSqr(c.getTarget()) < 16 && c.getHealth() > 6)) return;
         ItemStack food = bestFood(missing);
-        if (food.isEmpty()) { tellHungry(serverLevel); return; }
+        // Held out of the fight and nothing else mends him: raw meat then, as a player would, with nothing at his side.
+        if (food.isEmpty() && held && !foeAtHand()) food = rawMeat();
+        if (food.isEmpty()) {
+            if (held && starved(c)) { c.endCrystals.tellHurt(); toldHungry(serverLevel); }
+            else tellHungry(serverLevel);
+            return;
+        }
         startMeal(food);
+    }
+
+    /** A monster within a few blocks that is after him: no time to chew on what he would not eat otherwise. */
+    private boolean foeAtHand() {
+        return !c.level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class, c.getBoundingBox().inflate(3),
+                mob -> mob.isAlive() && mob.getTarget() == c).isEmpty();
+    }
+
+    /** His own raw meat that is not safe food (a chicken: one bite in three leaves him hungry); never the player's. */
+    private ItemStack rawMeat() {
+        for (ItemStack stack : c.companionInventory)
+            if (CompanionMilestones.RAW_MEAT.contains(stack.getItem()) && !c.carriedForPlayer(stack) && !c.forPlayer.playersFood(stack)) return stack;
+        return ItemStack.EMPTY;
+    }
+
+    /** Wounded too much for the dragon with no arrow to shoot, and nothing at all that would mend it. */
+    static boolean starved(CompanionEntity c) {
+        if (c.satiety > 0 || c.eatTicks > 0 || !c.endCrystals.tooHurt()) return false;
+        CompanionEating eating = new CompanionEating(c);
+        return eating.bestFood(c.getMaxHealth() - c.getHealth()).isEmpty() && eating.rawMeat().isEmpty();
     }
 
     /** Between two words that he is wounded with nothing to eat. */

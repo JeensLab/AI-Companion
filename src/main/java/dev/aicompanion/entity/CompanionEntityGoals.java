@@ -205,7 +205,7 @@ final class CompanionEntityGoals {
         @Override
         public boolean canUse() {
             if (companion.horse.isRiding() || companion.autonomy.staysAtWork() || CompanionLavaByEar.of(companion).stays() || (!companion.following && !companion.protecting) || companion.inventoryViewers > 0 || companion.ownerId == null || !(companion.level() instanceof ServerLevel serverLevel)
-                    || companion.temporaryBridge.isRecovering() || companion.temporaryDescent.isRecovering()) {
+                    || companion.temporaryBridge.isRecovering() || companion.temporaryDescent.isRecovering() || companion.recovery.heldOff()) {
                 return false;
             }
             owner = serverLevel.getServer().getPlayerList().getPlayer(companion.ownerId);
@@ -231,7 +231,7 @@ final class CompanionEntityGoals {
         @Override
         public boolean canContinueToUse() {
             return !companion.autonomy.staysAtWork() && (companion.following || companion.protecting) && companion.inventoryViewers == 0 && owner != null && owner.isAlive()
-                    && !companion.temporaryBridge.isRecovering() && !companion.temporaryDescent.isRecovering()
+                    && !companion.temporaryBridge.isRecovering() && !companion.temporaryDescent.isRecovering() && !companion.recovery.heldOff()
                     && owner.level() == companion.level() && (companion.distanceToSqr(owner) > (companion.protecting ? 6.25 : 16.0D)
                     || companion.onClimbable() && !companion.onGround() || companion.boatRide.boatToJoin(owner) != null
                     || companion.treeDescent.abovePlayerOnColumn(owner) || companion.equipment.gifts.holdsFor(owner));

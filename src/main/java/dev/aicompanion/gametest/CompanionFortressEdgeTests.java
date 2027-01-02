@@ -55,6 +55,49 @@ public final class CompanionFortressEdgeTests {
     @GameTest(template = "tall_tree", timeoutTicks = 300)
     public static void norDoesHeShootFromTheEdge(GameTestHelper h) { shotAtByTheEdge(h, true); }
 
+    /** A blaze takes aim from the side after he has begun chasing a zombie along the exposed edge. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void heStepsInFromTheEdgeWithoutAbandoningHisHunt(GameTestHelper h) {
+        CompanionEntity c = bridge(h, 5, 3, 8, 5);
+        var zombie = h.spawn(EntityType.ZOMBIE, 21, FLOOR + 1, 3);
+        zombie.setNoAi(true);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        h.assertTrue(c.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        underFire(h, c, () -> !c.isWorking(), () ->
+                h.assertTrue(!zombie.isAlive(), "Hunt abandoned: " + c.getLastTaskResult()));
+    }
+
+    /** The same danger while following a player still far ahead. He must step in before catching up. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void heStepsInWhileFollowingAcrossTheBridge(GameTestHelper h) {
+        CompanionEntity c = bridge(h, 5, 3, 26, 3);
+        var destination = h.absolutePos(new BlockPos(26, FLOOR + 1, 3)).getBottomCenter();
+        underFire(h, c, () -> c.distanceToSqr(destination) < 8 * 8, () ->
+                h.assertTrue(c.isFollowing(), "Stopped following"));
+    }
+
+    private static void underFire(GameTestHelper h, CompanionEntity c, java.util.function.BooleanSupplier arrived, Runnable check) {
+        Blaze blaze = h.spawn(EntityType.BLAZE, 10, FLOOR + 2, 25);
+        blaze.setNoAi(true);
+        blaze.setNoGravity(true);
+        Vec3 start = c.position();
+        boolean[] aimed = {false}, inland = {false};
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive() && c.getY() > start.y - 1, "Off the bridge");
+            if (!aimed[0] && c.position().subtract(start).horizontalDistance() > 1 && !c.getNavigation().isDone()) {
+                blaze.setTarget(c);
+                aimed[0] = true;
+            }
+            BlockPos at = h.relativePos(c.blockPosition());
+            if (aimed[0] && Math.abs(at.getX()) < 16 && Math.abs(at.getZ()) >= 6) inland[0] = true;
+            if (!arrived.getAsBoolean()) return;
+            h.assertTrue(aimed[0], "No shot lined up during the walk");
+            h.assertTrue(inland[0], "Walked along the brink under fire");
+            check.run();
+            h.succeed();
+        });
+    }
+
     /** Told to wait at the edge, a blaze aiming at him: a step in, and never farther from the place, however often he looks for a better one. */
     @GameTest(template = "tall_tree", timeoutTicks = 300)
     public static void toldToWaitHeKeepsByHisPlace(GameTestHelper h) {
