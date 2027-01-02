@@ -52,7 +52,9 @@ final class CompanionPickable {
     private static final Set<Block> STONES = Set.of(Blocks.GRANITE, Blocks.DIORITE, Blocks.ANDESITE, Blocks.TUFF, Blocks.CALCITE, Blocks.DEEPSLATE);
     // ponytail: built once for a server; a data pack reloaded in a running world keeps the old tables until the world is reopened.
     private static WeakReference<MinecraftServer> builtFor = new WeakReference<>(null);
+    private static WeakReference<MinecraftServer> storageFor = new WeakReference<>(null);
     private static Map<Item, List<Source>> sources = Map.of();
+    private static Map<Item, List<Source>> storageByItem = new HashMap<>();
     /** The blocks that give their own item to shears only: grass, a fern, a dead bush, leaves set down where a hand gets nothing sure. */
     private static Set<Block> shearsOnly = Set.of();
 
@@ -103,6 +105,13 @@ final class CompanionPickable {
      * «поищу руду» was said instead). Empty when no block of the game makes this item.
      */
     static synchronized List<Source> storage(ServerLevel level, Item item) {
+        MinecraftServer server = level.getServer();
+        if (storageFor.get() != server) {
+            storageFor = new WeakReference<>(server);
+            storageByItem = new HashMap<>();
+        }
+        List<Source> cached = storageByItem.get(item);
+        if (cached != null) return cached;
         List<Source> all = new ArrayList<>();
         for (var holder : level.getRecipeManager().getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING)) {
             var recipe = holder.value();
@@ -121,7 +130,8 @@ final class CompanionPickable {
             if (known) continue;
             all.add(new Source(block.getBlock(), result.getCount(), false, false));
         }
-        return all;
+        storageByItem.put(item, List.copyOf(all));
+        return storageByItem.get(item);
     }
 
     /** Whether the item is crafted of this ingredient, as a storage block is of the material it holds. */
