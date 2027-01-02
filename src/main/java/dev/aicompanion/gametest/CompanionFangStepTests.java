@@ -104,19 +104,45 @@ public final class CompanionFangStepTests {
 
     /** A foe at his side while he waits for the fangs about him: it is struck then, not only when the last one is gone. */
     @GameTest(template = "tall_tree", batch = "fang_step", timeoutTicks = 200)
-    public static void whileHeWaitsHeStrikesTheFoeInReach(GameTestHelper h) {
+    public static void whileHeWaitsHeStrikesTheFoeInReach(GameTestHelper h) { foeAtHisSide(h, false); }
+
+    /** The bow out for the evoker far off, the sword in the bag: the foe at his side is struck with the sword, and the bow is in hand again. */
+    @GameTest(template = "tall_tree", batch = "fang_step", timeoutTicks = 200)
+    public static void withTheBowOutHeStrikesTheFoeInReachWithTheSword(GameTestHelper h) { foeAtHisSide(h, true); }
+
+    private static void foeAtHisSide(GameTestHelper h, boolean bow) {
         floor(h);
         CompanionEntity c = rig(h, 10, 16);
+        if (bow) {
+            c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+            c.setItem(0, new ItemStack(Items.IRON_SWORD));
+            c.setItem(1, new ItemStack(Items.ARROW, 64));
+            // Neither the hit-back nor the guard turns him on the foe at his side and draws the sword ahead of the blow.
+            c.targetSelector.removeAllGoals(goal -> true);
+        }
         Evoker evoker = evoker(h, c, 24, 16);
         Vindicator foe = h.spawn(EntityType.VINDICATOR, new Vec3(10.5, 1, 17.8));
         foe.setNoAi(true);
         foe.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
         foe.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
         c.getAttribute(Attributes.JUMP_STRENGTH).setBaseValue(0);
-        float[] struck = {0}, atStart = {-1};
+        float[] struck = {0}, atStart = {-1}, before = {foe.getMaxHealth()}, blow = {0};
+        boolean[] cast = {false}, bowBack = {false};
         h.onEachTick(() -> {
+            if (bow && cast[0]) {
+                // The evoker is the far business; the foe beside him has just struck him.
+                c.setTarget(evoker);
+                c.setLastHurtByMob(foe);
+                var source = foe.getLastDamageSource();
+                float lost = before[0] - foe.getHealth();
+                if (source != null && source.getDirectEntity() == c && lost > blow[0]) {
+                    blow[0] = lost;
+                    bowBack[0] = c.getMainHandItem().is(Items.BOW);
+                }
+            }
+            before[0] = foe.getHealth();
             if (c.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.isRunning() && g.getGoal().getClass().getSimpleName().equals("StepGoal"))) {
-                c.setTarget(foe);
+                if (!bow) c.setTarget(foe);
                 if (atStart[0] < 0) atStart[0] = foe.getHealth();
                 struck[0] = Math.max(struck[0], atStart[0] - foe.getHealth());
             }
@@ -127,11 +153,15 @@ public final class CompanionFangStepTests {
             struck[0] = 0;
             foe.invulnerableTime = 0;
             foe.setHealth(foe.getMaxHealth());
+            before[0] = foe.getHealth();
+            cast[0] = true;
             evoker.level().addFreshEntity(new EvokerFangs(evoker.level(), c.getX(), c.getY(), c.getZ(), 0, 6, evoker));
             evoker.level().addFreshEntity(new EvokerFangs(evoker.level(), c.getX() - 1.8, c.getY(), c.getZ(), 0, 30, evoker));
         });
         h.runAfterDelay(45, () -> {
-            h.assertTrue(struck[0] > 0, "The foe in reach was not struck while he waited");
+            h.assertTrue(bow || struck[0] > 0, "The foe in reach was not struck while he waited");
+            h.assertTrue(!bow || blow[0] >= 5, "No blow of the sword on the foe at his side, the most in one: " + blow[0]);
+            h.assertTrue(!bow || bowBack[0], "The bow was not back in his hand after the blow: " + c.getMainHandItem());
             h.succeed();
         });
     }

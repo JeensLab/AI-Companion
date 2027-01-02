@@ -303,9 +303,12 @@ final class CompanionWorkCrafting {
         return w.owner.level() instanceof ServerLevel level && ashore(level, Blocks.CRAFTING_TABLE, "верстак");
     }
 
+    /** How far off a shore is looked for, each way: out of the sea he has fled into (ticket 328). */
+    private static final int SHORE = 12;
+
     /**
      * A bench (or furnace) of his own is set down on land: afloat (game 15.11, a pit of water) with no bank in reach for it, he first climbs out
-     * onto a dry cell a few blocks off that a way leads to, as a player would. With none, the craft is tried where he is and says so.
+     * onto a dry cell up to SHORE blocks off that a way leads to, as a player would. With none, the craft is tried where he is and says so.
      */
     boolean ashore(ServerLevel level, net.minecraft.world.level.block.Block block, String what) {
         if (!w.owner.isInWater()) { leaveShore(); return roomFor(block); }
@@ -314,10 +317,10 @@ final class CompanionWorkCrafting {
         BlockPos bank = w.shore == null ? w.owner.placement.findPlacementPosition(level, block, w.owner.blockPosition(), pos -> true) : null;
         if (bank != null && w.owner.distanceToSqr(bank.getCenter()) <= 3.2 * 3.2) return false;
         // A cell from an earlier round of this order (he went for wood meanwhile) is no bank near him now.
-        if (w.shore == null || w.shore.distSqr(w.owner.blockPosition()) > 6 * 6) {
+        if (w.shore == null || w.shore.distSqr(w.owner.blockPosition()) > 18 * 18) {
             BlockPos here = w.owner.blockPosition();
             java.util.Set<BlockPos> dry = new java.util.HashSet<>();
-            for (BlockPos pos : BlockPos.betweenClosed(here.offset(-4, -1, -4), here.offset(4, 2, 4)))
+            for (BlockPos pos : BlockPos.betweenClosed(here.offset(-SHORE, -1, -SHORE), here.offset(SHORE, 2, SHORE)))
                 if (level.getFluidState(pos).isEmpty() && CompanionMiningNavigation.standable(w.owner, pos)) dry.add(pos.immutable());
             // The nearest dry cell may be leaves over the water or a ledge two blocks up: only one a way leads to.
             var way = w.route.cells(dry, 0);

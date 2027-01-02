@@ -165,7 +165,7 @@ final class CompanionExpeditionSupply {
         if (level.getGameTime() < nextCraft) return;
         nextCraft = level.getGameTime() + CRAFT_EVERY;
         if (w.items.countCarried(Items.TORCH) >= TORCHES_STOCK) return;
-        if (canMakeTorch()) owner.craftFromBag("minecraft:torch", 4);
+        if (canMakeTorch()) owner.lighting.makeTorches(level);
     }
 
     /** A sword in the bag, or one made from the stone and sticks he carries, at a bench set down and taken up like the pickaxe's. */
