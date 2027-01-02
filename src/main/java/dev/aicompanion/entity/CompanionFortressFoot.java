@@ -22,13 +22,20 @@ final class CompanionFortressFoot {
     private static final int AROUND = 16, TRIES = 3, APART = 6, PATIENCE = 20 * 120;
 
     private final CompanionCourse course;
-    /** The floors still to try, the nearest first; null: not looked yet. */
-    private List<BlockPos> floors;
+    /** A floor to stand on, and the cell past the pieces beside it, or null when there is none: the way in is from there. */
+    private record Spot(BlockPos floor, BlockPos out) { }
+
+    /** The floors still to try, ways in first, then the nearest; null: not looked yet. */
+    private List<Spot> floors;
+    /** When he began, moved on by the ticks of a fight or of waiting for the player; the height of the floor picked first. */
     private long began;
+    private int height;
+    /** He has climbed for the first floor of the list. */
+    private boolean climbed;
 
     CompanionFortressFoot(CompanionCourse course) { this.course = course; }
 
-    void reset() { floors = null; }
+    void reset() { floors = null; climbed = false; }
 
     boolean going() { return floors != null; }
 
@@ -39,10 +46,12 @@ final class CompanionFortressFoot {
     CompanionTravel.Step tick(ServerLevel level, List<BoundingBox> pieces) {
         var owner = course.w.owner;
         if (owner.onGround() && floor(level, pieces, owner.blockPosition())) return CompanionTravel.Step.NEAR;
-        if (owner.social.fightHolds()) return CompanionTravel.Step.FAILED;
+        // The heading of the walk is told by the line: none is laid yet when the order is given right by the fortress.
+        course.line(course.sites.nearest());
         var player = owner.getOwnerPlayer();
-        if (player != null && player.level() == level && course.lags(player.getX(), player.getZ(), course.along())) {
-            owner.movementIntent(null);
+        if (owner.social.fightHolds() || player != null && player.level() == level && course.lags(player.getX(), player.getZ(), course.along())) {
+            if (!owner.social.fightHolds()) owner.movementIntent(null);
+            began++;
             return CompanionTravel.Step.FAILED;
         }
         if (course.waitingSince >= 0) course.waitingSince = -1;
@@ -50,36 +59,45 @@ final class CompanionFortressFoot {
             floors = floors(level, pieces);
             if (floors.isEmpty()) { floors = null; return CompanionTravel.Step.NEAR; }
             began = level.getGameTime();
+            height = floors.getFirst().floor().getY();
             owner.workStatus("Крепость рядом, ищу вход.");
         }
         course.lastAdvance = level.getGameTime();
         var climb = course.sites.climb;
         if (floors.isEmpty() || level.getGameTime() - began > PATIENCE) {
-            climb.reset();
-            course.w.route.stop();
-            int up = course.sites.nearest().getY() - owner.blockPosition().getY();
-            course.w.finish(false, "Крепость рядом" + (up > 0 ? ", выше на " + up : "") + ", но внутрь отсюда не зайти: ни прохода, ни пути не нашёл."
-                    + " Подойдём с другой стороны — скажи «веди " + CompanionSites.Site.FORTRESS.to + "».");
+            giveUp();
             return CompanionTravel.Step.WALKING;
         }
-        BlockPos floor = floors.getFirst();
+        Spot spot = floors.getFirst();
+        // Up the rock beside the way in, not under the floor: its walls and floor are not dug through. Two out, for the steps to
+        // wind; one over the floor, as a cell a block off counts as reached and no rescue would start for the last step.
+        BlockPos up = (spot.out() == null ? spot.floor() : spot.out().offset(spot.out().subtract(spot.floor()))).above();
         if (climb.on()) {
-            climb.tick(level);
-            if (climb.ended()) next();
+            boolean there = owner.onGround() && owner.blockPosition().getY() >= spot.floor().getY() && owner.blockPosition().closerThan(up, 2.5);
+            if (!there) climb.tick(level);
+            if (there || climb.ended()) climb.reset();
             return CompanionTravel.Step.WALKING;
         }
-        var step = course.w.route.legs(floor, 1);
+        var step = course.w.route.legs(spot.floor(), .8); // under one block: beside it is not on it
         if (step != CompanionTravel.Step.WALKING) {
             course.w.route.legsEnd(step == CompanionTravel.Step.NEAR);
-            // No way on foot, and the walk digs only at its own height: up to the floor as he goes up to a portal.
-            if (step == CompanionTravel.Step.NEAR || !climb.begin(level, floor, true)) next();
+            // No way on foot, and the walk digs only at its own height: up as he goes up to a portal, once for a floor.
+            if (step == CompanionTravel.Step.NEAR || climbed || !climb.begin(level, up, true)) {
+                climbed = false;
+                floors.removeFirst();
+            } else climbed = true;
         }
         return CompanionTravel.Step.WALKING;
     }
 
-    private void next() {
+    /** No way in: how far up or down the floor is. Under him it is still the place he was asked to lead to. */
+    private void giveUp() {
         course.sites.climb.reset();
-        floors.removeFirst();
+        course.w.route.stop();
+        int up = height - course.w.owner.blockPosition().getY();
+        String again = " Подойдём с другой стороны — скажи «веди " + CompanionSites.Site.FORTRESS.to + "».";
+        if (up < 0) course.w.finish(true, "Пришли: крепость рядом, только ниже на " + -up + ", а пути вниз я не нашёл." + again);
+        else course.w.finish(false, "Крепость рядом" + (up > 0 ? ", выше на " + up : "") + ", но внутрь отсюда не зайти: ни прохода, ни пути не нашёл." + again);
     }
 
     /** Feet on a brick of the fortress inside one of its pieces; its roof is the top of the box and not a floor. */
@@ -92,34 +110,39 @@ final class CompanionFortressFoot {
         return state.is(Blocks.NETHER_BRICKS) || state.is(Blocks.NETHER_BRICK_STAIRS) || state.is(Blocks.NETHER_BRICK_SLAB);
     }
 
-    private static boolean mouth(ServerLevel level, List<BoundingBox> pieces, BlockPos floor) {
+    /** The cell past the pieces beside a floor, rock or air; null when their own blocks or each other close it in. */
+    private static BlockPos out(ServerLevel level, List<BoundingBox> pieces, BlockPos floor) {
         for (Direction side : Direction.Plane.HORIZONTAL) {
             BlockPos out = floor.relative(side);
-            if (pieces.stream().noneMatch(box -> box.isInside(out)) && !brick(level.getBlockState(out)) && !brick(level.getBlockState(out.above()))) return true;
+            if (pieces.stream().noneMatch(box -> box.isInside(out)) && !brick(level.getBlockState(out)) && !brick(level.getBlockState(out.above()))) return out;
         }
-        return false;
+        return null;
     }
 
     /** Read once, in loaded ground only. */
-    private List<BlockPos> floors(ServerLevel level, List<BoundingBox> pieces) {
+    private List<Spot> floors(ServerLevel level, List<BoundingBox> all) {
         BlockPos from = course.w.owner.blockPosition();
-        List<BlockPos> found = new ArrayList<>();
+        // The pieces that reach into the square looked through, and a block past it for the cell beside a floor.
+        List<BoundingBox> pieces = all.stream().filter(box -> box.intersects(from.getX() - AROUND - 1, from.getZ() - AROUND - 1,
+                from.getX() + AROUND + 1, from.getZ() + AROUND + 1)).toList();
+        List<Spot> found = new ArrayList<>();
         for (BoundingBox box : pieces) {
             for (int x = Math.max(box.minX(), from.getX() - AROUND); x <= Math.min(box.maxX(), from.getX() + AROUND); x++) {
                 for (int z = Math.max(box.minZ(), from.getZ() - AROUND); z <= Math.min(box.maxZ(), from.getZ() + AROUND); z++) {
                     if (level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z)) == null) continue;
                     for (int y = box.minY(); y < box.maxY(); y++) {
                         BlockPos pos = new BlockPos(x, y, z);
-                        if (brick(level.getBlockState(pos.below())) && CompanionCourse.stands(level, pos) && !CompanionCourse.lavaNear(level, pos)) found.add(pos);
+                        if (brick(level.getBlockState(pos.below())) && CompanionCourse.stands(level, pos) && !CompanionCourse.lavaNear(level, pos))
+                            found.add(new Spot(pos, out(level, pieces, pos)));
                     }
                 }
             }
         }
-        // A way in first: rock or air beside it past the pieces. Their own walls are not dug through.
-        found.sort(Comparator.comparing((BlockPos pos) -> !mouth(level, pieces, pos)).thenComparingDouble(pos -> pos.distSqr(from)));
-        List<BlockPos> tried = new ArrayList<>();
-        for (BlockPos pos : found) {
-            if (tried.size() < TRIES && tried.stream().noneMatch(other -> other.closerThan(pos, APART))) tried.add(pos);
+        // A way in first: rock or air beside it past the pieces.
+        found.sort(Comparator.comparing((Spot spot) -> spot.out() == null).thenComparingDouble(spot -> spot.floor().distSqr(from)));
+        List<Spot> tried = new ArrayList<>();
+        for (Spot spot : found) {
+            if (tried.size() < TRIES && tried.stream().noneMatch(other -> other.floor().closerThan(spot.floor(), APART))) tried.add(spot);
         }
         return tried;
     }
