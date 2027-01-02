@@ -14,9 +14,9 @@ public final class CompanionJokeScreen extends CompanionMenuPage {
     @Override protected void init() {
         super.init();
         int left = frame.cardsX(), w = (frame.cardsWidth() - 4) / 2, y = frame.cardsTop();
-        card(left, y, w, 20, "Открыть файл", "", -1, () -> CompanionJokeFiles.reload(true));
+        card(left, y, w, 20, "Открыть файл", "", -1, () -> CompanionAmbientClient.jokeFiles().reload(true));
         card(left + w + 4, y, frame.cardsWidth() - w - 4, 20, "Перезагрузить", "", -1,
-                () -> CompanionJokeFiles.reload(false));
+                () -> CompanionAmbientClient.jokeFiles().reload(false));
         addBackButton();
         notes = null;
         updateNotes();
@@ -24,12 +24,12 @@ public final class CompanionJokeScreen extends CompanionMenuPage {
 
     @Override public void tick() {
         CompanionAmbientClient.updateJokeFiles();
-        if (!CompanionJokeFiles.status().equals(lastStatus)) updateNotes();
+        if (!CompanionAmbientClient.jokeFiles().status().equals(lastStatus)) updateNotes();
     }
 
     private void updateNotes() {
         if (notes != null) removeWidget(notes);
-        lastStatus = CompanionJokeFiles.status();
+        lastStatus = CompanionAmbientClient.jokeFiles().status();
         String description = "До 150 слов и 1500 знаков. UTF-8. В многострочном формате истории разделяются строкой ---. "
                 + "Сохраните файл и нажмите «Перезагрузить»: выходить из мира не нужно. "
                 + "Свои истории дополняют встроенные, интервал одинаков для обоих наборов.";

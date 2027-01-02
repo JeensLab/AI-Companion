@@ -131,8 +131,7 @@ public final class CompanionJokeClientProbe {
                 audio.cancel(false); CompanionSpeech.resetPlaybackQueue();
                 java.util.Locale.setDefault(java.util.Locale.ENGLISH);
                 mc.getLanguageManager().setSelected("en_us");
-                var files = Class.forName("dev.aicompanion.client.CompanionJokeFiles");
-                field(files, "russianPlayer").setBoolean(null, false);
+                repository().reset(false);
                 java.nio.file.Files.writeString(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("aicompanion-jokes.txt"),
                         "# format: blocks\n" + LONG_STORY + "\n");
                 openFileScreen(mc); press(mc, "Перезагрузить"); phase = 3;
@@ -155,15 +154,15 @@ public final class CompanionJokeClientProbe {
                 var bank = (java.util.List<?>) field(CompanionJokes.class, "bank").get(field(ambient(), "jokes").get(null));
                 check(bank.size() == 1 && bank.toString().contains(LONG_STORY), "Read error destroyed last working bank");
                 // An abandoned future must not be installed after leaving a world.
-                var files = Class.forName("dev.aicompanion.client.CompanionJokeFiles");
+                var files = repository();
                 var abandoned = new CompletableFuture<dev.aicompanion.CompanionJokeBank.Bank>();
-                field(files,"loading").set(null,abandoned);
-                var reset = files.getDeclaredMethod("reset", boolean.class); reset.setAccessible(true); reset.invoke(null,false);
+                field(dev.aicompanion.client.JokeBankRepository.class, "loading").set(files, abandoned);
+                files.reset(false);
                 abandoned.complete(new dev.aicompanion.CompanionJokeBank.Bank(java.util.List.of(), dev.aicompanion.CompanionJokeBank.parse("")));
                 check(!filesLoading(), "Old world load survived reset");
                 mc.getLanguageManager().setSelected("ru_ru");
                 ((CompanionJokes) field(ambient(), "jokes").get(null)).reloadBank(java.util.List.of());
-                reset.invoke(null,true); phase = 7;
+                files.reset(true); phase = 7;
             } else if (phase == 7 && !filesLoading()) {
                 var bank = (java.util.List<?>) field(CompanionJokes.class, "bank").get(field(ambient(), "jokes").get(null));
                 check(bank.size() == 40, "Invalid file on world entry lost Russian bundled fallback");
@@ -200,8 +199,11 @@ public final class CompanionJokeClientProbe {
         field(ambient(), "world").set(null, mc.level); field(ambient(), "companion").set(null, speaker.getUUID());
         ((CompanionJokes) field(ambient(), "jokes").get(null)).reset(now - 100_000, 0);
     }
-    private static boolean filesLoading() throws Exception { return field(Class.forName("dev.aicompanion.client.CompanionJokeFiles"), "loading").get(null) != null; }
-    private static String fileStatus() throws Exception { return (String) field(Class.forName("dev.aicompanion.client.CompanionJokeFiles"), "status").get(null); }
+    private static dev.aicompanion.client.JokeBankRepository repository() throws Exception {
+        return (dev.aicompanion.client.JokeBankRepository) field(ambient(), "jokeFiles").get(null);
+    }
+    private static boolean filesLoading() throws Exception { return repository().loading(); }
+    private static String fileStatus() throws Exception { return repository().status(); }
     private static void openFileScreen(Minecraft mc) throws Exception {
         var constructor = Class.forName("dev.aicompanion.client.CompanionJokeScreen").getDeclaredConstructor(Screen.class);
         constructor.setAccessible(true); mc.setScreen((Screen) constructor.newInstance((Screen)null));

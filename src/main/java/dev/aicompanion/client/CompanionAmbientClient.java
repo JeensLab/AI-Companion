@@ -1,7 +1,12 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.neoforged.fml.loading.FMLPaths;
+import java.nio.file.Path;
+import java.util.Locale;
 import java.util.UUID;
 import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.CompanionConversation.Delivery;
@@ -18,10 +23,25 @@ public final class CompanionAmbientClient {
     private static UUID fishingSpeaker;
     private static long fishingGeneration;
     private static final dev.aicompanion.CompanionJokes jokes = new dev.aicompanion.CompanionJokes();
+    private static final String JOKE_FILE_NAME = AICompanionMod.MOD_ID + "-jokes.txt";
+    private static JokeBankRepository jokeFiles;
     private static boolean pending;
     private static int transcriptions;
     private static String urgentText = "";
     private CompanionAmbientClient() { }
+
+    /** The client creates the repository at start; the world check resets its state on entering or leaving a world. */
+    static void initJokeFiles() { jokeFiles(); }
+
+    static JokeBankRepository jokeFiles() {
+        if (jokeFiles == null) {
+            Path file = FMLPaths.CONFIGDIR.get().resolve(JOKE_FILE_NAME);
+            jokeFiles = new JokeBankRepository(file,
+                    () -> Locale.forLanguageTag(Minecraft.getInstance().getLanguageManager().getSelected().replace('_', '-')),
+                    Locale::getDefault, Util.ioPool(), path -> Util.getPlatform().openFile(path.toFile()));
+        }
+        return jokeFiles;
+    }
     private static long now() { var level = Minecraft.getInstance().level; return level == null ? 0 : level.getGameTime(); }
     private static int jitter() { return java.util.concurrent.ThreadLocalRandom.current().nextInt(CompanionConversation.MAX_GAP - CompanionConversation.MIN_GAP + 1); }
     static void conversationActivity() { conversation.activity(now(), jitter()); }
@@ -29,7 +49,10 @@ public final class CompanionAmbientClient {
     static void transcriptionFinished() { transcriptions = Math.max(0, transcriptions - 1); conversationActivity(); }
     static boolean transcribing() { return transcriptions > 0; }
     private static boolean busy() { return pending || transcriptions > 0 || AICompanionClient.recordingSpeech() || OpenRouterClient.isBusy(); }
-    static void playerMessage(String text) { conversation.playerMessage(now(), jitter()); CompanionJokeFiles.playerMessage(text); }
+    static void playerMessage(String text) {
+        conversation.playerMessage(now(), jitter());
+        if (jokeFiles != null) jokeFiles.playerMessage(text);
+    }
     static void replyDelivered(String text) {
         CompanionActivityClient.superseded();
         fishing.cancel();
@@ -184,14 +207,14 @@ public final class CompanionAmbientClient {
 
     private static boolean quietForJoke(dev.aicompanion.entity.CompanionEntity speaker) {
         var client = Minecraft.getInstance();
-        return !CompanionJokeFiles.loading() && OpenRouterConfig.JOKES.get() && OpenRouterConfig.AUTONOMOUS_SPEECH.get()
+        return !jokeFiles().loading() && OpenRouterConfig.JOKES.get() && OpenRouterConfig.AUTONOMOUS_SPEECH.get()
                 && client.player != null && !client.isPaused() && client.screen == null
                 && conversation.ready(now()) && !busy() && !CompanionSpeech.isSpeaking() && safe(speaker)
                 && !speaker.isGatheringTask() && !speaker.isVisiblyBusy() && !speaker.fighting()
                 // #262 (owner, stream 29.11): no timed joke over his own guitar; by the fire between tunes it is told.
                 && speaker.campfirePose() != dev.aicompanion.entity.CompanionCampfire.PLAYING;
     }
-    static void updateJokeFiles() { CompanionJokeFiles.tick(jokes); }
+    static void updateJokeFiles() { jokeFiles().tick(jokes); }
 
     public static void resetFishingInvitations() { fishing.reset(); fishingSpeaker = null; }
 
@@ -247,9 +270,9 @@ public final class CompanionAmbientClient {
             CompanionActivityClient.reset();
             jokes.reset(now(), java.util.concurrent.ThreadLocalRandom.current().nextInt());
             jokes.reloadBank(java.util.List.of());
-            CompanionJokeFiles.reset(client.level != null);
+            jokeFiles().reset(client.level != null);
         }
-        if (client.level != null) CompanionJokeFiles.tick(jokes);
+        if (client.level != null) jokeFiles().tick(jokes);
         if (client.level == null || client.player == null || client.isPaused()) return;
         boolean talk = OpenRouterConfig.AUTONOMOUS_SPEECH.get();
         // With his own talk switched off only his proposal to leave is watched, twice a second: the speaker is looked for in the world, not every tick.

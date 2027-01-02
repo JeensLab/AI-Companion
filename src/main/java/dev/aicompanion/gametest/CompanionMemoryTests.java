@@ -765,6 +765,51 @@ public final class CompanionMemoryTests {
         }
     }
 
+    /** Turning long-term memory off drops an older digest and removes talk restored from memory. */
+    @GameTest(template = "empty")
+    public static void turningLongTermMemoryOffDropsAnOlderDigestAndRestoredTalk(GameTestHelper h) {
+        try {
+            OpenRouterClient.resetSession();
+            CompanionMemoryView.longTermMemory(true);
+            long session = OpenRouterClient.generation();
+            long pulledAt = CompanionMemoryView.forgetEpoch();
+            long oldEpoch = CompanionMemoryView.memoryEpoch();
+            List<CompanionMemory.Talk> talk = List.of(
+                    new CompanionMemory.Talk(true, "Старый секрет про арбузы"),
+                    new CompanionMemory.Talk(false, "Запомнила про арбузы"));
+            var digest = new CompanionMemoryDigest.Digest(List.of(), "", List.of(), List.of(), talk, 0, "",
+                    List.of(), List.of(), Map.of());
+            CompanionMemoryView.deliver(session, pulledAt, oldEpoch, digest, false);
+            h.assertTrue(CompanionMemoryView.current().equals(digest), "The view did not take the digest");
+            h.assertTrue(OpenRouterClient.restoreTalk(session, talk, () -> "system"), "History fixture was not restored");
+            h.assertTrue(OpenRouterClient.historySnapshot().stream().anyMatch(line -> String.valueOf(line.get("content")).contains("Старый секрет")),
+                    "Restored talk is not in the history");
+
+            CompanionMemoryView.longTermMemory(false);
+            h.assertTrue(CompanionMemoryView.current().equals(CompanionMemoryDigest.Digest.EMPTY),
+                    "The view kept memory after the switch was turned off");
+            h.assertTrue(OpenRouterClient.historySnapshot().stream().noneMatch(line -> !"system".equals(line.get("role").getAsString())),
+                    "Talk restored from memory stayed in the history: " + OpenRouterClient.historySnapshot());
+            CompanionMemoryView.deliver(session, pulledAt, oldEpoch, digest, true);
+            h.assertTrue(CompanionMemoryView.current().equals(CompanionMemoryDigest.Digest.EMPTY)
+                            && OpenRouterClient.historySnapshot().stream().noneMatch(line -> !"system".equals(line.get("role").getAsString())),
+                    "A digest pulled before switching memory off came back");
+
+            CompanionMemoryView.longTermMemory(true);
+            long newEpoch = CompanionMemoryView.memoryEpoch();
+            CompanionMemoryView.deliver(session, pulledAt, oldEpoch, digest, false);
+            h.assertTrue(CompanionMemoryView.current().equals(CompanionMemoryDigest.Digest.EMPTY),
+                    "An older setting epoch was accepted after memory was enabled again");
+            CompanionMemoryView.deliver(session, pulledAt, newEpoch, digest, false);
+            h.assertTrue(CompanionMemoryView.current().equals(digest),
+                    "A digest pulled under the current setting epoch was dropped");
+        } finally {
+            CompanionMemoryView.longTermMemory(true);
+            OpenRouterClient.resetSession();
+        }
+        h.succeed();
+    }
+
     private static void resetFlow() {
         CompanionMemoryFlow.useCompleter(null);
         CompanionMemoryFlow.unbind();

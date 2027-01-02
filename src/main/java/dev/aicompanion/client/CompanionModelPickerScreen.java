@@ -5,7 +5,6 @@ import dev.aicompanion.client.settings.CompanionMenuPage;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -18,9 +17,13 @@ public final class CompanionModelPickerScreen extends CompanionMenuPage {
     private int page;
 
     public CompanionModelPickerScreen(Screen parent) {
+        this(parent, CompanionModelChoices.client());
+    }
+
+    public CompanionModelPickerScreen(Screen parent, ModelCatalogueClient catalogue) {
         super(parent, "Выбор модели");
         // The field «minecraft» is set only by init(): the reply is handed to the client thread through the instance.
-        CompanionModelChoices.fetch().thenAccept(list -> net.minecraft.client.Minecraft.getInstance().execute(() -> {
+        catalogue.fetch().thenAccept(list -> net.minecraft.client.Minecraft.getInstance().execute(() -> {
             live = list;
             if (net.minecraft.client.Minecraft.getInstance().screen == this) rebuildWidgets();
         }));
@@ -30,8 +33,7 @@ public final class CompanionModelPickerScreen extends CompanionMenuPage {
 
     @Override protected void init() {
         super.init();
-        List<CompanionModelChoices.Choice> all = new ArrayList<>(CompanionModelChoices.VERIFIED);
-        if (live != null) all.addAll(live);
+        List<CompanionModelChoices.Choice> all = CompanionModelChoices.displayedWith(live);
         int pages = Math.max(1, (all.size() + perPage() - 1) / perPage());
         page = Math.clamp(page, 0, pages - 1);
         int rowWidth = frame.cardsWidth(), x = frame.cardsX();

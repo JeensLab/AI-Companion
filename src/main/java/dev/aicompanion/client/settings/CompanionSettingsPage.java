@@ -8,6 +8,7 @@ import dev.aicompanion.client.CompanionBreathBetClient;
 import dev.aicompanion.client.CompanionDeathRecoveryScreen;
 import dev.aicompanion.client.CompanionJokeScreen;
 import dev.aicompanion.client.CompanionMarkersScreen;
+import dev.aicompanion.client.CompanionModelChoices;
 import dev.aicompanion.client.CompanionModelPickerScreen;
 import dev.aicompanion.client.CompanionModelScreen;
 import dev.aicompanion.client.CompanionPreferences;
@@ -281,7 +282,7 @@ final class CompanionSettingsPage extends CompanionMenuPage {
                 refreshAutonomy();
             }
             case SAMPLING -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionModelScreen(this)));
-            case PICK_MODEL -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionModelPickerScreen(this)));
+            case PICK_MODEL -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionModelPickerScreen(this, CompanionModelChoices.client())));
             case JOKES_FILE -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionJokeScreen(this)));
             case MARKER_LIST -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionMarkersScreen(this)));
             case DEATH_LIST -> tile(link.label(), link.hint(), () -> minecraft.setScreen(new CompanionDeathRecoveryScreen(this)));
