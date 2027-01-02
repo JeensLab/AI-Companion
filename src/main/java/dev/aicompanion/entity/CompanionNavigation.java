@@ -723,21 +723,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     }
 
     /** The cell to search to for this goal (see {@link #search(BlockPos, int)}), or null if its chunk is not loaded. */
-    Set<BlockPos> cellsOf(BlockPos pos) {
-        net.minecraft.world.level.chunk.LevelChunk chunk = level.getChunkSource().getChunkNow(net.minecraft.core.SectionPos.blockToSectionCoord(pos.getX()), net.minecraft.core.SectionPos.blockToSectionCoord(pos.getZ()));
-        if (chunk == null) return null;
-        if (chunk.getBlockState(pos).isAir()) {
-            BlockPos below = pos.below();
-            while (below.getY() > level.getMinBuildHeight() && chunk.getBlockState(below).isAir()) below = below.below();
-            if (below.getY() > level.getMinBuildHeight()) return Set.of(below.above());
-            while (below.getY() < level.getMaxBuildHeight() && chunk.getBlockState(below).isAir()) below = below.above();
-            pos = below;
-        }
-        if (!chunk.getBlockState(pos).isSolid()) return Set.of(pos);
-        BlockPos above = pos.above();
-        while (above.getY() < level.getMaxBuildHeight() && chunk.getBlockState(above).isSolid()) above = above.above();
-        return Set.of(above);
-    }
+    Set<BlockPos> cellsOf(BlockPos pos) { return CompanionMiningNavigation.goalCells(level, pos); }
 
     /**
      * The same search with three times the range: a goal beyond one search is far, not lost, when this one finds the way. Same cell
