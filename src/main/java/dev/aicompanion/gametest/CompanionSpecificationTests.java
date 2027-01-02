@@ -120,6 +120,26 @@ public final class CompanionSpecificationTests {
         h.succeed();
     }
     @GameTest(template = "empty")
+    public static void aSpecialBlockDoesNotAlsoOrderItsPlainCounterpart(GameTestHelper h) {
+        for (String[] pair : List.of(new String[]{"плавильную печь", "blast_furnace"}, new String[]{"сундук-ловушку", "trapped_chest"},
+                new String[]{"эндер-сундук", "ender_chest"}, new String[]{"сундук Края", "ender_chest"},
+                new String[]{"доменную печь", "blast_furnace"})) {
+            var step = new PlannedAction("place_block", 0, 1, "minecraft:" + pair[1]);
+            String order = "Поставь " + pair[0];
+            var plan = CompanionPlanRequirements.apply(order, new CompanionReply("", List.of(step)));
+            h.assertTrue(plan.actions().equals(List.of(step)), "Extra placement: " + plan.actions());
+            var empty = CompanionPlanRequirements.apply(order, new CompanionReply("Не могу.", List.of()));
+            h.assertTrue(empty.actions().isEmpty(), "Wrong fallback: " + empty.actions());
+        }
+        var food = CompanionPlanRequirements.apply("Поставь печенье на стол", new CompanionReply("", List.of()));
+        h.assertTrue(food.actions().isEmpty(), "Mistook a cookie for a furnace");
+        var both = CompanionPlanRequirements.apply("Поставь плавильную печь и обычную печку",
+                new CompanionReply("", List.of(new PlannedAction("place_block", 0, 1, "minecraft:blast_furnace"))));
+        h.assertTrue(both.actions().size() == 2 && both.actions().getLast().item().equals("minecraft:furnace"), "Lost the plain furnace");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void destinationReferencesAreNotExtraPlacementOrders(GameTestHelper h) {
         var empty = new CompanionReply("хорошо", List.of());
         var near = CompanionPlanRequirements.apply("Поставь сундук рядом с верстаком", empty);
