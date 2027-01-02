@@ -39,6 +39,11 @@ public final class CompanionCrystalBlowTests {
         for (var entity : level.getAllEntities()) if (entity instanceof EndCrystal crystal) crystals.add(crystal);
         crystals.forEach(EndCrystal::discard);
     }
+    @AfterBatch(batch = "crystal_blow_hungry_wounded") public static void afterHungryWounded(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_raw_wounded") public static void afterRawWounded(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_bread_wounded") public static void afterBreadWounded(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_told_wounded") public static void afterToldWounded(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_bitten_wounded") public static void afterBittenWounded(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_bare") public static void afterBare(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_changed") public static void afterChanged(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_obsidian") public static void afterObsidian(ServerLevel level) { clean(level); }
@@ -423,6 +428,79 @@ public final class CompanionCrystalBlowTests {
         Vec3 in = h.absoluteVec(new Vec3(X + .5, GROUND + 1, Z - 3.5));
         c.teleportTo(in.x, in.y, in.z);
         broken(h, 2, c, crystal);
+    }
+
+    /** Wounded with nothing to eat (game 02.01, six minutes in silence): said once, to the order too; fed, he climbs by himself. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000, batch = "crystal_blow_hungry_wounded")
+    public static void woundedWithNothingToEatHeSaysSoOnceAndClimbsWhenFed(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = wounded(h);
+        var owner = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        String hurt = "Я ранен, а есть нечего";
+        h.runAtTickTime(200, () -> {
+            h.assertTrue(crystal.isAlive() && count(c, Items.COBBLESTONE) == BLOCKS && CompanionEndCrystals.said(c).stream().filter(line -> line.startsWith(hurt)).count() == 1,
+                    "Not told once: " + CompanionEndCrystals.said(c));
+            var answer = CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1);
+            h.assertTrue(answer.message().contains(hurt), "The order answered " + answer.message());
+        });
+        h.runAtTickTime(1600, () -> {
+            h.assertTrue(crystal.isAlive() && CompanionEndCrystals.said(c).size() == 1, "Said more: " + CompanionEndCrystals.said(c));
+            c.setItem(5, new ItemStack(Items.COOKED_BEEF, 3));
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 1600 && crystal.isRemoved() && c.isAlive(), "Fed, no climb: health " + c.getHealth() + ", " + CompanionEndCrystals.state(c)));
+    }
+
+    /** Raw chicken and nothing else: he eats it as a player would, and climbs. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000, batch = "crystal_blow_raw_wounded")
+    public static void woundedWithOnlyRawChickenHeEatsItAndClimbs(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = wounded(h);
+        c.setItem(5, new ItemStack(Items.CHICKEN, 10));
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && c.isAlive() && count(c, Items.CHICKEN) < 10
+                && CompanionEndCrystals.said(c).stream().noneMatch(line -> line.contains("ранен")), "Chicken " + count(c, Items.CHICKEN) + ", health " + c.getHealth() + " " + CompanionEndCrystals.said(c)));
+    }
+
+    /** With bread enough the raw chicken stays in the bag. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000, batch = "crystal_blow_bread_wounded")
+    public static void woundedWithBreadHeLeavesTheRawChicken(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = wounded(h);
+        c.setItem(5, new ItemStack(Items.CHICKEN, 10));
+        c.setItem(6, new ItemStack(Items.BREAD, 4));
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && count(c, Items.CHICKEN) == 10, "Chicken " + count(c, Items.CHICKEN) + ", health " + c.getHealth()));
+    }
+
+    /** «Стой»: no fight waits for him, so no raw meat and no word. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "crystal_blow_told_wounded")
+    public static void toldToStopHeDoesNotEatTheRawChicken(GameTestHelper h) {
+        tower(h, 2);
+        CompanionEntity c = wounded(h);
+        var owner = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        CompanionEvents.executeAction(owner, "stop", "", 1);
+        c.setItem(5, new ItemStack(Items.CHICKEN, 10));
+        h.runAtTickTime(200, () -> h.succeedIf(() -> h.assertTrue(count(c, Items.CHICKEN) == 10 && CompanionEndCrystals.said(c).isEmpty(),
+                "Chicken " + count(c, Items.CHICKEN) + " " + CompanionEndCrystals.said(c))));
+    }
+
+    /** A monster after him at his side: no time for raw meat. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "crystal_blow_bitten_wounded")
+    public static void withAMonsterAtHisSideHeDoesNotStopForRawChicken(GameTestHelper h) {
+        tower(h, 2);
+        CompanionEntity c = wounded(h);
+        var husk = h.spawn(EntityType.HUSK, X + 2, GROUND + 1, 8);
+        husk.setNoAi(true);
+        husk.setInvulnerable(true);
+        // Kept at his side wherever he backs off to.
+        h.onEachTick(() -> { husk.moveTo(c.getX() + 1, c.getY(), c.getZ()); husk.setTarget(c); });
+        c.setItem(5, new ItemStack(Items.CHICKEN, 10));
+        h.runAtTickTime(200, () -> h.succeedIf(() -> h.assertTrue(count(c, Items.CHICKEN) == 10, "Chicken " + count(c, Items.CHICKEN))));
+    }
+
+    /** The health of the game of 02.01, and a stomach long empty. */
+    private static CompanionEntity wounded(GameTestHelper h) {
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        c.setHealth(8.75F);
+        return c;
     }
 
     /** Broken from two under it, with nearly all his health, and the column's blocks back in the bag. */

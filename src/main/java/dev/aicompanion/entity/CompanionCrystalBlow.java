@@ -136,6 +136,13 @@ final class CompanionCrystalBlow {
         }));
     }
 
+    /** Only his health keeps him from these: there are columns to climb, and none he is sound enough for. */
+    boolean hurts(ServerLevel level, List<EndCrystal> open) {
+        if (!allowed()) return false;
+        List<Foot> feet = open.stream().map(one -> column(level, one)).filter(this::ready).toList();
+        return !feet.isEmpty() && feet.stream().noneMatch(foot -> sound(level, foot));
+    }
+
     /** Whether there is a column to one of these that his blocks are enough for, for the answer to an order. */
     boolean could(ServerLevel level, List<EndCrystal> open) {
         return on && c.buildWay() && open.stream().anyMatch(one -> ready(column(level, one)));

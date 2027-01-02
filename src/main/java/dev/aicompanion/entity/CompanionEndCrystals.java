@@ -81,7 +81,10 @@ public final class CompanionEndCrystals {
     private boolean crystalsLeft;
     /** The living dragons of his world, as last looked for. */
     List<EnderDragon> dragons = List.of();
-    private boolean fight, shooting, chosenTold, toldStart, toldDone, toldCaged, toldLeft, toldCutOff, toldHeld, toldCage;
+    /** {@link #heldByHealth} as last looked at. */
+    private boolean held;
+    private int heldAt = -FIGHT_CHECK_EVERY;
+    private boolean fight, shooting, chosenTold, toldStart, toldDone, toldCaged, toldLeft, toldCutOff, toldHeld, toldCage, toldHurt;
     /** He came to a stand of this crystal: it was tried from there, and not only out of his way. */
     private boolean reached;
     /** The player's «стоп» in this fight: no crystal until his next order, or the next fight. */
@@ -104,6 +107,8 @@ public final class CompanionEndCrystals {
     private final Set<UUID> notFromHere = new HashSet<>();
     private BlockPos tried;
     private final List<String> said = new ArrayList<>();
+
+    static final String HURT = "Я ранен, а есть нечего: так в бой не полезу. Дай еды — подлечусь и возьмусь.";
 
     CompanionEndCrystals(CompanionEntity c) { this.c = c; dragon = new CompanionDragonArrows(c); blade = new CompanionDragonBlade(c); cage = new CompanionCrystalCage(c); hand = new CompanionCrystalBlow(c); }
 
@@ -194,7 +199,8 @@ public final class CompanionEndCrystals {
             List<EndCrystal> open = standing.stream().filter(one -> !caged.contains(one) && !friendBy(one)).toList();
             if (byHand(level, open, "Стрелять нечем — залезу рядом и разобью.")) { crystal = null; return true; }
             // Not while he only waits to climb.
-            if (!hand.waits(level, open)) sayNoBow(level, open);
+            // Nor while his wounds and an empty bag are the reason: that is told in its own words (tellHurt).
+            if (!hand.waits(level, open) && !CompanionEating.starved(c)) sayNoBow(level, open);
             return false;
         }
         toldNoBow = null;
@@ -231,6 +237,35 @@ public final class CompanionEndCrystals {
         if (later) { say(LATER); return; }
         say(broke == 0 ? "Нечем сбивать кристаллы: нужны лук и стрелы." : (open.size() == 1 ? "Последний кристалл" : "Остальные кристаллы") + " без лука не достану: дай лук и стрелы или бей сам.");
         if (!wants.isEmpty()) say(wants);
+    }
+
+    /**
+     * The fight is his and only his health keeps him out of it: a column to a crystal he will not climb so wounded, a caged one that
+     * waits for a meal, or the sitting dragon's head. What mends it is then worth eating ({@link CompanionEating}). Looked at once a second.
+     */
+    boolean heldByHealth() {
+        if (c.tickCount - heldAt < FIGHT_CHECK_EVERY) return held;
+        heldAt = c.tickCount;
+        return held = c.following && c.getHealth() < c.getMaxHealth() && hisFight() && (cage.waitsForMeal() || !hand.working() && tooHurt());
+    }
+
+    /**
+     * Too wounded for what is left of the fight, with no arrow to shoot: every column to the crystals asks for more health than he
+     * has (a tall one for nearly all of it, CompanionCrystalBlow), or with none left, the blade does (CompanionDragonBlade).
+     */
+    boolean tooHurt() {
+        if (c.getHealth() >= c.getMaxHealth() || !(c.level() instanceof ServerLevel level) || c.archery.armed()) return false;
+        List<EndCrystal> standing = standing(level);
+        if (standing.isEmpty()) return c.getHealth() <= CompanionDragonBlade.RESUME_HEALTH && blade.on() && !blade.engaged() && c.equipment.hasMeleeWeapon();
+        return hand.hurts(level, standing.stream().filter(one -> !cage.shut(level, one) && !friendBy(one)).toList());
+    }
+
+    /** Once in a fight. Not after the goal's own word of it. */
+    void tellHurt() {
+        if (toldHurt) return;
+        toldHurt = true;
+        CompanionAgendaData.Goal goal = CompanionAgenda.goal(c.getServer(), c.ownerId);
+        if (goal == null || !goal.said.endsWith(CompanionAgendaTogether.HURT_WAIT)) say(HURT);
     }
 
     /** With no bow he waits for the dragon to sit, and goes at it only with the player about (CompanionDragonBlade): the player is told, or he looks idle. */
@@ -277,6 +312,7 @@ public final class CompanionEndCrystals {
         if (open) {
             // The answer is what the reflex would say as it starts.
             if (bow) toldStart = true; else if (byHand) hand.firstClimb(); else toldNoBow = need(level, standing, shut).replaceAll("\\d+", "");
+            if (byHand && CompanionEating.starved(c)) { toldHurt = true; return CompanionActionResult.ok("Лука нет. " + HURT + after + guard); }
             if (byHand) return CompanionActionResult.ok("Лука нет — разобью мечом со столба." + after + guard);
             return bow ? CompanionActionResult.ok((after.isEmpty() ? "Бью: сначала кристаллы, потом дракона." : "Сбиваю кристаллы.") + after + guard)
                     : CompanionActionResult.blocked(("Дай лук и стрелы: кристаллы сбивать нечем. " + need(level, standing, shut)).strip());
@@ -285,6 +321,7 @@ public final class CompanionEndCrystals {
         if (caged > 0) { toldCaged = true; return CompanionActionResult.blocked(cagedLine(caged) + cageWants(level, shut) + (after.isEmpty() ? " Потом возьмусь за дракона." : after) + guard); }
         if (!off.isEmpty()) return CompanionActionResult.blocked(off.strip());
         if (dragon.on() && bow) return CompanionActionResult.ok("Бью дракона!" + guard);
+        if (sword && CompanionEating.starved(c)) { toldHurt = true; return CompanionActionResult.ok(HURT + guard); }
         return sword ? CompanionActionResult.ok("Сядет на портал — порублю." + (dragon.on() ? " Дашь лук и стрелы — буду и стрелять." : "") + guard)
                 : CompanionActionResult.blocked(need.strip());
     }
@@ -333,7 +370,7 @@ public final class CompanionEndCrystals {
         // By those he fought: one beaten over the portal is dead at once and no longer among the living.
         if (fight && !on && fought.stream().anyMatch(CompanionEndCrystals::dying)) { said.add(WON); c.autonomySay(WON); }
         // A fight over: the next one is told about again from the start.
-        if (!on) { dragon.newFight(); blade.newFight(); cage.newFight(); hand.newFight(); toldCage = toldStart = toldDone = toldCaged = toldLeft = toldCutOff = toldHeld = stopped = false; toldNoBow = null; broke = most = 0; left.clear(); cutOff.clear(); notFromHere.clear(); crystal = null; }
+        if (!on) { dragon.newFight(); blade.newFight(); cage.newFight(); hand.newFight(); toldCage = toldStart = toldDone = toldCaged = toldLeft = toldCutOff = toldHeld = toldHurt = stopped = false; toldNoBow = null; broke = most = 0; left.clear(); cutOff.clear(); notFromHere.clear(); crystal = null; }
         return fight = on;
     }
 
