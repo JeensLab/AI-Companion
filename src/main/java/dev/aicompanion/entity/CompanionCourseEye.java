@@ -21,7 +21,16 @@ final class CompanionCourseEye {
     /** Farther up or down only where he can walk to it, so far up or down and so long a way; sunk deep it floats up this long. */
     private static final int BY_A_WAY = 16, WAY = 48, RISE_TICKS = 20 * 20;
 
+    /** How long after he was told an eye is kept back the order said again means «throw it». */
+    private static final long SURE = 20 * 60 * 2;
+    /** Times he walks four blocks on for open sky before he says there is none. */
+    private static final int WALK_ON = 16;
+
     private final CompanionCourse course;
+    /** When he last said he keeps an eye back; this walk was ordered again after that; it goes to a place known at the order. */
+    private long warned = Long.MIN_VALUE / 2;
+    private boolean sure, recalled;
+    private int walkedOn;
     /**
      * His eye in the air (kept past «стоп»: it is still his), whether it goes into the ground, and of the last one down: when,
      * whether it broke, and whether he is picking it up.
@@ -46,6 +55,52 @@ final class CompanionCourseEye {
         if (course.w.items.countCarried(Items.ENDER_EYE) == 0) course.w.owner.autonomySay("Очей Края у меня нет: веду по прошлому броску, оно летело на "
                 + flewTo(level, place) + ". Дальше понадобится ещё одно.", false);
         return 1;
+    }
+
+    /**
+     * The answer to an order that may not throw: null to go. With nothing known an eye must fly at once: not under a roof (game 02.01: it
+     * stopped in the rock, twenty blocks over his head), and no eye the frames need without the player saying the order again.
+     */
+    CompanionActionResult ordered(ServerLevel level, int shown) {
+        sure = level.getGameTime() - warned <= SURE;
+        warned = Long.MIN_VALUE / 2;
+        recalled = shown == 2;
+        walkedOn = 0;
+        if (shown > 0) return null;
+        if (roofed(level)) return CompanionActionResult.blocked("Над головой крыша или камень: око уйдёт туда, и мне его не достать. Выйдем под открытое небо — там скажи «веди к крепости».");
+        if (spare()) return null;
+        warned = level.getGameTime();
+        return CompanionActionResult.blocked(kept() + " Где крепость, я без броска не знаю. Скажи «веди к крепости» ещё раз — брошу.");
+    }
+
+    /** No eye goes over the place: he knew it at the order, an eye would end in a roof, or the frames need all there are. */
+    boolean spared(ServerLevel level) { return recalled || roofed(level) || !(CompanionFacts.of(course.w.owner).ours(Items.ENDER_EYE) > frames()); }
+
+    /** The second eye is due. Null to throw it; empty to walk on for open sky; else why the walk ends here. */
+    String secondDue(ServerLevel level, BlockPos place) {
+        if (roofed(level)) return ++walkedOn <= WALK_ON ? "" : "Над головой всё ещё крыша или камень, око отсюда не достать. Выйди под открытое небо и скажи «веди к крепости». Летело на " + flewTo(level, place) + ".";
+        if (spare()) return null;
+        warned = level.getGameTime();
+        return kept() + " Летело на " + flewTo(level, place) + ", а по одному броску крепость не найти. Скажи «веди к крепости» ещё раз — брошу.";
+    }
+
+    /** An eye more than the empty frames take, his and the player's together, or the player has said to throw all the same. */
+    private boolean spare() { return sure || CompanionFacts.of(course.w.owner).ours(Items.ENDER_EYE) > frames(); }
+
+    /** Empty frames as counted at the portal for the long goal, else all twelve. */
+    private int frames() {
+        var owner = course.w.owner;
+        var goal = owner.getServer() == null ? null : CompanionAgendaData.get(owner.getServer()).active(owner.getOwnerId());
+        if (goal != null) for (String key : goal.reached) if (CompanionMilestones.frames(key) > 0) return CompanionMilestones.frames(key);
+        return CompanionMilestones.FRAMES;
+    }
+
+    private String kept() { return "Очей у нас " + CompanionFacts.of(course.w.owner).ours(Items.ENDER_EYE) + ", а пустых рамок может быть " + frames() + ": эти берегу."; }
+
+    /** Solid ground over his head: an eye thrown from here ends in it. */
+    private boolean roofed(ServerLevel level) {
+        BlockPos at = course.w.owner.blockPosition();
+        return level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX(), at.getZ()) > at.getY() + 1;
     }
 
     /** «Восток»: where his one eye flew, from where he threw it; the line he walks now may lead to another side of that. */
