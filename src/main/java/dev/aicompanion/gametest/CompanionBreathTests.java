@@ -365,6 +365,161 @@ public final class CompanionBreathTests {
         box(h, -1, 0, -1, 18, 0, 22, Blocks.BARRIER);
     }
 
+    /** The companion of {@link #oleg} moved to his place in the scene. */
+    private static CompanionEntity olegAt(GameTestHelper h, BlockPos pos, int playerX) {
+        CompanionEntity c = oleg(h, pos.getX(), playerX);
+        BlockPos at = h.absolutePos(pos);
+        c.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+        return c;
+    }
+
+    /** How far along x he is in the scene: relativePos turns x and z round. */
+    private static double along(GameTestHelper h, CompanionEntity c) { return c.getX() - h.absolutePos(BlockPos.ZERO).getX(); }
+
+    /** From tick 5 with this much air: he ends up breathing, having lost no more than a blow or two. */
+    private static void breathes(GameTestHelper h, CompanionEntity c, int air) {
+        var watch = new Watch(h, c);
+        h.runAfterDelay(5, () -> c.setAirSupply(air));
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 5 && !c.isEyeInFluid(FluidTags.WATER) && c.getAirSupply() >= c.getMaxAirSupply(),
+                    "Not breathing: alive " + c.isAlive() + " air " + c.getAirSupply() + " at " + h.relativePos(c.blockPosition()).toShortString());
+            h.assertTrue(watch.health >= c.getMaxHealth() - DROWNED_AT_MOST, "Hurt: health down to " + watch.health + ", air down to " + watch.air);
+        });
+    }
+
+    /**
+     * The way out goes three down under a lip and then eleven up. Looked for again from the bottom of the lip, the surface was above
+     * the look, the way was gone and he swung under the rock (review of ticket 456).
+     */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void heHoldsTheWayDownUnderALipAndUp(GameTestHelper h) {
+        box(h, 3, 1, 14, 16, 22, 18, Blocks.STONE);
+        box(h, 5, 6, 16, 9, 10, 16, Blocks.WATER);
+        box(h, 10, 6, 16, 10, 7, 16, Blocks.WATER);
+        box(h, 11, 6, 16, 13, 17, 16, Blocks.WATER);
+        box(h, 11, 18, 16, 13, 20, 16, Blocks.AIR);
+        breathes(h, olegAt(h, new BlockPos(7, 9, 16), 7), 199);
+    }
+
+    /** Under a ledge in the sea: open water three blocks aside and the surface sixteen up, higher than the look round him. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void underALedgeInTheSeaHeGoesOutAndUp(GameTestHelper h) {
+        box(h, 3, 1, 12, 18, 22, 20, Blocks.BEDROCK);
+        box(h, 6, 2, 16, 11, 3, 16, Blocks.WATER);
+        box(h, 12, 2, 15, 14, 18, 17, Blocks.WATER);
+        box(h, 12, 19, 15, 14, 21, 17, Blocks.AIR);
+        CompanionEntity c = olegAt(h, new BlockPos(8, 2, 16), 6);
+        c.setFollowing(false);
+        breathes(h, c, 199);
+    }
+
+    /** The air is twelve blocks along a flooded tunnel and his will not last: the stone over him is sooner broken than the swim made. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void aLongWayDoesNotPutOffTheQuickBreakOut(GameTestHelper h) {
+        tunnel(h, 26);
+        box(h, 6, 2, 16, 6, 3, 16, Blocks.STONE);
+        box(h, 27, 2, 16, 27, 3, 16, Blocks.STONE);
+        box(h, 26, 4, 16, 26, 5, 16, Blocks.AIR);
+        CompanionEntity c = oleg(h, 15, 15);
+        c.setFollowing(false);
+        c.setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_PICKAXE));
+        h.runAfterDelay(5, () -> c.setAirSupply(40));
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 5 && !c.isEyeInFluid(FluidTags.WATER) && c.getAirSupply() >= c.getMaxAirSupply(),
+                    "Not breathing: air " + c.getAirSupply() + " at " + h.relativePos(c.blockPosition()).toShortString());
+            h.assertTrue(java.util.stream.IntStream.rangeClosed(13, 17).anyMatch(x -> h.getBlockState(new BlockPos(x, 4, 16)).isAir()),
+                    "Swam the long way, the stone over him whole: at " + h.relativePos(c.blockPosition()).toShortString() + " health " + c.getHealth());
+        });
+    }
+
+    /** In a rising column of bubbles a player does not drown: under a roof with no other air he is not sent looking for it. */
+    @GameTest(template = "large_search", timeoutTicks = 400)
+    public static void inARisingColumnOfBubblesHeBreathes(GameTestHelper h) {
+        box(h, 8, 1, 14, 12, 7, 18, Blocks.STONE);
+        h.setBlock(new BlockPos(10, 1, 16), Blocks.SOUL_SAND);
+        box(h, 10, 2, 16, 10, 6, 16, Blocks.WATER);
+        CompanionEntity c = olegAt(h, new BlockPos(10, 3, 16), 2);
+        var watch = new Watch(h, c);
+        h.runAfterDelay(40, () -> {
+            h.assertTrue(h.getBlockState(new BlockPos(10, 3, 16)).is(Blocks.BUBBLE_COLUMN), "No column in the scene");
+            h.assertTrue(c.startWork("come", "", 1).success(), "Come order not accepted");
+            c.setAirSupply(80);
+        });
+        h.runAfterDelay(140, () -> {
+            h.assertTrue(!c.getLastTaskResult().contains("воздух"), "Said the way up is shut: " + c.getLastTaskResult());
+            h.assertTrue(watch.health >= c.getMaxHealth(), "Drowned in the column: " + watch.health);
+            h.succeed();
+        });
+    }
+
+    /** The nearer air is up a column of bubbles that drags down onto magma: he takes the other way. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void heKeepsOutOfAColumnThatDragsDown(GameTestHelper h) {
+        tunnel(h, 23);
+        // Shut at x 24 with a chimney of air over its end: the water stays where it is put.
+        box(h, 24, 2, 16, 24, 3, 16, Blocks.STONE);
+        box(h, 23, 4, 16, 23, 5, 16, Blocks.AIR);
+        h.setBlock(new BlockPos(12, 1, 16), Blocks.MAGMA_BLOCK);
+        box(h, 12, 4, 16, 12, 7, 16, Blocks.WATER);
+        CompanionEntity c = oleg(h, 14, 14);
+        c.setFollowing(false);
+        var watch = new Watch(h, c);
+        h.runAfterDelay(40, () -> c.setAirSupply(90));
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 40 && !c.isEyeInFluid(FluidTags.WATER) && c.getAirSupply() >= c.getMaxAirSupply(),
+                    "Not breathing: air " + c.getAirSupply() + " at " + h.relativePos(c.blockPosition()).toShortString());
+            h.assertTrue(along(h, c) >= 20 && watch.health >= c.getMaxHealth(),
+                    "Went by the magma: at " + h.relativePos(c.blockPosition()).toShortString() + " health down to " + watch.health);
+        });
+    }
+
+    /** Under a water breathing potion there is nothing to surface for. */
+    @GameTest(template = "large_search", timeoutTicks = 400)
+    public static void withWaterBreathingHeDoesNotSurface(GameTestHelper h) {
+        sealedTunnel(h, Blocks.BEDROCK);
+        CompanionEntity c = oleg(h, 14, 24);
+        c.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WATER_BREATHING, 1200));
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.startWork("come", "", 1).success(), "Come order not accepted");
+            c.setAirSupply(40);
+        });
+        h.runAfterDelay(120, () -> {
+            h.assertTrue(!c.getLastTaskResult().contains("воздух"), "Surfaced under the potion: " + c.getLastTaskResult());
+            h.succeed();
+        });
+    }
+
+    /**
+     * The player swims flat under a roof in deep water. Beside him the water is open, but the companion comes upright and would be
+     * well under it there: he waits till the player is up.
+     */
+    @GameTest(template = "large_search", timeoutTicks = 900)
+    public static void beSideASwimmerUnderARoofHeDoesNotComeBackUnderWater(GameTestHelper h) {
+        box(h, 10, 1, 10, 22, 7, 22, Blocks.GLASS);
+        box(h, 11, 1, 11, 21, 7, 21, Blocks.WATER);
+        box(h, 11, 5, 11, 17, 6, 21, Blocks.STONE);
+        CompanionEntity c = oleg(h, 2, 2);
+        ServerPlayer owner = (ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        var under = h.absoluteVec(new net.minecraft.world.phys.Vec3(17.5, 4.3, 16.5));
+        owner.teleportTo(under.x, under.y, under.z);
+        owner.setPose(net.minecraft.world.entity.Pose.SWIMMING);
+        owner.setSwimming(true);
+        h.runAfterDelay(5, c::kill);
+        CompanionEntity[] back = {null};
+        h.onEachTick(() -> {
+            var now = CompanionEvents.getOwnedCompanion(owner);
+            if (back[0] == null && now != null && now != c) {
+                back[0] = now;
+                h.assertTrue(!now.isEyeInFluid(FluidTags.WATER), "Came back under water at " + h.relativePos(now.blockPosition()).toShortString());
+            }
+        });
+        h.runAfterDelay(CompanionEvents.RETURN_TICKS + 60, () -> {
+            var up = h.absoluteVec(new net.minecraft.world.phys.Vec3(20.5, 7.3, 16.5));
+            owner.teleportTo(up.x, up.y, up.z);
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > CompanionEvents.RETURN_TICKS + 60 && back[0] != null, "Never came back"));
+    }
+
     /** The flooded tunnel from x 7 to 25 shut at both ends, stone all round (the nearest air he sees is the chamber behind the wall), this over the water. */
     private static void sealedTunnel(GameTestHelper h, Block ceiling) {
         box(h, 0, 1, 3, 30, 13, 29, Blocks.STONE);
