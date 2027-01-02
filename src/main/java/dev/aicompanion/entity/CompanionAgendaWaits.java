@@ -100,7 +100,12 @@ final class CompanionAgendaWaits {
             if (handsOverShort(data, goal, c)) return;
             int at = why.indexOf(CLIMB_FAILED);
             why = "еды мало, а наверх на охоту не выбраться: " + (at < 0 ? why : why.substring(at + CLIMB_FAILED.length())) + bringFood(CompanionAgenda.next(goal, CompanionFacts.of(c)), CompanionFacts.of(c));
-        } else why = "не выбраться наверх: " + why;
+        } else {
+            why = "не выбраться наверх: " + why;
+            // A way up for the bow gone for once more, or for arrows only: they wait and the goal goes on.
+            Milestone next = CompanionAgenda.next(goal, CompanionFacts.of(c));
+            if (next != null && CompanionAgendaTogether.arrowsWait(goal, next, c, why)) return;
+        }
         CompanionAgenda.block(data, owner, goal, c, why);
     }
 
