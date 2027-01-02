@@ -429,6 +429,182 @@ public final class CompanionLiftTests {
         });
     }
 
+    /** Short of blocks, he goes back to his dig; «продолжай» with the blocks given is the stairs again, and the dig comes after them. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 2400)
+    public static void continueAfterShortBlocksKeepsTheDig(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        box(h, 1, 1, 1, 3, 1, 14, Blocks.DIRT);
+        ServerPlayer player = owner(h, c);
+        CompanionLift.Plan[] plan = {null};
+        h.startSequence().thenExecute(() -> CompanionEvents.executeAction(player, "gather_dirt", "", 64))
+                .thenIdle(5).thenExecute(() -> { order(h, c, true); plan[0] = c.lift.plan(); })
+                .thenWaitUntil(() -> h.assertTrue(!c.lift.running() && c.work.isActive(), "Not back at the dig"))
+                .thenExecute(() -> resumeTheStairs(h, c))
+                .thenExecute(() -> h.assertTrue(c.parked.hasDig(), "The dig is gone"))
+                .thenWaitUntil(() -> built(h, c, plan[0]))
+                .thenWaitUntil(() -> h.assertTrue(!c.lift.running() && c.work.isActive(), "The dig did not come back"))
+                .thenExecute(() -> CompanionEvents.executeAction(player, "stop", "", 1)).thenSucceed();
+    }
+
+    /** The same over a long goal: its step stops for the stairs and the goal is not lost. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 2400, batch = "lift_goal")
+    public static void continueAfterShortBlocksKeepsTheGoal(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        box(h, 1, 5, 1, 3, 6, 3, Blocks.OAK_LEAVES);
+        box(h, 2, 2, 2, 2, 5, 2, Blocks.OAK_LOG);
+        ServerPlayer player = owner(h, c);
+        CompanionLift.Plan[] plan = {null};
+        var goals = CompanionAgendaData.get(h.getLevel().getServer());
+        h.startSequence().thenExecute(() -> { CompanionEvents.executeAction(player, "pursue_goal", "gear_up", 1); order(h, c, true); plan[0] = c.lift.plan(); })
+                .thenWaitUntil(() -> h.assertTrue(!c.lift.running() && (c.work.isActive() || c.isGatheringTask()), "Not at a step of the goal"))
+                .thenExecute(() -> resumeTheStairs(h, c))
+                .thenExecute(() -> h.assertTrue(!c.work.isActive() && !c.isGatheringTask(), "The step went on beside the stairs"))
+                .thenWaitUntil(() -> built(h, c, plan[0]))
+                .thenExecute(() -> {
+                    h.assertTrue(goals.active(player.getUUID()).state().outstanding(), "The goal is lost");
+                    CompanionEvents.executeAction(player, "goal_cancel", "", 1);
+                }).thenSucceed();
+    }
+
+    private static void resumeTheStairs(GameTestHelper h, CompanionEntity c) {
+        c.setItem(20, new ItemStack(Items.COBBLESTONE, 16));
+        String urged = CompanionGoOn.answer(owner(h, c), false);
+        h.assertTrue(urged == null, "The word never reached the stairs: " + urged);
+        CompanionActionResult on = CompanionEvents.executeAction(owner(h, c), "goal_resume", "", 1);
+        h.assertTrue(on.success() && c.lift.running(), "Resume: " + on.message());
+    }
+
+    /** His patience counts standing still, not a walk that takes long. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 2400)
+    public static void aLongWalkIsNoGivingUp(GameTestHelper h) {
+        CompanionEntity c = wall(h, 3, Blocks.STONE);
+        BlockPos from = h.absolutePos(new BlockPos(0, 2, 0));
+        c.setPos(from.getX() + .5, from.getY(), from.getZ() + .5);
+        var speed = c.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        speed.setBaseValue(speed.getBaseValue() * .3);
+        give(c, 16);
+        var lines = lines(h, c);
+        order(h, c, true);
+        CompanionLift.Plan plan = c.lift.plan();
+        h.succeedWhen(() -> {
+            h.assertTrue(lines.stream().noneMatch(l -> l.contains("Не могу подобраться")), "Gave up on the way: " + at(h, c));
+            built(h, c, plan);
+        });
+    }
+
+    /** Afloat in deep water he either builds or says that he cannot: never silent with the stairs «under way». */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 1200)
+    public static void inDeepWaterHeIsNotSilent(GameTestHelper h) {
+        CompanionEntity c = pit(h, 5, new BlockPos(7, 2, 7));
+        box(h, 6, 2, 6, 10, 4, 10, Blocks.WATER);
+        give(c, 64);
+        var lines = lines(h, c);
+        h.runAfterDelay(10, () -> order(h, c, true));
+        h.runAfterDelay(20, () -> h.succeedWhen(() -> h.assertTrue(!c.lift.running() && !lines.isEmpty() || lines.stream().anyMatch(l -> l.contains("Готово")),
+                "Silent: running " + c.lift.running() + " " + at(h, c) + " " + lines)));
+    }
+
+    /** What may bring the missing blocks, or hands something over, holds the stairs for «продолжай». */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 200)
+    public static void gatheringBlocksHoldsTheStairs(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        give(c, 16);
+        ServerPlayer player = owner(h, c);
+        for (String action : new String[]{"gather_dirt", "gather_stone", "give_items"}) {
+            order(h, c, true);
+            CompanionEvents.executeAction(player, action, action.equals("give_items") ? "minecraft:cobblestone" : "", 1);
+            h.assertTrue(c.lift.active() && !c.lift.running(), action + " wiped the stairs");
+            CompanionEvents.executeAction(player, "stop", "", 1);
+        }
+        h.succeed();
+    }
+
+    /** A word that is no other work leaves him building. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 200)
+    public static void smallOrdersLeaveTheStairsBeingBuilt(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        give(c, 16);
+        c.setItem(1, new ItemStack(Items.STONE_SWORD));
+        ServerPlayer player = owner(h, c);
+        for (String[] said : new String[][]{{"equip_item", "minecraft:stone_sword"}, {"autonomy", "off"}, {"goal_defer", ""}, {"goal_cancel", ""}}) {
+            order(h, c, true);
+            CompanionEvents.executeAction(player, said[0], said[1], 1);
+            h.assertTrue(c.lift.running(), said[0] + " ended the stairs");
+        }
+        CompanionEvents.executeAction(player, "stop", "", 1);
+        h.succeed();
+    }
+
+    /** A call or a hold in the middle is answered: the stairs wait for «продолжай». */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 200)
+    public static void aCallOrAHoldSaysTheStairsWait(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        give(c, 16);
+        ServerPlayer player = owner(h, c);
+        var server = h.getLevel().getServer();
+        for (String said : new String[]{"companion summon", "companion follow", "companion stay", "companion guard", "come"}) {
+            stand(h, player, new BlockPos(7, 2, 8), -90);
+            order(h, c, true);
+            if (said.startsWith("companion ")) server.getCommands().performPrefixedCommand(player.createCommandSourceStack(), said);
+            else CompanionEvents.executeAction(player, said, "", 1);
+            h.assertTrue(c.lift.active() && !c.lift.running(), said + " did not hold the stairs");
+            h.assertTrue(c.autonomyLine().contains("Ступеньки пока оставил"), said + ": " + c.autonomyLine());
+            c.autonomySay("…");
+        }
+        CompanionEvents.executeAction(player, "stop", "", 1);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 200)
+    public static void thePlayerInAnotherWorldIsTold(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        give(c, 16);
+        ServerPlayer player = owner(h, c);
+        var lines = lines(h, c);
+        order(h, c, true);
+        h.runAfterDelay(3, () -> player.setServerLevel(h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER)));
+        h.runAfterDelay(13, () -> {
+            player.setServerLevel(h.getLevel());
+            h.assertTrue(c.lift.plan() == null && lines.stream().anyMatch(l -> l.contains("в другом мире")), "Said: " + lines);
+            h.succeed();
+        });
+    }
+
+    /** Taken off the stairs in the middle of a swing, he leaves no cracks behind. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 1200)
+    public static void aDigTakenFromHimLeavesNoCracks(GameTestHelper h) {
+        CompanionEntity c = wall(h, 3, Blocks.STONE);
+        box(h, 2, 2, 2, 2, 3, 12, Blocks.DIRT);
+        order(h, c, true);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(c.dirtBreaking.busy(), "No swing yet"))
+                .thenExecute(() -> {
+                    c.lift.goal.stop();
+                    h.assertTrue(!c.dirtBreaking.busy(), "The cracks stayed");
+                }).thenSucceed();
+    }
+
+    /** Building the stairs he neither offers a walk nor comes up with a joke. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 200)
+    public static void noOfferNorJokeOverTheStairs(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        give(c, 16);
+        ServerPlayer player = owner(h, c);
+        h.runAfterDelay(10, () -> {
+            c.setLifestyle(false, true);
+            c.social.jokeWalkUntil = h.getLevel().getGameTime() + 100;
+            stand(h, player, new BlockPos(7, 2, 60), 0);
+            h.assertTrue(CompanionActivityOffers.free(player, c, 128) && c.social.approachForJoke(), "Not free to begin with: "
+                    + CompanionActivityOffers.free(player, c, 128) + " " + c.social.approachForJoke());
+            stand(h, player, new BlockPos(7, 2, 8), -90);
+            order(h, c, true);
+            stand(h, player, new BlockPos(7, 2, 60), 0);
+            h.assertTrue(!CompanionActivityOffers.free(player, c, 128), "Offering over the stairs");
+            h.assertTrue(!c.social.approachForJoke(), "Joking over the stairs");
+            CompanionEvents.executeAction(player, "stop", "", 1);
+            h.succeed();
+        });
+    }
+
     /** The stairs stand, and a player's box goes up every jump of them: from the foot to the top. */
     private static void built(GameTestHelper h, CompanionEntity c, CompanionLift.Plan plan) {
         List<BlockPos> way = new ArrayList<>();

@@ -132,7 +132,7 @@ public final class CompanionEvents {
                         // A call is an order, «ко мне»: a dig of this world is put aside, and whatever else he is at stops as on
                         // «иди за мной», or he appears and walks straight back to it (a chest, a furnace, a step of a goal).
                         if (!apart) companion.parkWork();
-                        companion.gestures.end();
+                        companion.gestures.end(); companion.lift.playerOrder("come");
                         companion.goals().playerOrder("follow"); companion.autonomy().playerOrder("follow");
                         CompanionAgenda.playerOrder(player, companion, "follow"); companion.setFollowing(true);
                     }

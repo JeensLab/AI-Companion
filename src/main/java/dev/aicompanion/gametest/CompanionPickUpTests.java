@@ -249,10 +249,13 @@ public final class CompanionPickUpTests {
     @GameTest(template = "empty")
     public static void upwardsIsNoMaceHead(GameTestHelper h) {
         java.util.function.Function<net.minecraft.world.item.Item, String> names = item -> item == Items.HEAVY_CORE ? "Навершие булавы" : RU.apply(item);
-        for (String phrase : List.of("подними меня наверх", "Олег, подними меня наверх!", "подними наверх", "подними меня вверх", "подними меня кверху")) {
-            String route = CompanionLocalCommands.route(phrase, "Олег", names);
-            // The stairs take the ones that ask to be lifted (CompanionLiftCommands); no pickup takes any.
-            h.assertTrue(route == null || dev.aicompanion.client.CompanionLiftCommands.COMMAND.equals(route), phrase + " -> " + route);
+        // The stairs take the ones that ask to be lifted (CompanionLiftCommands), the rest are the model's; no pickup takes any.
+        String stairs = dev.aicompanion.client.CompanionLiftCommands.COMMAND;
+        String[][] said = {{"подними меня наверх", stairs}, {"Олег, подними меня наверх!", stairs}, {"подними наверх", null},
+                {"подними меня вверх", stairs}, {"подними меня кверху", null}};
+        for (String[] one : said) {
+            String phrase = one[0], route = CompanionLocalCommands.route(phrase, "Олег", names);
+            h.assertTrue(java.util.Objects.equals(one[1], route), phrase + " -> " + route);
             h.assertTrue(CompanionPickUpCommands.ask(phrase, "Олег", names) == null, "Asked which drop: " + phrase);
             h.assertTrue(CompanionPickUpCommands.fallback(phrase, "Олег") == null, "A fallback pickup: " + phrase);
         }

@@ -44,7 +44,7 @@ final class CompanionSocial {
     boolean approachForJoke() {
         if (owner.level().getGameTime() >= jokeWalkUntil || !owner.talksOnOwn() || !owner.conversationAvailable()
                 || !sociallySafe() || owner.isVisiblyBusy() || CompanionEvents.guideBusy(owner) || owner.autonomy.staysAtWork()
-                || owner.isPassenger() || owner.isSleeping() || owner.campfirePose() != CompanionCampfire.STANDING || owner.newYear.active()) return false;
+                || owner.isPassenger() || owner.isSleeping() || owner.campfirePose() != CompanionCampfire.STANDING || owner.newYear.active() || owner.lift.running()) return false;
         var player = owner.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
         return player != null && player.isAlive() && !player.isSpectator() && !player.isOnFire() && !player.isInLava()

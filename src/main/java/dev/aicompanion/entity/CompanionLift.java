@@ -37,6 +37,7 @@ public final class CompanionLift {
     public static final String ACTION = "lift_player";
     private static final int MAX_RISE = 10, WALL_WITHIN = 8, ASIDE = 4, MAX_DIGS = 6, LEFT = 16;
     private static final int PLACE_TICKS = 8, STUCK_TICKS = 20 * 15, BODY_TICKS = 20 * 30, UP_TICKS = 20 * 60, GATHER_TICKS = 20 * 90;
+    private static final String NO_WAY = "Не могу подобраться, ступеньки пока брошу. Скажи «продолжай», попробую ещё.";
     private static final String LAVA = "Рядом лава, туда ступеньки не поведу. Отойди от неё и скажи ещё раз.";
 
     /** {@code floor}: the cell the player stood in; {@code end}: the last step's column; {@code run}: the way the steps go. */
@@ -64,6 +65,9 @@ public final class CompanionLift {
     /** Where the last rescue left him, and at first where the stairs were asked for. */
     private net.minecraft.world.phys.Vec3 leftAt;
     private BlockPos breaking;
+    /** The cell he is walking to, and the nearest he has come to it. */
+    private BlockPos toward;
+    private double nearest;
 
     CompanionLift(CompanionEntity c) { this.c = c; }
 
@@ -71,6 +75,7 @@ public final class CompanionLift {
     /** A staircase under way or put aside by «стоп». */
     boolean active() { return plan != null && !done; }
     public boolean running() { return plan != null && running; }
+    boolean paused() { return active() && !running; }
     /** Where he is going to first stand; null once he has stood there: from then on no way out is dug through the steps or the pit. */
     BlockPos wayTo() { return running() && !reached ? stand(down ? plan.steps() : 1) : null; }
     Plan plan() { return plan; }
@@ -108,6 +113,7 @@ public final class CompanionLift {
         done = down = started = asked = reached = false;
         stuck = blocked = gathering = up = cooldown = freed = 0;
         leftAt = c.position();
+        toward = null;
     }
 
     /** «Стоп», a wait or a guard: what stands stays, and «продолжай» goes on with it. */
@@ -134,8 +140,14 @@ public final class CompanionLift {
         if (plan == null) return;
         if (done) { drop(); return; }
         switch (action) {
-            // What may bring him the missing blocks holds it too.
-            case "stop", "wait", "follow", "come", "enter_room", "protect", "stop_protect", "goal_resume", "pick_up", "take_items" -> pause();
+            case "wait", "follow", "come", "protect" -> {
+                if (running) c.autonomySay("Ступеньки пока оставил, скажи «продолжай».");
+                pause();
+            }
+            // What may bring him the missing blocks, or hands something over, holds it too.
+            case "stop", "enter_room", "stop_protect", "goal_resume", "pick_up", "take_items", "gather_dirt", "gather_stone", "give_items" -> pause();
+            // No other work for him: he goes on building.
+            case "equip_item", "autonomy", "goal_defer", "goal_cancel" -> { }
             default -> drop();
         }
     }
@@ -148,6 +160,9 @@ public final class CompanionLift {
             drop();
             return CompanionActionResult.blocked("Те ступеньки уже не нужны. Скажи «подними меня», если опять надо.");
         }
+        // Short of blocks he may have gone back to a dig or a step of a long goal: following cancels any work, so both are put by first.
+        CompanionAgenda.playerOrder(player, c, ACTION);
+        c.parkWork();
         c.setFollowing(true);
         begin();
         return CompanionActionResult.ok("Продолжаю ступеньки.");
@@ -176,9 +191,16 @@ public final class CompanionLift {
     private void tick(ServerLevel level) {
         // The goal is ticked every tick but asked only every other one: an order between may have held or dropped the stairs.
         if (!running) return;
-        ServerPlayer player = c.getOwnerPlayer();
+        // Not getOwnerPlayer: that one knows nothing of a player in another world.
+        ServerPlayer player = level.getServer().getPlayerList().getPlayer(c.getOwnerId());
         if (player == null || !player.isAlive()) { finish(null); return; }
-        if (player.level() != level || !level.dimension().location().toString().equals(dimension)) { finish("Ты в другом мире, ступеньки бросаю."); return; }
+        if (player.level() != level || !level.dimension().location().toString().equals(dimension)) {
+            // A line over his head is not seen from there.
+            String line = "Ты в другом мире, ступеньки бросаю.";
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(c.getName().getString() + ": " + line));
+            finish(line);
+            return;
+        }
         if (far(player)) { finish("Ты ушёл, так что ступеньки бросаю."); return; }
         if (done) { stepAside(level, player); return; }
         if (upThere(player)) { finish("Ты уже наверху, ступеньки больше не строю."); return; }
@@ -197,14 +219,17 @@ public final class CompanionLift {
             leftAt = c.position();
         }
         // From a top with no way down to the foot of the stairs, they are laid from above.
-        if (!asked && c.onGround()) {
+        if (!asked && (c.onGround() || c.isInWater())) {
             CompanionRoute.Reach way = c.work.route.cells(Set.of(plan.approach()), 0);
             if (!way.busy() && !CompanionRoute.NOT_SEARCHED.equals(way.reason())) {
                 asked = true;
                 down = c.getY() >= plan.floor().getY() + 2 && !way.found() && cost(level, plan).attached();
             }
         }
-        if (!asked) return;
+        if (!asked) {
+            if (++stuck > STUCK_TICKS) halt(NO_WAY);
+            return;
+        }
         Todo todo = next(level);
         if (todo == null) {
             done = true;
@@ -216,9 +241,11 @@ public final class CompanionLift {
         BlockPos stand = stand(todo.step());
         if (todo.step() == 0 ? c.getEyePosition().distanceToSqr(todo.cell().getCenter()) > CompanionSeal.REACH * CompanionSeal.REACH || !c.onGround()
                 : !on(stand)) {
-            walk(stand);
-            if (++stuck > STUCK_TICKS) halt(c.getY() > plan.floor().getY() + 2 ? "Мне к тебе не спуститься. Скажи «продолжай», если получится встать рядом."
-                    : "Не могу подобраться, ступеньки пока брошу. Скажи «продолжай», попробую ещё.");
+            double away = c.position().distanceTo(net.minecraft.world.phys.Vec3.atBottomCenterOf(stand));
+            if (!stand.equals(toward)) { toward = stand; nearest = away; }
+            // His patience is for standing still: a walk that brings him nearer takes as long as it takes.
+            if (walk(stand) != CompanionTravel.Step.FAILED && away < nearest - .5) { nearest = away; stuck = 0; }
+            else if (++stuck > STUCK_TICKS) halt(c.getY() > plan.floor().getY() + 2 ? "Мне к тебе не спуститься. Скажи «продолжай», если получится встать рядом." : NO_WAY);
             return;
         }
         if (todo.step() != 0) reached = true;
@@ -246,12 +273,13 @@ public final class CompanionLift {
         return step == 1 ? plan.approach() : plan.step(step - 1).above();
     }
 
-    private void walk(BlockPos to) {
+    private CompanionTravel.Step walk(BlockPos to) {
         double dx = to.getX() + .5 - c.getX(), dz = to.getZ() + .5 - c.getZ();
         if (dx * dx + dz * dz < 2.3 && Math.abs(to.getY() - c.getY()) <= 1.2) {
             c.getNavigation().stop();
             c.getMoveControl().setWantedPosition(to.getX() + .5, to.getY(), to.getZ() + .5, 1);
-        } else c.travel().toward(to, 1);
+        } else return c.travel().toward(to, 1);
+        return CompanionTravel.Step.WALKING;
     }
 
     /** True once the bag holds all the blocks left to place; until then he digs them by the player, or says how many are missing. */
@@ -592,5 +620,12 @@ public final class CompanionLift {
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.getNavigation().stop(); c.travel().reset(); }
         @Override public void tick() { if (c.level() instanceof ServerLevel level) CompanionLift.this.tick(level); }
+        /** Taken off it in the middle of a swing: no cracks are left on the block. */
+        @Override public void stop() {
+            if (breaking == null && quarry == null) return;
+            c.dirtBreaking.reset();
+            c.putToolAway();
+            breaking = null;
+        }
     }
 }
