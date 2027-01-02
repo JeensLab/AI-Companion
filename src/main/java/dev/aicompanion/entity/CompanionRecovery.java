@@ -116,12 +116,16 @@ final class CompanionRecovery {
         return findDigTarget(level) == null;
     }
     private boolean leftHere() {
-        return left != null && feet().atY(0).closerThan(left.atY(0), LEFT) && (farOff(destination.getCenter())
-                || outOfReach != null && owner.protecting && owner.work.job != CompanionWork.Job.COME && destination.closerThan(outOfReach, LEFT) && shortOfBlocks(destination));
+        return left != null && feet().atY(0).closerThan(left.atY(0), LEFT) && (farOff(destination.getCenter()) || guardsFoot(destination));
+    }
+    /** Down to guard at the foot, the player still up there: no rescue starts, neither here nor a step aside. Counted from the foot, so that a step toward the player does not make the blocks enough. */
+    private boolean guardsFoot(BlockPos to) {
+        return left != null && outOfReach != null && to != null && owner.protecting && owner.work.job != CompanionWork.Job.COME
+                && feet().atY(0).closerThan(left.atY(0), LEFT) && to.closerThan(outOfReach, LEFT) && shortOfBlocks(left, to);
     }
     /** His blocks do not take him there: a column up to that height and a bridge across from its top. */
-    boolean shortOfBlocks(BlockPos to) {
-        BlockPos feet = feet();
+    boolean shortOfBlocks(BlockPos to) { return shortOfBlocks(feet(), to); }
+    private boolean shortOfBlocks(BlockPos feet, BlockPos to) {
         return blocksCarried() < Math.max(0, to.getY() - feet.getY()) + Math.max(Math.abs(to.getX() - feet.getX()), Math.abs(to.getZ() - feet.getZ()));
     }
     /** A block of a column he raised, still the one he set. */
@@ -195,7 +199,7 @@ final class CompanionRecovery {
         return missing;
     }
     boolean canStart() {
-        return !active && owner.level().getGameTime() >= retryAfter && stalled >= DUE && owner.canRecoverRoute() && owner.onGround();
+        return !active && owner.level().getGameTime() >= retryAfter && stalled >= DUE && owner.canRecoverRoute() && owner.onGround() && !guardsFoot(owner.recoveryDestination());
     }
     void begin() {
         previousHand = owner.getMainHandItem().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(owner.getMainHandItem().getItem()).toString();
