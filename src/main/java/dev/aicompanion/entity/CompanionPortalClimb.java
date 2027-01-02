@@ -104,6 +104,7 @@ final class CompanionPortalClimb {
                 var way = c.work.route.toCells(java.util.Set.of(to), 1);
                 if (way != null) { waited = 0; CompanionMiningNavigation.walk(c, way); return; }
             }
+            if (c.recovery.heldOff()) waited = 0;
             if (waited > WAIT) stop(); else c.movementIntent(to);
             return;
         }

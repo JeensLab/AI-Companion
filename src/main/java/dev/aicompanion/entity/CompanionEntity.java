@@ -497,8 +497,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             @Override public boolean canContinueToUse() { return gazeLooksAtPlayer() && super.canContinueToUse(); }
         });
         this.goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 0.65D) {
-            @Override public boolean canUse() { return following && !protecting && !autonomy.staysAtWork() && inventoryViewers == 0 && !CompanionAgenda.suppressesDeeds(CompanionEntity.this) && super.canUse(); }
-            @Override public boolean canContinueToUse() { return !autonomy.staysAtWork() && !CompanionAgenda.suppressesDeeds(CompanionEntity.this) && super.canContinueToUse(); }
+            @Override public boolean canUse() { return following && !protecting && !recovery.heldOff() && !autonomy.staysAtWork() && inventoryViewers == 0 && !CompanionAgenda.suppressesDeeds(CompanionEntity.this) && super.canUse(); }
+            @Override public boolean canContinueToUse() { return !recovery.heldOff() && !autonomy.staysAtWork() && !CompanionAgenda.suppressesDeeds(CompanionEntity.this) && super.canContinueToUse(); }
             @Override protected net.minecraft.world.phys.Vec3 getPosition() {
                 var position = super.getPosition(); var owner = getOwnerPlayer();
                 // Not to a cell over the shaft of his closed stairs: the stroll walked over the retreat's plug and dropped into the mine (ticket 159, 1 run in 100).

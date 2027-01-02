@@ -7,6 +7,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.Ghast;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -28,6 +30,40 @@ public final class CompanionSpanTests {
             h.assertTrue(c.distanceToSqr(owner(h, c)) <= 16 && c.getY() > h.absolutePos(new BlockPos(0, FLOOR - 1, 0)).getY(), "Not with the player: " + at(h, c) + " | " + c.getLastTaskResult());
             h.assertTrue(c.getHealth() == c.getMaxHealth() && count(c) < 64 && count(c) >= 64 - 10, "Hurt, or not a bridge of a few blocks: " + c.getHealth() + ", " + count(c));
         });
+    }
+
+    /** A ghast flies in when the bridge is part laid: back to his column, there while it is in sight, then on over the blocks already laid. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aGhastSendsHimBackAlongHisBridgeTillItIsGone(GameTestHelper h) {
+        CompanionEntity c = column(h, true);
+        Ghast[] ghast = {null};
+        int[] left = {0};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(count(c) <= 61, "No bridge yet: " + at(h, c)))
+                .thenExecute(() -> { ghast[0] = h.spawn(EntityType.GHAST, 12, FLOOR + 2, 24); ghast[0].setNoAi(true); ghast[0].setNoGravity(true); })
+                .thenWaitUntil(() -> h.assertTrue(h.relativePos(c.blockPosition()).getX() <= 8, "Still on the bridge: " + at(h, c) + " | " + c.getLastTaskResult()))
+                .thenExecute(() -> left[0] = count(c))
+                .thenExecuteAfter(300, () -> {
+                    h.assertTrue(h.relativePos(c.blockPosition()).getX() <= 8 && count(c) == left[0], "Out again under the ghast: " + at(h, c) + ", " + count(c));
+                    ghast[0].discard();
+                })
+                .thenWaitUntil(() -> h.assertTrue(c.distanceToSqr(owner(h, c)) <= 16 && c.getY() > h.absolutePos(new BlockPos(0, FLOOR - 1, 0)).getY()
+                        && c.getHealth() == c.getMaxHealth() && count(c) >= 64 - 10, "Not with the player: " + at(h, c) + ", " + count(c) + " | " + c.getLastTaskResult()))
+                .thenSucceed();
+    }
+
+    /** The same ghast, and he has a bow: shot from where the bridge began, then the bridge goes on. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void withABowHeShootsTheGhastFromTheStartOfHisBridge(GameTestHelper h) {
+        CompanionEntity c = column(h, true);
+        c.setItem(1, new ItemStack(Items.BOW));
+        c.setItem(2, new ItemStack(Items.ARROW, 32));
+        Ghast[] ghast = {null};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(count(c) <= 61, "No bridge yet: " + at(h, c)))
+                .thenExecute(() -> { ghast[0] = h.spawn(EntityType.GHAST, 12, FLOOR + 2, 24); ghast[0].setNoAi(true); ghast[0].setNoGravity(true); })
+                .thenWaitUntil(() -> h.assertTrue(!ghast[0].isAlive(), "The ghast has " + ghast[0].getHealth() + "; he is at " + at(h, c) + ", target " + c.getTarget() + " | " + c.getLastTaskResult()))
+                .thenExecute(() -> h.assertTrue(h.relativePos(c.blockPosition()).getX() <= 8, "Shot it from the bridge: " + at(h, c)))
+                .thenWaitUntil(() -> h.assertTrue(c.distanceToSqr(owner(h, c)) <= 16 && c.getY() > h.absolutePos(new BlockPos(0, FLOOR - 1, 0)).getY(), "Not with the player: " + at(h, c) + " | " + c.getLastTaskResult()))
+                .thenSucceed();
     }
 
     /** From right under the ledge the player stands on: aside, up his own column, then over to him. */
