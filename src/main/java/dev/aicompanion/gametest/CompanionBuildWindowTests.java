@@ -25,7 +25,7 @@ import java.util.List;
 
 /**
  * The window of buildings and the short line he says: what the window shows is the server's structured summary (the same numbers the line is
- * made of), and the order its «Строить» starts is the order the phrase starts. The window itself is client code and has no test here.
+ * made of), and the order its «Строить» starts is the order the phrase starts. The window itself is client code; its catalogue rows, material lines and list arithmetic are checked in CompanionBuildListTests.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)

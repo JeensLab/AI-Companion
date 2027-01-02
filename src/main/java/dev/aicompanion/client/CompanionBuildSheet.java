@@ -34,7 +34,7 @@ final class CompanionBuildSheet {
         width = right.getStepX() != 0 ? preview.sizeX() : preview.sizeZ();
         depth = front.getStepX() != 0 ? preview.sizeX() : preview.sizeZ();
         // The footer uses the catalogue axes. Dimension lines follow the actual facade.
-        dimensions = CompanionBuildingsScreen.dimensions(CompanionVillageBuildings.find(preview.name()));
+        dimensions = CompanionBuildList.dimensions(CompanionVillageBuildings.find(preview.name()));
         cells = new byte[depth][width];
         var door = CompanionBuildStand.door(preview);
         entryX = door == null ? -1 : project(door.rel(), right, width);

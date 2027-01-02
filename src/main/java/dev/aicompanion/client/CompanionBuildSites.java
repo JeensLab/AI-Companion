@@ -2,9 +2,10 @@ package dev.aicompanion.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionBuildPlans;
-import dev.aicompanion.client.CompanionBuildingsScreen.Line;
+import dev.aicompanion.client.CompanionBuildList.Line;
 import dev.aicompanion.entity.CompanionBuildPlacement.Preview;
 import dev.aicompanion.entity.CompanionBuildPlacement.Site;
 import dev.aicompanion.entity.CompanionGhostWatch;
@@ -168,7 +169,8 @@ final class CompanionBuildSites {
                 }
                 if (placed == null) continue;
                 placed.replacements = data.hidden();
-                placed.rows = data.rows() == null ? null : CompanionBuildingsScreen.materialLines(data.rows(), OpenRouterConfig.BUILD_SITE_CHEST.get());
+                placed.rows = data.rows() == null ? null : CompanionBuildList.materialLines(data.rows(), OpenRouterConfig.BUILD_SITE_CHEST.get(),
+                        CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get()));
                 placed.first = Math.min(placed.first, placed.maxScroll());
             }
             paused = List.copyOf(stopped);

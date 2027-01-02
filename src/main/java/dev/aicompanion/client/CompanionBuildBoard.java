@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionBuildStand;
-import dev.aicompanion.client.CompanionBuildingsScreen.Line;
+import dev.aicompanion.client.CompanionBuildList.Line;
 import dev.aicompanion.entity.CompanionBuildPlacement.Preview;
 import dev.aicompanion.entity.CompanionBuildPlacement.Site;
 import net.minecraft.client.Minecraft;
@@ -166,7 +166,7 @@ record CompanionBuildBoard(Vec3 base, Direction facing) {
             int color = !b.enabled(paused) ? 0xff78847b : b == Button.CANCEL ? WARNING : ACCENT;
             panel.text(label, b.x + (b.width - font.width(label)) / 2, BUTTON_Y + 6, color);
         }
-        String title = CompanionBuildingsScreen.display(sheet.preview.name());
+        String title = CompanionBuildList.display(sheet.preview.name());
         panel.text(title, (WIDTH - font.width(title)) / 2, 5, INK);
         if (rows == null || rows.isEmpty()) {
             panel.text(rows == null ? "Проверяю материалы…" : "Всё установлено", 5, 34, INK);

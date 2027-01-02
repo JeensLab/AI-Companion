@@ -4,11 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionBuildPlacement;
-import dev.aicompanion.entity.CompanionBuildSummary;
-import dev.aicompanion.entity.CompanionFoundation;
-import dev.aicompanion.entity.CompanionBuildSummary.Who;
-import dev.aicompanion.entity.CompanionVillageBuildings;
-import dev.aicompanion.entity.CompanionVillageBuildings.Building;
+import dev.aicompanion.client.CompanionBuildList.Line;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -18,22 +14,16 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FastColor;
-import net.minecraft.world.item.ItemStack;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 
 import static dev.aicompanion.client.settings.CompanionMenuStyle.*;
 
 /** One catalogue for cursor selection and the in-world placement HUD. */
 final class CompanionBuildingsScreen extends Screen {
-    private static final int HEADER = 19, MATERIAL_HEADER = 25, ROW = 14;
+    private static final int HEADER = 19, MATERIAL_HEADER = 25, ROW = CompanionBuildListModel.ROW;
     private static final int BACKGROUND = FastColor.ARGB32.color(213, PANEL);
-    private static final int PLAYER_MATERIAL = 0xffffca73;
-    private static final Map<String, String> KIND_NAMES = Map.of("дом", "Стандартные дома", "кузница", "Кузницы", "храм", "Храмы", "башня", "Башни", "стена", "Стены", "сарай", "Сараи", "мостик", "Мосты");
     private final List<Line> entries;
     private final List<String> buildings;
     private final ListPane catalogue;
@@ -45,13 +35,12 @@ final class CompanionBuildingsScreen extends Screen {
 
     CompanionBuildingsScreen(String name) {
         super(Component.literal("Стройка"));
-        entries = catalogueLines(OpenRouterConfig.BUILD_FOUNDATION.get(), name);
+        entries = CompanionBuildList.catalogueLines(OpenRouterConfig.BUILD_FOUNDATION.get(), name);
         buildings = entries.stream().map(Line::name).filter(Objects::nonNull).toList();
         catalogue = new ListPane("Постройки", entries, true);
-        chosen = name != null && buildings.contains(name) ? name : buildings.stream().filter(building -> !isFoundation(building)).findFirst().orElseThrow();
+        chosen = name != null && buildings.contains(name) ? name : buildings.stream().filter(building -> !CompanionBuildList.isFoundation(building)).findFirst().orElseThrow();
     }
 
-    private static boolean isFoundation(String name) { return CompanionFoundation.NAME.equals(name); }
     String chosen() { return chosen; }
     int panelWidth() { return panelWidth; }
 
@@ -94,7 +83,7 @@ final class CompanionBuildingsScreen extends Screen {
         panelBottom = screenHeight - (panelWidth > screenWidth / 2 - 94 ? 51 : 0);
         int rows = (panelBottom - HEADER - MATERIAL_HEADER - 4) / ROW;
         divider = HEADER + (rows + 1) / 2 * ROW + 2;
-        boolean foundation = isFoundation(chosen);
+        boolean foundation = CompanionBuildList.isFoundation(chosen);
         if (foundation) divider = Math.min(divider, panelBottom - 66);
         boolean sizing = foundation && !CompanionGhostPlacement.foundationLinked();
         narrower.visible = wider.visible = shorter.visible = longer.visible = sizing;
@@ -161,20 +150,20 @@ final class CompanionBuildingsScreen extends Screen {
         graphics.drawCenteredString(font, font.plainSubstrByWidth(key, keyWidth - 4), panelWidth - keyWidth / 2 - 5, 6, ACCENT);
         catalogue.render(graphics, mouseX, mouseY, partialTick);
 
-        if (isFoundation(chosen)) { renderFoundation(graphics, mouseX, mouseY, partialTick); return; }
+        if (CompanionBuildList.isFoundation(chosen)) { renderFoundation(graphics, mouseX, mouseY, partialTick); return; }
         graphics.drawString(font, "Материалы", 7, divider + 4, ACCENT, false);
         String counts = "В сумке / нужно";
         if (font.width(counts) + font.width("Материалы") + 20 > panelWidth) counts = "Есть / надо";
         int countWidth = Math.min(font.width(counts), panelWidth - font.width("Материалы") - 22);
         drawLabel(graphics, counts, panelWidth - countWidth - 10, divider + 4, countWidth, MUTED);
-        graphics.drawString(font, fit(display(chosen), panelWidth - 14), 7, divider + 15, MUTED, false);
+        graphics.drawString(font, fit(CompanionBuildList.display(chosen), panelWidth - 14), 7, divider + 15, MUTED, false);
         materials.render(graphics, mouseX, mouseY, partialTick);
     }
 
     private void renderFoundation(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         int width = CompanionGhostPlacement.foundationWidth(), depth = CompanionGhostPlacement.foundationDepth();
         int cost = CompanionGhostPlacement.foundationEstimate();
-        String estimate = cost == -2 ? "считаю…" : cost < 0 ? "место не загружено" : "блоков: " + cost;
+        String estimate = cost == CompanionPlacementState.UNESTIMATED ? "считаю…" : cost < 0 ? "место не загружено" : "блоков: " + cost;
         drawLabel(graphics, width + "×" + depth + "×1 · " + estimate, 7, divider + 3, panelWidth - 14, ACCENT);
         if (!CompanionGhostPlacement.foundationLinked()) {
             drawLabel(graphics, "Ширина " + width, 26, divider + 15, panelWidth - 50, INK);
@@ -191,19 +180,20 @@ final class CompanionBuildingsScreen extends Screen {
     void revealChosen() { catalogue.reveal(chosen); }
 
     void refreshMaterials() {
-        if (isFoundation(chosen) || requesting || summaryDelay-- > 0) return;
+        if (CompanionBuildList.isFoundation(chosen) || requesting || summaryDelay-- > 0) return;
         String name = chosen;
         requesting = true;
         boolean sent = CompanionGhostPlacement.onServer(player -> CompanionBuildPlacement.summary(player, name), answer -> {
             requesting = false;
             if (!CompanionGhostPlacement.isOpen(this) || !name.equals(chosen)) return;
             summaryDelay = 20;
-            materials.replace(materialLines(answer == null ? null : answer.rows(), OpenRouterConfig.BUILD_SITE_CHEST.get()), false);
+            materials.replace(CompanionBuildList.materialLines(answer == null ? null : answer.rows(), OpenRouterConfig.BUILD_SITE_CHEST.get(),
+                    CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get())), false);
         });
         if (!sent) {
             requesting = false;
             summaryDelay = 20;
-            materials.replace(materialLines(null, false), false);
+            materials.replace(CompanionBuildList.materialLines(null, false, CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get())), false);
         }
     }
 
@@ -216,7 +206,7 @@ final class CompanionBuildingsScreen extends Screen {
             layout(width, height);
             refreshMaterials();
         }
-        if (aim && !isFoundation(name)) CompanionGhostPlacement.aim();
+        if (aim && !CompanionBuildList.isFoundation(name)) CompanionGhostPlacement.aim();
     }
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
@@ -225,7 +215,7 @@ final class CompanionBuildingsScreen extends Screen {
             return false;
         }
         if (CompanionGhostPlacement.previewKey(key, scan)) return true;
-        if (isFoundation(chosen) && getFocused() instanceof Button && super.keyPressed(key, scan, modifiers)) return true;
+        if (CompanionBuildList.isFoundation(chosen) && getFocused() instanceof Button && super.keyPressed(key, scan, modifiers)) return true;
         if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER || key == InputConstants.KEY_SPACE) {
             CompanionGhostPlacement.aim();
             return true;
@@ -245,61 +235,9 @@ final class CompanionBuildingsScreen extends Screen {
         return super.keyPressed(key, scan, modifiers);
     }
 
-    record Line(String name, String label, String value, ItemStack icon, int color, String hint) {
-        static Line heading(String label, int color) { return new Line(null, label, "", ItemStack.EMPTY, color, ""); }
-        static Line dimensionsHeading(String label) { return new Line(null, label, "Ш×Г×В", ItemStack.EMPTY, ACCENT, ""); }
+    private String fit(String label, int room) {
+        return CompanionBuildList.fit(label, room, font::width, font::plainSubstrByWidth);
     }
-
-    private static List<Line> catalogueLines(boolean foundationEnabled, String asked) {
-        List<Line> lines = new ArrayList<>();
-        String group = "";
-        for (String name : CompanionVillageBuildings.menu(foundationEnabled, asked)) {
-            if (isFoundation(name)) {
-                lines.add(Line.heading("Конструкции", ACCENT));
-                lines.add(new Line(name, "Фундамент", "", ItemStack.EMPTY, INK, ""));
-                continue;
-            }
-            Building building = CompanionVillageBuildings.find(name);
-            int tier = CompanionVillageBuildings.HOMES.indexOf(building) + 1;
-            if (tier == 1) lines.add(Line.dimensionsHeading("Дома по уровням"));
-            if (tier == 0 && !group.equals(building.kind())) {
-                group = building.kind();
-                String heading = KIND_NAMES.getOrDefault(group, display(group));
-                lines.add("дом".equals(group) ? Line.dimensionsHeading(heading) : Line.heading(heading, ACCENT));
-            }
-            String label = (tier == 0 ? "" : tier + ". ") + display(name);
-            lines.add(new Line(name, label, dimensions(building), ItemStack.EMPTY, INK, ""));
-        }
-        return List.copyOf(lines);
-    }
-
-    static List<Line> materialLines(List<CompanionBuildSummary.Row> rows, boolean chest) {
-        if (rows == null) return List.of(Line.heading("Материалы недоступны", MUTED));
-        List<Line> lines = new ArrayList<>();
-        String companion = CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get());
-        String destination = CompanionIdentity.DEFAULT_NAME.equalsIgnoreCase(companion)
-                ? "Положи в сумку Олега" : "Положи в сумку компаньона";
-        addMaterials(lines, rows, Who.PLAYER, chest ? "В сундук или в сумку" : destination, PLAYER_MATERIAL, companion, chest);
-        addMaterials(lines, rows, Who.COMPANION, companion + " добудет", ACCENT, companion, chest);
-        addMaterials(lines, rows, Who.COVERED, chest ? "Уже есть" : "Уже в сумке", MUTED, companion, chest);
-        return List.copyOf(lines);
-    }
-
-    private static void addMaterials(List<Line> lines, List<CompanionBuildSummary.Row> rows, Who who, String label, int color, String companion, boolean chest) {
-        var group = rows.stream().filter(row -> row.who() == who).toList();
-        if (group.isEmpty()) return;
-        lines.add(Line.heading(label, color));
-        for (var row : group) {
-            ItemStack icon = new ItemStack(row.item());
-            lines.add(new Line(null, icon.getHoverName().getString(), row.have() + " / " + row.need(), icon, INK, row.hint(companion, chest)));
-        }
-    }
-
-    static String dimensions(Building building) {
-        return building.width() + "×" + building.depth() + "×" + building.height();
-    }
-
-    static String display(String name) { return name.substring(0, 1).toUpperCase(Locale.ROOT) + name.substring(1); }
 
     private void drawLabel(GuiGraphics graphics, String label, int x, int y, int room, int color) {
         int width = font.width(label);
@@ -326,25 +264,14 @@ final class CompanionBuildingsScreen extends Screen {
         return best;
     }
 
-    private String fit(String label, int room) {
-        if (font.width(label) <= room) return label;
-        // The trailing number distinguishes otherwise identical building names on narrow screens.
-        int lastWord = label.lastIndexOf(' ');
-        String end = lastWord >= 0 && lastWord + 1 < label.length() && Character.isDigit(label.charAt(lastWord + 1))
-                ? "…" + label.substring(lastWord) : "…";
-        return font.plainSubstrByWidth(label, Math.max(0, room - font.width(end))) + end;
-    }
-
     private final class ListPane extends AbstractWidget {
-        private static final int SCROLLBAR = 7, BUILDING_ROW = 24;
-        private List<Line> lines;
+        private static final int SCROLLBAR = 7;
+        private final CompanionBuildListModel model;
         private final boolean choosing;
-        private double scroll, dragOffset;
-        private boolean draggingBar;
 
         ListPane(String title, List<Line> lines, boolean choosing) {
             super(0, 0, 0, 0, Component.literal(title));
-            this.lines = lines;
+            this.model = new CompanionBuildListModel(lines, choosing);
             this.choosing = choosing;
         }
 
@@ -353,51 +280,26 @@ final class CompanionBuildingsScreen extends Screen {
             setY(top);
             setWidth(panelWidth - 8);
             setHeight(Math.max(ROW, choosing ? bottom - top - 2 : (bottom - top - 2) / ROW * ROW));
-            scrollBy(0);
+            model.setHeight(getHeight());
         }
 
         void replace(List<Line> updated, boolean reset) {
-            lines = updated;
-            if (reset) scroll = 0;
-            scrollBy(0);
+            model.setLines(updated, reset);
         }
 
-        private int lineHeight(Line line) { return line.name() != null ? BUILDING_ROW : ROW; }
-        private int top(int index) {
-            if (!choosing) return index * ROW;
-            int y = 0;
-            for (int i = 0; i < index; i++) y += lineHeight(lines.get(i));
-            return y;
-        }
+        private int lineHeight(Line line) { return model.lineHeight(line); }
+        private int barX() { return getX() + width - (model.hasBar() ? SCROLLBAR : 0); }
 
-        private int maxScroll() { return Math.max(0, top(lines.size()) - height); }
-        private int barX() { return getX() + width - (hasBar() ? SCROLLBAR : 0); }
-        private boolean hasBar() { return maxScroll() > 0; }
-        private int thumbHeight() { return Math.min(height, Math.max(8, height * height / top(lines.size()))); }
-        private int thumbTop() { return (int) Math.round((height - thumbHeight()) * scroll / maxScroll()); }
-        private int offset() { return choosing ? (int) Math.round(scroll) : (int) Math.round(scroll / ROW) * ROW; }
+        void scrollBy(double amount) { model.scrollBy(amount); }
 
-        void scrollBy(double amount) { scroll = Math.clamp(scroll + amount, 0, maxScroll()); }
-
-        int indexOf(String name) {
-            for (int i = 0; i < lines.size(); i++) if (name.equals(lines.get(i).name())) return i;
-            return -1;
-        }
-
-        void reveal(String name) {
-            int index = indexOf(name);
-            if (index < 0) return;
-            int top = top(index), bottom = top + lineHeight(lines.get(index));
-            if (top < scroll) scrollBy(top - scroll);
-            else if (bottom > scroll + height) scrollBy(bottom - (scroll + height));
-        }
+        void reveal(String name) { model.reveal(name); }
 
         @Override protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
             int right = barX() - 2;
             String tooltip = null;
             graphics.enableScissor(getX(), getY(), getX() + width, getY() + height);
-            int next = getY() - offset();
-            for (Line line : lines) {
+            int next = getY() - model.offset();
+            for (Line line : model.lines()) {
                 int y = next, row = lineHeight(line);
                 if (y >= getY() + height) break;
                 next += row;
@@ -421,7 +323,7 @@ final class CompanionBuildingsScreen extends Screen {
                 }
                 String value = line.value();
                 int valueX = right - font.width(value) - 4;
-                int textX = getX() + (line.name() != null ? BUILDING_ROW + 2 : item ? 18 : 4);
+                int textX = getX() + (line.name() != null ? CompanionBuildListModel.BUILDING_ROW + 2 : item ? 18 : 4);
                 int room = value.isEmpty() ? right - textX : valueX - textX - 4;
                 int textY = y + (row - 8) / 2;
                 if (!choosing && !item) {
@@ -438,10 +340,10 @@ final class CompanionBuildingsScreen extends Screen {
                 graphics.drawString(font, value, valueX, textY, choosing ? ACCENT : INK, false);
                 if (hovered && item && !line.hint().isEmpty()) tooltip = line.label() + " · " + line.hint();
             }
-            if (hasBar()) {
-                int y = getY() + thumbTop();
+            if (model.hasBar()) {
+                int y = getY() + model.thumbTop();
                 graphics.fill(barX() + 2, getY(), barX() + 5, getY() + height, LINE);
-                graphics.fill(barX() + 2, y, barX() + 5, y + thumbHeight(), ACCENT);
+                graphics.fill(barX() + 2, y, barX() + 5, y + model.thumbHeight(), ACCENT);
             }
             graphics.disableScissor();
             if (tooltip != null) graphics.renderTooltip(font, Component.literal(tooltip), mouseX, mouseY);
@@ -449,42 +351,27 @@ final class CompanionBuildingsScreen extends Screen {
 
         @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
             if (button != 0 || !isMouseOver(mouseX, mouseY)) return false;
-            if (mouseX >= barX() && hasBar()) {
-                int top = thumbTop(), size = thumbHeight();
-                double relative = mouseY - getY();
-                draggingBar = true;
-                dragOffset = relative >= top && relative < top + size ? relative - top : size / 2.0;
-                dragTo(relative);
+            if (mouseX >= barX() && model.hasBar()) {
+                model.startDrag(mouseY - getY());
             } else if (choosing && mouseX < barX()) {
-                double local = offset() + mouseY - getY();
-                for (Line line : lines) {
-                    local -= lineHeight(line);
-                    if (local >= 0) continue;
-                    if (line.name() != null) select(line.name(), true);
-                    break;
-                }
+                Line line = model.rowAt(mouseY - getY());
+                if (line != null && line.name() != null) select(line.name(), true);
             }
             return true;
         }
 
-        private void dragTo(double relative) {
-            scroll = Math.clamp((relative - dragOffset) * maxScroll() / Math.max(1, height - thumbHeight()), 0, maxScroll());
-        }
-
         @Override public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-            if (button != 0 || !draggingBar || !hasBar()) return false;
-            dragTo(mouseY - getY());
+            if (button != 0 || !model.draggingBar() || !model.hasBar()) return false;
+            model.dragTo(mouseY - getY());
             return true;
         }
 
         @Override public boolean mouseReleased(double mouseX, double mouseY, int button) {
-            boolean dragged = draggingBar;
-            draggingBar = false;
-            return dragged;
+            return model.stopDrag();
         }
 
         @Override protected void updateWidgetNarration(NarrationElementOutput output) {
-            output.add(NarratedElementType.TITLE, choosing ? Component.literal("Постройки, выбрано: " + display(chosen)) : getMessage());
+            output.add(NarratedElementType.TITLE, choosing ? Component.literal("Постройки, выбрано: " + CompanionBuildList.display(chosen)) : getMessage());
         }
     }
 }
