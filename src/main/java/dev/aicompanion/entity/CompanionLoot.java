@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 /** Harvested items are normal world entities. Transfer to the bag requires physical proximity. */
-final class CompanionLoot {
+public final class CompanionLoot {
     private static final String HARVESTER = "aicompanion:harvester";
     static boolean harvestedBy(ItemEntity item, CompanionEntity owner) { return item.getPersistentData().hasUUID(HARVESTER) && item.getPersistentData().getUUID(HARVESTER).equals(owner.getUUID()); }
     /** On a drop he gave up for good: not his pickup again (saved with the entity, so a reload does not restart it), only taken on contact. */
@@ -32,9 +32,9 @@ final class CompanionLoot {
     private static final double FOE_NEAR = 7, CONTACT = 3;
     /** How near a creeper in sight must be for the pickup to wait, whether or not he fights it: the drop may lie beside it. */
     static final double CREEPER_NEAR = 7;
-    private final CompanionEntity owner;
+    final CompanionEntity owner;
     final Set<UUID> pending = new HashSet<>();
-    private final Set<UUID> unreachable = new HashSet<>();
+    final Set<UUID> unreachable = new HashSet<>();
     private final Map<UUID, Long> born = new HashMap<>();
     private ItemEntity target;
     private final Map<UUID, Integer> stairLanding = new HashMap<>();
@@ -306,7 +306,7 @@ final class CompanionLoot {
     private boolean waits(ServerLevel level, java.util.Collection<UUID> ids) {
         return ids.stream().anyMatch(id -> !(level.getEntity(id) instanceof ItemEntity item)
                 || hasRoomFor(item)
-                && (chaseable(level, id) || !unreachable.contains(id) && !letLie(level, id) && settling(level, id, item)));
+                && (chaseable(level, id) || !unreachable.contains(id) && !CompanionLootWatches.letLie(this, level, id) && settling(level, id, item)));
     }
     /**
      * Whether the stair still has a drop worth waiting for, regardless of whether the chase can go for it this tick: a foe
@@ -319,7 +319,7 @@ final class CompanionLoot {
             if (unreachable.contains(id)) continue;
             if (!(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive() || item.getItem().isEmpty()) continue;
             if (!hasRoomFor(item)) continue;
-            if (letLie(level, id) || chaseable(level, id) || settling(level, id, item)) return true;
+            if (CompanionLootWatches.letLie(this, level, id) || chaseable(level, id) || settling(level, id, item)) return true;
             // What he will not walk to (far rubble, behind the plug, or a give's reach) is no reason to hold the stair.
             if (rubbleFarBelow(item) || behindThePlug(item)
                     || owner.work.job == CompanionWork.Job.GIVE && owner.distanceToSqr(item) >= GIVE_REACH * GIVE_REACH) continue;
@@ -394,7 +394,7 @@ final class CompanionLoot {
         }
     }
     /** The drops he had to back off from (CompanionDanger), let lie until this game time or until those foes are no match for him. */
-    private final Map<UUID, Long> leftToFoes = new HashMap<>();
+    final Map<UUID, Long> leftToFoes = new HashMap<>();
     private static final int LEFT_TICKS = 20 * 30;
     private int lookedForBackOff, brokenOffAt;
     /** The drop he was after when the chase last broke off, and his tick count then. */
@@ -417,7 +417,7 @@ final class CompanionLoot {
         if (owner.level() instanceof ServerLevel level) leaveToFoes(level);
         // A cave guide stays on the way he is showing, and so does he on the climb to a portal. Nearby drops still go into the bag on contact.
         if (owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null || owner.work.course.sites.climb.on()) return false;
-        if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding()
+        if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding() && !owner.temporaryPillar.onTop()
                 || owner.isSwingingAtBlock() || foeOnHim() || owner.combat.waitsForDrops() || owner.creeperGuard.nearby(CREEPER_NEAR)
                 // The back-off has the pickup's priority and cannot take his legs from it: he walked on to a drop at the feet of the crowd.
                 || !owner.combat.unarmedOnTask() && owner.combat.danger.retreats(false)) return false;
@@ -702,6 +702,7 @@ final class CompanionLoot {
         leafBreaking.reset(); leaf = null; path = null; nextRoute = 0;
     }
     private boolean gone(ServerLevel level, UUID id) {
+        if (CompanionLootWatches.took(id)) return true;
         var item = level.getEntity(id);
         return item == null ? level.getGameTime() - born.getOrDefault(id, 0L) > 5 : !item.isAlive() || item.getPersistentData().getBoolean(CompanionPickUp.LEFT);
     }
@@ -781,7 +782,7 @@ final class CompanionLoot {
     }
 
     private boolean chaseable(ServerLevel level, UUID id) {
-        if (letLie(level, id)) return false;
+        if (CompanionLootWatches.letLie(this, level, id)) return false;
         if (unreachable.contains(id)) {
             // Given up from one spot only: four blocks away the drop is tried again.
             BlockPos from = unreachableFrom.get(id);
@@ -854,8 +855,7 @@ final class CompanionLoot {
         return !item.getPersistentData().getBoolean(CompanionPickUp.LEFT) && !unreachable.contains(item.getUUID()) && !underPlug(item);
     }
     /** Drops left lying until the given game time (a creeper that will not leave them): not chased, and the work does not wait for them. */
-    private final Map<UUID, Long> shunned = new HashMap<>();
-    private boolean letLie(ServerLevel level, UUID id) { return Math.max(shunned.getOrDefault(id, 0L), leftToFoes.getOrDefault(id, 0L)) > level.getGameTime(); }
+    final Map<UUID, Long> shunned = new HashMap<>();
     void shun(long until) { for (UUID id : pending) shunned.put(id, until); pause(); }
     /** One drop of his left lying until the given game time; the others are his pickup as before. */
     void shun(UUID id, long until) { shunned.put(id, until); }
