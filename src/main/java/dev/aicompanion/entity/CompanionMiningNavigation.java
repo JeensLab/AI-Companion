@@ -18,6 +18,23 @@ import java.util.Set;
 final class CompanionMiningNavigation {
     private CompanionMiningNavigation() { }
 
+    /** The cell to search to for this goal (see {@link CompanionNavigation#search(BlockPos, int)}), or null if its chunk is not loaded. */
+    static Set<BlockPos> goalCells(net.minecraft.world.level.Level level, BlockPos pos) {
+        net.minecraft.world.level.chunk.LevelChunk chunk = level.getChunkSource().getChunkNow(net.minecraft.core.SectionPos.blockToSectionCoord(pos.getX()), net.minecraft.core.SectionPos.blockToSectionCoord(pos.getZ()));
+        if (chunk == null) return null;
+        if (chunk.getBlockState(pos).isAir()) {
+            BlockPos below = pos.below();
+            while (below.getY() > level.getMinBuildHeight() && chunk.getBlockState(below).isAir()) below = below.below();
+            if (below.getY() > level.getMinBuildHeight()) return Set.of(below.above());
+            while (below.getY() < level.getMaxBuildHeight() && chunk.getBlockState(below).isAir()) below = below.above();
+            pos = below;
+        }
+        if (!chunk.getBlockState(pos).isSolid()) return Set.of(pos);
+        BlockPos above = pos.above();
+        while (above.getY() < level.getMaxBuildHeight() && chunk.getBlockState(above).isSolid()) above = above.above();
+        return Set.of(above);
+    }
+
     static boolean supportsLivingEntity(CompanionEntity owner, BlockPos pos) {
         return !owner.level().getEntities((net.minecraft.world.entity.Entity)null,
                 new AABB(pos.above()).inflate(.05, .1, .05), entity -> entity instanceof net.minecraft.world.entity.LivingEntity && entity.isAlive()).isEmpty();

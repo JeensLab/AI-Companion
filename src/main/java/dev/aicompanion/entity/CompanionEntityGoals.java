@@ -312,6 +312,7 @@ final class CompanionEntityGoals {
                     // Not waited for at a place he passes through: a fall ends within three blocks of its last place, and the wait
                     // would keep the landing unsaid. Asked again in a second instead.
                     if (passing) { waitingFor = null; retryAt = now + 20; }
+                    else if (companion.recovery.bridgeSpeaks()) { waitingFor = null; retryAt = now + 100; }
                     else if (now - toldAt >= 1200 && (toldAbout == null || owner.onGround() && toldAbout.distSqr(owner.blockPosition()) >= 9)) {
                         toldAbout = owner.blockPosition(); toldAt = now;
                         if (CompanionLava.digsPlugs(companion, owner)) return;

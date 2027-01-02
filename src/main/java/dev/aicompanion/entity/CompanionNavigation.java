@@ -231,17 +231,18 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     @Override public boolean shouldRecomputePath(BlockPos pos) {
         // A block of his own tunnel is what the way he walks was searched for: nothing searched is old by it, and the way is not searched again.
         if (pos.equals(ownBreak)) return false;
+        // A way over a sea is searched by the crossing or the bridge that walks it, not by this one, which would find none.
+        boolean theirs = path instanceof CompanionSearch.Found found && found.sea;
         // Where none of them looked (leaves falling behind the hill, a farm's pistons, a door across the village): their answers stand.
         if (!seen.near(pos) && !seenBefore.near(pos)) {
             if (pos.closerThan(mob.blockPosition(), followRange(3))) elsewhere++;
-            return super.shouldRecomputePath(pos);
+            return !theirs && super.shouldRecomputePath(pos);
         }
         double range = followRange(3);
         if (Math.abs(pos.getX() - mob.getX()) <= range && Math.abs(pos.getY() - mob.getY()) <= range && Math.abs(pos.getZ() - mob.getZ()) <= range) {
             changed();
         }
-        // A way over a sea is searched by the crossing that walks it, not by this one, which would find none.
-        return !(path instanceof CompanionSearch.Found found && found.sea) && super.shouldRecomputePath(pos);
+        return !theirs && super.shouldRecomputePath(pos);
     }
 
     private void changed() {
@@ -367,6 +368,16 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     CompanionSearch probeCross(Set<BlockPos> targets) {
         if (targets.isEmpty() || !canUpdatePath()) return null;
         return step(new Key(Set.copyOf(targets), 1, followRange(1), CompanionMoves.SEA, dig(true) == Dig.OFF ? Dig.OFF : Dig.SOFT), false, probeCap(), level.getGameTime(), budget);
+    }
+
+    /** {@link #probeCross} as from the top of a column not yet raised: the caller's own search, gone on with by each call (null: to be begun). */
+    CompanionSearch probeCross(CompanionSearch search, BlockPos from, Set<BlockPos> targets) {
+        if (!canUpdatePath()) return null;
+        int cap = probeCap(); long now = level.getGameTime(), start = System.nanoTime();
+        if (search == null && (search = begin(new Key(targets, 1, followRange(1), CompanionMoves.SEA, Dig.OFF), now, budget, from)) == null) return null;
+        long before = search.expanded(); search.advance((int)Math.max(0, cap - tickCells), now);
+        long cells = search.expanded() - before; searched += cells; tickShared += cells; maxTickCells = Math.max(maxTickCells, tickShared); spent(System.nanoTime() - start, cells);
+        return search;
     }
 
     private int probeCap() {
@@ -553,7 +564,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
                 if (searches.size() >= 16) searches.values().removeIf(old -> stale(old, now) || old.state() == CompanionSearch.State.RUNNING && now - old.born > 20);
                 search = known(key, now);
                 if (search == null) search = same(key, now, limit);
-                if (search == null && (search = begin(key, now, limit)) != null) search.changes = changes;
+                if (search == null && (search = begin(key, now, limit, null)) != null) search.changes = changes;
                 if (search == null) return null;
                 searches.put(key, search);
             }
@@ -639,10 +650,10 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         return own;
     }
 
-    private CompanionSearch begin(Key key, long now, int limit) {
+    private CompanionSearch begin(Key key, long now, int limit, BlockPos from) {
         CompanionNodeEvaluator own = evaluatorAround(key.range);
         CompanionDigging digging = key.dig == Dig.OFF || !(mob instanceof CompanionEntity c) ? null : new CompanionDigging(c, own.level(), key.dig == Dig.ALL).overSea(key.plugs == CompanionMoves.SEA);
-        CompanionSearch search = CompanionSearch.create(own, mob, key.targets, key.accuracy, key.range, now, key.plugs, digging);
+        CompanionSearch search = CompanionSearch.create(own, mob, from, key.targets, key.accuracy, key.range, now, key.plugs, digging);
         if (search == null) {
             // No cell to stand in at all (inside a block, on a crop's thin shape): said once, so a search that did not run is read.
             dev.aicompanion.CompanionDiagnostics.event(mob instanceof CompanionEntity c ? c.diagnosticTrace() : "", "search_not_started",
@@ -660,7 +671,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         if (targets == null || !canUpdatePath()) return null;
         long now = level.getGameTime(), start = System.nanoTime();
         roll(now);
-        CompanionSearch look = begin(new Key(targets, accuracy, followRange(1), 0, Dig.OFF), now, GLANCE_CELLS);
+        CompanionSearch look = begin(new Key(targets, accuracy, followRange(1), 0, Dig.OFF), now, GLANCE_CELLS, null);
         if (look == null) return null;
         look.advance((int)Math.max(0, TICK_CELLS - tickCells), now);
         searched += look.expanded(); tickShared += look.expanded(); maxTickCells = Math.max(maxTickCells, tickShared);
@@ -712,21 +723,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     }
 
     /** The cell to search to for this goal (see {@link #search(BlockPos, int)}), or null if its chunk is not loaded. */
-    Set<BlockPos> cellsOf(BlockPos pos) {
-        net.minecraft.world.level.chunk.LevelChunk chunk = level.getChunkSource().getChunkNow(net.minecraft.core.SectionPos.blockToSectionCoord(pos.getX()), net.minecraft.core.SectionPos.blockToSectionCoord(pos.getZ()));
-        if (chunk == null) return null;
-        if (chunk.getBlockState(pos).isAir()) {
-            BlockPos below = pos.below();
-            while (below.getY() > level.getMinBuildHeight() && chunk.getBlockState(below).isAir()) below = below.below();
-            if (below.getY() > level.getMinBuildHeight()) return Set.of(below.above());
-            while (below.getY() < level.getMaxBuildHeight() && chunk.getBlockState(below).isAir()) below = below.above();
-            pos = below;
-        }
-        if (!chunk.getBlockState(pos).isSolid()) return Set.of(pos);
-        BlockPos above = pos.above();
-        while (above.getY() < level.getMaxBuildHeight() && chunk.getBlockState(above).isSolid()) above = above.above();
-        return Set.of(above);
-    }
+    Set<BlockPos> cellsOf(BlockPos pos) { return CompanionMiningNavigation.goalCells(level, pos); }
 
     /**
      * The same search with three times the range: a goal beyond one search is far, not lost, when this one finds the way. Same cell

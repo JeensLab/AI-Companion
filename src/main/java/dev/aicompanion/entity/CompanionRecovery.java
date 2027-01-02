@@ -22,7 +22,7 @@ import net.minecraft.world.phys.Vec3;
 final class CompanionRecovery {
     private final CompanionEntity owner;
     private final CompanionBlockBreaking breaking;
-    private final CompanionSpan span;
+    final CompanionSpan span;
     private Vec3 observed;
     private BlockPos destination;
     private BlockPos jumpCell;
@@ -38,7 +38,7 @@ final class CompanionRecovery {
     private int jumpTicks;
     private long retryAfter;
     private boolean active;
-    private boolean exitingToPlayer;
+    private boolean exitingToPlayer, forPlayer;
     /** The climb to the portal he leads to (CompanionPortalClimb): up and over to it as to the player. */
     private boolean toPortal;
     private String previousHand;
@@ -111,7 +111,7 @@ final class CompanionRecovery {
     boolean farOff(Vec3 to) { return to.subtract(owner.position()).horizontalDistance() > FAR; }
     /** On top of his column with the player far aside, and it goes no higher: the player no higher himself, something over it, or nothing to build of, and nothing to dig on through. */
     boolean endsShortOf(net.minecraft.server.level.ServerPlayer player) {
-        if (!farOff(player.position()) || !raised(feet().below()) || !(owner.level() instanceof ServerLevel level) || player.getY() > owner.getY() + .5 && canJump(level) && blocksCarried() > 0) return false;
+        if (span.above() || !farOff(player.position()) || !raised(feet().below()) || !(owner.level() instanceof ServerLevel level) || player.getY() > owner.getY() + .5 && canJump(level) && blocksCarried() > 0) return false;
         if (destination == null) destination = player.blockPosition();
         return findDigTarget(level) == null;
     }
@@ -218,8 +218,13 @@ final class CompanionRecovery {
         exitingToPlayer = player != null && destination != null && destination.equals(player.blockPosition());
         toPortal = destination != null && owner.work.course.sites.climb.leadsTo(destination);
         exitingToPlayer |= toPortal;
+        // Towards him at all, by the edge of the dragon's breath too.
+        forPlayer = !toPortal && (exitingToPlayer || player != null && destination != null && (owner.isFollowing() || owner.isProtecting())
+                && destination.equals(owner.dragonBreath.meetingPoint(player, false)));
         jumpCell = digTarget = pickaxeCheckedFor = bench = null; breaking.reset(); owner.getNavigation().stop(); owner.syncWorkState();
     }
+    /** The bridge to a bank says what is to be said of the way. */
+    boolean bridgeSpeaks() { return owner.level() instanceof ServerLevel level && span.speaks(level); }
     void cancel() {
         restoreHand();
         active = false; stalled = 0; observed = owner.position(); jumpCell = digTarget = null; stepUp = aside = null;
@@ -232,7 +237,7 @@ final class CompanionRecovery {
         // By the portal he goes no further: a bridge walked to its end took him into it, and the player stayed.
         if (toPortal && owner.work.course.sites.climb.arrived()) { stop(true); return; }
         // Steps dug up a wall take longer and dig more than a short clearance; still bounded.
-        if (++elapsed > (climbing ? 1800 : 600) || placed >= 8 || dug >= (climbing ? 60 : 12) || destination == null) { stop(false); return; }
+        if (++elapsed > (climbing ? 1800 : 600) || placed >= 8 && !span.above() && !span.walking() || dug >= (climbing ? 60 : 12) || destination == null) { stop(false); return; }
         if (jumpCell != null) { jump(level); return; }
         if (stepUp != null) { stepUp(); return; }
         // On his bridge to the player its own watch is the bound, not the time the climb before it took.
@@ -253,7 +258,10 @@ final class CompanionRecovery {
             if (dx * dx + dz * dz > 2.25 || owner.distanceToSqr(destination.getCenter()) < 9) stop(true);
             return;
         }
-        if (exitingToPlayer && !climbing && placed == 0 && span.aside(level, destination)) return;
+        if (forPlayer && !climbing && (placed == 0 || span.above()) && span.ashore(level)) return;
+        // The column a bridge is to start from: nothing else of the rescue till he is up.
+        if (span.rising()) { if (!columnUp(level)) stop(false); return; }
+        if (exitingToPlayer && !climbing && placed == 0 && !span.noColumn() && span.aside(level, destination)) return;
         if (digTarget != null) {
             if (!safeTarget(level, digTarget)) { digTarget = null; breaking.reset(); }
             else { dig(level); return; }
@@ -275,19 +283,7 @@ final class CompanionRecovery {
         // Pushed to the very edge of his column (the player stands there too), nothing is under his own cell: back to its middle first.
         if (toPortal && destination.getY() > owner.getY() + .5 && toTheMiddle(level)) return;
         // To the portal no column is begun with fewer blocks than its height takes; what a bridge from its top would take is not counted.
-        if (destination.getY() > owner.getY() + .5 && !leftHere() && !(toPortal && blocksCarried() < destination.getY() - owner.getY() - .5) && prepareBlock() && canJump(level)) {
-            BlockPos cell = feet();
-            double horizontal = Math.pow(owner.getX() - cell.getX() - .5, 2) + Math.pow(owner.getZ() - cell.getZ() - .5, 2);
-            if (horizontal > .0144) {
-                owner.getNavigation().stop(); owner.getMoveControl().setWantedPosition(cell.getX() + .5, cell.getY(), cell.getZ() + .5, .6); return;
-            }
-            if (toPortal && !level.getEntities(owner, new AABB(cell), e -> e instanceof net.minecraft.world.entity.player.Player && e.isAlive()).isEmpty()) {
-                owner.getNavigation().stop(); owner.workStatus("Отойди на шаг: ты стоишь там, куда мне ставить блок."); return;
-            }
-            jumpCell = cell.immutable(); jumpTicks = 0;
-            owner.getNavigation().stop(); owner.getJumpControl().jump();
-            owner.workStatus("Выбираюсь: подпрыгну и поставлю блок под ноги."); return;
-        }
+        if (destination.getY() > owner.getY() + .5 && !span.noColumn() && !leftHere() && !(toPortal && blocksCarried() < destination.getY() - owner.getY() - .5) && columnUp(level)) return;
         // Straight on through a wall at his own height (the Nether's rock between a pit's top and the portal): the passage is dug cell by cell
         // and stepped into; the cells round him below would be opened without ever getting him through more than one block of it.
         // Only on the climb to the portal he leads to, and in the Nether, on a walk to a portal (the errand's walk out, or the player's «зайди в
@@ -305,6 +301,23 @@ final class CompanionRecovery {
         // An item just dislodged above the mob may still be falling toward pickup range.
         if (owner.hasPendingLoot() && elapsed < 150) return;
         stop(false);
+    }
+
+    /** A block of a column under his feet: to the middle of the cell, then the jump; false when he has none to set or no room to jump. */
+    private boolean columnUp(ServerLevel level) {
+        if (!prepareBlock() || !canJump(level)) return false;
+        BlockPos cell = feet();
+        double horizontal = Math.pow(owner.getX() - cell.getX() - .5, 2) + Math.pow(owner.getZ() - cell.getZ() - .5, 2);
+        if (horizontal > .0144) {
+            owner.getNavigation().stop(); owner.getMoveControl().setWantedPosition(cell.getX() + .5, cell.getY(), cell.getZ() + .5, .6); return true;
+        }
+        if (toPortal && !level.getEntities(owner, new AABB(cell), e -> e instanceof net.minecraft.world.entity.player.Player && e.isAlive()).isEmpty()) {
+            owner.getNavigation().stop(); owner.workStatus("Отойди на шаг: ты стоишь там, куда мне ставить блок."); return true;
+        }
+        jumpCell = cell.immutable(); jumpTicks = 0;
+        owner.getNavigation().stop(); owner.getJumpControl().jump();
+        owner.workStatus("Выбираюсь: подпрыгну и поставлю блок под ноги.");
+        return true;
     }
 
     /** Over the edge of the one block that holds him: to the middle of it; false when his cell has a floor of its own. */
@@ -578,7 +591,7 @@ final class CompanionRecovery {
         if (wild == null) wild = destination != null && destination.getY() - owner.getY() > 1.25 && CompanionClimbToPlayer.wild(level, owner.blockPosition(), destination);
         return !wild;
     }
-    private boolean safeToDig(ServerLevel level, BlockPos pos) { return !ownStairFloor(pos) && diggable(level, pos); }
+    boolean safeToDig(ServerLevel level, BlockPos pos) { return !ownStairFloor(pos) && diggable(level, pos); }
     private boolean theirs(ServerLevel level, BlockPos pos) {
         if (owner.getOwnerId() == null) return false;
         if (spared(level, pos)) return true;
