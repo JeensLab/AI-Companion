@@ -391,10 +391,14 @@ public final class CompanionDragonBlade {
         return stands ? top : Double.NaN;
     }
 
-    /** The cells he walks by to {@code to}: straight if that ground is clear and open, else round the dragon on the circle, the way that is. */
+    /** The cells he walks by to {@code to}: straight if that ground is clear and open, else round the dragon on the circle, the way that is; with none open, the first that is clear. */
     private java.util.List<Vec3> wayTo(Vec3 to) {
         double cx = dragon.getX(), cz = dragon.getZ(), tx = to.x, tz = to.z;
-        if (!notStraight && clear(c.getX(), c.getZ(), tx, tz) && open(java.util.List.of(to))) return java.util.List.of(to);
+        java.util.List<Vec3> shut = null;
+        if (!notStraight && clear(c.getX(), c.getZ(), tx, tz)) {
+            if (open(java.util.List.of(to))) return java.util.List.of(to);
+            shut = java.util.List.of(to);
+        }
         double from = Math.atan2(c.getZ() - cz, c.getX() - cx), turn = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(tz - cz, tx - cx) - from)) * Math.PI / 180;
         for (int k = 0; k < 2; k++) {
             int side = otherSide ? 1 - k : k;
@@ -412,8 +416,11 @@ public final class CompanionDragonBlade {
             if (ok && clear(px, pz, tx, tz)) {
                 cells.add(to);
                 if (open(cells)) return cells;
+                if (shut == null) shut = cells;
             }
         }
+        // The walk itself may get past what the look stops at; what is not clear (a cloud, the wings) is no way at all.
+        if (shut != null) return shut;
         // Both ways are shut: while it breathes he stays where he is safe, straight is under its wings and through what lies there.
         return java.util.List.of(waiting && waitOk(c.getBoundingBox()) ? c.position() : to);
     }
