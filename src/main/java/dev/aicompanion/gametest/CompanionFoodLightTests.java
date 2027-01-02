@@ -102,6 +102,20 @@ public final class CompanionFoodLightTests {
         h.succeedWhen(()->h.assertTrue(!taken.isEmpty() && torches(h).size()==1,"No second torch elsewhere: taken "+taken+", standing "+torches(h)));
     }
 
+    /** Game 0101b (447): a full bag with no torches in the dark refused the craft every three seconds and wrote it as the last result. */
+    @GameTest(template="tall_tree",batch="lighting",timeoutTicks=500)
+    public static void aFullBagIsNotAskedForATorchAgainUntilItChanges(GameTestHelper h) {
+        var f=fixture(h,true,15,15); freeze(f);
+        f.oleg.setItem(0,new ItemStack(Items.COAL,2)); f.oleg.setItem(1,new ItemStack(Items.BIRCH_LOG,4));
+        for(int slot=2;slot<f.oleg.getContainerSize();slot++) f.oleg.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
+        h.runAfterDelay(250,()->{
+            h.assertTrue(torches(h).isEmpty() && !f.oleg.getLastTaskResult().contains("Не могу сделать"),"The refusal told as a result: "+f.oleg.getLastTaskResult());
+            f.oleg.setItem(f.oleg.getContainerSize()-1,ItemStack.EMPTY);
+            f.oleg.setItem(f.oleg.getContainerSize()-2,ItemStack.EMPTY); f.oleg.setItem(f.oleg.getContainerSize()-3,ItemStack.EMPTY); f.oleg.setItem(f.oleg.getContainerSize()-4,ItemStack.EMPTY);
+        });
+        h.succeedWhen(()->h.assertTrue(h.getTick()>250 && torches(h).size()==1,"No torch once the bag had room: "+f.oleg.getStoredItemsSummary()+" | "+f.oleg.getLastTaskResult()+" / "+f.oleg.getContainerSize()));
+    }
+
     @GameTest(template="tall_tree",batch="lighting",timeoutTicks=450)
     public static void daylightDoesNotConsumeLightingSupplies(GameTestHelper h) {
         var f=fixture(h,false,15,15); freeze(f);

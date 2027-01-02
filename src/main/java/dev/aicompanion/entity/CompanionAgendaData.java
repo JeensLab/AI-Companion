@@ -106,6 +106,8 @@ public final class CompanionAgendaData extends SavedData {
         /** Waits for food that a hurt goal has made, and the game time they last to. Not saved: a reload tries the step again. */
         int hungryWaits;
         long waitUntil;
+        /** The wait for the morning for gravel (CompanionAgendaWaits.stillDusk). Not saved. */
+        CompanionAgendaWaits.Dusk dusk;
         /** What the two of them have made together, by the keys of the milestones, and how far the goal has set out ({@link CompanionAgendaTogether}). */
         final Set<String> reached = new LinkedHashSet<>();
         /** The bow waits for what it lacks and the rest goes on without it. */
