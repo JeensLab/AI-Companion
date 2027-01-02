@@ -132,9 +132,9 @@ public final class CompanionDragonBladeTests {
     @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "blade_wall")
     public static void aWallOnTheStraightWayHeGoesRoundIt(GameTestHelper h) {
         arena(h);
-        for (int x = 10; x < 20; x++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, 13), Blocks.OBSIDIAN);
+        for (int x = 9; x < 20; x++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, 13), Blocks.OBSIDIAN);
         CompanionEntity c = oleg(h, true);
-        Vec3 start = h.absoluteVec(new Vec3(12.5, FLOOR, 9.5));
+        Vec3 start = h.absoluteVec(new Vec3(8.5, FLOOR, 9.5));
         c.moveTo(start.x, start.y, start.z);
         EnderDragon dragon = sitting(h);
         dragon.moveTo(dragon.getX(), dragon.getY(), dragon.getZ(), -90, 0);
