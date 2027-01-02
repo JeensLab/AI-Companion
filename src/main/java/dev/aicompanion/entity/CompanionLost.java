@@ -19,7 +19,6 @@ final class CompanionLost {
     /** In the memory of the one who comes back: he was not killed. */
     static final String KEY = "LostWithTheSave";
 
-    private static final String REGISTERED = "aicompanion:canonical_companion";
     /** Ticks after the player has come in. What he sees is loaded by then: one who stands a little off the places kept turns up by himself. */
     private static final int PATIENCE = 200;
 
@@ -36,7 +35,7 @@ final class CompanionLost {
         CompoundTag memory = new CompoundTag();
         memory.putBoolean(KEY, true);
         CompanionMemorial.get(player.server).lost(player.getUUID(), id, memory, player.server.overworld().getGameTime());
-        player.getPersistentData().remove(REGISTERED);
+        player.getPersistentData().remove(CompanionData.CANONICAL_COMPANION);
         CompanionDiagnostics.event("", "companion_lost", "companion", id.toString(), "places", places.toString());
         player.sendSystemMessage(Component.literal("Компаньон пропал из мира: игра оборвалась до сохранения или мир открывали без мода."
                 + " Он вернётся к тебе, но без своих вещей и без памяти о доме и сундуках."));
@@ -54,14 +53,14 @@ final class CompanionLost {
     static boolean found(ServerPlayer player, CompanionEntity companion) {
         if (!CompanionMemorial.get(player.server).found(player.getUUID(), companion.getUUID())) return false;
         var data = player.getPersistentData();
-        boolean replaced = data.hasUUID(REGISTERED) && !data.getUUID(REGISTERED).equals(companion.getUUID());
+        boolean replaced = data.hasUUID(CompanionData.CANONICAL_COMPANION) && !data.getUUID(CompanionData.CANONICAL_COMPANION).equals(companion.getUUID());
         if (replaced) for (ServerLevel level : player.server.getAllLevels())
-            if (level.getEntity(data.getUUID(REGISTERED)) instanceof CompanionEntity other && other.isAlive()) {
+            if (level.getEntity(data.getUUID(CompanionData.CANONICAL_COMPANION)) instanceof CompanionEntity other && other.isAlive()) {
                 other.work.cancel(); // what the work has out of the bag or holds back in a mine comes back first
                 companion.mergeStoredItemsFrom(other);
                 other.discard();
             }
-        data.putUUID(REGISTERED, companion.getUUID());
+        data.putUUID(CompanionData.CANONICAL_COMPANION, companion.getUUID());
         CompanionDiagnostics.event("", "companion_found", "companion", companion.getUUID().toString());
         player.sendSystemMessage(Component.literal("Пропавший компаньон нашёлся на " + companion.blockPosition().toShortString() + ", вещи и память о доме и сундуках при нём."
                 + (replaced ? " Тот, кто был вместо него, отдаёт ему всё, что нёс, и уходит." : "")));

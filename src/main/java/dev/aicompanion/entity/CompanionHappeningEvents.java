@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import static dev.aicompanion.entity.CompanionData.CANONICAL_COMPANION;
+
 import dev.aicompanion.OpenRouterConfig;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.advancements.AdvancementType;
@@ -35,7 +37,6 @@ public final class CompanionHappeningEvents {
     private static final long ABSENCE_MILLIS = 30L * 60_000;
     private static final int STAMP_TICKS = 1200, DANGER_TICKS = 20, RESCUE_WINDOW_TICKS = 100, FIGHT_RADIUS = 8, DEED_RADIUS = 32;
     private static final int REJOIN_TICKS = 20 * 30;
-    private static final String CANONICAL_COMPANION = "aicompanion:canonical_companion";
     private static final float DANGER_BELOW = 6, SAFE_ABOVE = 12;
     private static final Set<String> BIG_ADVANCEMENTS = Set.of("minecraft:story/mine_diamond", "minecraft:story/enter_the_nether",
             "minecraft:story/enter_the_end", "minecraft:end/kill_dragon", "minecraft:adventure/totem_of_undying", "minecraft:nether/obtain_ancient_debris");

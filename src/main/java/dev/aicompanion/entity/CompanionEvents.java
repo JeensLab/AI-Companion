@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import static dev.aicompanion.entity.CompanionData.CANONICAL_COMPANION;
 import static dev.aicompanion.entity.CompanionOrderCommands.*;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -25,8 +26,6 @@ import java.util.Set;
 import java.util.UUID;
 
 public final class CompanionEvents {
-    private static final String CANONICAL_COMPANION = "aicompanion:canonical_companion";
-
     private CompanionEvents() { }
 
     /**

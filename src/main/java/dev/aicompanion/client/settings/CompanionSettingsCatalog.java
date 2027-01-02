@@ -4,7 +4,13 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import java.util.List;
 import java.util.Set;
 
-import static dev.aicompanion.OpenRouterConfig.*;
+import static dev.aicompanion.BuildConfig.*;
+import static dev.aicompanion.CompanionBehaviorConfig.*;
+import static dev.aicompanion.ConnectionConfig.*;
+import static dev.aicompanion.DisplayConfig.*;
+import static dev.aicompanion.GameplayConfig.*;
+import static dev.aicompanion.OpenRouterConfig.SPEC;
+import static dev.aicompanion.VoiceConfig.*;
 
 /** One catalog drives category navigation, editable rows and search. */
 final class CompanionSettingsCatalog {
