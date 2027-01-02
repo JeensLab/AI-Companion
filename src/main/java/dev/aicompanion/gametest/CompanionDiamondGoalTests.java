@@ -336,7 +336,7 @@ public final class CompanionDiamondGoalTests {
         c.setItem(0, new ItemStack(Items.IRON_INGOT, 2));
         c.setItem(1, new ItemStack(Items.FURNACE));
         c.setItem(2, new ItemStack(Items.OAK_LOG, 8));
-        var trip = new CompanionMilestones.Milestone("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 3, "iron", true, false);
+        var trip = CompanionMilestones.Milestone.of("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 3, "iron", true, false);
         var all = CompanionPlaybooks.of(GOAL, 3).milestones();
         List<String> first = trip.method(CompanionFacts.of(c), false, all).stream().map(CompanionMilestones.Step::item).toList();
         h.assertTrue(first.contains("minecraft:stone_sword") && !first.contains("minecraft:iron_sword") && !first.contains("minecraft:shield"),

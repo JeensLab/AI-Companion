@@ -11,6 +11,7 @@ import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.ToIntFunction;
 
@@ -49,69 +50,132 @@ public final class CompanionMilestones {
      * they are used up below). Blocks to plug caves with, a bench and sticks for a pickaxe made on the spot belong to the kit.
      */
     static final int TORCHES_STOCK = 64;
-    private static final int TORCHES_MIN = 32, TORCHES_NIGHT = 8, TORCHES_WOODLESS = 16, STONE_PICKAXES_MIN = 2, STONE_PICKAXES_STOCK = 6, IRON_SWORD_INGOTS = 2;
-    private static final int SEALS_MIN = 16, SEALS_STOCK = 32, STICKS_MIN = 8, STICKS_STOCK = 32, STICKS_PER_PICKAXE = 2;
+    static final int TORCHES_MIN = 32, TORCHES_NIGHT = 8, TORCHES_WOODLESS = 16, STONE_PICKAXES_MIN = 2, STONE_PICKAXES_STOCK = 6, IRON_SWORD_INGOTS = 2;
+    static final int SEALS_MIN = 16, SEALS_STOCK = 32, STICKS_MIN = 8, STICKS_STOCK = 32, STICKS_PER_PICKAXE = 2;
     /** Food for the mine ({@link CompanionFacts#foodPoints}): four pieces of {@link #READY_FOOD}, the leanest of which (bread, a baked potato) give five points. */
-    private static final int READY_FOOD_POINTS = 5, FOOD_POINTS = 4 * READY_FOOD_POINTS;
+    static final int READY_FOOD_POINTS = 5, FOOD_POINTS = 4 * READY_FOOD_POINTS;
     /** Ingots beyond the sword's that buy a second iron pickaxe, so that a broken first one does not send him to smelt iron. */
-    private static final int SPARE_PICKAXE_INGOTS = 3, BUCKET_INGOTS = 3;
+    static final int SPARE_PICKAXE_INGOTS = 3, BUCKET_INGOTS = 3;
     /** A shield is made of what the bag holds already: six boards and an ingot, with the boards a missing bench and sticks would take kept apart. */
-    private static final int SHIELD_PLANKS = 6, BENCH_PLANKS = 4, STICK_PLANKS = 4, PLANKS_PER_LOG = 4, PICKAXE_STONE = 3;
+    static final int SHIELD_PLANKS = 6, BENCH_PLANKS = 4, STICK_PLANKS = 4, PLANKS_PER_LOG = 4, PICKAXE_STONE = 3;
     /**
      * The twelve frames of the End, and the eyes he makes for them: with three to spare for those thrown for the way (the game breaks one throw in
      * five, and the one over the stronghold stays in the ground). Arrows for the dragon, and how many are made at a time: what one lot lacks does not take the others with it.
      */
     static final int FRAMES = 12;
     // In a live End (30.12) an arrow of his took 2.1-2.6 of the dragon's 200 health, misses counted; the crystals take some first.
-    private static final int EYES = FRAMES + 3, ARROWS = 96, ARROW_LOT = 16;
+    static final int EYES = FRAMES + 3, ARROWS = 96, ARROW_LOT = 16;
     /** Fewer arrows than this are worth another go: about ten go on the crystals, and the other fifty-odd take only some 110-140 of the dragon's 200 at that rate, the blade the rest. */
     static final int ARROWS_ENOUGH = 4 * ARROW_LOT;
     /** Kept with the goal ({@link CompanionAgendaTogether}): the frames counted at the portal that the eyes of the two of them do not fill. */
     static final String FRAMES_LEFT = "frames:";
     /** Swords he goes down with; without one he fights the tunnel's monsters with his pickaxes (a wooden or golden one is no better). */
-    private static final Set<Item> MINE_SWORDS = Set.of(Items.STONE_SWORD, Items.IRON_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD);
+    static final Set<Item> MINE_SWORDS = Set.of(Items.STONE_SWORD, Items.IRON_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD);
 
     /**
      * {@code supported}: Oleg does it alone; at the first unmet one that he does not, the goal waits for the player ({@link CompanionAgendaTogether}).
      * {@code done}: made together once and kept with the goal, whatever the facts say now ({@link CompanionPlaybooks.Playbook#reached}).
      * A diamond milestone falls back to iron for the whole goal once diamonds cannot be got.
      */
-    public record Milestone(String key, Kind kind, Piece piece, Tier tier, Item item, int count, String label, boolean supported, boolean done) {
-        Milestone(String key, Kind kind, Piece piece, Tier tier, Item item, int count, String label, boolean supported) { this(key, kind, piece, tier, item, count, label, supported, false); }
+    public abstract static sealed class Milestone permits PieceMilestone, MaterialsMilestone, FoodMilestone, StockMilestone,
+            BowMilestone, PortalMilestone, TripMilestone, PreyMilestone, EyesMilestone, DragonMilestone, ExpeditionMilestone {
+        protected final String key;
+        protected final Kind kind;
+        protected final Piece piece;
+        protected final Tier tier;
+        protected final Item item;
+        protected final int count;
+        protected final String label;
+        protected final boolean supported;
+        protected final boolean done;
 
-        Milestone met() { return new Milestone(key, kind, piece, tier, item, count, label, supported, true); }
+        Milestone(String key, Kind kind, Piece piece, Tier tier, Item item, int count, String label, boolean supported, boolean done) {
+            this.key = key;
+            this.kind = kind;
+            this.piece = piece;
+            this.tier = tier;
+            this.item = item;
+            this.count = count;
+            this.label = label;
+            this.supported = supported;
+            this.done = done;
+        }
+
+        /** The subtype for this kind and its data: the only place a kind is turned into behaviour. */
+        public static Milestone of(String key, Kind kind, Piece piece, Tier tier, Item item, int count, String label, boolean supported) {
+            return of(key, kind, piece, tier, item, count, label, supported, false);
+        }
+
+        public static Milestone of(String key, Kind kind, Piece piece, Tier tier, Item item, int count, String label, boolean supported, boolean done) {
+            Milestone created = switch (kind) {
+                case PIECE -> new PieceMilestone(key, piece, tier, item, count, label, supported, done);
+                case MATERIALS -> new MaterialsMilestone(key, piece, tier, item, count, label, supported, done);
+                case FOOD -> new FoodMilestone(key, piece, tier, item, count, label, supported, done);
+                case STOCK -> new StockMilestone(key, piece, tier, item, count, label, supported, done);
+                case BOW -> new BowMilestone(key, piece, tier, item, count, label, supported, done);
+                case PORTAL -> new PortalMilestone(key, piece, tier, item, count, label, supported, done);
+                case TRIP -> new TripMilestone(key, piece, tier, item, count, label, supported, done);
+                case PREY -> new PreyMilestone(key, piece, tier, item, count, label, supported, done);
+                case EYES -> new EyesMilestone(key, piece, tier, item, count, label, supported, done);
+                case DRAGON -> new DragonMilestone(key, piece, tier, item, count, label, supported, done);
+                case EXPEDITION -> new ExpeditionMilestone(key, piece, tier, item, count, label, supported, done);
+            };
+            return done ? created.withDone() : created;
+        }
+
+        abstract Milestone copy(int count, String label, boolean done);
+
+        Milestone withDone() { return copy(count, label, true); }
+
+        Milestone met() { return withDone(); }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (other == null || getClass() != other.getClass()) return false;
+            Milestone that = (Milestone) other;
+            return count == that.count && supported == that.supported && done == that.done
+                    && Objects.equals(key, that.key) && kind == that.kind && piece == that.piece
+                    && tier == that.tier && item == that.item && Objects.equals(label, that.label);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(key, kind, piece, tier, item, count, label, supported, done);
+        }
+
+        public String key() { return key; }
+        public Kind kind() { return kind; }
+        public Piece piece() { return piece; }
+        public Tier tier() { return tier; }
+        public Item item() { return item; }
+        public int count() { return count; }
+        public String label() { return label; }
+        public boolean supported() { return supported; }
+        public boolean done() { return done; }
 
         /** A diamond milestone, the only kind that can fall back to iron. */
-        boolean concernsDiamonds(boolean fallback) { return kind == Kind.MATERIALS && effective(tier, fallback) == Tier.DIAMOND; }
+        boolean concernsDiamonds(boolean fallback) { return false; }
 
         /**
          * The diamonds of this milestone as trips to the mine, under the same key, so the counters of the goal stay with it. Its tier tells it
          * from the mine of find_diamonds: once this one refuses for good the gear is made of iron ({@link CompanionAgendaMine}).
          */
         Milestone mined(CompanionFacts facts, boolean fallback, List<Milestone> all) {
-            return new Milestone(key, Kind.EXPEDITION, null, Tier.DIAMOND, Items.DIAMOND, need(facts, fallback, all, true), label(fallback), true);
+            return Milestone.of(key, Kind.EXPEDITION, null, Tier.DIAMOND, Items.DIAMOND, need(facts, fallback, all, true), label(fallback), true);
         }
 
         /** The iron ingots this unmet milestone is still to be made of; zero for one that takes none or is made already. */
-        int iron(CompanionFacts facts, boolean fallback) {
-            if (kind == Kind.PIECE) return effective(tier, fallback) == Tier.IRON && carriedAtLeast(facts, piece, Tier.IRON) == 0 ? piece.cost : 0;
-            if (kind != Kind.STOCK || facts.carried(item) >= count) return 0;
-            return item == Items.FLINT_AND_STEEL ? 1 : item == Items.WATER_BUCKET && facts.carried(Items.BUCKET) == 0 ? BUCKET_INGOTS : 0;
-        }
+        int iron(CompanionFacts facts, boolean fallback) { return 0; }
 
         /**
          * Below his entrance he climbs before this one: a furnace set down in the tunnels would be taken up by the mine with what cooks in it, and
          * cobblestone is not to be had from the deepslate down there; the makings of arrows and the portal's place are up there too. The iron of {@code MATERIALS} is smelted where he stands all the same.
          */
-        boolean doneAbove(CompanionFacts facts, boolean fallback) { return kind == Kind.STOCK && item == Items.COBBLESTONE || smeltsRaw(facts, fallback) || kind == Kind.BOW
-                // Short of obsidian the portal stage has to get it first, and that may be down here (CompanionLavaTrip); a frame begun, or the player down here too, and it is built here.
-                || kind == Kind.PORTAL && facts.carried(Items.OBSIDIAN) >= CompanionPortalBuild.OBSIDIAN && facts.inFrame() == 0 && !facts.playerBelow(); }
+        public boolean doneAbove(CompanionFacts facts, boolean fallback) { return smeltsRaw(facts, fallback); }
 
         /** Down in his mine, and of this food or cobblestone he has what a mine is gone down to with. */
-        boolean rationBelow(CompanionFacts facts) {
-            return facts.belowMine() && (kind == Kind.FOOD ? facts.foodPoints() >= FOOD_POINTS
-                    : kind == Kind.STOCK && item == Items.COBBLESTONE && facts.carried(held -> CompanionSeal.seals(new ItemStack(held))) >= SEALS_MIN);
-        }
+        boolean rationBelow(CompanionFacts facts) { return false; }
 
         /** The iron of a piece, a bucket or a flint and steel is in the bag only as ore. */
         private boolean smeltsRaw(CompanionFacts facts, boolean fallback) {
@@ -119,47 +183,19 @@ public final class CompanionMilestones {
             return ingots < cost && ingots + facts.carried(Items.RAW_IRON) >= cost;
         }
 
-        public String label(boolean fallback) {
-            return switch (kind) {
-                case PIECE -> (piece.slot == null ? "" : "надеть ") + "«" + CompanionWork.itemName(piece.item(effective(tier, fallback))) + "»";
-                case MATERIALS -> "материал на снаряжение: «" + CompanionWork.itemName(effective(tier, fallback).material) + "»";
-                case FOOD, STOCK, BOW, PORTAL, TRIP, PREY, EYES, DRAGON, EXPEDITION -> label;
-            };
-        }
+        public String label(boolean fallback) { return label; }
 
         public boolean satisfied(CompanionFacts facts, boolean fallback, List<Milestone> all) {
-            return done || switch (kind) {
-                case PIECE -> piece.slot == null ? carriedAtLeast(facts, piece, effective(tier, fallback)) > 0
-                        : atLeast(piece, effective(tier, fallback)).contains(facts.worn(piece.slot));
-                case MATERIALS -> facts.carried(effective(tier, fallback).material) >= need(facts, fallback, all, true);
-                case FOOD -> facts.carried(READY_FOOD::contains) >= count;
-                case EXPEDITION -> facts.carried(item) >= count;
-                // The obsidian of a portal that stands near went into it: it is not got again for a second one.
-                case STOCK -> facts.carried(item) >= count || item == Items.OBSIDIAN && (facts.carried(item) + facts.inFrame() >= count || facts.portal())
-                        // Nor is the flint and steel that lights it; preparing for the Nether alone still asks for one, whatever rods he has.
-                        || (item == Items.OBSIDIAN || item == Items.FLINT_AND_STEEL && all.stream().anyMatch(other -> other.kind == Kind.EYES)) && rodsForFrames(facts, all);
-                case BOW -> facts.carried(Items.BOW) > 0 && facts.carried(Items.ARROW) >= count;
-                // The Nether is gone to for the rods: with enough of them in the two bags neither it nor its portal is needed.
-                case PORTAL -> facts.portal() || rodsForFrames(facts, all);
-                // The spare is no reason to go: the Nether, its portal and the obsidian for it are asked for the frames only.
-                case TRIP -> item != null && CompanionMilestones.toGet(facts, item, Math.min(count > 0 ? count : EYES, FRAMES)) == 0;
-                case PREY -> toGet(facts) == 0;
-                case EYES -> facts.ours(Items.ENDER_EYE) >= count;
-                case DRAGON -> facts.dragonDead();
-            };
+            return done || satisfiedNow(facts, fallback, all);
         }
+
+        abstract boolean satisfiedNow(CompanionFacts facts, boolean fallback, List<Milestone> all);
 
         /** Rods or pearls still to be got for the eyes this milestone of the way to them is counted for ({@link #wanting}). */
         int toGet(CompanionFacts facts) { return CompanionMilestones.toGet(facts, item, count > 0 ? count : EYES); }
 
         /** The eyes, and what is got for them, counted for {@code eyes}; any other milestone as it is. */
-        Milestone wanting(int eyes) {
-            if (kind != Kind.EYES && kind != Kind.PREY && (kind != Kind.TRIP || item == null)) return this;
-            String text = kind == Kind.EYES ? amount(eyes, "очей Края", "очи Края")
-                    : kind == Kind.TRIP ? label
-                    : item == Items.BLAZE_ROD ? amount((eyes + 1) / 2, "огненных стержней", "огненные стержни") : amount(eyes, "жемчужин Края", "жемчуг Края");
-            return new Milestone(key, kind, piece, tier, item, eyes, text, supported, done);
-        }
+        Milestone wanting(int eyes) { return this; }
 
         /**
          * What a step toward this milestone can change, compared with equals: a run that ended with the same list moved nothing,
@@ -168,76 +204,20 @@ public final class CompanionMilestones {
         public List<Integer> progress(CompanionFacts facts, boolean fallback, List<Milestone> all) {
             List<Integer> signature = new ArrayList<>();
             signature.add(satisfied(facts, fallback, all) ? 1 : 0);
-            Tier tier = effective(this.tier, fallback);
-            switch (kind) {
-                case PIECE -> {
-                    signature.add(carriedAtLeast(facts, piece, tier));
-                    signature.add(materialCount(facts, tier));
-                    if (tier == Tier.IRON) signature.add(facts.carried(Items.RAW_IRON));
-                }
-                case MATERIALS -> {
-                    signature.add(materialCount(facts, tier));
-                    if (tier == Tier.IRON) signature.add(facts.carried(Items.RAW_IRON));
-                }
-                case FOOD -> {
-                    signature.add(facts.carried(READY_FOOD::contains));
-                    signature.add(facts.carried(RAW_MEAT::contains));
-                }
-                case STOCK -> signature.add(facts.carried(item));
-                case EXPEDITION -> { signature.add(facts.carried(item)); signature.add(facts.mineOpened()); }
-                case PORTAL -> signature.add(facts.carried(Items.OBSIDIAN));
-                case BOW -> { for (Item part : List.of(Items.BOW, Items.ARROW, Items.STRING, Items.FEATHER, Items.FLINT)) signature.add(facts.carried(part)); }
-                case PREY -> signature.add(facts.carried(item));
-                case EYES -> signature.add(facts.carried(Items.ENDER_EYE));
-                case TRIP, DRAGON -> { }
-            }
+            progressInto(facts, fallback, all, signature);
             return signature;
         }
 
+        void progressInto(CompanionFacts facts, boolean fallback, List<Milestone> all, List<Integer> signature) { }
+
         /** What of the bag counts toward this milestone, for a haul home to leave with him; the material of pieces adds up. */
-        void counts(CompanionFacts facts, boolean fallback, Map<Item, Integer> into) {
-            java.util.function.BiConsumer<Item, Integer> least = (wanted, n) -> into.merge(wanted, n, Math::max);
-            switch (kind) {
-                case PIECE -> {
-                    Tier tier = effective(this.tier, fallback);
-                    if (satisfied(facts, fallback, List.of()) || carriedAtLeast(facts, piece, tier) > 0) return;
-                    into.merge(tier.material, piece.cost, Integer::sum);
-                    if (tier == Tier.IRON) into.merge(Items.RAW_IRON, piece.cost, Integer::sum);
-                    if (piece.slot == null) least.accept(Items.STICK, STICKS_MIN);
-                }
-                case STOCK -> least.accept(item, count);
-                case EXPEDITION -> { least.accept(item, count); least.accept(Items.TORCH, TORCHES_MIN); least.accept(Items.STICK, STICKS_MIN); }
-                case BOW -> {
-                    least.accept(Items.ARROW, ARROWS);
-                    if (satisfied(facts, fallback, List.of())) return;
-                    least.accept(Items.STRING, 3); least.accept(Items.FLINT, ARROWS / 4); least.accept(Items.FEATHER, ARROWS / 4); least.accept(Items.STICK, ARROWS / 4);
-                }
-                case PORTAL -> { least.accept(Items.OBSIDIAN, 10); least.accept(Items.BUCKET, 1); }
-                case EYES -> {
-                    for (Item part : List.of(Items.ENDER_EYE, Items.ENDER_PEARL, Items.BLAZE_POWDER)) least.accept(part, count);
-                    least.accept(Items.BLAZE_ROD, count / 2);
-                    // Every eye he has: the throws on the way to the stronghold break some.
-                    least.accept(Items.ENDER_EYE, Integer.MAX_VALUE);
-                }
-                case MATERIALS, FOOD, TRIP, PREY, DRAGON -> { }
-            }
-        }
+        void counts(CompanionFacts facts, boolean fallback, Map<Item, Integer> into) { }
 
         /** The plugs of a mine kept beside {@link #counts}: any stone of theirs does, short of them the expedition digs for more. */
-        int plugs() { return kind == Kind.EXPEDITION ? SEALS_MIN : 0; }
+        int plugs() { return 0; }
 
         /** Whether a batch of his own that cooks {@code output} is what this milestone waits for: it is not made again meanwhile. */
-        public boolean dependsOn(Item output, CompanionFacts facts, boolean fallback) {
-            return switch (kind) {
-                case PIECE -> carriedAtLeast(facts, piece, effective(tier, fallback)) == 0 && output == effective(tier, fallback).material;
-                case MATERIALS -> output == effective(tier, fallback).material;
-                case FOOD -> READY_FOOD.contains(output);
-                case STOCK -> output == item || output == Items.IRON_INGOT && iron(facts, fallback) > 0;
-                case EXPEDITION -> READY_FOOD.contains(output) && facts.foodPoints() < FOOD_POINTS;
-                case PORTAL -> false;
-                case BOW, TRIP, PREY, EYES, DRAGON -> false;
-            };
-        }
+        public boolean dependsOn(Item output, CompanionFacts facts, boolean fallback) { return false; }
 
         /** The torches of the kit wait for {@code output}: charcoal of his own in a furnace, and what he carries does not make the least of them. */
         boolean torchesFrom(Item output, CompanionFacts facts) { return torchesShort(output, facts, TORCHES_MIN); }
@@ -245,68 +225,13 @@ public final class CompanionMilestones {
         /** Down in the mine the torches are all but out and {@code output} makes more: short of the first steps' worth, not of a full kit. */
         boolean torchesOut(Item output, CompanionFacts facts) { return torchesShort(output, facts, TORCHES_NIGHT); }
 
-        private boolean torchesShort(Item output, CompanionFacts facts, int wanted) {
-            return kind == Kind.EXPEDITION && (output == Items.CHARCOAL || output == Items.COAL)
-                    && facts.carried(Items.TORCH) + 4L * (facts.carried(Items.COAL) + facts.carried(Items.CHARCOAL)) < wanted;
-        }
-
-        private static int materialCount(CompanionFacts facts, Tier tier) {
-            return tier.material == null ? 0 : facts.carried(tier.material);
-        }
+        boolean torchesShort(Item output, CompanionFacts facts, int wanted) { return false; }
 
         /** The steps from here, for the facts as they are now; empty for a milestone he has no skill for. */
-        public List<Step> method(CompanionFacts facts, boolean fallback, List<Milestone> all) {
-            Tier tier = effective(this.tier, fallback);
-            return switch (kind) {
-                case PIECE -> {
-                    Item wanted = piece.item(tier);
-                    if (piece.slot == null) yield List.of(obtain(wanted, 1));
-                    Item carried = bestCarried(facts, piece, tier);
-                    yield carried != null ? List.of(equip(carried)) : List.of(obtain(wanted, 1), equip(wanted));
-                }
-                case MATERIALS -> List.of(obtain(tier.material, need(facts, fallback, all, true)));
-                case FOOD -> foodSteps(facts, count - facts.carried(READY_FOOD::contains));
-                case EXPEDITION -> {
-                    // Below the entrance only the sword is made up (after a death he comes back to his things down there and must not
-                    // go on bare-handed); the rest of the kit waits, the way up is for a retreat or a pickaxe he cannot make there.
-                    // A trip for the iron of his first iron pickaxe: the iron he already has is for it, not for a sword or a shield of the kit.
-                    boolean keepIron = item == Items.RAW_IRON && facts.carried(Items.IRON_PICKAXE) + facts.carried(Items.DIAMOND_PICKAXE)
-                            + facts.carried(Items.NETHERITE_PICKAXE) == 0;
-                    List<Step> steps = facts.inMine() ? swordSteps(facts, keepIron) : supplySteps(facts, keepIron);
-                    if (facts.inMine()) steps.addAll(shieldSteps(facts, false));
-                    steps.add(digStep(facts));
-                    yield steps;
-                }
-                // Obsidian wants a diamond pickaxe: with the diamonds for one in the bag it is made for this, whatever the rest is made of (191, 34).
-                // What stands in his unfinished frame is not got again.
-                case STOCK -> !supported ? List.of() : item == Items.OBSIDIAN && facts.carried(Items.DIAMOND) >= Piece.PICKAXE.cost
-                        && facts.carried(Items.DIAMOND_PICKAXE) + facts.carried(Items.NETHERITE_PICKAXE) == 0
-                        ? List.of(obtain(Items.DIAMOND_PICKAXE, 1), obtain(item, count - facts.inFrame()))
-                        : List.of(obtain(item, item == Items.OBSIDIAN ? count - facts.inFrame() : count));
-                // Short of obsidian or of a flint and steel, the step gets them first (CompanionPlanRunner).
-                case PORTAL -> List.of(new Step("build_portal", "", 1, "auto"));
-                case BOW -> bowSteps(facts);
-                // Only what is in his sight now; who it is hunted from is looked for together.
-                case PREY -> facts.prey(item) ? List.of(new Step("hunt_drop", BuiltInRegistries.ITEM.getKey(item).toString(), toGet(facts), "auto")) : List.of();
-                case EYES -> { int made = eyesToMake(facts); yield made == 0 ? List.of() : List.of(obtain(Items.ENDER_EYE, facts.carried(Items.ENDER_EYE) + made)); }
-                case TRIP, DRAGON -> List.of();
-            };
-        }
+        public List<Step> method(CompanionFacts facts, boolean fallback, List<Milestone> all) { return List.of(); }
 
         /** For the materials milestone: the bag holds the material of every piece still missing at once, the pickaxe's lot and the rest. */
-        boolean coversAll(CompanionFacts facts, List<Milestone> all) { return facts.carried(tier.material) >= need(facts, false, all, false); }
-
-        private List<Step> bowSteps(CompanionFacts facts) {
-            List<Step> steps = new ArrayList<>();
-            if (facts.carried(Items.BOW) == 0) steps.add(obtain(Items.BOW, 1));
-            for (int lot = facts.carried(Items.ARROW) / ARROW_LOT * ARROW_LOT + ARROW_LOT; lot <= count; lot += ARROW_LOT) steps.add(obtain(Items.ARROW, lot));
-            return steps;
-        }
-
-        /** Of the eyes still to be made, those his own bag makes: the player's pearls and rods are his to give. */
-        private int eyesToMake(CompanionFacts facts) {
-            return Math.clamp(Math.min(facts.carried(Items.ENDER_PEARL), facts.carried(Items.BLAZE_POWDER) + 2 * facts.carried(Items.BLAZE_ROD)), 0, Math.max(0, count - facts.ours(Items.ENDER_EYE)));
-        }
+        boolean coversAll(CompanionFacts facts, List<Milestone> all) { return false; }
 
         /**
          * Food always, and below the least is two stone pickaxes' worth, carried or makeable: a bench (or its wood), two sticks and three stone each (the stock of {@link #STICKS_MIN} is only a top-up target).
@@ -326,9 +251,7 @@ public final class CompanionMilestones {
          * With no tree for sticks: food and torches for the whole trip, as none are made below without sticks; the rock is then dug with a pickaxe
          * that is no stone one ({@link CompanionExpeditionDig#hasRockTool}).
          */
-        boolean woodlessKit(CompanionFacts facts) {
-            return kind == Kind.EXPEDITION && facts.foodPoints() >= FOOD_POINTS && facts.carried(Items.TORCH) >= TORCHES_WOODLESS;
-        }
+        boolean woodlessKit(CompanionFacts facts) { return false; }
 
         /** Food is what the kit lacks above the ground: a top-up that found no game waits and tries again, like a hurt goal that cannot eat. */
         public boolean foodShort(CompanionFacts facts) {
@@ -344,7 +267,7 @@ public final class CompanionMilestones {
                     && (facts.inMine() || facts.carried(Items.STICK) >= STICKS_PER_PICKAXE * Math.max(0, STONE_PICKAXES_MIN + 1 - facts.carried(Items.STONE_PICKAXE)));
         }
 
-        private Step digStep(CompanionFacts facts) {
+        protected Step digStep(CompanionFacts facts) {
             return new Step("dig_for_diamonds", "", Math.clamp(count - facts.carried(item), 1, CompanionPlaybooks.DIAMONDS_MAX), "auto");
         }
 
@@ -360,58 +283,12 @@ public final class CompanionMilestones {
             return List.of(obtain(Items.TORCH, target), digStep(facts));
         }
 
-        private List<Step> supplySteps(CompanionFacts facts, boolean keepIron) {
-            List<Step> steps = new ArrayList<>();
-            // The coal he carries is made into torches first: a trip for ore to reach the full stock may find none, and then the bag's coal must still be enough.
-            int sticksLeft = facts.carried(Items.STICK);
-            boolean stockShort = false;
-            int stockSticks = 0;
-            // A trip for iron cooks before it makes torches (CompanionAgendaWaits.foodFirst): one coal is left to cook the meat on.
-            int coal = Math.max(0, facts.carried(Items.COAL) - (item == Items.RAW_IRON && facts.foodPoints() < FOOD_POINTS ? 1 : 0));
-            if (facts.carried(Items.TORCH) < TORCHES_STOCK) {
-                int torches = (int) Math.clamp(facts.carried(Items.TORCH) + 4L * coal, TORCHES_MIN, TORCHES_STOCK);
-                stockShort = torches < TORCHES_STOCK;
-                if (torches > facts.carried(Items.TORCH)) steps.add(obtain(Items.TORCH, torches));
-                // Only the coal in the bag turns into torches here: a torch the plan cannot make takes no stick.
-                int made = (int) Math.min(torches - facts.carried(Items.TORCH), 4L * coal);
-                sticksLeft -= (made + 3) / 4;
-                stockSticks = (TORCHES_STOCK - torches + 3) / 4;
-            }
-            if (facts.carried(Items.STONE_PICKAXE) < STONE_PICKAXES_MIN) {
-                // With no coal the torches are made of charcoal, which takes all the wood there is: the pickaxes come first (seed 20261031, 30.12: one board short of the second one).
-                boolean charcoal = facts.carried(Items.COAL) + facts.carried(Items.CHARCOAL) == 0;
-                steps.add(charcoal ? 0 : steps.size(), obtain(Items.STONE_PICKAXE, STONE_PICKAXES_STOCK));
-                sticksLeft -= STICKS_PER_PICKAXE * (STONE_PICKAXES_STOCK - facts.carried(Items.STONE_PICKAXE));
-            }
-            steps.addAll(swordSteps(facts, keepIron));
-            if (sparePickaxe(facts)) steps.add(obtain(Items.IRON_PICKAXE, 2));
-            if (facts.carried(Items.CRAFTING_TABLE) == 0) steps.add(obtain(Items.CRAFTING_TABLE, 1));
-            // The torches and the pickaxes made above take their sticks first, the full stock of torches too (seed 314159: it took the last eight, and the
-            // pickaxes ran out at the diamonds' depth): what is left must still be enough for a pickaxe made below.
-            boolean stockTorches = stockShort && facts.coalInSight();
-            if (stockTorches) sticksLeft -= stockSticks;
-            if (sticksLeft < STICKS_MIN) steps.add(obtain(Items.STICK, STICKS_STOCK));
-            if (facts.carried(held -> CompanionSeal.seals(new ItemStack(held))) < SEALS_MIN) steps.add(obtain(Items.COBBLESTONE, SEALS_STOCK));
-            if (facts.foodPoints() < FOOD_POINTS) steps.addAll(foodSteps(facts, Math.ceilDiv(FOOD_POINTS - facts.foodPoints(), READY_FOOD_POINTS)));
-            // The full stock last, and only for coal in sight: coal fetched from afar may not be found, and a failed step must not take the rest of the kit with it.
-            if (stockTorches) steps.add(obtain(Items.TORCH, TORCHES_STOCK));
-            steps.addAll(shieldSteps(facts, !keepIron));
-            return steps;
-        }
-
-        private static List<Step> swordSteps(CompanionFacts facts, boolean keepIron) {
-            List<Step> steps = new ArrayList<>();
-            if (facts.carried(MINE_SWORDS::contains) == 0)
-                steps.add(obtain(!keepIron && facts.carried(Items.IRON_INGOT) >= IRON_SWORD_INGOTS ? Items.IRON_SWORD : Items.STONE_SWORD, 1));
-            return steps;
-        }
-
         /**
          * A shield in the left hand against a creeper's blast. Optional: it is made from iron and boards he carries (a spare ingot, or raw iron
          * with a furnace in the bag); a bag without them goes down as it is. One carried is only put on. Iron for it that lies in the open
          * near him is fetched by a run of its own ({@link #shieldTrekSteps}), before the kit.
          */
-        private static List<Step> shieldSteps(CompanionFacts facts, boolean mayMake) {
+        static List<Step> shieldSteps(CompanionFacts facts, boolean mayMake) {
             List<Step> steps = new ArrayList<>();
             if (facts.worn(EquipmentSlot.OFFHAND) == Items.SHIELD) return steps;
             if (facts.carried(Items.SHIELD) == 0) {
@@ -452,7 +329,7 @@ public final class CompanionMilestones {
         }
 
         /** A second iron pickaxe is made from the ingots left after the sword, ahead of the shield. */
-        private static boolean sparePickaxe(CompanionFacts facts) {
+        static boolean sparePickaxe(CompanionFacts facts) {
             return facts.carried(Items.IRON_PICKAXE) == 1 && ingotsAfterSword(facts) >= SPARE_PICKAXE_INGOTS;
         }
 
@@ -462,7 +339,7 @@ public final class CompanionMilestones {
             return ingots >= 1 || facts.carried(Items.RAW_IRON) >= 1 && facts.carried(Items.FURNACE) >= 1;
         }
 
-        private static List<Step> foodSteps(CompanionFacts facts, int missing) {
+        static List<Step> foodSteps(CompanionFacts facts, int missing) {
             int raw = facts.carried(RAW_MEAT::contains);
             Step cook = new Step("smelt_items", CompanionGame.ANY_MEAT, CompanionWork.WHOLE_STOCK, "auto");
             return raw >= missing ? List.of(cook)
@@ -473,66 +350,70 @@ public final class CompanionMilestones {
          * Material for the pieces of this tier that are neither met nor carried: a carried helmet only needs putting on. Diamonds come in two
          * lots ({@code pickaxeFirst}), the pickaxe's first: it is made as soon as they are there, whatever becomes of the rest (and the obsidian needs it).
          */
-        private int need(CompanionFacts facts, boolean fallback, List<Milestone> all, boolean pickaxeFirst) {
-            Tier tier = effective(this.tier, fallback);
+        protected int need(CompanionFacts facts, boolean fallback, List<Milestone> all, boolean pickaxeFirst) {
+            Tier tier = CompanionMilestones.effective(this.tier, fallback);
             int need = 0;
             for (Milestone other : all)
-                if (other.kind == Kind.PIECE && other.tier == this.tier && !other.satisfied(facts, fallback, all)
+                if (other instanceof PieceMilestone && other.tier == this.tier && !other.satisfied(facts, fallback, all)
                         && carriedAtLeast(facts, other.piece, tier) == 0) {
                     if (pickaxeFirst && tier == Tier.DIAMOND && other.piece == Piece.PICKAXE) return other.piece.cost;
                     need += other.piece.cost;
                 }
             return need;
         }
+
+        static int materialCount(CompanionFacts facts, Tier tier) {
+            return tier.material == null ? 0 : facts.carried(tier.material);
+        }
     }
 
     static Milestone piece(Piece piece, Tier tier) {
-        return new Milestone("piece:" + tier.prefix + ":" + piece.suffix, Kind.PIECE, piece, tier, piece.item(tier), 1, "", true);
+        return Milestone.of("piece:" + tier.prefix + ":" + piece.suffix, Kind.PIECE, piece, tier, piece.item(tier), 1, "", true);
     }
 
     static Milestone materials(Tier tier) {
-        return new Milestone("materials:" + tier.prefix, Kind.MATERIALS, null, tier, tier.material, 0, "", true);
+        return Milestone.of("materials:" + tier.prefix, Kind.MATERIALS, null, tier, tier.material, 0, "", true);
     }
 
     /** Ready food still wanted: by the count of the food stage itself, at any other stage by the mine's points (zero or less: enough). */
     static int portionsShort(Milestone stage, CompanionFacts facts) {
-        if (stage != null && stage.kind() == Kind.FOOD) return stage.count() - facts.carried(READY_FOOD::contains);
+        if (stage instanceof FoodMilestone) return stage.count() - facts.carried(READY_FOOD::contains);
         return Math.ceilDiv(FOOD_POINTS - facts.foodPoints(), READY_FOOD_POINTS);
     }
 
     static Milestone food(int count) {
-        return new Milestone("food", Kind.FOOD, null, null, null, count, "запас готовой еды: " + count, true);
+        return Milestone.of("food", Kind.FOOD, null, null, null, count, "запас готовой еды: " + count, true);
     }
 
     static Milestone stock(Item item, int count, String label, boolean supported) {
-        return new Milestone("stock:" + BuiltInRegistries.ITEM.getKey(item).getPath(), Kind.STOCK, null, null, item, count, label, supported);
+        return Milestone.of("stock:" + BuiltInRegistries.ITEM.getKey(item).getPath(), Kind.STOCK, null, null, item, count, label, supported);
     }
 
     /** The mine: done when the bag holds {@code count} diamonds; each step of it is bounded, the goal repeats the step. */
     static Milestone expedition(int count) {
-        return new Milestone("expedition:diamond", Kind.EXPEDITION, null, null, Items.DIAMOND, count, "добыть алмазы: " + count, true);
+        return Milestone.of("expedition:diamond", Kind.EXPEDITION, null, null, Items.DIAMOND, count, "добыть алмазы: " + count, true);
     }
 
     /** A lit Nether portal near the player, built by him with what he carries (CompanionPortalBuild) or found standing. */
     static Milestone portal(String label) {
-        return new Milestone("portal", Kind.PORTAL, null, null, null, 0, label, true);
+        return Milestone.of("portal", Kind.PORTAL, null, null, null, 0, label, true);
     }
 
     static Milestone bow() {
-        return new Milestone("bow", Kind.BOW, null, null, null, ARROWS, "лук и " + ARROWS + " стрел", true);
+        return Milestone.of("bow", Kind.BOW, null, null, null, ARROWS, "лук и " + ARROWS + " стрел", true);
     }
 
     /** A place he comes to only with the player; {@code prey}: what it is gone to for, null for a place that nothing in the bag stands in for. */
     static Milestone trip(String name, Item prey, String label) {
-        return new Milestone("trip:" + name, Kind.TRIP, null, null, prey, 0, label, false);
+        return Milestone.of("trip:" + name, Kind.TRIP, null, null, prey, 0, label, false);
     }
 
     static Milestone prey(Item item) {
-        return new Milestone("prey:" + BuiltInRegistries.ITEM.getKey(item).getPath(), Kind.PREY, null, null, item, 0, "", false).wanting(EYES);
+        return Milestone.of("prey:" + BuiltInRegistries.ITEM.getKey(item).getPath(), Kind.PREY, null, null, item, 0, "", false).wanting(EYES);
     }
 
     static Milestone eyes() {
-        return new Milestone("eyes", Kind.EYES, null, null, Items.ENDER_EYE, 0, "", false).wanting(EYES);
+        return Milestone.of("eyes", Kind.EYES, null, null, Items.ENDER_EYE, 0, "", false).wanting(EYES);
     }
 
     /** The eyes the dragon goal is after: those of the frames counted at the portal, no spare once the stronghold is found, else with the spare. */
@@ -549,10 +430,10 @@ public final class CompanionMilestones {
         return lacking(have -> ours.applyAsInt(have) + (have == Items.ENDER_EYE ? EYES - wanted : 0), item);
     }
 
-    private static boolean rodsForFrames(CompanionFacts facts, List<Milestone> all) { return rodsForFrames(facts::ours, all); }
+    static boolean rodsForFrames(CompanionFacts facts, List<Milestone> all) { return rodsForFrames(facts::ours, all); }
 
     static boolean rodsForFrames(ToIntFunction<Item> facts, List<Milestone> all) {
-        int wanted = all.stream().filter(milestone -> milestone.kind() == Kind.EYES).mapToInt(Milestone::count).findFirst().orElse(FRAMES);
+        int wanted = all.stream().filter(milestone -> milestone instanceof EyesMilestone).mapToInt(Milestone::count).findFirst().orElse(FRAMES);
         return toGet(facts, Items.BLAZE_ROD, Math.min(wanted, FRAMES)) == 0;
     }
 
@@ -562,7 +443,7 @@ public final class CompanionMilestones {
         return 0;
     }
 
-    private static String amount(int count, String many, String few) { return count < 5 ? few + ": " + count : count + " " + many; }
+    static String amount(int count, String many, String few) { return count < 5 ? few + ": " + count : count + " " + many; }
 
     /** Rods or pearls still to be got for the eyes: an eye is a pearl and a powder, a rod grinds into two of it, and what is made already counts. */
     static int lacking(CompanionFacts facts, Item item) { return lacking(facts::ours, item); }
@@ -575,7 +456,7 @@ public final class CompanionMilestones {
     }
 
     static Milestone dragon() {
-        return new Milestone("dragon", Kind.DRAGON, null, null, null, 0, "победить дракона Края", false);
+        return Milestone.of("dragon", Kind.DRAGON, null, null, null, 0, "победить дракона Края", false);
     }
 
     static Tier effective(Tier tier, boolean fallback) { return fallback && tier == Tier.DIAMOND ? Tier.IRON : tier; }
@@ -587,23 +468,23 @@ public final class CompanionMilestones {
         return items;
     }
 
-    private static int carriedAtLeast(CompanionFacts facts, Piece piece, Tier tier) {
+    static int carriedAtLeast(CompanionFacts facts, Piece piece, Tier tier) {
         return atLeast(piece, tier).stream().mapToInt(facts::carried).sum();
     }
 
-    private static Item bestCarried(CompanionFacts facts, Piece piece, Tier tier) {
+    static Item bestCarried(CompanionFacts facts, Piece piece, Tier tier) {
         List<Item> items = atLeast(piece, tier);
         for (int i = items.size() - 1; i >= 0; i--) if (facts.carried(items.get(i)) > 0) return items.get(i);
         return null;
     }
 
-    private static Step obtain(Item item, int count) {
+    static Step obtain(Item item, int count) {
         return new Step("obtain_item", BuiltInRegistries.ITEM.getKey(item).toString(), count, "auto");
     }
 
-    private static Step equip(Item item) { return equip(item, "auto"); }
+    static Step equip(Item item) { return equip(item, "auto"); }
 
-    private static Step equip(Item item, String slot) {
+    static Step equip(Item item, String slot) {
         return new Step("equip_item", BuiltInRegistries.ITEM.getKey(item).toString(), 1, slot);
     }
 }

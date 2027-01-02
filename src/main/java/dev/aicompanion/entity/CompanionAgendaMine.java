@@ -54,7 +54,7 @@ final class CompanionAgendaMine {
         }
         int raw = iron(goal, facts) - facts.carried(Items.IRON_INGOT);
         if (!c.diamondMine() || c.level().dimension() != Level.OVERWORLD || raw <= facts.carried(Items.RAW_IRON)) return null;
-        return new Milestone("expedition:iron", Kind.EXPEDITION, null, null, Items.RAW_IRON, raw, "добыть железо: " + raw, true);
+        return Milestone.of("expedition:iron", Kind.EXPEDITION, null, null, Items.RAW_IRON, raw, "добыть железо: " + raw, true);
     }
 
     /** The iron pickaxe still to be made while diamonds are still to be dug: no pickaxe he has takes them. Null otherwise, and when put aside. */
