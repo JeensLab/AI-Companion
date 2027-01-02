@@ -101,13 +101,16 @@ public final class CompanionDragonBlade {
 
     static final String GOING_IN = "Сел — бью сбоку!";
     static final String TAKE_IT = "Добивай, он твой!";
+    /** With nobody within this of it across (and ten up or down) the sitting dragon flies off after five seconds (DragonSittingScanningPhase). */
+    private static final double KEEPS_IT = 20;
+    static final String COME_CLOSER = "Встань ближе к порталу — дольше просидит.";
 
     private final CompanionEntity c;
     private boolean on = true;
     private EnderDragon dragon;
     /** The part his next blow reaches, where he stands or at the stand he goes to (null: not known yet). */
     private EnderDragonPart reach;
-    private boolean engaged, healthy = true, armed, told, waiting, leaving, playerFar, offered;
+    private boolean engaged, healthy = true, armed, told, toldCloser, waiting, leaving, playerFar, offered;
     private int lookedAt = -LOOK_EVERY, gearAt = -GEAR_EVERY, blows, coolUntil;
     /** The tick the blow was left to the player at (-1: it is not). Not saved: after a reload he may leave it to them once more. */
     private int yieldedAt = -1;
@@ -131,7 +134,7 @@ public final class CompanionDragonBlade {
     boolean on() { return on; }
 
     /** A new fight: told about again from the start. */
-    void newFight() { told = leaving = engaged = offered = false; coolUntil = 0; yieldedAt = -1; stand = wayFor = null; reach = null; lookedAt = -LOOK_EVERY; notStraight = otherSide = false; }
+    void newFight() { told = toldCloser = leaving = engaged = offered = false; coolUntil = 0; yieldedAt = -1; stand = wayFor = null; reach = null; lookedAt = -LOOK_EVERY; notStraight = otherSide = false; }
 
     /** The blows he has dealt, for a test and the journal. */
     int blows() { return blows; }
@@ -382,6 +385,15 @@ public final class CompanionDragonBlade {
         return true;
     }
 
+    /** Whether the straight way there goes over the lane before its head, which he is not let into. */
+    private boolean crossesLane(double x, double z) {
+        double length = Math.hypot(x - c.getX(), z - c.getZ());
+        int steps = (int) Math.ceil(length / .5);
+        for (int i = 1; i <= steps && i * .5 <= 3; i++)
+            if (c.dragonBreath.ram.inLane(c.getX() + (x - c.getX()) * i / steps, c.getZ() + (z - c.getZ()) * i / steps, 0)) return true;
+        return false;
+    }
+
     /** The height his feet come to at x, z from the height y, up by a jump or down by a safe drop; NaN with a wall or a hole there. */
     private double footing(double x, double y, double z) {
         double half = c.getBbWidth() / 2, top = Double.NEGATIVE_INFINITY;
@@ -421,8 +433,10 @@ public final class CompanionDragonBlade {
         }
         // The walk itself may get past what the look stops at; what is not clear (a cloud, the wings) is no way at all.
         if (shut != null) return shut;
-        // Both ways are shut: while it breathes he stays where he is safe, straight is under its wings and through what lies there.
-        return java.util.List.of(waiting && waitOk(c.getBoundingBox()) ? c.position() : to);
+        // Both ways are shut: while it breathes he stays where he is safe, straight is under its wings and through what lies there. Nor does he
+        // go straight across the lane before its head: the ring walks him back out of it, in and out again, over and over.
+        boolean stay = waiting ? waitOk(c.getBoundingBox()) : crossesLane(tx, tz);
+        return java.util.List.of(stay ? c.position() : to);
     }
 
     void tick() {
@@ -437,6 +451,7 @@ public final class CompanionDragonBlade {
             return;
         }
         if (!told) { told = true; c.endCrystals.say(GOING_IN); }
+        if (!toldCloser && playerAway()) { toldCloser = true; c.endCrystals.say(COME_CLOSER); }
         // The weapon changed: the damage of it comes with the next tick (the attribute), no blow with the old one's.
         if (!CompanionEquipment.isMelee(c.getMainHandItem())) { c.equipment.takeMelee(); return; }
         EnderDragonPart part = waiting ? null : hereBlow();
@@ -466,9 +481,9 @@ public final class CompanionDragonBlade {
         walkTo(next.x, next.y, next.z);
     }
 
-    /** Straight there, over a step in the ground: with no path, the steering itself jumps only right under its aim. Not up into the bite: under its head he passes by a hand. */
+    /** Straight there at a sprint (a sitting with nobody by lasts five seconds), over a step in the ground: with no path, the steering itself jumps only right under its aim. Not up into the bite: under its head he passes by a hand. */
     private void walkTo(double x, double y, double z) {
-        c.getMoveControl().setWantedPosition(x, y, z, 1);
+        c.getMoveControl().setWantedPosition(x, y, z, 1.3);
         if (c.horizontalCollision && c.onGround() && !bites(c.getBoundingBox().expandTowards(0, JUMP, 0), TOO_NEAR)) c.getJumpControl().jump();
     }
 
@@ -507,6 +522,13 @@ public final class CompanionDragonBlade {
     private float room() { return .25f * dragon.getMaxHealth() - BLOW_SPARE; }
 
     private boolean sendsOff(float blow) { return dragon.sittingDamageReceived + blow > room(); }
+
+    /** The owner is playing in this world, too far to keep the dragon sitting. */
+    private boolean playerAway() {
+        ServerPlayer player = c.getOwnerPlayer();
+        return player != null && player.isAlive() && !player.isSpectator() && !player.isCreative()
+                && (Math.hypot(player.getX() - dragon.getX(), player.getZ() - dragon.getZ()) > KEEPS_IT || Math.abs(player.getY() - dragon.getY()) > 10);
+    }
 
     /** The owner, alive and playing in this world, within {@link #TAKES_OVER} of the portal. */
     private boolean playerNear() {
