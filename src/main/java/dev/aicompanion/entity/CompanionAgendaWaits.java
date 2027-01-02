@@ -9,6 +9,7 @@ import dev.aicompanion.entity.CompanionMilestones.Milestone;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Items;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -31,6 +32,42 @@ final class CompanionAgendaWaits {
     private static final int DAYLIGHT_WAIT_TICKS = 20 * 60;
     private static final String NIGHT = " рядом нет, а ночью далеко не пойду: подожду утра.", STORM = " рядом нет, а в грозу далеко не пойду: пережду.";
 
+    /** What the gravel search calls itself ({@link CompanionGathering}). */
+    private static final String GRAVEL = "Гравия";
+
+    /** The wait for the morning for gravel: the step, what the bag held of its makings, whether gravel was by him. Not saved: a reload tries once. */
+    record Dusk(String step, List<Integer> bag, boolean near) { }
+
+    /**
+     * Still that wait: at night, with nothing new in the bag and no gravel come up by him, the step is not run again (ticket 451: every minute
+     * till day). Looked at once a minute, when the wait runs out.
+     */
+    static boolean stillDusk(CompanionAgendaData data, Goal goal, CompanionEntity c, Milestone pick, CompanionFacts facts) {
+        Dusk dusk = goal.dusk;
+        if (dusk == null) return false;
+        goal.dusk = null;
+        if (!c.level().isNight() || !goal.reason.startsWith(GRAVEL) || !pick.key().equals(dusk.step) || !dusk.bag.equals(bag(goal, pick, facts))) return false;
+        boolean near = CompanionDigGoal.anyNear(c, CompanionGround.GRAVEL);
+        if (near && !dusk.near) return false;
+        goal.dusk = new Dusk(dusk.step, dusk.bag, near);
+        goal.waitUntil = c.level().getGameTime() + DAYLIGHT_WAIT_TICKS;
+        data.setDirty();
+        return true;
+    }
+
+    /** «Продолжай» ends that wait. */
+    static void askAgain(Goal goal) {
+        if (goal.dusk != null) goal.waitUntil = 0;
+        goal.dusk = null;
+    }
+
+    private static List<Integer> bag(Goal goal, Milestone milestone, CompanionFacts facts) {
+        List<Integer> bag = new ArrayList<>(milestone.progress(facts, goal.fallback, goal.book().milestones()));
+        bag.add(facts.carried(Items.GRAVEL));
+        bag.add(facts.carried(Items.FLINT));
+        return bag;
+    }
+
     /**
      * A step found no tree and the night (or a thunderstorm) kept him from looking farther: a step that moved nothing on is asked again in a
      * minute, and by day he goes. No failure is counted. So with gravel, water and lava, once nothing else is left to do meanwhile.
@@ -48,6 +85,7 @@ final class CompanionAgendaWaits {
         if (!wait.equals(goal.reason)) c.autonomySay(wait);
         goal.reason = wait;
         goal.waitUntil = c.level().getGameTime() + DAYLIGHT_WAIT_TICKS;
+        if (what.equals(GRAVEL)) goal.dusk = new Dusk(milestone.key(), bag(goal, milestone, facts), CompanionDigGoal.anyNear(c, CompanionGround.GRAVEL));
         data.setDirty();
         return true;
     }
