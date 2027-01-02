@@ -4,8 +4,6 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
-import dev.aicompanion.entity.CompanionBelongings;
-import dev.aicompanion.entity.CompanionDeathBoard;
 import dev.aicompanion.entity.CompanionDeathSpots;
 import dev.aicompanion.entity.CompanionDeathTrip;
 import dev.aicompanion.entity.CompanionEntity;
@@ -15,8 +13,6 @@ import dev.aicompanion.entity.CompanionTaskBoard;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -27,7 +23,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -46,104 +41,10 @@ import static dev.aicompanion.gametest.DeathTestKit.stack;
 import static dev.aicompanion.gametest.DeathTestKit.walk;
 import static dev.aicompanion.gametest.DeathTestKit.yard;
 
-/** His own things after a death: the manifest of what fell, the ledger of the walk, and every way a stack can be gone. */
+/** The walk to his things: verdicts, orders, posts and the several deaths on the way. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
-public final class CompanionDeathRecoveryTests {
-
-    // ---- the manifest: what fell, exactly ----
-
-    /** Every stack that fell is recorded with its entity, its exact point and its count. */
-    @GameTest(template = "empty")
-    public static void theFallRecordsEveryStackWithItsPoint(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        c.setItem(0, new ItemStack(Items.DIAMOND, 3));
-        c.setItem(1, new ItemStack(Items.IRON_INGOT, 7));
-        c.setItem(2, new ItemStack(Items.GOLDEN_APPLE, 2));
-        BlockPos where = c.blockPosition();
-        UUID owner = c.getOwnerId();
-        c.hurt(h.getLevel().damageSources().generic(), 1000);
-        var spots = CompanionDeathSpots.get(h.getLevel().getServer()).all(owner);
-        h.assertTrue(spots.size() == 1, "The fall was not remembered: " + spots.size());
-        h.assertTrue(spots.get(0).pos().equals(where), "Remembered the wrong place: " + spots.get(0).pos());
-        h.assertTrue(spots.get(0).worth() >= CompanionBelongings.WORTH_GOING, "Remembered it as worthless");
-        var manifest = spots.get(0).manifest();
-        h.assertTrue(manifest.size() == 3, "The manifest does not hold every stack: " + manifest.size());
-        int diamonds = 0, ingots = 0, apples = 0;
-        for (var entry : manifest) {
-            h.assertTrue(entry.id() != null && entry.count() > 0, "A manifest stack is empty: " + entry);
-            h.assertTrue(h.getLevel().getEntity(entry.id()) instanceof ItemEntity,
-                    "A manifest stack names an entity that is not there: " + entry.id());
-            h.assertTrue(entry.pos().distanceToSqr(where.getCenter()) < 9, "A stack is recorded somewhere else: " + entry.pos());
-            if (entry.item().equals("minecraft:diamond")) diamonds += entry.count();
-            if (entry.item().equals("minecraft:iron_ingot")) ingots += entry.count();
-            if (entry.item().equals("minecraft:golden_apple")) apples += entry.count();
-        }
-        h.assertTrue(diamonds == 3 && ingots == 7 && apples == 2,
-                "The manifest lost counts: " + diamonds + "/" + ingots + "/" + apples + " " + manifest);
-        h.succeed();
-    }
-
-    /** The player's things he was carrying fell with his own and are in the manifest too. */
-    @GameTest(template = "empty")
-    public static void thePlayersThingsAreInTheManifestToo(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        c.setItem(0, new ItemStack(Items.DIAMOND, 2));
-        c.playersThings.keep(new ItemStack(Items.IRON_INGOT, 4));
-        c.hurt(h.getLevel().damageSources().generic(), 1000);
-        var spot = CompanionDeathSpots.get(h.getLevel().getServer()).all(c.getOwnerId()).get(0);
-        h.assertTrue(spot.manifest().size() == 2, "The player's things are missing from the manifest: " + spot.manifest());
-        boolean ingots = spot.manifest().stream().anyMatch(entry -> entry.item().equals("minecraft:iron_ingot") && entry.count() == 4);
-        h.assertTrue(ingots, "The player's ingots are not in the manifest: " + spot.manifest());
-        h.succeed();
-    }
-
-    /** The manifest outlives a reload: ids, points, items and counts come back the same. */
-    @GameTest(template = "empty")
-    public static void theManifestSurvivesASaveAndLoad(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        var server = h.getLevel().getServer();
-        BlockPos place = c.blockPosition().offset(5, 0, 0);
-        var item = stack(h, place, new ItemStack(Items.DIAMOND, 4));
-        UUID spotId = place(h, c, place, 40, item);
-        var saved = CompanionDeathSpots.get(server).save(new net.minecraft.nbt.CompoundTag(), server.registryAccess());
-        var loaded = CompanionDeathSpots.load(saved, server.registryAccess());
-        var spots = loaded.all(c.getOwnerId());
-        h.assertTrue(spots.size() == 1, "The place did not survive the save: " + spots.size());
-        h.assertTrue(spots.get(0).id().equals(spotId), "The place came back with another id");
-        h.assertTrue(spots.get(0).manifest().size() == 1, "The manifest did not survive: " + spots.get(0).manifest());
-        var entry = spots.get(0).manifest().get(0);
-        h.assertTrue(entry.id().equals(item.getUUID()), "The stack's entity came back wrong");
-        h.assertTrue(entry.item().equals("minecraft:diamond") && entry.count() == 4, "The stack came back wrong: " + entry);
-        h.assertTrue(entry.pos().distanceToSqr(item.position()) < .01, "The stack's point came back wrong: " + entry.pos());
-        h.succeed();
-    }
-
-    /** An old save has no manifest: its place is forgotten without a walk, not trusted for ever. */
-    @GameTest(template = "empty")
-    public static void anOldSaveWithoutAManifestIsForgotten(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        var server = h.getLevel().getServer();
-        BlockPos place = c.blockPosition().offset(6, 0, 0);
-        CompanionDeathSpots.get(server).died(c.getOwnerId(), h.getLevel().dimension(), place, 40, 0);
-        h.assertTrue(!c.deathTrip.begin(), "He set out for a place with no manifest");
-        h.assertTrue(CompanionDeathSpots.get(server).all(c.getOwnerId()).isEmpty(), "An old place without a manifest stayed");
-        h.succeed();
-    }
-
-    /** A junk fall is not remembered at all: no manifest, no walk. */
-    @GameTest(template = "empty")
-    public static void aJunkDeathIsForgotten(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        c.setItem(0, new ItemStack(Items.DIRT, 32));
-        c.setItem(1, new ItemStack(Items.GRAVEL, 16));
-        c.hurt(h.getLevel().damageSources().generic(), 1000);
-        h.assertTrue(CompanionDeathSpots.get(h.getLevel().getServer()).all(c.getOwnerId()).isEmpty(), "Junk was remembered");
-        h.succeed();
-    }
-
-    // ---- the ledger: taken, part, gone, unreachable ----
-
+public final class CompanionDeathTripTests {
     /** The walk fetches the stack, says so honestly and forgets the place. */
     @GameTest(template = "empty")
     public static void theWalkTakesTheStackAndForgetsThePlace(GameTestHelper h) {
@@ -187,51 +88,6 @@ public final class CompanionDeathRecoveryTests {
                     "A stack is not in the ledger as taken: " + item.getItem() + " " + ledger.get(item.getUUID()));
         h.assertTrue(c.deathTrip.lastLine().equals("Забрал свои вещи."), "He did not claim them: " + c.deathTrip.lastLine());
         h.assertTrue(CompanionDeathSpots.get(h.getLevel().getServer()).byId(c.getOwnerId(), spotId) == null, "The place is still remembered");
-        h.succeed();
-    }
-
-    /** A part taken by the player keeps the rest in the manifest, and the walk fetches only that. */
-    @GameTest(template = "empty")
-    public static void aPartTakenByThePlayerKeepsTheRest(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 8);
-        BlockPos place = c.blockPosition().offset(4, 0, 0);
-        var item = stack(h, place, new ItemStack(Items.DIAMOND, 5));
-        UUID spotId = place(h, c, place, 50, item);
-        Player player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
-        ItemStack taken = new ItemStack(Items.DIAMOND, 3);
-        item.setItem(new ItemStack(Items.DIAMOND, 2));
-        CompanionDeathSpots.onPlayerPickup(new ItemEntityPickupEvent.Post(player, item, taken));
-        var manifest = CompanionDeathSpots.get(h.getLevel().getServer()).manifestOf(c.getOwnerId(), spotId);
-        h.assertTrue(manifest.size() == 1 && manifest.get(0).count() == 2,
-                "The manifest does not hold what the player left: " + manifest);
-        h.assertTrue(setOut(h, c), "He did not set out for the rest");
-        walk(h, c, 600);
-        h.assertTrue(item.isRemoved() || item.getItem().isEmpty(), "The rest was not taken");
-        h.assertTrue(CompanionDeathSpots.get(h.getLevel().getServer()).byId(c.getOwnerId(), spotId) == null,
-                "The place is still remembered after the rest was taken");
-        h.succeed();
-    }
-
-    /** His own pickup of a part of a stack keeps the rest in the manifest, with what is left. */
-    @GameTest(template = "empty")
-    public static void hisOwnPartPickupKeepsTheRestInTheManifest(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 8);
-        for (int slot = 1; slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.DIRT, 64));
-        c.setItem(0, new ItemStack(Items.DIAMOND, 62));
-        BlockPos place = c.blockPosition();
-        var item = stack(h, place, new ItemStack(Items.DIAMOND, 4));
-        UUID spotId = place(h, c, place, 40, item);
-        // No walk: he simply stands on it and the pickup takes what fits (2 of the 4).
-        c.setDeathRecovery(false);
-        for (int tick = 0; tick < 4; tick++) c.tick();
-        var manifest = CompanionDeathSpots.get(h.getLevel().getServer()).manifestOf(c.getOwnerId(), spotId);
-        h.assertTrue(manifest.size() == 1, "The partly taken stack left the manifest: " + manifest);
-        h.assertTrue(manifest.get(0).count() == 2, "The manifest does not hold what is left: " + manifest);
-        h.assertTrue(item.isAlive() && item.getItem().getCount() == 2, "The stack was not taken in part: " + item.getItem());
         h.succeed();
     }
 
@@ -490,22 +346,6 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
-    /** A stack the companion itself picked up outside the walk leaves the manifest, so nobody walks to it again. */
-    @GameTest(template = "empty")
-    public static void hisOwnPickupPrunesTheManifest(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 8);
-        BlockPos place = c.blockPosition();
-        var item = stack(h, place, new ItemStack(Items.DIAMOND, 2));
-        UUID spotId = place(h, c, place, 20, item);
-        for (int tick = 0; tick < 4; tick++) c.tick();
-        h.assertTrue(item.isRemoved() || item.getItem().isEmpty(), "The pickup did not take the stack at his feet");
-        h.assertTrue(CompanionDeathSpots.get(h.getLevel().getServer()).manifestOf(c.getOwnerId(), spotId).isEmpty(),
-                "His own pickup did not prune the manifest");
-        h.succeed();
-    }
-
     /** Two falls close by: the dearer first, then the other, and one walk takes both. */
     @GameTest(template = "empty")
     public static void theDearerFallGoesFirstAndTheOtherAfter(GameTestHelper h) {
@@ -660,42 +500,6 @@ public final class CompanionDeathRecoveryTests {
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void aPlayerAtHisSideIsToldAtOnce(GameTestHelper h) { toldOnce(h, 4); }
 
-    private static void toldOnce(GameTestHelper h, int away) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 8);
-        c.setNoAi(true); // he does not follow the player off; told to stay, he would not speak of his things at all
-        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
-        Vec3 home = c.position().add(-4, 0, 0);
-        owner.teleportTo(home.x + 4 - away, home.y, home.z);
-        var dear = stack(h, c.blockPosition(), new ItemStack(Items.DIAMOND, 4));
-        var store = CompanionDeathSpots.get(h.getLevel().getServer());
-        UUID far = UUID.randomUUID();
-        store.died(c.getOwnerId(), far, Level.NETHER, new BlockPos(6000, 64, 6000), 40, 0, CompanionDeathSpots.manifestOf(List.of(dear)));
-        String line = "Мои вещи остались в Незере, пойдём — заберу.";
-        int[] heard = {0, 0}; // in earshot, out of it
-        int[] serial = {c.autonomyLineSerial()};
-        Runnable listen = () -> {
-            if (c.autonomyLineSerial() == serial[0]) return;
-            serial[0] = c.autonomyLineSerial();
-            if (c.autonomyLine().equals(line)) heard[c.distanceTo(owner) <= 32 ? 0 : 1]++;
-        };
-        h.onEachTick(() -> { c.deathTrip.begin(); listen.run(); });
-        h.startSequence()
-                .thenExecuteAfter(225, () -> {
-                    owner.teleportTo(home.x, home.y, home.z);
-                })
-                .thenExecuteAfter(50, () -> {
-                    h.assertTrue(heard[0] == 1 && heard[1] == 0, "Lines in earshot " + heard[0] + ", out of it " + heard[1]);
-                    h.assertTrue(store.told(far), "The place is not marked as told of");
-                    store.taken(c.getOwnerId(), far);
-                    h.assertTrue(!store.told(far), "The mark outlived the place");
-                    c.discard();
-                    dear.discard();
-                })
-                .thenSucceed();
-    }
-
     /** In the Nether without the player: the place in the Overworld is kept, and the line is not spent on nobody. */
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void withoutThePlayerHeSaysNothing(GameTestHelper h) {
@@ -722,8 +526,6 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
-    // ---- the walk is a task and a decision the player can make ----
-
     /** The player can turn the feature off: no walk starts, and one under way ends. */
     @GameTest(template = "empty")
     public static void theFeatureCanBeTurnedOff(GameTestHelper h) {
@@ -745,80 +547,6 @@ public final class CompanionDeathRecoveryTests {
                 "Turning the feature off forgot the place");
         // The player switched it off himself: the walk ends without a word about it.
         h.assertTrue(c.deathTrip.lastLine().equals(before), "He spoke of the walk he was told to end: " + c.deathTrip.lastLine());
-        h.succeed();
-    }
-
-    /** Five tries at one place and he lets it lie, with a word about it. */
-    @GameTest(template = "empty")
-    public static void fiveAttemptsAndThePlaceIsLeft(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 8);
-        BlockPos place = c.blockPosition().offset(6, 0, 0);
-        var item = stack(h, place, new ItemStack(Items.DIAMOND, 2));
-        var store = CompanionDeathSpots.get(h.getLevel().getServer());
-        UUID spotId = place(h, c, place, 20, item);
-        for (int i = 0; i < 5; i++) store.attempted(c.getOwnerId(), spotId);
-        h.assertTrue(!c.deathTrip.begin(), "He set out a sixth time");
-        h.assertTrue(c.deathTrip.lastLine().equals("№1 — бросил."),
-                "He did not name the row he dropped: " + c.deathTrip.lastLine());
-        h.assertTrue(store.all(c.getOwnerId()).isEmpty(), "The given-up place is still remembered");
-        h.succeed();
-    }
-
-    /** Ten deaths on the way to one place: it is not worth his life any more. */
-    @GameTest(template = "empty")
-    public static void tenDeathsOnTheWayAndThePlaceIsLeft(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 8);
-        BlockPos place = c.blockPosition().offset(6, 0, 0);
-        var item = stack(h, place, new ItemStack(Items.DIAMOND, 2));
-        var store = CompanionDeathSpots.get(h.getLevel().getServer());
-        UUID spotId = place(h, c, place, 20, item);
-        for (int i = 0; i < 10; i++) store.deathOnTheWay(c.getOwnerId(), spotId);
-        h.assertTrue(!c.deathTrip.begin(), "He set out an eleventh time");
-        h.assertTrue(store.all(c.getOwnerId()).isEmpty(), "The place that cost ten lives is still remembered");
-        h.succeed();
-    }
-
-    /** The budget is the one in the settings, not a number in the code. */
-    @GameTest(template = "empty")
-    public static void theBudgetIsWhatTheSettingsSay(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 8);
-        c.setDeathRecoveryLimits(2, 3);
-        BlockPos place = c.blockPosition().offset(6, 0, 0);
-        var item = stack(h, place, new ItemStack(Items.DIAMOND, 2));
-        var store = CompanionDeathSpots.get(h.getLevel().getServer());
-        UUID spotId = place(h, c, place, 20, item);
-        store.attempted(c.getOwnerId(), spotId);
-        store.attempted(c.getOwnerId(), spotId);
-        h.assertTrue(!c.deathTrip.begin(), "He set out past the attempt budget");
-        h.assertTrue(store.all(c.getOwnerId()).isEmpty(), "The place past its budget is still remembered");
-        h.succeed();
-    }
-
-    /** The switch and the budget live in the save with him, and an old save has the walk on. */
-    @GameTest(template = "empty")
-    public static void theSwitchAndBudgetAreSaved(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        c.setDeathRecovery(false);
-        c.setDeathRecoveryLimits(3, 7);
-        var tag = c.saveWithoutId(new net.minecraft.nbt.CompoundTag());
-        CompanionEntity other = h.spawn(AICompanionMod.COMPANION.get(), 20, 2, 20);
-        other.load(tag);
-        h.assertTrue(!other.deathRecovery(), "The switch was not saved");
-        h.assertTrue(other.deathRecoveryAttempts() == 3, "The tries were not saved: " + other.deathRecoveryAttempts());
-        h.assertTrue(other.deathRecoveryDeaths() == 7, "The deaths were not saved: " + other.deathRecoveryDeaths());
-        var old = new net.minecraft.nbt.CompoundTag();
-        CompanionEntity third = h.spawn(AICompanionMod.COMPANION.get(), 24, 2, 24);
-        third.setDeathRecovery(false);
-        third.load(old);
-        h.assertTrue(third.deathRecovery(), "An old save loaded with the walk off");
-        h.assertTrue(third.deathRecoveryAttempts() == 5 && third.deathRecoveryDeaths() == 10,
-                "An old save loaded with a strange budget: " + third.deathRecoveryAttempts() + "/" + third.deathRecoveryDeaths());
         h.succeed();
     }
 
@@ -898,32 +626,6 @@ public final class CompanionDeathRecoveryTests {
     public static void calledAndToldToStayHeStays(GameTestHelper h) {
         keepsHisPost(h, false, 200, player -> CompanionPlanRunner.run(List.of(new PlannedAction("come", 0, 1), new PlannedAction("wait", 1, 1)),
                 new CompanionServerPlanPort(player.getServer(), player.getUUID(), "come-and-stay", () -> false)));
-    }
-
-    private static void order(GameTestHelper h, ServerPlayer player, String action, String item) {
-        var result = CompanionEvents.executeAction(player, action, item, 1);
-        h.assertTrue(result.success(), "The order was refused: " + action + ", " + result.message());
-    }
-
-    private static void keepsHisPost(GameTestHelper h, boolean onTheWay, int ticks, Consumer<ServerPlayer> orders) {
-        CompanionEntity c = spawn(h);
-        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
-        settle(c);
-        BlockPos place = yard(h, c, 12).offset(10, 0, 0);
-        owner.teleportTo(c.getX() - 4, c.getY(), c.getZ() - 4); // on the ground, where he can be come to
-        place(h, c, place, 20, stack(h, place, new ItemStack(Items.DIAMOND, 2)));
-        c.setItem(0, new ItemStack(Items.IRON_SWORD));
-        if (onTheWay) h.assertTrue(setOut(h, c), "He did not set out");
-        orders.accept(owner);
-        boolean[] released = {false};
-        // The game's own ticks: he looks for a walk once a second of his own clock, and the wait after an order goes by the game's.
-        h.onEachTick(() -> h.assertTrue(released[0] || !c.deathTrip.active(), "He left his post for his things: " + c.deathTrip.lastLine()));
-        h.runAfterDelay(ticks, () -> {
-            h.assertTrue(!c.isFollowing() && !c.isWorking(), "He is not at his post");
-            released[0] = CompanionEvents.executeAction(owner, "follow", "", 1).success();
-        });
-        h.succeedWhen(() -> h.assertTrue(released[0] && c.deathTrip.lastLine().equals("Забрал свои вещи."),
-                "Let go, he did not fetch his things: " + c.deathTrip.lastLine()));
     }
 
     /** Out of a fight at nine health he does not turn round for his things at once; healed, he goes. */
@@ -1006,8 +708,6 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
-    // ---- multi-death and regressions ----
-
     /** A new fall while he walks to an old one is taken up after the walk he is on, not forgotten. */
     @GameTest(template = "empty")
     public static void aNewFallDuringTheWalkIsTakenUpAfterwards(GameTestHelper h) {
@@ -1048,26 +748,6 @@ public final class CompanionDeathRecoveryTests {
         h.assertTrue(!c.deathTrip.active(), "The walk survived his own death");
         var spots = CompanionDeathSpots.get(h.getLevel().getServer()).all(c.getOwnerId());
         h.assertTrue(spots.size() >= 2, "The new fall was not remembered: " + spots.size() + " " + spots);
-        h.succeed();
-    }
-
-    /** A death on the way is charged to the record he was walking to, not to another fall at the same place. */
-    @GameTest(template = "empty")
-    public static void aDeathOnTheWayIsChargedToItsOwnRecord(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 8);
-        BlockPos place = c.blockPosition().offset(4, 0, 0);
-        var one = stack(h, place, new ItemStack(Items.DIAMOND, 4));
-        var two = stack(h, place.offset(3, 0, 0), new ItemStack(Items.IRON_INGOT, 8));
-        UUID dear = place(h, c, place, 40, one);
-        UUID cheap = place(h, c, place, 24, two);
-        h.assertTrue(setOut(h, c), "He did not set out");
-        c.tick();
-        c.hurt(h.getLevel().damageSources().generic(), 1000);
-        var store = CompanionDeathSpots.get(h.getLevel().getServer());
-        h.assertTrue(store.byId(c.getOwnerId(), dear).deaths() == 1, "The death was not charged to the place walked to");
-        h.assertTrue(store.byId(c.getOwnerId(), cheap).deaths() == 0, "The death was charged to another fall at the same place");
         h.succeed();
     }
 
@@ -1266,53 +946,6 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
-    // ---- the value model: what a fall is worth ----
-
-    /** Junk is not worth a walk; one diamond is. */
-    @GameTest(template = "empty")
-    public static void junkIsNothingAndADiamondIsWorthGoing(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        c.setItem(0, new ItemStack(Items.DIRT, 32));
-        c.setItem(1, new ItemStack(Items.COBBLESTONE, 32));
-        c.setItem(2, new ItemStack(Items.STONE_PICKAXE));
-        c.setItem(3, new ItemStack(Items.WHEAT_SEEDS, 8));
-        h.assertTrue(CompanionBelongings.worth(c) < CompanionBelongings.WORTH_GOING, "Junk was worth a walk: " + CompanionBelongings.worth(c));
-        c.setItem(4, new ItemStack(Items.DIAMOND, 1));
-        h.assertTrue(CompanionBelongings.worth(c) >= CompanionBelongings.WORTH_GOING, "A diamond was not worth a walk: " + CompanionBelongings.worth(c));
-        c.setItem(5, new ItemStack(Items.BREAD, 32));
-        h.assertTrue(CompanionBelongings.worth(c) >= CompanionBelongings.WORTH_GOING + 6, "A bag of food added nothing: " + CompanionBelongings.worth(c));
-        h.succeed();
-    }
-
-    /** A bag of food alone is worth a walk, as the owner asked: more than twenty of it. */
-    @GameTest(template = "empty")
-    public static void aBagOfFoodAloneIsWorthGoing(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        c.setItem(0, new ItemStack(Items.BREAD, 21));
-        h.assertTrue(CompanionBelongings.worth(c) >= CompanionBelongings.WORTH_GOING, "Twenty-one bread was not worth a walk");
-        c.setItem(0, new ItemStack(Items.BREAD, 20));
-        h.assertTrue(CompanionBelongings.worth(c) < CompanionBelongings.WORTH_GOING, "Twenty bread was worth a walk");
-        h.succeed();
-    }
-
-    /** The player's things he was carrying are priced and fetched too: they fell with the rest. */
-    @GameTest(template = "empty")
-    public static void thePlayersThingsHeCarriedCountToo(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 8);
-        c.playersThings.keep(new ItemStack(Items.DIAMOND, 4));
-        h.assertTrue(CompanionBelongings.worth(c) >= CompanionBelongings.WORTH_GOING, "The player's diamonds were worth nothing");
-        BlockPos place = c.blockPosition().offset(4, 0, 0);
-        var kept = stack(h, place, new ItemStack(Items.DIAMOND, 4));
-        kept.getPersistentData().putBoolean("aicompanion:players", true);
-        place(h, c, place, 40, kept);
-        h.assertTrue(setOut(h, c), "He did not set out for the player's things");
-        walk(h, c, 600);
-        h.assertTrue(kept.isRemoved() || kept.getItem().isEmpty(), "The player's things were left lying");
-        h.succeed();
-    }
-
     /** One ingot out of a dear pile is still his: he fetches it. */
     @GameTest(template = "empty")
     public static void oneLeftIngotIsFetched(GameTestHelper h) {
@@ -1392,84 +1025,6 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
-    /** The last stack taken by the player in the middle of the walk is not claimed, and the place goes. */
-    @GameTest(template = "empty")
-    public static void theLastStackTakenByAPlayerMidWalkIsNotClaimed(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 12);
-        BlockPos place = c.blockPosition().offset(8, 0, 0);
-        var item = stack(h, place, new ItemStack(Items.DIAMOND, 2));
-        UUID spotId = place(h, c, place, 20, item);
-        h.assertTrue(setOut(h, c), "He did not set out");
-        for (int tick = 0; tick < 4; tick++) c.tick();
-        Player player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
-        ItemStack taken = item.getItem().copy();
-        item.setItem(ItemStack.EMPTY);
-        CompanionDeathSpots.onPlayerPickup(new ItemEntityPickupEvent.Post(player, item, taken));
-        item.discard();
-        walk(h, c, 400);
-        h.assertTrue(c.deathTrip.lastLine().equals("Не смог забрать вещи."),
-                "He claimed a stack the player took: " + c.deathTrip.lastLine());
-        h.assertTrue(CompanionDeathSpots.get(h.getLevel().getServer()).byId(c.getOwnerId(), spotId) == null,
-                "A place emptied by the player is still remembered");
-        h.succeed();
-    }
-
-    /** Setting out twice does not spend two tries on one walk. */
-    @GameTest(template = "empty")
-    public static void beginTwiceDoesNotSpendAnotherTry(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 8);
-        BlockPos place = c.blockPosition().offset(6, 0, 0);
-        var item = stack(h, place, new ItemStack(Items.DIAMOND, 2));
-        UUID spotId = place(h, c, place, 20, item);
-        h.assertTrue(setOut(h, c), "He did not set out");
-        h.assertTrue(!c.deathTrip.begin(), "A second begin started another walk");
-        var spots = CompanionDeathSpots.get(h.getLevel().getServer()).all(c.getOwnerId());
-        h.assertTrue(spots.size() == 1 && spots.get(0).attempts() == 1, "The second begin spent another try: " + spots);
-        h.succeed();
-    }
-
-    /** A place across dimensions with a manifest is kept, not judged empty from here. */
-    @GameTest(template = "empty")
-    public static void aPlaceAcrossDimensionsWithAManifestIsKept(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 8);
-        BlockPos place = c.blockPosition();
-        var dear = stack(h, place, new ItemStack(Items.DIAMOND, 4));
-        var store = CompanionDeathSpots.get(h.getLevel().getServer());
-        store.died(c.getOwnerId(), UUID.randomUUID(), Level.NETHER, place.atY(64), 40, 0, CompanionDeathSpots.manifestOf(List.of(dear)));
-        h.assertTrue(!c.deathTrip.begin(), "He set out across dimensions");
-        h.assertTrue(store.all(c.getOwnerId()).size() == 1, "The dear place across dimensions was forgotten");
-        h.succeed();
-    }
-
-    /** Every stack of a fall taken by the player empties the place before any walk. */
-    @GameTest(template = "empty")
-    public static void everyStackTakenByThePlayerEmptiesThePlace(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 12);
-        BlockPos place = c.blockPosition().offset(8, 0, 0);
-        var one = stack(h, place, new ItemStack(Items.DIAMOND, 2));
-        var two = stack(h, place.offset(1, 0, 0), new ItemStack(Items.IRON_INGOT, 4));
-        UUID spotId = place(h, c, place, 30, one, two);
-        Player player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
-        for (ItemEntity item : List.of(one, two)) {
-            ItemStack taken = item.getItem().copy();
-            item.setItem(ItemStack.EMPTY);
-            CompanionDeathSpots.onPlayerPickup(new ItemEntityPickupEvent.Post(player, item, taken));
-            item.discard();
-        }
-        h.assertTrue(CompanionDeathSpots.get(h.getLevel().getServer()).manifestOf(c.getOwnerId(), spotId).isEmpty(),
-                "The player's takes did not empty the manifest");
-        h.assertTrue(!c.deathTrip.begin(), "He set out for a place the player had already emptied");
-        h.succeed();
-    }
-
     /** Two stacks that stayed are not named: the notice is bare, and the ledger keeps the details. */
     @GameTest(template = "empty")
     public static void theNoticeNamesNoStackThatStayed(GameTestHelper h) {
@@ -1508,32 +1063,6 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
-    // ---- the look at a stack: one look is not proof, a full bag is not a failed walk, the junk stays ----
-
-    /** A stack looked for once and not found is not struck off the manifest: only a second look proves it gone. */
-    @GameTest(template = "empty")
-    public static void aStackMissedOnceIsNotPrunedAtOnce(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        BlockPos feet = yard(h, c, 8);
-        BlockPos place = feet.offset(4, 0, 0);
-        var store = CompanionDeathSpots.get(h.getLevel().getServer());
-        UUID spotId = UUID.randomUUID();
-        UUID phantom = UUID.randomUUID();
-        store.died(c.getOwnerId(), spotId, h.getLevel().dimension(), place, 20, h.getLevel().getGameTime(),
-                List.of(new CompanionDeathSpots.Entry(phantom, new Vec3(place.getX() + .5, place.getY() + .2, place.getZ() + .5),
-                        "minecraft:diamond", 2)));
-        h.assertTrue(!c.deathTrip.begin(), "He set out for a stack the first look did not find");
-        h.assertTrue(store.manifestOf(c.getOwnerId(), spotId).size() == 1,
-                "One look that found nothing struck the stack off: " + store.manifestOf(c.getOwnerId(), spotId));
-        // The second look, a few ticks later, is the proof: the place is empty and is forgotten with a word about it.
-        for (int tick = 0; tick < 5; tick++) c.tick();
-        h.assertTrue(!c.deathTrip.begin(), "He set out for a stack the second look proved gone");
-        h.assertTrue(store.byId(c.getOwnerId(), spotId) == null, "A place whose stack was missed twice is still remembered");
-        h.assertTrue(c.deathTrip.lastLine().isEmpty(), "He spoke of a place with nothing left: " + c.deathTrip.lastLine());
-        h.succeed();
-    }
-
     /** Junk he let go to make room stays on the ground: taken back, it would fill the slot it was dropped for. */
     @GameTest(template = "empty")
     public static void junkHeLetGoIsNotPickedUpAgain(GameTestHelper h) {
@@ -1550,182 +1079,65 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
-    /** A part taken from an old drop without the owner's mark keeps the rest: the spot's own id finds the place. */
-    @GameTest(template = "empty")
-    public static void aPartTakenWithoutTheOwnersMarkKeepsTheRest(GameTestHelper h) {
+    private static void toldOnce(GameTestHelper h, int away) {
         CompanionEntity c = spawn(h);
         settle(c);
-        BlockPos feet = yard(h, c, 8);
-        BlockPos place = feet.offset(4, 0, 0);
-        var item = stack(h, place, new ItemStack(Items.DIAMOND, 5));
-        UUID spotId = UUID.randomUUID();
-        // An old drop: the death is marked, the owner's mark is not.
-        item.getPersistentData().putUUID("aicompanion:belongings_spot", spotId);
-        CompanionDeathSpots.get(h.getLevel().getServer()).died(c.getOwnerId(), spotId, h.getLevel().dimension(), place, 50,
-                h.getLevel().getGameTime(), CompanionDeathSpots.manifestOf(List.of(item)));
-        Player player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
-        ItemStack taken = new ItemStack(Items.DIAMOND, 3);
-        item.setItem(new ItemStack(Items.DIAMOND, 2));
-        CompanionDeathSpots.onPlayerPickup(new ItemEntityPickupEvent.Post(player, item, taken));
-        var manifest = CompanionDeathSpots.get(h.getLevel().getServer()).manifestOf(c.getOwnerId(), spotId);
-        h.assertTrue(manifest.size() == 1 && manifest.get(0).count() == 2,
-                "A part taken without the owner's mark left a stale count: " + manifest);
-        h.succeed();
+        yard(h, c, 8);
+        c.setNoAi(true); // he does not follow the player off; told to stay, he would not speak of his things at all
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        Vec3 home = c.position().add(-4, 0, 0);
+        owner.teleportTo(home.x + 4 - away, home.y, home.z);
+        var dear = stack(h, c.blockPosition(), new ItemStack(Items.DIAMOND, 4));
+        var store = CompanionDeathSpots.get(h.getLevel().getServer());
+        UUID far = UUID.randomUUID();
+        store.died(c.getOwnerId(), far, Level.NETHER, new BlockPos(6000, 64, 6000), 40, 0, CompanionDeathSpots.manifestOf(List.of(dear)));
+        String line = "Мои вещи остались в Незере, пойдём — заберу.";
+        int[] heard = {0, 0}; // in earshot, out of it
+        int[] serial = {c.autonomyLineSerial()};
+        Runnable listen = () -> {
+            if (c.autonomyLineSerial() == serial[0]) return;
+            serial[0] = c.autonomyLineSerial();
+            if (c.autonomyLine().equals(line)) heard[c.distanceTo(owner) <= 32 ? 0 : 1]++;
+        };
+        h.onEachTick(() -> { c.deathTrip.begin(); listen.run(); });
+        h.startSequence()
+                .thenExecuteAfter(225, () -> {
+                    owner.teleportTo(home.x, home.y, home.z);
+                })
+                .thenExecuteAfter(50, () -> {
+                    h.assertTrue(heard[0] == 1 && heard[1] == 0, "Lines in earshot " + heard[0] + ", out of it " + heard[1]);
+                    h.assertTrue(store.told(far), "The place is not marked as told of");
+                    store.taken(c.getOwnerId(), far);
+                    h.assertTrue(!store.told(far), "The mark outlived the place");
+                    c.discard();
+                    dear.discard();
+                })
+                .thenSucceed();
     }
 
-    /** A place saved without its own id gets one, so a walk can charge it and forget it by that id. */
-    @GameTest(template = "empty")
-    public static void aPlaceSavedWithoutAnIdGetsOne(GameTestHelper h) {
-        UUID owner = UUID.randomUUID();
-        CompoundTag one = new CompoundTag();
-        one.putString("dimension", "minecraft:overworld");
-        one.putInt("x", 1);
-        one.putInt("y", 2);
-        one.putInt("z", 3);
-        one.putDouble("worth", 40);
-        one.putLong("tick", 0);
-        one.putInt("attempts", 1);
-        one.putInt("deaths", 0);
-        one.put("manifest", new ListTag());
-        ListTag list = new ListTag();
-        list.add(one);
-        CompoundTag owners = new CompoundTag();
-        owners.put(owner.toString(), list);
-        CompoundTag tag = new CompoundTag();
-        tag.put("owners", owners);
-        CompanionDeathSpots data = CompanionDeathSpots.load(tag, h.getLevel().registryAccess());
-        var spots = data.all(owner);
-        h.assertTrue(spots.size() == 1 && spots.get(0).id() != null, "A place saved without an id has none: " + spots);
-        data.attempted(owner, spots.get(0).id());
-        data.taken(owner, spots.get(0).id());
-        h.assertTrue(data.all(owner).isEmpty(), "A place saved without an id could not be forgotten by its id");
-        h.succeed();
+    private static void order(GameTestHelper h, ServerPlayer player, String action, String item) {
+        var result = CompanionEvents.executeAction(player, action, item, 1);
+        h.assertTrue(result.success(), "The order was refused: " + action + ", " + result.message());
     }
 
-    // ---- the settings list: the number he says, and forgetting a place ----
-
-    /** The number he says is the place's position in the settings list: the dearest first, and the list follows a taken place. */
-    @GameTest(template = "empty")
-    public static void theNumberHeSaysIsThePlacePositionInTheList(GameTestHelper h) {
+    private static void keepsHisPost(GameTestHelper h, boolean onTheWay, int ticks, Consumer<ServerPlayer> orders) {
         CompanionEntity c = spawn(h);
         var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         settle(c);
-        yard(h, c, 12);
-        BlockPos dearest = c.blockPosition().offset(6, 0, 0);
-        var first = stack(h, dearest, new ItemStack(Items.DIAMOND, 4));
-        UUID firstId = place(h, c, dearest, 60, first);
-        BlockPos middle = c.blockPosition().offset(-4, 0, 0);
-        var second = stack(h, middle, new ItemStack(Items.GOLDEN_APPLE, 2));
-        UUID secondId = place(h, c, middle, 40, second);
-        BlockPos last = c.blockPosition().offset(0, 0, 6);
-        var third = stack(h, last, new ItemStack(Items.IRON_INGOT, 8));
-        UUID thirdId = place(h, c, last, 20, third);
-        var store = CompanionDeathSpots.get(h.getLevel().getServer());
-        var list = CompanionDeathBoard.places(owner);
-        h.assertTrue(list.size() == 3, "The list does not hold every place: " + list);
-        h.assertTrue(list.get(0).number() == 1 && list.get(0).id().equals(firstId), "The dearest is not number one: " + list);
-        h.assertTrue(list.get(1).number() == 2 && list.get(1).id().equals(secondId), "The second place is not number two: " + list);
-        h.assertTrue(list.get(2).number() == 3 && list.get(2).id().equals(thirdId), "The last place is not number three: " + list);
-        h.assertTrue(list.get(0).world().equals("world") && list.get(0).x() == dearest.getX() && list.get(0).z() == dearest.getZ(),
-                "The list names another world or point: " + list.get(0));
-        h.assertTrue(setOut(h, c), "He did not set out");
-        h.assertTrue(c.deathTrip.lastLine().equals("Иду за вещами №1."), "He did not say the place's number: " + c.deathTrip.lastLine());
-        h.assertTrue(c.deathTrip.spotId().equals(firstId), "He set out for another place: " + c.deathTrip.spotId());
-        // The companion sets out again at once for the next place, so the walk is followed only until this one is gone.
-        for (int tick = 0; tick < 600 && store.byId(c.getOwnerId(), firstId) != null; tick++) c.tick();
-        h.assertTrue(first.isRemoved() || first.getItem().isEmpty(), "The dearest stack was not taken");
-        // A place that is taken leaves the list, and the places after it move up a number.
-        var after = CompanionDeathBoard.places(owner);
-        h.assertTrue(after.size() == 2 && after.get(0).id().equals(secondId) && after.get(0).number() == 1,
-                "The taken place stayed in the list or the numbers did not follow: " + after);
-        h.succeed();
-    }
-
-    /** A place he has given up leaves the list, and the next place is spoken of by the number it has there now. */
-    @GameTest(template = "empty")
-    public static void theNumberIsTheListsWhenTheDearestIsGivenUp(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
-        settle(c);
-        yard(h, c, 12);
-        BlockPos dearest = c.blockPosition().offset(6, 0, 0);
-        var first = stack(h, dearest, new ItemStack(Items.DIAMOND, 4));
-        UUID firstId = place(h, c, dearest, 60, first);
-        BlockPos second = c.blockPosition().offset(-5, 0, 0);
-        var secondStack = stack(h, second, new ItemStack(Items.GOLDEN_APPLE, 2));
-        UUID secondId = place(h, c, second, 40, secondStack);
-        var store = CompanionDeathSpots.get(h.getLevel().getServer());
-        h.assertTrue(CompanionDeathBoard.places(owner).get(1).number() == 2, "The second place was not number two to begin with");
-        for (int i = 0; i < 5; i++) store.attempted(c.getOwnerId(), firstId);
-        h.assertTrue(c.deathTrip.begin(), "He did not set out for the second place");
-        // The given-up place left the list, so the place he set out for is number one there: he must say that number,
-        // not the one it had before the drop.
-        var after = CompanionDeathBoard.places(owner);
-        h.assertTrue(after.size() == 1 && after.get(0).id().equals(secondId) && after.get(0).number() == 1,
-                "The list did not follow the given-up place: " + after);
-        h.assertTrue(c.deathTrip.lastLine().equals("Иду за вещами №1."),
-                "The number is not the place's in the list: " + c.deathTrip.lastLine());
-        h.assertTrue(c.deathTrip.spotId().equals(secondId), "He set out for another place: " + c.deathTrip.spotId());
-        h.succeed();
-    }
-
-    /** The delete button's command forgets exactly the place it names: a neighbour stays, and the list follows. */
-    @GameTest(template = "empty")
-    public static void theDeleteCommandForgetsExactlyOnePlace(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
-        settle(c);
-        yard(h, c, 12);
-        BlockPos dearest = c.blockPosition().offset(6, 0, 0);
-        var first = stack(h, dearest, new ItemStack(Items.DIAMOND, 4));
-        UUID firstId = place(h, c, dearest, 60, first);
-        BlockPos second = c.blockPosition().offset(-5, 0, 0);
-        var secondStack = stack(h, second, new ItemStack(Items.GOLDEN_APPLE, 2));
-        UUID secondId = place(h, c, second, 40, secondStack);
-        var store = CompanionDeathSpots.get(h.getLevel().getServer());
-        var shown = CompanionDeathBoard.places(owner);
-        h.assertTrue(shown.size() == 2 && shown.get(1).id().equals(secondId), "The list does not show both places: " + shown);
-        // The button sends the id of the row it stands on: number two, the golden apples.
-        h.assertTrue(CompanionDeathBoard.forget(owner, shown.get(1).id()), "The delete was refused");
-        h.assertTrue(store.byId(owner.getUUID(), secondId) == null, "The place the button named is still remembered");
-        h.assertTrue(store.byId(owner.getUUID(), firstId) != null, "A neighbour place was forgotten with it");
-        var after = CompanionDeathBoard.places(owner);
-        h.assertTrue(after.size() == 1 && after.get(0).id().equals(firstId) && after.get(0).number() == 1,
-                "The list did not follow the delete: " + after);
-        // A second press on the same row changes nothing.
-        h.assertTrue(!CompanionDeathBoard.forget(owner, secondId), "An unknown place was reported forgotten");
-        h.assertTrue(CompanionDeathBoard.places(owner).size() == 1, "A second press took another place");
-        h.succeed();
-    }
-
-    /**
-     * A stack put down in a chunk this test itself brought into being is in the world the game hands out, at once. The
-     * arena of a fresh run lies on chunks the run promotes itself; a stack in one of them was, until the server's queued
-     * chunk work had run, in a section nobody hands out — found by no look, ticked by nothing — so the walk called it
-     * gone and never set out.
-     */
-    @GameTest(template = "empty")
-    public static void aStackInAChunkTheTestBroughtIntoBeingIsInTheWorld(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        BlockPos feet = yard(h, c, 4);
-        // A chunk the yard does not cover: the test's own edit brings it into being, as a fresh arena's ground does.
-        BlockPos fresh = feet.offset(64, 0, 0);
-        var groundWas = h.getLevel().getBlockState(fresh.below());
-        var airWas = h.getLevel().getBlockState(fresh);
-        put(h, fresh.below(), Blocks.STONE);
-        put(h, fresh, Blocks.AIR);
-        var item = stack(h, fresh, new ItemStack(Items.DIAMOND, 2));
-        boolean handedOut = h.getLevel().getEntity(item.getUUID()) == item;
-        boolean scanned = h.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(fresh).inflate(1)).contains(item);
-        // The place is 64 blocks off, in the arena of another test: nothing of this test's stays there.
-        item.discard();
-        put(h, fresh.below(), groundWas);
-        put(h, fresh, airWas);
-        h.assertTrue(handedOut,
-                "The stack is not in the world the game hands out: it lies in a chunk whose entities nobody has taken yet");
-        h.assertTrue(scanned,
-                "The scan of the world does not see the stack");
-        h.succeed();
+        BlockPos place = yard(h, c, 12).offset(10, 0, 0);
+        owner.teleportTo(c.getX() - 4, c.getY(), c.getZ() - 4); // on the ground, where he can be come to
+        place(h, c, place, 20, stack(h, place, new ItemStack(Items.DIAMOND, 2)));
+        c.setItem(0, new ItemStack(Items.IRON_SWORD));
+        if (onTheWay) h.assertTrue(setOut(h, c), "He did not set out");
+        orders.accept(owner);
+        boolean[] released = {false};
+        // The game's own ticks: he looks for a walk once a second of his own clock, and the wait after an order goes by the game's.
+        h.onEachTick(() -> h.assertTrue(released[0] || !c.deathTrip.active(), "He left his post for his things: " + c.deathTrip.lastLine()));
+        h.runAfterDelay(ticks, () -> {
+            h.assertTrue(!c.isFollowing() && !c.isWorking(), "He is not at his post");
+            released[0] = CompanionEvents.executeAction(owner, "follow", "", 1).success();
+        });
+        h.succeedWhen(() -> h.assertTrue(released[0] && c.deathTrip.lastLine().equals("Забрал свои вещи."),
+                "Let go, he did not fetch his things: " + c.deathTrip.lastLine()));
     }
 }
