@@ -251,11 +251,14 @@ public final class CompanionPillarPlan {
                 return new CompanionPillar.Column(candidate.feet(), null, candidate.steps(), candidate.score());
             }
             int busy = pillar.owner.work.route.busyAnswers();
+            int notSearched = pillar.owner.work.route.notSearchedAnswers();
             Path path = pillar.owner.work.route.toCells(Set.of(candidate.feet()));
             if (path == null) {
-                // A foot the route could not answer for this tick (the cells went elsewhere, no search came about) is no foot
-                // refused: it is asked again next tick, as the column's own planning does (tickToward).
-                if (pillar.owner.work.route.busyAnswers() != busy) { pillar.footUnknown = true; return null; }
+                // A foot the route could not answer for this tick (the cells went elsewhere, no search came about — he is in a
+                // jump, in a one-cell chimney) is no foot refused: it is asked again next tick, as the column's own planning does.
+                if (pillar.owner.work.route.busyAnswers() != busy || pillar.owner.work.route.notSearchedAnswers() != notSearched) {
+                    pillar.footUnknown = true; return null;
+                }
                 CompanionPillarPlan.sayFoot(pillar, targetPos, candidate.feet(), "к опоре не пройти");
                 pillar.feetAsked++;
                 continue;
