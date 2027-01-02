@@ -41,18 +41,24 @@ public final class CompanionWayRadiusTests {
         h.setBlock(new BlockPos(HOME + 48, FEET + 25, HOME), Blocks.PUMPKIN);
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         c.setItem(1, new ItemStack(Items.DIRT, 64));
-        var seen = dev.aicompanion.entity.CompanionObtainLook.of(c, "minecraft:pumpkin");
-        h.assertTrue(seen.some(), "A pumpkin 48 across and 25 up is not in the box: " + seen);
-        String line = chosen(c, "minecraft:pumpkin");
-        h.assertTrue(line != null, "No way_search line naming the chosen pumpkin: " + journal(c, "way_search"));
-        h.assertTrue(line.contains("\"radius\":64") && line.contains("\"depth\":64"), "The box is not sixty-four: " + line);
-        h.assertTrue(line.contains("коробка 64 вбок, 64 вверх и 64 вниз"), "The line does not say the box in words: " + line);
-        // The way up: a column of the steps it asks, within the thirty-two the reach allows.
-        h.assertTrue(line.contains("\"shape\":\"column\""), "A pumpkin 25 up is no column: " + line);
-        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]");
+        var future = new java.util.concurrent.atomic.AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>>();
+        h.onEachTick(() -> {
+            if (future.get() != null) return;
+            var seen = dev.aicompanion.entity.CompanionObtainLook.of(c, "minecraft:pumpkin");
+            if (seen.pending()) return;
+            h.assertTrue(seen.some(), "A pumpkin 48 across and 25 up is not in the box: " + seen);
+            String line = chosen(c, "minecraft:pumpkin");
+            h.assertTrue(line != null, "No way_search line naming the chosen pumpkin: " + journal(c, "way_search"));
+            h.assertTrue(line.contains("\"radius\":64") && line.contains("\"depth\":64"), "The box is not sixty-four: " + line);
+            h.assertTrue(line.contains("коробка 64 вбок, 64 вверх и 64 вниз"), "The line does not say the box in words: " + line);
+            // The way up: a column of the steps it asks, within the thirty-two the reach allows.
+            h.assertTrue(line.contains("\"shape\":\"column\""), "A pumpkin 25 up is no column: " + line);
+            future.set(run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]"));
+        });
         h.succeedWhen(() -> {
-            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
-            h.assertTrue(count(c, Items.PUMPKIN) >= 1, "The pumpkin 25 up is not in the bag: " + future.join().report());
+            var answer = future.get();
+            h.assertTrue(answer != null && answer.isDone() && !answer.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.PUMPKIN) >= 1, "The pumpkin 25 up is not in the bag: " + answer.join().report());
             h.assertBlockPresent(Blocks.AIR, new BlockPos(HOME + 48, FEET + 25, HOME));
         });
     }
@@ -151,18 +157,24 @@ public final class CompanionWayRadiusTests {
         c.setItem(1, new ItemStack(Items.DIRT, 16));
         BlockPos target = new BlockPos(HOME - 50 + 70, FEET, HOME);
         h.setBlock(target, Blocks.PUMPKIN);
-        var seen = dev.aicompanion.entity.CompanionObtainLook.of(c, "minecraft:pumpkin");
-        h.assertTrue(seen.some(), "A pumpkin 70 across is not in a hundred box: " + seen);
-        String line = chosen(c, "minecraft:pumpkin");
-        h.assertTrue(line != null, "No way_search line naming the chosen pumpkin: " + journal(c, "way_search"));
-        h.assertTrue(line.contains("\"radius\":100") && line.contains("\"depth\":100"), "The box is not a hundred: " + line);
-        h.assertTrue(line.contains("коробка 100 вбок, 100 вверх и 100 вниз"), "The line does not say the box in words: " + line);
-        h.assertTrue(line.contains("70.0 вбок"), "The line does not say how far across the pumpkin is: " + line);
-        h.assertTrue(line.contains("\"shape\":\"walk\""), "The pumpkin 70 across is seen but no way reaches it: " + line);
-        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]");
+        var future = new java.util.concurrent.atomic.AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>>();
+        h.onEachTick(() -> {
+            if (future.get() != null) return;
+            var seen = dev.aicompanion.entity.CompanionObtainLook.of(c, "minecraft:pumpkin");
+            if (seen.pending()) return;
+            h.assertTrue(seen.some(), "A pumpkin 70 across is not in a hundred box: " + seen);
+            String line = chosen(c, "minecraft:pumpkin");
+            h.assertTrue(line != null, "No way_search line naming the chosen pumpkin: " + journal(c, "way_search"));
+            h.assertTrue(line.contains("\"radius\":100") && line.contains("\"depth\":100"), "The box is not a hundred: " + line);
+            h.assertTrue(line.contains("коробка 100 вбок, 100 вверх и 100 вниз"), "The line does not say the box in words: " + line);
+            h.assertTrue(line.contains("70.0 вбок"), "The line does not say how far across the pumpkin is: " + line);
+            h.assertTrue(line.contains("\"shape\":\"walk\""), "The pumpkin 70 across is seen but no way reaches it: " + line);
+            future.set(run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]"));
+        });
         h.succeedWhen(() -> {
-            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
-            h.assertTrue(count(c, Items.PUMPKIN) >= 1, "The pumpkin 70 across is not in the bag: " + future.join().report());
+            var answer = future.get();
+            h.assertTrue(answer != null && answer.isDone() && !answer.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.PUMPKIN) >= 1, "The pumpkin 70 across is not in the bag: " + answer.join().report());
             h.assertBlockPresent(Blocks.AIR, target);
         });
     }
@@ -176,14 +188,15 @@ public final class CompanionWayRadiusTests {
         c.setItem(1, new ItemStack(Items.DIRT, 16));
         BlockPos target = new BlockPos(HOME - 60 + 100, FEET, HOME);
         h.setBlock(target, Blocks.PUMPKIN);
-        var seen = dev.aicompanion.entity.CompanionObtainLook.of(c, "minecraft:pumpkin");
-        h.assertTrue(seen.some(), "A pumpkin exactly 100 across is not in a hundred box: " + seen);
-        String line = chosen(c, "minecraft:pumpkin");
-        h.assertTrue(line != null, "No way_search line naming the chosen pumpkin: " + journal(c, "way_search"));
-        h.assertTrue(line.contains("\"radius\":100") && line.contains("\"depth\":100") && line.contains("\"candidates\":1"),
-                "The box is not a hundred or the pumpkin is not the one seen: " + line);
-        h.assertTrue(line.contains("100.0 вбок"), "The chosen pumpkin is not measured at 100.0 across: " + line);
-        h.succeed();
+        h.succeedWhen(() -> {
+            var seen = dev.aicompanion.entity.CompanionObtainLook.of(c, "minecraft:pumpkin");
+            h.assertTrue(!seen.pending() && seen.some(), "A pumpkin exactly 100 across is not in a hundred box: " + seen);
+            String line = chosen(c, "minecraft:pumpkin");
+            h.assertTrue(line != null, "No way_search line naming the chosen pumpkin: " + journal(c, "way_search"));
+            h.assertTrue(line.contains("\"radius\":100") && line.contains("\"depth\":100") && line.contains("\"candidates\":1"),
+                    "The box is not a hundred or the pumpkin is not the one seen: " + line);
+            h.assertTrue(line.contains("100.0 вбок"), "The chosen pumpkin is not measured at 100.0 across: " + line);
+        });
     }
 
     /** One block past the hundred box: the line says the pumpkin exists just outside it, not that nothing is there. */
@@ -253,8 +266,12 @@ public final class CompanionWayRadiusTests {
     private static CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity c, String json) {
         var reply = dev.aicompanion.client.CompanionPlanRequirements.apply("добудь",
                 new dev.aicompanion.client.CompanionReply("", dev.aicompanion.client.CompanionPlanCodec.parsePlan(com.google.gson.JsonParser.parseString(json))));
-        return CompanionPlanRunner.run(reply.actions(),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-way-radius", () -> false));
+        var result = new CompletableFuture<CompanionPlanRunner.Outcome>();
+        // Let the companion stand on the ground for a tick before the order expands: a route search asked from mid-air is «still searching».
+        h.runAfterDelay(2, () -> CompanionPlanRunner.run(reply.actions(),
+                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-way-radius", () -> false))
+                .whenComplete((outcome, error) -> { if (error != null) result.completeExceptionally(error); else result.complete(outcome); }));
+        return result;
     }
 
     private static CompanionEntity spawn(GameTestHelper h) {
@@ -290,7 +307,8 @@ public final class CompanionWayRadiusTests {
     }
 
     private static String chosen(CompanionEntity c, String item) {
-        return journal(c, "way_search").stream().filter(entry -> entry.contains("\"item\":\"" + item + "\"") && entry.contains("\"chosen\":\"")).findFirst().orElse(null);
+        return journal(c, "way_search").stream().filter(entry -> entry.contains("\"item\":\"" + item + "\"")
+                && entry.contains("\"chosen\":\"") && !entry.contains("\"chosen\":\"\"")).findFirst().orElse(null);
     }
 
     private static List<String> journal(CompanionEntity c, String event) {

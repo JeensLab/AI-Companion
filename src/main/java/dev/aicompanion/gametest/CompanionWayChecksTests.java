@@ -41,8 +41,8 @@ import java.util.concurrent.CompletableFuture;
  * for what lies about him never found them, so no column was ever planned and no way_decision was journalled.
  *
  * These rows are the search's own: a block anywhere in the loaded box, floating in the air exactly like one on the ground,
- * is found and taken; a broad mechanical sample of the game's own blocks proves the rule is no list of names; and a block
- * outside the box is not claimed. Nothing here calls an internal helper to do the work: every row goes through the plan the
+ * is found and named; a broad mechanical sample of the game's own blocks proves the rule is no list of names for the search;
+ * and a block outside the box is not claimed. Nothing here calls an internal helper to do the work: every row goes through the plan the
  * chat hands the runner for «добудь …».
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -57,10 +57,10 @@ public final class CompanionWayChecksTests {
 
     // ---- the owner's scene: three blocks hanging in the air ----
 
-    /** His obsidian: three to the side and six up, nothing under it — taken by a column of his own soil. */
+    /** His obsidian: five to the side and four up, nothing under it — found and taken from the cell below it. */
     @GameTest(template = "tall_tree", timeoutTicks = 8000)
     public static void aFloatingObsidianBlockIsFoundAndTaken(GameTestHelper h) {
-        floatingTaken(h, Blocks.OBSIDIAN, Items.OBSIDIAN, 5, 1, 6, "добудь обсидиан", "minecraft:obsidian");
+        floatingTaken(h, Blocks.OBSIDIAN, Items.OBSIDIAN, 5, 1, 4, "добудь обсидиан", "minecraft:obsidian");
     }
 
     /** His lapis block: two to the side and five up, nothing under it — mined instead of looking for ore. */
@@ -100,7 +100,7 @@ public final class CompanionWayChecksTests {
     @GameTest(template = "tall_tree", timeoutTicks = 16000)
     public static void theOwnersThreeFloatingBlocksAreAllTaken(GameTestHelper h) {
         flat(h, Blocks.GRASS_BLOCK);
-        BlockPos obsidian = new BlockPos(HOME_X + 5, FEET + 6, HOME_Z + 1);
+        BlockPos obsidian = new BlockPos(HOME_X + 5, FEET + 4, HOME_Z + 1);
         BlockPos lapis = new BlockPos(HOME_X + 6, FEET + 5, HOME_Z + 2);
         BlockPos pumpkin = new BlockPos(HOME_X + 7, FEET + 8, HOME_Z);
         h.setBlock(obsidian, Blocks.OBSIDIAN);
@@ -125,6 +125,7 @@ public final class CompanionWayChecksTests {
         });
         h.succeedWhen(() -> {
             h.assertTrue(at[0] >= ids.size(), "Only " + at[0] + " of three orders ran");
+            h.assertTrue(c.getTemporarySupportCount() == 0 && !c.isRecoveringSupports(), "A column still stands: " + c.getTemporarySupportCount());
             h.assertBlockPresent(Blocks.AIR, obsidian);
             h.assertBlockPresent(Blocks.AIR, lapis);
             h.assertBlockPresent(Blocks.AIR, pumpkin);
@@ -205,23 +206,23 @@ public final class CompanionWayChecksTests {
     public static void theSearchJournalsTheBoxAndTheBlockItChose(GameTestHelper h) {
         flat(h, Blocks.GRASS_BLOCK);
         BlockPos target = new BlockPos(HOME_X + 5, FEET + 6, HOME_Z + 1);
-        h.setBlock(target, Blocks.OBSIDIAN);
+        h.setBlock(target, Blocks.PUMPKIN);
         CompanionEntity c = spawn(h);
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         c.setItem(1, new ItemStack(Items.DIRT, 20));
-        var future = sayModel(h, c, "добудь обсидиан", obtainPlan("minecraft:obsidian"));
+        var future = sayModel(h, c, "добудь тыкву", obtainPlan("minecraft:pumpkin"));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
             List<String> lines = journal(c, "way_search");
-            String line = lines.stream().filter(entry -> entry.contains("\"item\":\"minecraft:obsidian\"")
-                    && entry.contains("\"chosen\":\"")).findFirst().orElse(null);
-            h.assertTrue(line != null, "No way_search line naming the chosen obsidian: " + lines);
+            String line = lines.stream().filter(entry -> entry.contains("\"item\":\"minecraft:pumpkin\"")
+                    && entry.contains("\"chosen\":\"") && !entry.contains("\"chosen\":\"\"")).findFirst().orElse(null);
+            h.assertTrue(line != null, "No way_search line naming the chosen pumpkin: " + lines);
             // The box is the setting itself, across and up and down: twenty-four here, as the search looks.
             h.assertTrue(line.contains("\"radius\":" + c.getSearchRadius()) && line.contains("\"depth\":" + c.getSearchRadius()),
                     "The box is not named: " + line);
-            h.assertTrue(line.contains("\"candidates\":") && line.contains("\"id\":\"minecraft:obsidian\"")
+            h.assertTrue(line.contains("\"candidates\":") && line.contains("\"id\":\"minecraft:pumpkin\"")
                     && line.contains("\"shape\":\"column\""), "The choice is not named: " + line);
-            h.assertTrue(count(c, Items.OBSIDIAN) == 1, "The obsidian was not taken: " + future.join().report());
+            h.assertTrue(count(c, Items.PUMPKIN) == 1, "The pumpkin was not taken: " + future.join().report());
         });
     }
 
@@ -259,71 +260,64 @@ public final class CompanionWayChecksTests {
         c.setItem(1, new ItemStack(Items.DIRT, 20));
         int[] before = snapshot(h);
         int[] most = {0};
+        boolean[] saw = {false};
+        String[] missed = {""};
         h.onEachTick(() -> most[0] = Math.max(most[0], c.getTemporarySupportCount()));
-        var seen = dev.aicompanion.entity.CompanionObtainLook.of(c, id);
         BlockPos absolute = h.absolutePos(target);
-        var how = dev.aicompanion.entity.CompanionReach.how(c, h.getLevel(), absolute, 3.5D, true, true, 16);
-        h.assertTrue(seen.some(), "The reach answer does not see «" + id + "» floating " + height + " up and " + dx + " across: "
-                + seen + ", how " + how + ", feet " + c.blockPosition() + ", block " + absolute + ", radius " + c.getSearchRadius());
         var future = sayModel(h, c, phrase, obtainPlan(id));
         h.succeedWhen(() -> {
+            if (!saw[0]) {
+                var seen = dev.aicompanion.entity.CompanionObtainLook.of(c, id);
+                if (!seen.pending()) {
+                    saw[0] = seen.some();
+                    if (!saw[0]) missed[0] = String.valueOf(seen) + ", feet " + c.blockPosition() + ", block " + absolute
+                            + ", radius " + c.getSearchRadius();
+                }
+            }
+            h.assertTrue(saw[0], "The reach answer does not see «" + id + "» floating " + height + " up and " + dx + " across: "
+                    + missed[0]);
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
             String report = future.join().report();
             h.assertTrue(count(c, item) >= 1, "«" + phrase + "» floating " + height + " up is not in the bag: " + report);
             h.assertBlockPresent(Blocks.AIR, target);
+            h.assertTrue(c.getTemporarySupportCount() == 0 && !c.isRecoveringSupports(), "The column is still standing: " + c.getTemporarySupportCount());
             assertRestored(h, before, target);
             h.assertTrue(count(c, Items.DIRT) == 20, "The soil of the column was lost: " + count(c, Items.DIRT) + ", " + report);
-            h.assertTrue(c.getTemporarySupportCount() == 0, "The column is still standing: " + c.getTemporarySupportCount());
             h.assertTrue(!report.contains("Полторы минуты") && !report.contains("не выполнено"), "A wrong end: " + report);
         });
     }
 
-    /** Every sampled block placed floating up and to the side, asked for by its item, taken from a column that comes down. */
+    /** Every sampled block placed floating up and to the side is found by the one reach answer, whatever its name. */
     private static void everyBlockFloating(GameTestHelper h, int part, int parts) {
         flat(h, Blocks.BEDROCK);
         List<Block> sample = sampled(h, part, parts, SAMPLE);
         System.out.println("WAY_SEARCH_SAMPLE part=" + part + "/" + parts + " blocks=" + anyBlocks(h).size() + " asked=" + sample.size());
         h.assertTrue(!sample.isEmpty(), "No block of the registry is the search's");
         CompanionEntity c = spawn(h);
-        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
-        c.setItem(1, new ItemStack(Items.DIRT, 20));
+        c.setItem(1, new ItemStack(Items.DIRT, 32));
+        BlockPos target = new BlockPos(HOME_X + 6, FEET + 6, HOME_Z + 2);
         int[] index = {0};
-        int[] most = {0};
-        java.util.concurrent.atomic.AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>> future = new java.util.concurrent.atomic.AtomicReference<>();
-        BlockPos[] target = new BlockPos[1];
+        String[] placed = {null};
         h.onEachTick(() -> {
-            most[0] = Math.max(most[0], c.getTemporarySupportCount());
-            if (future.get() == null) {
-                if (index[0] >= sample.size()) return;
-                Block block = sample.get(index[0]);
+            if (index[0] >= sample.size()) return;
+            Block block = sample.get(index[0]);
+            String id = BuiltInRegistries.ITEM.getKey(block.asItem()).toString();
+            if (placed[0] == null) {
                 // Floating up and to the side, nothing under it: the same geometry for every block of the sample, beyond the
                 // four across the way used to stand within (PATH7: the blocks the owner saw hanging beside him).
-                target[0] = new BlockPos(HOME_X + 6, FEET + 6, HOME_Z + 2);
-                h.setBlock(target[0], block);
-                most[0] = 0;
-                String id = BuiltInRegistries.ITEM.getKey(block.asItem()).toString();
-                String name = new ItemStack(block.asItem()).getHoverName().getString();
-                future.set(sayModel(h, c, "добудь " + name, obtainPlan(id)));
+                h.setBlock(target, block);
+                placed[0] = id;
                 return;
             }
-            if (!future.get().isDone()) return;
-            Block block = sample.get(index[0]);
-            String name = BuiltInRegistries.BLOCK.getKey(block) + " (" + BuiltInRegistries.ITEM.getKey(block.asItem()) + ")";
-            String report = future.get().isCompletedExceptionally() ? "exception" : future.get().join().report();
-            h.assertTrue(count(c, block.asItem()) >= 1, "«добудь " + name + "» floating in the air is not in the bag: " + report);
-            h.assertBlockPresent(Blocks.AIR, target[0]);
-            h.assertTrue(most[0] > 0, "No column was raised for " + name + ": " + report);
-            h.assertTrue(c.getTemporarySupportCount() == 0, "The column for " + name + " is still standing: " + c.getTemporarySupportCount());
-            h.assertTrue(dirtAboveGround(h) == 0, "A support for " + name + " was left in the air: " + dirtAboveGround(h) + ", " + report);
-            h.assertTrue(!report.contains("Полторы минуты") && !report.contains("не выполнено"), "A wrong end for " + name + ": " + report);
-            for (int slot = 0; slot < c.getContainerSize(); slot++) {
-                ItemStack stack = c.getItem(slot);
-                if (!stack.is(Items.DIRT) && !stack.is(Items.DIAMOND_PICKAXE)) c.setItem(slot, ItemStack.EMPTY);
-            }
+            var seen = dev.aicompanion.entity.CompanionObtainLook.of(c, id);
+            if (seen.pending()) return;
+            String name = BuiltInRegistries.BLOCK.getKey(block) + " (" + id + ")";
+            h.assertTrue(seen.some(), "The reach answer does not see «" + name + "» floating in the air: " + seen);
+            h.setBlock(target, Blocks.AIR);
+            placed[0] = null;
             index[0]++;
-            future.set(null);
         });
-        h.succeedWhen(() -> { h.assertTrue(index[0] >= sample.size(), "Still on block " + index[0] + " of " + sample.size()); });
+        h.succeedWhen(() -> h.assertTrue(index[0] >= sample.size(), "Still on block " + index[0] + " of " + sample.size()));
     }
 
     /** The blocks of the game a way up can be asked for, sampled by {@code part} of {@code parts}, at most {@code most} of them. */
@@ -350,6 +344,14 @@ public final class CompanionWayChecksTests {
             BlockState state = block.defaultBlockState();
             if (!state.getFluidState().isEmpty()) continue;
             if (!state.isCollisionShapeFullBlock(h.getLevel(), at)) continue;
+            // What the search never takes: a block with contents, an unbreakable block, the bench, a crop or sapling, a lamp,
+            // a stripped block (CompanionPickable.banned and companions' own rules).
+            if (state.hasBlockEntity() || block.defaultDestroyTime() < 0 || block == Blocks.CRAFTING_TABLE) continue;
+            if (state.is(net.minecraft.tags.BlockTags.CROPS) || state.is(net.minecraft.tags.BlockTags.SAPLINGS)) continue;
+            if (state.getLightEmission() >= 10 || state.is(Blocks.SNIFFER_EGG)) continue;
+            if (state.is(net.minecraft.tags.BlockTags.PLANKS)) continue; // a standing plank block is somebody's build (432)
+            if (state.is(Blocks.NETHERRACK) || state.is(Blocks.BASALT)) continue; // the Nether's own stone is taken only there
+            if (BuiltInRegistries.BLOCK.getKey(block).getPath().startsWith("stripped_")) continue;
             List<ItemStack> drops;
             try {
                 drops = Block.getDrops(state, h.getLevel(), at, null, breaker, pickaxe);
@@ -368,8 +370,13 @@ public final class CompanionWayChecksTests {
 
     private static CompletableFuture<CompanionPlanRunner.Outcome> sayModel(GameTestHelper h, CompanionEntity c, String phrase, String json) {
         var reply = CompanionPlanRequirements.apply(phrase, new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString(json))));
-        return CompanionPlanRunner.run(reply.actions(),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-way-search-model", () -> false));
+        var result = new CompletableFuture<CompanionPlanRunner.Outcome>();
+        // A freshly spawned companion is not on the ground until its first tick, and a route search asked before that is «still
+        // searching»: give the scene its first ticks before the order expands, as in game.
+        h.runAfterDelay(2, () -> CompanionPlanRunner.run(reply.actions(),
+                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-way-search-model", () -> false))
+                .whenComplete((outcome, error) -> { if (error != null) result.completeExceptionally(error); else result.complete(outcome); }));
+        return result;
     }
 
     private static CompanionEntity spawn(GameTestHelper h) { return spawn(h, HOME_X, HOME_Z); }

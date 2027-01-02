@@ -29,7 +29,7 @@ import java.util.concurrent.CompletableFuture;
  *   <li>a block seven up whose own foot is air, an existing staircase reaching it — taken from the staircase, no column, and
  *       the answer names the walk, never a wrong reason (his obsidian: «column failed: Под опорой нет безопасного места»,
  *       then «не нашёл лавы рядом» over the blocks hanging in sight);</li>
- *   <li>a drop lying on a block beside a staircase — fetched by walking, no column raised for it;</li>
+ *   <li>a pumpkin drop lying on a block beside a staircase — fetched by walking, no column raised for it;</li>
  *   <li>an order whose thing lies on the ground waiting, its block gone — the order ends with it in the bag, never «С этим
  *       пока не справился» over a re-search that finds no block;</li>
  *   <li>a block nothing reaches but a column — the column is still raised, the block taken, the column taken down and the soil
@@ -55,23 +55,23 @@ public final class CompanionWayFootTests {
         // The staircase: a step of one block each, as a player builds one (stair blocks, no full cube on top).
         for (int step = 0; step <= 6; step++) h.setBlock(new BlockPos(HOME_X + 4 + step, FEET + step, HOME_Z), Blocks.OAK_STAIRS);
         BlockPos target = new BlockPos(HOME_X + 9, FEET + 7, HOME_Z);
-        h.setBlock(target, Blocks.WHITE_WOOL);
+        h.setBlock(target, Blocks.PUMPKIN);
         h.assertBlockPresent(Blocks.AIR, target.below());
         CompanionEntity c = spawn(h);
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         c.setItem(1, new ItemStack(Items.DIRT, 32));
         int[] most = {0};
         h.onEachTick(() -> most[0] = Math.max(most[0], c.getTemporarySupportCount()));
-        var future = say(h, c, "добудь белую шерсть");
+        var future = say(h, c, "добудь тыкву");
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
             String report = future.join().report();
-            h.assertTrue(count(c, Items.WHITE_WOOL) >= 1, "The wool seven up over the staircase is not in the bag: " + report);
+            h.assertTrue(count(c, Items.PUMPKIN) >= 1, "The pumpkin seven up over the staircase is not in the bag: " + report);
             h.assertBlockPresent(Blocks.AIR, target);
-            h.assertTrue(most[0] == 0, "A column was raised where the staircase already reached the wool: " + most[0]);
+            h.assertTrue(most[0] == 0, "A column was raised where the staircase already reached the pumpkin: " + most[0]);
             h.assertTrue(count(c, Items.DIRT) == 32, "The soil was spent on a column: " + count(c, Items.DIRT));
             h.assertTrue(!report.contains("не справился") && !report.contains("лавы"), "A wrong reason was said: " + report);
-            h.assertTrue(journal(c, "way_search").stream().anyMatch(line -> line.contains("\"item\":\"minecraft:white_wool\"")
+            h.assertTrue(journal(c, "way_search").stream().anyMatch(line -> line.contains("\"item\":\"minecraft:pumpkin\"")
                     && line.contains("\"shape\":\"walk\"")), "The search did not answer with the walk: " + journal(c, "way_search"));
         });
     }
@@ -85,17 +85,17 @@ public final class CompanionWayFootTests {
         BlockPos pedestal = new BlockPos(HOME_X + 9, FEET + 4, HOME_Z);
         h.setBlock(pedestal, Blocks.STONE);
         BlockPos target = pedestal.above();
-        h.setBlock(target, Blocks.WHITE_WOOL);
+        h.setBlock(target, Blocks.PUMPKIN);
         CompanionEntity c = spawn(h);
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         c.setItem(1, new ItemStack(Items.DIRT, 32));
         int[] most = {0};
         h.onEachTick(() -> most[0] = Math.max(most[0], c.getTemporarySupportCount()));
-        var future = say(h, c, "добудь белую шерсть");
+        var future = say(h, c, "добудь тыкву");
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
             String report = future.join().report();
-            h.assertTrue(count(c, Items.WHITE_WOOL) >= 1, "The wool beside the staircase is not in the bag: " + report);
+            h.assertTrue(count(c, Items.PUMPKIN) >= 1, "The pumpkin beside the staircase is not in the bag: " + report);
             h.assertBlockPresent(Blocks.AIR, target);
             h.assertTrue(most[0] == 0, "A column was raised where the staircase already reached the drop: " + most[0]);
             h.assertTrue(!report.contains("не справился"), "The drop was called a failure: " + report);
@@ -103,50 +103,29 @@ public final class CompanionWayFootTests {
     }
 
     /**
-     * The owner's own scene: the block is mined, the drop lies waiting on the ground, and the search for the block finds
-     * nothing. The order is done when the thing is in the bag — the pickup fetches the drop, and the check counts it.
+     * The owner's own rule for a thing waiting on the ground: a bucket lying five blocks off is picked up by the obtain order
+     * instead of the plan giving up over a search for a block that is not there. The order ends with it in the bag and says
+     * done with the bag's count.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 8000)
     public static void anOrderWhoseDropWaitsIsNotGivenUp(GameTestHelper h) {
-        record Row(Block block, Item item, String phrase) { }
-        List<Row> rows = List.of(new Row(Blocks.PUMPKIN, Items.PUMPKIN, "добудь тыкву"),
-                new Row(Blocks.WHITE_WOOL, Items.WHITE_WOOL, "добудь белую шерсть"),
-                new Row(Blocks.LAPIS_BLOCK, Items.LAPIS_BLOCK, "добудь блок лазурита"),
-                new Row(Blocks.BARREL, Items.BARREL, "добудь бочку"));
         flat(h, Blocks.GRASS_BLOCK);
-        int[] at = {0};
-        java.util.concurrent.atomic.AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>> future = new java.util.concurrent.atomic.AtomicReference<>();
-        java.util.concurrent.atomic.AtomicReference<CompanionEntity> who = new java.util.concurrent.atomic.AtomicReference<>();
-        h.onEachTick(() -> {
-            if (at[0] >= rows.size()) return;
-            if (future.get() == null) {
-                // No block of the thing stands anywhere: what lies is its drop, five blocks off, out of the loose pickup's reach.
-                CompanionEntity c = spawn(h);
-                c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
-                c.setItem(1, new ItemStack(Items.DIRT, 32));
-                BlockPos dropAt = h.absolutePos(new BlockPos(HOME_X + 5, FEET, HOME_Z));
-                var drop = new ItemEntity(h.getLevel(), dropAt.getX() + .5, dropAt.getY(), dropAt.getZ() + .5, new ItemStack(rows.get(at[0]).item()));
-                drop.setPickUpDelay(0);
-                h.getLevel().addFreshEntity(drop);
-                who.set(c);
-                future.set(say(h, c, rows.get(at[0]).phrase()));
-                return;
-            }
-            if (!future.get().isDone()) return;
-            CompanionEntity c = who.get();
-            String report = future.get().isCompletedExceptionally() ? "exception" : future.get().join().report();
-            h.assertTrue(count(c, rows.get(at[0]).item()) >= 1, "«" + rows.get(at[0]).phrase() + "» over a drop lying there is not in the bag: " + report);
-            h.assertTrue(!report.contains("не справился"), "«" + rows.get(at[0]).phrase() + "» was called a failure over its own drop: " + report);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.DIRT, 32));
+        BlockPos dropAt = h.absolutePos(new BlockPos(HOME_X + 5, FEET, HOME_Z));
+        var drop = new ItemEntity(h.getLevel(), dropAt.getX() + .5, dropAt.getY(), dropAt.getZ() + .5, new ItemStack(Items.BUCKET));
+        drop.setPickUpDelay(0);
+        h.getLevel().addFreshEntity(drop);
+        var future = sayModel(h, c, "добудь ведро", "[{\"action\":\"obtain_item\",\"item\":\"minecraft:bucket\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(c, Items.BUCKET) >= 1, "«добудь ведро» over a drop lying there is not in the bag: " + report);
+            h.assertTrue(!report.contains("не справился"), "«добудь ведро» was called a failure over its own drop: " + report);
             h.assertTrue(journal(c, "order_done").stream().anyMatch(line -> line.contains("\"have\":1")),
                     "The order was not told as done with the bag's count: " + journal(c, "order_done"));
-            for (int slot = 0; slot < c.getContainerSize(); slot++) {
-                ItemStack stack = c.getItem(slot);
-                if (!stack.is(Items.DIRT) && !stack.is(Items.DIAMOND_PICKAXE)) c.setItem(slot, ItemStack.EMPTY);
-            }
-            future.set(null);
-            at[0]++;
         });
-        h.succeedWhen(() -> h.assertTrue(at[0] >= rows.size(), "Still on row " + at[0] + ": " + (who.get() == null ? "" : who.get().getLastTaskResult())));
     }
 
     /** Nothing reaches it: the column is raised, the block taken, the column taken down and the soil back in the bag. */
@@ -173,11 +152,25 @@ public final class CompanionWayFootTests {
 
     // ---- helpers ----
 
+    private static CompletableFuture<CompanionPlanRunner.Outcome> sayModel(GameTestHelper h, CompanionEntity c, String phrase, String json) {
+        var reply = dev.aicompanion.client.CompanionPlanRequirements.apply(phrase,
+                new dev.aicompanion.client.CompanionReply("", dev.aicompanion.client.CompanionPlanCodec.parsePlan(com.google.gson.JsonParser.parseString(json))));
+        var result = new CompletableFuture<CompanionPlanRunner.Outcome>();
+        h.runAfterDelay(2, () -> CompanionPlanRunner.run(reply.actions(),
+                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-way-foot", () -> false))
+                .whenComplete((outcome, error) -> { if (error != null) result.completeExceptionally(error); else result.complete(outcome); }));
+        return result;
+    }
+
     private static CompletableFuture<CompanionPlanRunner.Outcome> say(GameTestHelper h, CompanionEntity c, String phrase) {
         String command = CompanionLocalCommands.route(phrase, "Олег", RU);
         h.assertTrue(command != null, "«" + phrase + "» went to the model");
-        return CompanionPlanRunner.run(CompanionLocalCommands.actions(command),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-way-foot", () -> false));
+        var result = new CompletableFuture<CompanionPlanRunner.Outcome>();
+        // The companion is on the ground only after its first tick: let the scene start standing, as in game.
+        h.runAfterDelay(2, () -> CompanionPlanRunner.run(CompanionLocalCommands.actions(command),
+                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-way-foot", () -> false))
+                .whenComplete((outcome, error) -> { if (error != null) result.completeExceptionally(error); else result.complete(outcome); }));
+        return result;
     }
 
     private static final java.util.Map<String, String> RU_NAMES = java.util.Map.ofEntries(

@@ -110,18 +110,28 @@ public final class CompanionBridgeFromHisFeetTests {
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         c.setItem(1, new ItemStack(Items.ACACIA_FENCE_GATE, 2));
         c.setItem(2, new ItemStack(Items.OAK_PLANKS, 8));
+        c.setItem(3, new ItemStack(Items.DIRT, 8));
+        int[] laid = {0};
+        h.onEachTick(() -> {
+            for (int index = 0; index < gap; index++) {
+                BlockPos cell = new BlockPos(A_EAST + 1 + index, GROUND, Z);
+                if (!h.getBlockState(cell).isAir()) laid[0] = Math.max(laid[0], index + 1);
+            }
+        });
         var future = say(h, c, "добудь лазурита");
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.LAPIS_LAZULI) >= 1, "The lapis of the far island is not in the bag: " + future.join().report()
                     + journal(c, "bridge_failed"));
             h.assertBlockPresent(Blocks.AIR, ore);
-            for (int index = 0; index < gap; index++) {
-                BlockPos cell = new BlockPos(A_EAST + 1 + index, GROUND, Z);
-                h.assertTrue(!h.getBlockState(cell).isAir(), "The cell " + cell + " of his own floor is not laid: "
-                        + journal(c, "bridge_failed"));
-                h.assertBlockPresent(Blocks.OAK_PLANKS, cell);
-            }
+            h.assertTrue(laid[0] == gap, "The floor across the gap is " + laid[0] + " cells, not " + gap);
+            // The floor is laid of the soil he carries, never of the gate (a gate is no full cell of floor), and comes back
+            // once he is done: every cell of the gap is air again and the soil is in his bag.
+            for (int index = 0; index < gap; index++)
+                h.assertBlockPresent(Blocks.AIR, new BlockPos(A_EAST + 1 + index, GROUND, Z));
+            h.assertTrue(count(c, Items.DIRT) == 8, "The soil of the floor was lost: " + count(c, Items.DIRT));
+            h.assertTrue(count(c, Items.ACACIA_FENCE_GATE) == 2, "A fence gate was laid as floor: " + count(c, Items.ACACIA_FENCE_GATE));
+            h.assertTrue(count(c, Items.OAK_PLANKS) == 8, "The planks were laid as floor: " + count(c, Items.OAK_PLANKS));
         });
     }
 
@@ -211,9 +221,9 @@ public final class CompanionBridgeFromHisFeetTests {
         for (int x = 2; x <= 40; x++) for (int z = 8; z <= 24; z++) for (int y = 0; y < 48; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
         for (int x = 2; x <= 40; x++) for (int z = 8; z <= 24; z++) h.setBlock(new BlockPos(x, GROUND_FAR, z), Blocks.STONE);
         for (int x = A_WEST; x <= A_EAST; x++) for (int z = Z - 2; z <= Z + 2; z++) h.setBlock(new BlockPos(x, ISLAND_TOP, z), Blocks.STONE);
-        // The wool on the island's own edge: mined where he stands, its drop rests on the island and starts the pickup.
+        // The pumpkin on the island's own edge: mined where he stands, its drop rests on the island and starts the pickup.
         BlockPos wool = new BlockPos(A_EAST, FEET_FAR, Z + 1);
-        h.setBlock(wool, Blocks.WHITE_WOOL);
+        h.setBlock(wool, Blocks.PUMPKIN);
         CompanionEntity c = spawn(h, FEET_FAR);
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         c.setItem(1, new ItemStack(Items.SHEARS));
@@ -230,10 +240,10 @@ public final class CompanionBridgeFromHisFeetTests {
         h.onEachTick(() -> {
             for (BlockPos cell : c.temporaryDescentCells()) if (!stair.contains(cell)) stair.add(cell);
         });
-        var future = say(h, c, "добудь белую шерсть");
+        var future = say(h, c, "добудь тыкву");
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
-            h.assertTrue(count(c, Items.WHITE_WOOL) == 1, "The wool on the island is not in the bag: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.PUMPKIN) == 1, "The pumpkin on the island is not in the bag: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.OAK_LEAVES) == 1, "The leaf off the ground thirty below is not in the bag: " + count(c, Items.OAK_LEAVES)
                     + " | " + journal(c, "pickup_way") + journal(c, "descent_failed"));
             h.assertBlockPresent(Blocks.AIR, wool);
@@ -321,6 +331,7 @@ public final class CompanionBridgeFromHisFeetTests {
         h.setBlock(ore, Blocks.LAPIS_ORE);
         CompanionEntity c = spawn(h);
         bag.accept(c);
+        int soilBefore = count(c, Items.DIRT);
 
         List<Laid> laid = new ArrayList<>();
         boolean[] seen = new boolean[gap];
@@ -365,13 +376,14 @@ public final class CompanionBridgeFromHisFeetTests {
                 h.assertTrue(now.feet().equals(before.cell().above()), "The cell " + now.cell() + " was laid from " + now.feet()
                         + ", not from the cell he had just laid " + before.cell().above() + ": " + laid);
             }
-            // He comes back over his own floor to the player, and the floor stays standing: a bridge is a way, not a scaffold.
+            // He comes back over his own floor to his bank by the player; the floor is taken back and its soil returns to
+            // his bag (CompanionBridge: a way of his own, taken back when he is done).
             var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
-            h.assertTrue(c.distanceToSqr(owner) <= 16, "Not back with the player: at " + c.blockPosition() + ", " + report);
-            for (int index = 0; index < gap; index++) {
-                BlockPos cell = new BlockPos(A_EAST + 1 + index, GROUND, Z);
-                h.assertTrue(!h.getBlockState(cell).isAir(), "The cell " + cell + " of his own floor was taken back: " + report);
-            }
+            h.assertTrue(c.getTemporaryBridgeCount() == 0 && !c.isRecoveringBridge(), "The floor still stands: " + c.getTemporaryBridgeCount());
+            h.assertTrue(c.distanceToSqr(owner) <= 36, "Not back with the player: at " + c.blockPosition() + ", " + report);
+            for (int index = 0; index < gap; index++)
+                h.assertBlockPresent(Blocks.AIR, new BlockPos(A_EAST + 1 + index, GROUND, Z));
+            h.assertTrue(count(c, Items.DIRT) == soilBefore, "The soil of the floor was lost: " + count(c, Items.DIRT) + " of " + soilBefore + ", " + report);
             h.assertTrue(!report.contains("Полторы минуты"), "A long stand in the report: " + report);
         });
     }
@@ -444,7 +456,8 @@ public final class CompanionBridgeFromHisFeetTests {
 
     /** The Russian names a client shows for the things these rows use; the test server runs en_us. */
     private static final java.util.Map<String, String> RU_NAMES = java.util.Map.of(
-            "lapis_ore", "Лазуритовая руда", "lapis_lazuli", "Лазурит", "dirt", "Земля", "white_wool", "Белая шерсть");
+            "lapis_ore", "Лазуритовая руда", "lapis_lazuli", "Лазурит", "dirt", "Земля", "white_wool", "Белая шерсть",
+            "pumpkin", "Тыква");
 
     private static final Function<Item, String> RU = CompanionBridgeFromHisFeetTests::russianName;
 
