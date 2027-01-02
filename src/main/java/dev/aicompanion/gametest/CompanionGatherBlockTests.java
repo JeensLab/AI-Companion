@@ -42,42 +42,42 @@ public final class CompanionGatherBlockTests {
     @GameTest(template = "empty", timeoutTicks = 40)
     public static void whatABlockGivesIsPlannedAsPicking(GameTestHelper h) {
         var level = h.getLevel();
-        var paper = CompanionObtain.plan(level, List.of(), true, "minecraft:paper", 3, item -> true);
+        var paper = CompanionObtain.plan(level, List.of(), true, "minecraft:paper", 3, CompanionObtain.Options.none().withGrows(item -> true));
         h.assertTrue(paper.steps().equals(List.of(new CompanionObtain.Step("gather_block", "minecraft:sugar_cane", 3), new CompanionObtain.Step("craft_item", "minecraft:paper", 3))), "Paper: " + paper);
-        var brick = CompanionObtain.plan(level, List.of(), true, "minecraft:brick", 2, item -> true);
+        var brick = CompanionObtain.plan(level, List.of(), true, "minecraft:brick", 2, CompanionObtain.Options.none().withGrows(item -> true));
         h.assertTrue(!brick.refused() && brick.steps().contains(new CompanionObtain.Step("gather_block", "minecraft:clay_ball", 2))
                 && brick.steps().getLast().equals(new CompanionObtain.Step("smelt_items", "minecraft:brick", 2)), "Brick: " + brick);
         for (String item : List.of("minecraft:cactus", "minecraft:pumpkin", "minecraft:melon_slice", "minecraft:brown_mushroom", "minecraft:bamboo", "minecraft:dandelion")) {
-            var plan = CompanionObtain.plan(level, List.of(), false, item, 2, thing -> true);
+            var plan = CompanionObtain.plan(level, List.of(), false, item, 2, CompanionObtain.Options.none().withGrows(thing -> true));
             h.assertTrue(plan.steps().equals(List.of(new CompanionObtain.Step("gather_block", item, 2))), item + ": " + plan);
         }
         // Snow gives snowballs to a shovel only: any shovel of his, else a wooden one is made first, not found missing at the block.
-        var shovel = CompanionObtain.plan(level, List.of(new ItemStack(Items.STONE_SHOVEL)), false, "minecraft:snowball", 2, thing -> true);
+        var shovel = CompanionObtain.plan(level, List.of(new ItemStack(Items.STONE_SHOVEL)), false, "minecraft:snowball", 2, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(shovel.steps().equals(List.of(new CompanionObtain.Step("gather_block", "minecraft:snowball", 2))), "Snowball with a shovel: " + shovel);
-        var bare = CompanionObtain.plan(level, List.of(), false, "minecraft:snowball", 2, thing -> true);
+        var bare = CompanionObtain.plan(level, List.of(), false, "minecraft:snowball", 2, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(!bare.refused() && bare.steps().getLast().equals(new CompanionObtain.Step("gather_block", "minecraft:snowball", 2))
                 && bare.steps().contains(new CompanionObtain.Step("craft_item", "minecraft:wooden_shovel", 1)), "Snowball with no shovel: " + bare);
         // Chance drops, the mine's stone, crops and saplings, someone's lamp, egg or trap: no block is broken for them.
         for (String item : List.of("minecraft:cobblestone", "minecraft:wheat_seeds", "minecraft:oak_sapling", "minecraft:apple",
                 "minecraft:glowstone_dust", "minecraft:prismarine_crystals", "minecraft:dragon_egg", "minecraft:sniffer_egg", "minecraft:ochre_froglight", "minecraft:stripped_bamboo_block", "minecraft:string")) {
-            var plan = CompanionObtain.plan(level, List.of(), false, item, 1, thing -> true);
+            var plan = CompanionObtain.plan(level, List.of(), false, item, 1, CompanionObtain.Options.none().withGrows(thing -> true));
             h.assertTrue(plan.steps().stream().noneMatch(step -> step.type().equals("gather_block") && step.item().equals(item)), item + " is not picked: " + plan);
         }
         // What has a recipe is still crafted, not taken from where it stands.
-        var bench = CompanionObtain.plan(level, List.of(), false, "minecraft:crafting_table", 1, item -> true);
+        var bench = CompanionObtain.plan(level, List.of(), false, "minecraft:crafting_table", 1, CompanionObtain.Options.none().withGrows(item -> true));
         h.assertTrue(!bench.refused() && bench.steps().getLast().type().equals("craft_item") && bench.steps().stream().noneMatch(step -> step.type().equals("gather_block")), "Bench: " + bench);
         // Red dye: of the flowers that give it, the one that grows here.
-        var dye = CompanionObtain.plan(level, List.of(), false, "minecraft:red_dye", 2, item -> item == Items.ROSE_BUSH);
+        var dye = CompanionObtain.plan(level, List.of(), false, "minecraft:red_dye", 2, CompanionObtain.Options.none().withGrows(item -> item == Items.ROSE_BUSH));
         h.assertTrue(dye.steps().equals(List.of(new CompanionObtain.Step("gather_block", "minecraft:rose_bush", 1), new CompanionObtain.Step("craft_item", "minecraft:red_dye", 2))), "Red dye by a rose bush: " + dye);
-        var none = CompanionObtain.plan(level, List.of(), false, "minecraft:red_dye", 2, item -> false);
+        var none = CompanionObtain.plan(level, List.of(), false, "minecraft:red_dye", 2, CompanionObtain.Options.none().withGrows(item -> false));
         h.assertTrue(none.refused() && none.steps().isEmpty() && none.refusal().contains("Рядом не вижу") && none.refusal().contains("Rose Bush") && none.refusal().contains("Poppy"), "Red dye with no flower about: " + none);
         // Blue dye: the lapis he carries before a walk to a flower, the flower before a mine.
-        var carried = CompanionObtain.plan(level, List.of(new ItemStack(Items.LAPIS_LAZULI)), false, "minecraft:blue_dye", 1, item -> true);
+        var carried = CompanionObtain.plan(level, List.of(new ItemStack(Items.LAPIS_LAZULI)), false, "minecraft:blue_dye", 1, CompanionObtain.Options.none().withGrows(item -> true));
         h.assertTrue(carried.steps().equals(List.of(new CompanionObtain.Step("craft_item", "minecraft:blue_dye", 1))), "Blue dye with lapis in the bag: " + carried);
-        var flower = CompanionObtain.plan(level, List.of(), false, "minecraft:blue_dye", 1, item -> true);
+        var flower = CompanionObtain.plan(level, List.of(), false, "minecraft:blue_dye", 1, CompanionObtain.Options.none().withGrows(item -> true));
         h.assertTrue(flower.steps().equals(List.of(new CompanionObtain.Step("gather_block", "minecraft:cornflower", 1), new CompanionObtain.Step("craft_item", "minecraft:blue_dye", 1))), "Blue dye by a cornflower: " + flower);
         // Wool stands in the world as a block too, but it is made: never taken from where it stands.
-        var wool = CompanionObtain.plan(level, List.of(), false, "minecraft:gray_wool", 1, item -> true);
+        var wool = CompanionObtain.plan(level, List.of(), false, "minecraft:gray_wool", 1, CompanionObtain.Options.none().withGrows(item -> true));
         h.assertTrue(wool.steps().stream().noneMatch(step -> step.type().equals("gather_block") && step.item().endsWith("_wool")), "Gray wool: " + wool);
         h.succeed();
     }
@@ -139,21 +139,21 @@ public final class CompanionGatherBlockTests {
     public static void whatShearsTakeIsPlannedWithShears(GameTestHelper h) {
         var level = h.getLevel();
         for (String item : List.of("minecraft:oak_leaves", "minecraft:cherry_leaves", "minecraft:vine", "minecraft:cobweb", "minecraft:short_grass", "minecraft:fern", "minecraft:dead_bush", "minecraft:hanging_roots")) {
-            var plan = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, item, 2, thing -> true);
+            var plan = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, item, 2, CompanionObtain.Options.none().withGrows(thing -> true));
             h.assertTrue(plan.steps().equals(List.of(new CompanionObtain.Step("gather_block", item, 2))), item + " with shears: " + plan);
         }
-        var made = CompanionObtain.plan(level, List.of(new ItemStack(Items.IRON_INGOT, 2)), false, "minecraft:vine", 2, thing -> true);
+        var made = CompanionObtain.plan(level, List.of(new ItemStack(Items.IRON_INGOT, 2)), false, "minecraft:vine", 2, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(made.steps().equals(List.of(new CompanionObtain.Step("craft_item", "minecraft:shears", 1), new CompanionObtain.Step("gather_block", "minecraft:vine", 2))), "Vine with two ingots: " + made);
         // No shears and no iron: the whole chain makes them, there is no other way to a leaf.
-        var chain = CompanionObtain.plan(level, List.of(), false, "minecraft:oak_leaves", 3, thing -> true);
+        var chain = CompanionObtain.plan(level, List.of(), false, "minecraft:oak_leaves", 3, CompanionObtain.Options.none().withGrows(thing -> true));
         int craft = chain.steps().indexOf(new CompanionObtain.Step("craft_item", "minecraft:shears", 1));
         h.assertTrue(!chain.refused() && craft >= 0 && chain.steps().getLast().equals(new CompanionObtain.Step("gather_block", "minecraft:oak_leaves", 3))
                 && chain.steps().stream().anyMatch(step -> step.type().equals("mine_ore")), "Leaves from nothing: " + chain);
         // None about him: said at once, no shears are made for it.
-        var none = CompanionObtain.plan(level, List.of(new ItemStack(Items.IRON_INGOT, 2)), false, "minecraft:oak_leaves", 3, thing -> false);
+        var none = CompanionObtain.plan(level, List.of(new ItemStack(Items.IRON_INGOT, 2)), false, "minecraft:oak_leaves", 3, CompanionObtain.Options.none().withGrows(thing -> false));
         h.assertTrue(none.refused() && none.steps().isEmpty() && none.refusal().contains("Рядом не вижу"), "Leaves with none about: " + none);
         // The composter is fed with what a hand picks: no leaves are shorn for it.
-        var meal = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, "minecraft:bone_meal", 1, thing -> thing == Items.OAK_LEAVES || thing == Items.FERN, thing -> false);
+        var meal = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, "minecraft:bone_meal", 1, CompanionObtain.Options.none().withGrows(thing -> thing == Items.OAK_LEAVES || thing == Items.FERN).withRoams(thing -> false));
         h.assertTrue(meal.steps().stream().noneMatch(step -> step.type().equals("gather_block")), "Bone meal by leaves only: " + meal);
         h.succeed();
     }
@@ -474,16 +474,16 @@ public final class CompanionGatherBlockTests {
     public static void whatGrowsUnderWaterIsPlannedAsPicking(GameTestHelper h) {
         var level = h.getLevel();
         for (String item : List.of("minecraft:kelp", "minecraft:sea_pickle")) {
-            var plan = CompanionObtain.plan(level, List.of(), false, item, 2, thing -> true);
+            var plan = CompanionObtain.plan(level, List.of(), false, item, 2, CompanionObtain.Options.none().withGrows(thing -> true));
             h.assertTrue(plan.steps().equals(List.of(new CompanionObtain.Step("gather_block", item, 2))), item + ": " + plan);
         }
-        var grass = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, "minecraft:seagrass", 2, thing -> true);
+        var grass = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, "minecraft:seagrass", 2, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(grass.steps().equals(List.of(new CompanionObtain.Step("gather_block", "minecraft:seagrass", 2))), "Seagrass: " + grass);
-        var dried = CompanionObtain.plan(level, List.of(), false, "minecraft:dried_kelp", 2, thing -> true);
+        var dried = CompanionObtain.plan(level, List.of(), false, "minecraft:dried_kelp", 2, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(dried.steps().getFirst().equals(new CompanionObtain.Step("gather_block", "minecraft:kelp", 2)) && dried.steps().getLast().type().equals("smelt_items"), "Dried kelp: " + dried);
-        var dead = CompanionObtain.plan(level, List.of(new ItemStack(Items.WOODEN_PICKAXE)), false, "minecraft:dead_tube_coral_block", 1, thing -> true);
+        var dead = CompanionObtain.plan(level, List.of(new ItemStack(Items.WOODEN_PICKAXE)), false, "minecraft:dead_tube_coral_block", 1, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(dead.steps().equals(List.of(new CompanionObtain.Step("gather_block", "minecraft:dead_tube_coral_block", 1))), "Dead coral block: " + dead);
-        var bare = CompanionObtain.plan(level, List.of(), false, "minecraft:dead_tube_coral_block", 1, thing -> true);
+        var bare = CompanionObtain.plan(level, List.of(), false, "minecraft:dead_tube_coral_block", 1, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(!bare.refused() && bare.steps().getLast().equals(new CompanionObtain.Step("gather_block", "minecraft:dead_tube_coral_block", 1))
                 && bare.steps().stream().anyMatch(step -> step.type().equals("craft_item") && step.item().endsWith("_pickaxe")), "Dead coral block with no pickaxe: " + bare);
         // A coral, its fan and a live coral block are taken as they stand with Silk Touch: the source table knows them, and the
@@ -491,13 +491,13 @@ public final class CompanionGatherBlockTests {
         ItemStack silk = new ItemStack(Items.WOODEN_PICKAXE);
         silk.enchant(level.registryAccess().holderOrThrow(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH), 1);
         for (String item : List.of("minecraft:tube_coral", "minecraft:tube_coral_fan", "minecraft:tube_coral_block")) {
-            var plan = CompanionObtain.plan(level, List.of(silk), false, item, 1, thing -> true);
+            var plan = CompanionObtain.plan(level, List.of(silk), false, item, 1, CompanionObtain.Options.none().withGrows(thing -> true));
             h.assertTrue(plan.steps().equals(List.of(new CompanionObtain.Step("gather_block", item, 1))), item + " is picked with silk: " + plan);
-            var plain = CompanionObtain.plan(level, List.of(new ItemStack(Items.WOODEN_PICKAXE)), false, item, 1, thing -> true);
+            var plain = CompanionObtain.plan(level, List.of(new ItemStack(Items.WOODEN_PICKAXE)), false, item, 1, CompanionObtain.Options.none().withGrows(thing -> true));
             h.assertTrue(plain.refused() && plain.refusal().contains("Шёлковым касанием"), item + " without silk: " + plain);
         }
         // The dead coral plant is the mine's own block (any pickaxe takes it): no source of the plant itself.
-        var deadCoral = CompanionObtain.plan(level, List.of(new ItemStack(Items.WOODEN_PICKAXE)), false, "minecraft:dead_tube_coral", 1, thing -> true);
+        var deadCoral = CompanionObtain.plan(level, List.of(new ItemStack(Items.WOODEN_PICKAXE)), false, "minecraft:dead_tube_coral", 1, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(deadCoral.steps().stream().noneMatch(step -> step.type().equals("gather_block") && step.item().equals("minecraft:dead_tube_coral")),
                 "Dead tube coral is not picked: " + deadCoral);
         h.succeed();
@@ -604,12 +604,12 @@ public final class CompanionGatherBlockTests {
         h.assertTrue(nether != null, "No Nether to test with");
         var pick = List.of(new ItemStack(Items.WOODEN_PICKAXE));
         for (String item : List.of("minecraft:netherrack", "minecraft:basalt")) {
-            var plan = CompanionObtain.plan(nether, pick, false, item, 8, thing -> true, null, new CompanionObtain.Trip(null, true));
+            var plan = CompanionObtain.plan(nether, pick, false, item, 8, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(null).withTrip(new CompanionObtain.Trip(null, true)));
             h.assertTrue(plan.steps().contains(new CompanionObtain.Step("gather_block", item, 8)), item + " in the Nether: " + plan);
-            var home = CompanionObtain.plan(level, pick, false, item, 8, thing -> true);
+            var home = CompanionObtain.plan(level, pick, false, item, 8, CompanionObtain.Options.none().withGrows(thing -> true));
             h.assertTrue(home.refused() && home.refusal().contains("портал") && home.steps().isEmpty(), item + " in the overworld with no portal: " + home);
         }
-        var blackstone = CompanionObtain.plan(level, List.of(new ItemStack(Items.WOODEN_PICKAXE)), false, "minecraft:blackstone", 8, thing -> true);
+        var blackstone = CompanionObtain.plan(level, List.of(new ItemStack(Items.WOODEN_PICKAXE)), false, "minecraft:blackstone", 8, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(blackstone.steps().stream().noneMatch(step -> step.type().equals("gather_block")), "Blackstone is no source: " + blackstone);
         h.succeed();
     }
@@ -703,25 +703,25 @@ public final class CompanionGatherBlockTests {
         var portal = new CompanionObtain.Trip(h.absolutePos(new BlockPos(1, 2, 1)), false);
         var pick = List.of(new ItemStack(Items.STONE_PICKAXE));
         for (String item : List.of("minecraft:granite", "minecraft:diorite", "minecraft:andesite", "minecraft:tuff", "minecraft:calcite", "minecraft:cobbled_deepslate")) {
-            var plan = CompanionObtain.plan(level, pick, false, item, 6, thing -> true, null, portal);
+            var plan = CompanionObtain.plan(level, pick, false, item, 6, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(null).withTrip(portal));
             h.assertTrue(plan.steps().equals(List.of(new CompanionObtain.Step("gather_block", item, 6))), item + " seen about him: " + plan);
         }
-        var bare = CompanionObtain.plan(level, List.of(), false, "minecraft:granite", 2, thing -> true);
+        var bare = CompanionObtain.plan(level, List.of(), false, "minecraft:granite", 2, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(!bare.refused() && bare.steps().getLast().equals(new CompanionObtain.Step("gather_block", "minecraft:granite", 2))
                 && bare.steps().contains(new CompanionObtain.Step("craft_item", "minecraft:wooden_pickaxe", 1)), "Granite with no pickaxe: " + bare);
-        var unseen = CompanionObtain.plan(level, pick, false, "minecraft:granite", 2, thing -> false, null, portal);
+        var unseen = CompanionObtain.plan(level, pick, false, "minecraft:granite", 2, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(null).withTrip(portal));
         h.assertTrue(unseen.refused() && unseen.steps().isEmpty() && unseen.refusal().contains("Рядом не вижу") && unseen.refusal().contains("пещер"), "Granite not seen: " + unseen);
-        var quartz = CompanionObtain.plan(level, List.of(new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.QUARTZ, 4)), false, "minecraft:granite", 1, thing -> false, null, portal);
+        var quartz = CompanionObtain.plan(level, List.of(new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.QUARTZ, 4)), false, "minecraft:granite", 1, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(null).withTrip(portal));
         h.assertTrue(!quartz.refused() && quartz.steps().getLast().equals(new CompanionObtain.Step("craft_item", "minecraft:granite", 1))
                 && quartz.steps().stream().noneMatch(step -> step.type().startsWith("nether_") || step.type().equals("mine_ore")), "Granite of the quartz he carries: " + quartz);
-        var andesite = CompanionObtain.plan(level, pick, false, "minecraft:andesite", 2, thing -> thing == Items.DIORITE, null, portal);
+        var andesite = CompanionObtain.plan(level, pick, false, "minecraft:andesite", 2, CompanionObtain.Options.none().withGrows(thing -> thing == Items.DIORITE).withRoams(null).withTrip(portal));
         h.assertTrue(!andesite.refused() && andesite.steps().contains(new CompanionObtain.Step("gather_block", "minecraft:diorite", 1))
                 && andesite.steps().getLast().equals(new CompanionObtain.Step("craft_item", "minecraft:andesite", 2)), "Andesite of a diorite about him: " + andesite);
-        var polished = CompanionObtain.plan(level, pick, true, "minecraft:polished_deepslate", 4, thing -> thing == Items.COBBLED_DEEPSLATE);
+        var polished = CompanionObtain.plan(level, pick, true, "minecraft:polished_deepslate", 4, CompanionObtain.Options.none().withGrows(thing -> thing == Items.COBBLED_DEEPSLATE));
         h.assertTrue(polished.steps().equals(List.of(new CompanionObtain.Step("gather_block", "minecraft:cobbled_deepslate", 4), new CompanionObtain.Step("craft_item", "minecraft:polished_deepslate", 4))),
                 "Polished deepslate of the deepslate about him, not of any stone: " + polished);
         // Four crafts deep and no pickaxe in the bag: the pickaxe is made too, it is no link of that chain.
-        var tiles = CompanionObtain.plan(level, List.of(), true, "minecraft:deepslate_tiles", 4, thing -> thing == Items.COBBLED_DEEPSLATE);
+        var tiles = CompanionObtain.plan(level, List.of(), true, "minecraft:deepslate_tiles", 4, CompanionObtain.Options.none().withGrows(thing -> thing == Items.COBBLED_DEEPSLATE));
         h.assertTrue(!tiles.refused() && tiles.steps().contains(new CompanionObtain.Step("gather_block", "minecraft:cobbled_deepslate", 4))
                 && tiles.steps().contains(new CompanionObtain.Step("craft_item", "minecraft:wooden_pickaxe", 1))
                 && tiles.steps().getLast().equals(new CompanionObtain.Step("craft_item", "minecraft:deepslate_tiles", 4)), "Deepslate tiles with no pickaxe: " + tiles);

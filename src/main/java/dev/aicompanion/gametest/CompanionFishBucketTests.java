@@ -37,15 +37,15 @@ public final class CompanionFishBucketTests {
     public static void aBucketOfFishIsPlanned(GameTestHelper h) {
         var level = h.getLevel();
         for (String bucket : List.of("minecraft:cod_bucket", "minecraft:salmon_bucket", "minecraft:tropical_fish_bucket", "minecraft:pufferfish_bucket")) {
-            var plan = CompanionObtain.plan(level, List.of(new ItemStack(Items.WATER_BUCKET)), false, bucket, 1, thing -> true, thing -> false);
+            var plan = CompanionObtain.plan(level, List.of(new ItemStack(Items.WATER_BUCKET)), false, bucket, 1, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> false));
             h.assertTrue(plan.steps().equals(List.of(new Step("scoop_mob", bucket, 1))), bucket + ": " + plan);
         }
-        var empty = CompanionObtain.plan(level, List.of(new ItemStack(Items.BUCKET, 2)), false, "minecraft:salmon_bucket", 2, thing -> true, thing -> false);
+        var empty = CompanionObtain.plan(level, List.of(new ItemStack(Items.BUCKET, 2)), false, "minecraft:salmon_bucket", 2, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> false));
         h.assertTrue(empty.steps().equals(List.of(new Step("fill_bucket", "minecraft:water_bucket", 2), new Step("scoop_mob", "minecraft:salmon_bucket", 2))), "Empty buckets: " + empty);
-        var none = CompanionObtain.plan(level, List.of(new ItemStack(Items.WATER_BUCKET)), false, "minecraft:cod_bucket", 1, thing -> false, thing -> false);
+        var none = CompanionObtain.plan(level, List.of(new ItemStack(Items.WATER_BUCKET)), false, "minecraft:cod_bucket", 1, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> false));
         h.assertTrue(none.refused() && none.steps().isEmpty() && none.refusal().contains("Рядом не вижу трески"), "Cod bucket with no cod about: " + none);
         for (String pet : List.of("minecraft:axolotl_bucket", "minecraft:tadpole_bucket")) {
-            var plan = CompanionObtain.plan(level, List.of(new ItemStack(Items.WATER_BUCKET)), false, pet, 1, thing -> true, thing -> false);
+            var plan = CompanionObtain.plan(level, List.of(new ItemStack(Items.WATER_BUCKET)), false, pet, 1, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> false));
             h.assertTrue(plan.refused() && plan.steps().isEmpty() && plan.refusal().contains("чьи-то"), pet + ": " + plan);
         }
         h.succeed();

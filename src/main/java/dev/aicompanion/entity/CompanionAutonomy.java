@@ -352,7 +352,7 @@ public final class CompanionAutonomy {
         boolean wood = (dig || carried().stream().anyMatch(stack -> stack.is(ItemTags.AXES)))
                 && !dream.waitingForWood(player) && reserve(ItemTags.LOGS) < WOOD_RESERVE && owner.hasRoomForLogs() && available(Deed.WOOD, now);
         boolean stone = dig && reserve(ItemTags.STONE_TOOL_MATERIALS) < STONE_RESERVE && freeSlots() > 0 && available(Deed.STONE, now);
-        boolean store = available(Deed.STORE, now) && CompanionWork.surplusCount(owner) > 0;
+        boolean store = available(Deed.STORE, now) && CompanionChests.surplusCount(owner) > 0;
         if (store && freeSlots() <= BAG_FREE_SLOTS) return Deed.STORE;
         // An explicit delivery can empty the working bag. Use his own stored supplies before looking for another tree.
         if (logs() < 4 && reserve(ItemTags.LOGS) > logs() && available(Deed.TAKE_WOOD, now)) return Deed.TAKE_WOOD;

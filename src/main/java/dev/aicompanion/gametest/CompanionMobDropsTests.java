@@ -41,34 +41,34 @@ public final class CompanionMobDropsTests {
         var level = h.getLevel();
         for (String item : List.of("minecraft:string", "minecraft:bone", "minecraft:gunpowder", "minecraft:ender_pearl", "minecraft:slime_ball", "minecraft:rotten_flesh",
                 "minecraft:spider_eye", "minecraft:phantom_membrane")) {
-            var plan = CompanionObtain.plan(level, List.of(new ItemStack(Items.STONE_AXE)), false, item, 3, thing -> false, thing -> true);
+            var plan = CompanionObtain.plan(level, List.of(new ItemStack(Items.STONE_AXE)), false, item, 3, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> true));
             h.assertTrue(plan.steps().equals(List.of(new CompanionObtain.Step("hunt_drop", item, 3))), item + ": " + plan);
         }
-        var bow = CompanionObtain.plan(level, List.of(), true, "minecraft:bow", 1, thing -> false, thing -> true);
+        var bow = CompanionObtain.plan(level, List.of(), true, "minecraft:bow", 1, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> true));
         h.assertTrue(!bow.refused() && bow.steps().contains(new CompanionObtain.Step("hunt_drop", "minecraft:string", 3))
                 && bow.steps().getLast().equals(new CompanionObtain.Step("craft_item", "minecraft:bow", 1)), "Bow: " + bow);
         // Bare hands: a wooden sword is made first, once for the whole plan, from one log (two planks for the blade, two for its stick).
-        var bare = CompanionObtain.plan(level, List.of(), true, "minecraft:string", 2, thing -> false, thing -> true);
+        var bare = CompanionObtain.plan(level, List.of(), true, "minecraft:string", 2, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> true));
         h.assertTrue(bare.steps().equals(List.of(new CompanionObtain.Step("gather_wood", "", 1), new CompanionObtain.Step("craft_item", "minecraft:wooden_sword", 1),
                 new CompanionObtain.Step("hunt_drop", "minecraft:string", 2))), "String with bare hands: " + bare);
         // None about: said before anything starts, with who he looked for.
-        var none = CompanionObtain.plan(level, List.of(), true, "minecraft:bow", 1, thing -> false, thing -> false);
+        var none = CompanionObtain.plan(level, List.of(), true, "minecraft:bow", 1, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> false));
         h.assertTrue(none.refused() && none.steps().isEmpty() && none.refusal().contains("Рядом не вижу") && none.refusal().contains("Spider"), "Bow with no spider about: " + none);
         // A fish and a squid are fought for what they drop, in the water.
         for (String item : List.of("minecraft:cod", "minecraft:salmon", "minecraft:tropical_fish", "minecraft:pufferfish", "minecraft:ink_sac", "minecraft:glow_ink_sac")) {
-            var plan = CompanionObtain.plan(level, List.of(new ItemStack(Items.STONE_SWORD)), false, item, 2, thing -> false, thing -> true);
+            var plan = CompanionObtain.plan(level, List.of(new ItemStack(Items.STONE_SWORD)), false, item, 2, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> true));
             h.assertTrue(plan.steps().equals(List.of(new CompanionObtain.Step("hunt_drop", item, 2))), item + ": " + plan);
         }
         // Cod is the fish's own: neither a dolphin, nor a polar bear, nor a guardian is named for it.
-        var nobody = CompanionObtain.plan(level, List.of(), false, "minecraft:cod", 1, thing -> false, thing -> false);
+        var nobody = CompanionObtain.plan(level, List.of(), false, "minecraft:cod", 1, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> false));
         h.assertTrue(nobody.refused() && nobody.refusal().contains("Cod") && !nobody.refusal().contains("Dolphin") && !nobody.refusal().contains("Polar") && !nobody.refusal().contains("Guardian"), "Cod: " + nobody);
         // A witch's odds and ends, a guardian's, a piglin's, a ghast's (it hangs over lava) and a breeze's (it turns arrows back): no monster is fought for them.
         for (String item : List.of("minecraft:ghast_tear", "minecraft:breeze_rod", "minecraft:glowstone_dust", "minecraft:glass_bottle", "minecraft:prismarine_shard", "minecraft:gold_nugget", "minecraft:nether_star")) {
-            var plan = CompanionObtain.plan(level, List.of(), true, item, 1, thing -> true, thing -> true);
+            var plan = CompanionObtain.plan(level, List.of(), true, item, 1, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> true));
             h.assertTrue(plan.steps().stream().noneMatch(step -> step.type().equals("hunt_drop")), item + " is not hunted for: " + plan);
         }
         // What has a recipe is still made: arrows of flint, a stick and a feather, not of a skeleton.
-        var arrows = CompanionObtain.plan(level, List.of(), true, "minecraft:arrow", 4, thing -> true, thing -> true);
+        var arrows = CompanionObtain.plan(level, List.of(), true, "minecraft:arrow", 4, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> true));
         h.assertTrue(!arrows.refused() && arrows.steps().getLast().type().equals("craft_item") && arrows.steps().stream().noneMatch(step -> step.type().equals("hunt_drop")), "Arrows: " + arrows);
         h.succeed();
     }
@@ -157,12 +157,12 @@ public final class CompanionMobDropsTests {
         var nether = h.getLevel().getServer().getLevel(Level.NETHER);
         h.assertTrue(nether != null, "No Nether to test with");
         var sword = List.of(new ItemStack(Items.IRON_SWORD), new ItemStack(Items.ENDER_PEARL, 2));
-        var rods = CompanionObtain.plan(nether, sword, false, "minecraft:blaze_rod", 3, thing -> false, thing -> true);
+        var rods = CompanionObtain.plan(nether, sword, false, "minecraft:blaze_rod", 3, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> true));
         h.assertTrue(rods.steps().equals(List.of(new CompanionObtain.Step("hunt_drop", "minecraft:blaze_rod", 3))), "Rods: " + rods);
-        var eyes = CompanionObtain.plan(nether, sword, false, "minecraft:ender_eye", 2, thing -> false, thing -> true);
+        var eyes = CompanionObtain.plan(nether, sword, false, "minecraft:ender_eye", 2, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> true));
         h.assertTrue(eyes.steps().equals(List.of(new CompanionObtain.Step("hunt_drop", "minecraft:blaze_rod", 1), new CompanionObtain.Step("craft_item", "minecraft:blaze_powder", 2),
                 new CompanionObtain.Step("craft_item", "minecraft:ender_eye", 2))), "Eyes of ender: " + eyes);
-        var alone = CompanionObtain.plan(nether, sword, false, "minecraft:blaze_rod", 3, thing -> false, thing -> true, new CompanionObtain.Trip(null, true));
+        var alone = CompanionObtain.plan(nether, sword, false, "minecraft:blaze_rod", 3, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> true).withTrip(new CompanionObtain.Trip(null, true)));
         h.assertTrue(alone.refused() && alone.steps().isEmpty() && alone.refusal().contains("Blaze"), "Rods on his errand: " + alone);
         // The End is not hunted in yet: an enderman's pearl there is no order of his (over the void his bag would be lost with him).
         var end = h.getLevel().getServer().getLevel(Level.END);

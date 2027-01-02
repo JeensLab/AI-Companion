@@ -5,15 +5,47 @@ final class CompanionWorkText {
     private CompanionWorkText() { }
 
     static String currentDescription(CompanionWork work, CompanionLandmarkGuide guide) {
-        if (work.job == CompanionWork.Job.SURVEY) return "осматривает местность";
-        if (work.job == CompanionWork.Job.CAVE_EXIT) return "ведёт тебя из пещеры";
-        if (work.job == CompanionWork.Job.GUIDE) return "показывает " + guide.label();
-        if (work.roomEntry != null) return "идёт к игроку через дверь";
-        return work.job == CompanionWork.Job.COME ? "пытается добраться до игрока" : work.job == CompanionWork.Job.HUNT ? "поручение: ближайшие монстры" : work.job == CompanionWork.Job.PICK_UP ? "подбирает лежащее рядом"
-                : work.job == CompanionWork.Job.PLACE ? (work.placeHome ? "идёт домой" : "идёт к метке «" + work.placeName + "»") : work.job == CompanionWork.Job.GAME ? "охотится, добыл " + work.gameKills + " из " + work.gameWanted
-                : work.job == CompanionWork.Job.SORT ? "раскладывает по сундукам" : work.job == CompanionWork.Job.FARM ? work.farming.describe() : work.job == CompanionWork.Job.PLACE_CHEST ? "устанавливает " + work.requestedItem + " (" + work.newChests + "/" + work.requestedCount + ")"
-                : work.job == CompanionWork.Job.SMELT ? (work.lots.stream().anyMatch(lot -> lot.loaded) ? "плавит в печах (" + work.lots.size() + "), готово " + work.furnaces.smeltReady() + " из " + work.smeltCount : "готовит печь для плавки")
-                : "выполняет работу " + work.job + ", стадия " + work.phase;
+        if (work.job == null) return "выполняет работу null, стадия " + work.phase;
+        return switch (work.job) {
+            case SURVEY -> "осматривает местность";
+            case CAVE_EXIT -> "ведёт тебя из пещеры";
+            case GUIDE -> "показывает " + guide.label();
+            case COME -> throughDoor(work, "пытается добраться до игрока");
+            case HUNT -> throughDoor(work, "поручение: ближайшие монстры");
+            case PICK_UP -> throughDoor(work, "подбирает лежащее рядом");
+            case PLACE -> throughDoor(work, work.placeHome ? "идёт домой" : "идёт к метке «" + work.placeName + "»");
+            case GAME -> throughDoor(work, "охотится, добыл " + work.gameKills + " из " + work.gameWanted);
+            case SORT -> throughDoor(work, "раскладывает по сундукам");
+            case FARM -> throughDoor(work, work.farming.describe());
+            case PLACE_CHEST -> throughDoor(work, "устанавливает " + work.requestedItem + " (" + work.newChests + "/" + work.requestedCount + ")");
+            case SMELT -> throughDoor(work, work.lots.stream().anyMatch(lot -> lot.loaded)
+                    ? "плавит в печах (" + work.lots.size() + "), готово " + work.furnaces.smeltReady() + " из " + work.smeltCount
+                    : "готовит печь для плавки");
+            case ROW, STONE, CRAFT, STORE, TAKE, HOUSE, FOUNDATION, DIRT, WOOD, GIVE, ORE, PEN, BREED, SCOUT, TRADE,
+                 EXPEDITION, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, GRIND, SMITH, COMPOST, BLOCK, CHORE,
+                 ERRAND, PET, HORSE, BREW, BREAK, SLEEP -> throughDoor(work, genericDescription(work));
+        };
+    }
+
+    /** «Идёт к игроку через дверь» while he is entering the room, as it was read before the job itself. */
+    private static String throughDoor(CompanionWork work, String description) {
+        return work.roomEntry != null ? "идёт к игроку через дверь" : description;
+    }
+
+    private static String genericDescription(CompanionWork work) {
+        return "выполняет работу " + work.job + ", стадия " + work.phase;
+    }
+
+    /** The words the player hears when an order has begun. */
+    static String acceptanceMessage(CompanionWork work, String item, String startNote) {
+        if (work.roomEntry != null) return "Иду к тебе через дверь.";
+        if (work.job == CompanionWork.Job.ERRAND) return work.owner.errand.announce();
+        if (work.job == CompanionWork.Job.CHORE && work.chores.fishes()) return "Пойду порыбачу.";
+        if (work.job == CompanionWork.Job.COURSE) return "Веду " + CompanionCourse.where(item) + ".";
+        if (work.job == CompanionWork.Job.STORE) return "Сейчас сложу вещи.";
+        if (work.job == CompanionWork.Job.PLACE_CHEST) return "Поставлю блок.";
+        if (work.job == CompanionWork.Job.BREAK) return "Сейчас сломаю.";
+        return startNote + "Сейчас подготовлюсь.";
     }
 
     static String taskDescription(CompanionWork work) {

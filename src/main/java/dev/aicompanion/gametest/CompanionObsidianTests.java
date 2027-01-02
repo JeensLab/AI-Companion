@@ -76,8 +76,7 @@ public final class CompanionObsidianTests {
      */
     @GameTest(template = "empty", timeoutTicks = 20)
     public static void obsidianLyingAboutIsMinedWithoutABucketOrIron(GameTestHelper h) {
-        var plan = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.DIAMOND_PICKAXE)), false, OBSIDIAN, 2,
-                item -> item == Items.OBSIDIAN, item -> false);
+        var plan = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.DIAMOND_PICKAXE)), false, OBSIDIAN, 2, CompanionObtain.Options.none().withGrows(item -> item == Items.OBSIDIAN).withRoams(item -> false));
         h.assertTrue(plan.steps().equals(List.of(new CompanionObtain.Step("mine_obsidian", OBSIDIAN, 2))), "Not mined where it lies: " + plan);
         h.succeed();
     }
@@ -136,8 +135,7 @@ public final class CompanionObsidianTests {
     /** Neither obsidian nor lava about: he says what is missing, and no bucket is made of iron for it. */
     @GameTest(template = "empty", timeoutTicks = 20)
     public static void withNeitherObsidianNorLavaHeNamesWhatIsMissing(GameTestHelper h) {
-        var plan = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.DIAMOND_PICKAXE)), false, OBSIDIAN, 10,
-                item -> false, item -> false);
+        var plan = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.DIAMOND_PICKAXE)), false, OBSIDIAN, 10, CompanionObtain.Options.none().withGrows(item -> false).withRoams(item -> false));
         String refusal = plan.refusal();
         h.assertTrue(plan.steps().isEmpty() && refusal != null && refusal.contains("обсидиан") && refusal.contains("лав")
                 && !refusal.contains("желез"), "Not refused with what is missing: " + plan);

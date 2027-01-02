@@ -43,26 +43,26 @@ public final class CompanionChoresTests {
     public static void whatAToolInHandGetsIsPlanned(GameTestHelper h) {
         var level = h.getLevel();
         for (String wool : List.of("minecraft:white_wool", "minecraft:blue_wool")) {
-            var shorn = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, wool, 3, thing -> true, thing -> false);
+            var shorn = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, wool, 3, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> false));
             h.assertTrue(shorn.steps().equals(List.of(new Step("shear_sheep", wool, 3))), wool + " with shears: " + shorn);
         }
         // Two ingots he carries become the shears; no mine is dug for them: bare hands hunt as before.
-        var made = CompanionObtain.plan(level, List.of(new ItemStack(Items.IRON_INGOT, 2)), false, "minecraft:white_wool", 2, thing -> true, thing -> false);
+        var made = CompanionObtain.plan(level, List.of(new ItemStack(Items.IRON_INGOT, 2)), false, "minecraft:white_wool", 2, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> false));
         h.assertTrue(made.steps().equals(List.of(new Step("craft_item", "minecraft:shears", 1), new Step("shear_sheep", "minecraft:white_wool", 2))), "Wool with two ingots: " + made);
-        var bare = CompanionObtain.plan(level, List.of(), false, "minecraft:white_wool", 2, thing -> true, thing -> false);
+        var bare = CompanionObtain.plan(level, List.of(), false, "minecraft:white_wool", 2, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> false));
         h.assertTrue(bare.steps().equals(List.of(new Step("hunt_animals", "minecraft:sheep", 2))), "Wool with bare hands: " + bare);
         // No sheep about wears wool (they are shorn): none is killed for the wool it does not have.
-        var none = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, "minecraft:white_wool", 2, thing -> false, thing -> false);
+        var none = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, "minecraft:white_wool", 2, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> false));
         h.assertTrue(none.refused() && none.steps().isEmpty() && none.refusal().contains("Рядом не вижу овцы"), "Wool with no sheep that wears it: " + none);
 
-        var milk = CompanionObtain.plan(level, List.of(new ItemStack(Items.BUCKET)), false, "minecraft:milk_bucket", 1, thing -> true, thing -> false);
+        var milk = CompanionObtain.plan(level, List.of(new ItemStack(Items.BUCKET)), false, "minecraft:milk_bucket", 1, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> false));
         h.assertTrue(milk.steps().equals(List.of(new Step("milk_animal", "minecraft:milk_bucket", 1))), "Milk: " + milk);
-        var noCow = CompanionObtain.plan(level, List.of(new ItemStack(Items.BUCKET)), false, "minecraft:milk_bucket", 1, thing -> false, thing -> false);
+        var noCow = CompanionObtain.plan(level, List.of(new ItemStack(Items.BUCKET)), false, "minecraft:milk_bucket", 1, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> false));
         h.assertTrue(noCow.refused() && noCow.steps().isEmpty() && noCow.refusal().contains("Рядом не вижу коровы"), "Milk with no cow about: " + noCow);
 
-        var eggs = CompanionObtain.plan(level, List.of(), false, "minecraft:egg", 2, thing -> true, thing -> false);
+        var eggs = CompanionObtain.plan(level, List.of(), false, "minecraft:egg", 2, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> false));
         h.assertTrue(eggs.steps().equals(List.of(new Step("collect_eggs", "minecraft:egg", 2))), "Eggs: " + eggs);
-        var noEggs = CompanionObtain.plan(level, List.of(), false, "minecraft:egg", 2, thing -> false, thing -> false);
+        var noEggs = CompanionObtain.plan(level, List.of(), false, "minecraft:egg", 2, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> false));
         h.assertTrue(noEggs.refused() && noEggs.steps().isEmpty() && noEggs.refusal().contains("несутся"), "Eggs with none lying: " + noEggs);
 
         // A stripped log: the logs he lacks chopped by name, then stripped; the wood block made first; an axe made when he has none.
@@ -171,20 +171,20 @@ public final class CompanionChoresTests {
     public static void aFullHiveIsPlannedWithSmokeUnderIt(GameTestHelper h) {
         var level = h.getLevel();
         Step cut = new Step("harvest_hive", "minecraft:honeycomb", 3);
-        var comb = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, "minecraft:honeycomb", 3, thing -> true, thing -> false);
+        var comb = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, "minecraft:honeycomb", 3, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> false));
         h.assertTrue(comb.steps().equals(List.of(cut)), "Combs with shears: " + comb);
-        var honey = CompanionObtain.plan(level, List.of(new ItemStack(Items.GLASS_BOTTLE)), false, "minecraft:honey_bottle", 1, thing -> true, thing -> false);
+        var honey = CompanionObtain.plan(level, List.of(new ItemStack(Items.GLASS_BOTTLE)), false, "minecraft:honey_bottle", 1, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> false));
         h.assertTrue(honey.steps().equals(List.of(new Step("harvest_hive", "minecraft:honey_bottle", 1))), "Honey with a bottle: " + honey);
         // No smoke under the hive: the campfire he carries is enough, and none carried is made first.
-        var carried = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS), new ItemStack(Items.CAMPFIRE)), false, "minecraft:honeycomb", 3, thing -> thing != Items.CAMPFIRE, thing -> false);
+        var carried = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS), new ItemStack(Items.CAMPFIRE)), false, "minecraft:honeycomb", 3, CompanionObtain.Options.none().withGrows(thing -> thing != Items.CAMPFIRE).withRoams(thing -> false));
         h.assertTrue(carried.steps().equals(List.of(cut)), "Combs with his campfire: " + carried);
-        var made = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, "minecraft:honeycomb", 3, thing -> thing != Items.CAMPFIRE, thing -> false);
+        var made = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, "minecraft:honeycomb", 3, CompanionObtain.Options.none().withGrows(thing -> thing != Items.CAMPFIRE).withRoams(thing -> false));
         int fire = made.steps().indexOf(new Step("craft_item", "minecraft:campfire", 1));
         h.assertTrue(!made.refused() && fire >= 0 && made.steps().indexOf(cut) > fire && made.steps().getLast().equals(cut), "Combs with no smoke and no campfire: " + made);
-        var none = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, "minecraft:honeycomb", 3, thing -> false, thing -> false);
+        var none = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS)), false, "minecraft:honeycomb", 3, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> false));
         h.assertTrue(none.refused() && none.steps().isEmpty() && none.refusal().contains("улья"), "Combs with no full hive about: " + none);
         // Inside a chain too: a candle is a string over a comb.
-        var candle = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS), new ItemStack(Items.STRING)), false, "minecraft:candle", 1, thing -> true, thing -> false);
+        var candle = CompanionObtain.plan(level, List.of(new ItemStack(Items.SHEARS), new ItemStack(Items.STRING)), false, "minecraft:candle", 1, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> false));
         h.assertTrue(candle.steps().equals(List.of(new Step("harvest_hive", "minecraft:honeycomb", 1), new Step("craft_item", "minecraft:candle", 1))), "A candle: " + candle);
         h.succeed();
     }

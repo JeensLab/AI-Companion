@@ -14,9 +14,12 @@ import net.minecraft.world.level.Level;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Plans «добудь предмет» entirely from the game's own data — block and animal drops, furnace recipes, what a recipe
@@ -62,23 +65,23 @@ public final class CompanionObtain {
      * Whether the world about him has the item for the taking: a block that gives it, a ripe crop of it, a composter standing by.
      * Null when the world about him is not known: nothing is picked or reaped then.
      */
-    final java.util.function.Predicate<Item> grows;
+    final Predicate<Item> grows;
     final Map<Item, Boolean> grown = new HashMap<>();
     /** Whether a monster that drops the item is about him now; null when the world about him is not known: none is hunted then. */
-    final java.util.function.Predicate<Item> roams;
+    final Predicate<Item> roams;
     final Map<Item, Boolean> roamed = new HashMap<>();
     final Trip trip;
     /** Whether a stack he carries is his to use now: what he carries for the player (a sort) is not. */
-    final java.util.function.Predicate<ItemStack> his;
+    final Predicate<ItemStack> his;
     /** What the world about him really gives of an item by the one reach answer (CompanionReach); null where it is not about blocks. */
-    final java.util.function.Function<Item, CompanionReach.Available> reachable;
+    final Function<Item, CompanionReach.Available> reachable;
     /** Why no block of an item is come at: its distance, «5 блоков вверх и 3 вбок» (the refusal names the real reason). */
-    final java.util.function.Function<Item, String> whyNot;
+    final Function<Item, String> whyNot;
     /**
      * What of the item lies on the ground about him as far as it is his to take: how many his hand reaches, and whether any lie
      * further off in his sight. Null when the ground about him is not known: only what he carries counts then.
      */
-    final java.util.function.Function<Item, CompanionObsidian.Loose> loose;
+    final Function<Item, CompanionObsidian.Loose> loose;
     final Map<Item, CompanionObsidian.Loose> loosened = new HashMap<>();
     /** The mine_ore steps the chain ran in vain: another way to the item goes first. */
     final Set<String> barren;
@@ -96,90 +99,70 @@ public final class CompanionObtain {
     /** He carries a sword or an axe for a fight. */
     final boolean blade;
     /** What he would pick and does not see about him: named when the plan is refused. */
-    final Set<String> absent = new java.util.LinkedHashSet<>();
+    final Set<String> absent = new LinkedHashSet<>();
     static final String ABSENT = "Рядом не вижу";
     static final String BONE_MEAL = "minecraft:bone_meal";
     /** Layers of a composter that make one bone meal, and how much more is gathered than the average needs: each piece fills by chance. */
     static final int LAYERS = 7;
     static final double SPARE = 1.25;
 
-    CompanionObtain(ServerLevel level, List<ItemStack> carried, boolean bench, java.util.function.Predicate<Item> grows, java.util.function.Predicate<Item> roams, Trip trip,
-                            java.util.function.Predicate<ItemStack> his, java.util.function.Function<Item, CompanionReach.Available> reachable,
-                            java.util.function.Function<Item, String> whyNot, java.util.function.Function<Item, CompanionObsidian.Loose> loose, Set<String> barren) {
+    CompanionObtain(ServerLevel level, List<ItemStack> carried, boolean bench, Predicate<Item> grows, Predicate<Item> roams, Trip trip,
+                    Predicate<ItemStack> his, Function<Item, CompanionReach.Available> reachable,
+                    Function<Item, String> whyNot, Function<Item, CompanionObsidian.Loose> loose, Set<String> barren) {
         this.level = level; this.carried = carried; this.bench = bench; this.grows = grows; this.roams = roams; this.trip = trip; this.his = his;
         this.reachable = reachable; this.whyNot = whyNot; this.loose = loose; this.barren = barren;
         blade = carried.stream().anyMatch(stack -> stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES));
         for (ItemStack stack : carried) if (!stack.isEmpty()) bag.merge(key(stack.getItem()), stack.getCount(), Integer::sum);
     }
 
+    /**
+     * What the world about him is asked about the order: whether a block or a monster gives it, the portal and the
+     * errand in the Nether, whether a carried stack is his to use, what the reach answers, why not, what lies on the
+     * ground and the ores the chain looked for in vain. The world lookups stay null when nothing is known about it;
+     * {@code his}, {@code loose} and {@code barren} never stay null — a null there means every stack is his, nothing
+     * lies on the ground, no ore is barren.
+     */
+    public record Options(Predicate<Item> grows, Predicate<Item> roams, Trip trip, Predicate<ItemStack> his,
+                          Function<Item, CompanionReach.Available> reachable, Function<Item, String> whyNot,
+                          Function<Item, CompanionObsidian.Loose> loose, boolean newOnly, Set<String> barren) {
+        public Options {
+            if (his == null) his = stack -> true;
+            if (loose == null) loose = item -> CompanionObsidian.Loose.NONE;
+            if (barren == null) barren = Set.of();
+        }
+
+        /** Nothing is known of the world about him: no block, no monster, no trip, no ground. */
+        public static Options none() { return new Options(null, null, null, null, null, null, null, false, Set.of()); }
+        public Options withGrows(Predicate<Item> value) { return new Options(value, roams, trip, his, reachable, whyNot, loose, newOnly, barren); }
+        public Options withRoams(Predicate<Item> value) { return new Options(grows, value, trip, his, reachable, whyNot, loose, newOnly, barren); }
+        public Options withTrip(Trip value) { return new Options(grows, roams, value, his, reachable, whyNot, loose, newOnly, barren); }
+        public Options withHis(Predicate<ItemStack> value) { return new Options(grows, roams, trip, value, reachable, whyNot, loose, newOnly, barren); }
+        public Options withReachable(Function<Item, CompanionReach.Available> value) { return new Options(grows, roams, trip, his, value, whyNot, loose, newOnly, barren); }
+        public Options withWhyNot(Function<Item, String> value) { return new Options(grows, roams, trip, his, reachable, value, loose, newOnly, barren); }
+    }
+
     public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count) {
-        return plan(level, carried, benchNearby, requested, count, null);
+        return plan(level, carried, benchNearby, requested, count, Options.none());
     }
 
-    /** {@code grows}: whether a block that gives the item is within his reach now, so of the flowers a dye takes the one that grows here is picked. */
-    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows) {
-        return plan(level, carried, benchNearby, requested, count, grows, null);
+    /** The whole answer with the lookups of the world about him; the reason a block is not come at and what lies on the ground are in {@code options}. */
+    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, Options options) {
+        boolean[] viaNether = {false};
+        Trip trip = options.trip();
+        return errand(planned(level, carried, benchNearby, requested, count, options, viaNether), level, trip, viaNether[0]);
     }
 
-    /** {@code roams}: whether a monster that drops the item is within his reach now. */
-    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
-                            java.util.function.Predicate<Item> roams) {
-        return plan(level, carried, benchNearby, requested, count, grows, roams, null);
-    }
-
-    /** {@code trip}: the portal to the Nether he can walk to, and whether he is on the errand there now. */
-    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
-                            java.util.function.Predicate<Item> roams, Trip trip) {
-        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, stack -> true);
-    }
-    /** {@code his}: whether a stack he carries is his to use now — what he carries for the player during a sort is not (CompanionTools skips it too). */
-    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
-                            java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his) {
-        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, null, null, item -> CompanionObsidian.Loose.NONE, false, java.util.Set.of());
-    }
-    /** {@code reachable}: what the world about him really gives of an item by the one reach answer (CompanionReach); ten obsidian from one block above him is one (PATH7). */
-    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
-                            java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
-                            java.util.function.Function<Item, CompanionReach.Available> reachable) {
-        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, reachable, null, item -> CompanionObsidian.Loose.NONE, false, java.util.Set.of());
-    }
-    /** {@code loose}: what lies on the ground within his hand, a dropped bucket is a source too. {@code barren}: mine_ore steps run in vain, so charcoal serves for coal. */
-    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
-                            java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
-                            java.util.function.Function<Item, CompanionObsidian.Loose> loose, java.util.Set<String> barren) {
-        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, null, null, loose, false, barren);
-    }
-    /** {@code whyNot}: why no block of the item is come at — its distance, said as the real reason of a refusal. */
-    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
-                            java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
-                            java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot) {
-        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, reachable, whyNot, item -> CompanionObsidian.Loose.NONE, false, java.util.Set.of());
-    }
-    /** The whole answer: the blocks the way reaches and the soil they ask, the reason a block is not come at, and what lies on the ground. */
-    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
-                            java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
-                            java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot,
-                            java.util.function.Function<Item, CompanionObsidian.Loose> loose) {
-        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, reachable, whyNot, loose, false, java.util.Set.of());
-    }
-    /** The same where the order counts only what it brings: an item already in the bag is not its answer. */
-    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
-                            java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
-                            java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot,
-                            java.util.function.Function<Item, CompanionObsidian.Loose> loose, boolean newOnly) {
-        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, reachable, whyNot, loose, newOnly, java.util.Set.of());
-    }
-    /** The same with the ores the chain looked for in vain: what is made another way is made that way. */
-    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
-                            java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
-                            java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot,
-                            java.util.function.Function<Item, CompanionObsidian.Loose> loose, boolean newOnly, java.util.Set<String> barren) {
-        boolean[] viaNether = {false}; return errand(planned(level, carried, benchNearby, requested, count, grows, roams, trip, viaNether, his, reachable, whyNot, loose, newOnly, barren), level, trip, viaNether[0]);
-    }
-    static Plan planned(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
-                                java.util.function.Predicate<Item> roams, Trip trip, boolean[] viaNether, java.util.function.Predicate<ItemStack> his,
-                                java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot,
-                                java.util.function.Function<Item, CompanionObsidian.Loose> loose, boolean newOnly, java.util.Set<String> barren) {
+    static Plan planned(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count,
+                        Options options, boolean[] viaNether) {
+        Predicate<Item> grows = options.grows();
+        Predicate<Item> roams = options.roams();
+        Trip trip = options.trip();
+        Predicate<ItemStack> his = options.his();
+        Function<Item, CompanionReach.Available> reachable = options.reachable();
+        Function<Item, String> whyNot = options.whyNot();
+        Function<Item, CompanionObsidian.Loose> loose = options.loose();
+        boolean newOnly = options.newOnly();
+        Set<String> barren = options.barren();
         var id = ResourceLocation.tryParse(requested == null ? "" : requested.trim());
         Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         if (item == null || item == Items.AIR) return new Plan(List.of(), "Не понял, какой предмет нужен.");

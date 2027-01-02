@@ -103,7 +103,7 @@ public final class CompanionNetherErrandTests {
     private static List<Step> steps(CompanionObtain.Plan plan) { return plan.steps(); }
 
     private static CompanionObtain.Plan plan(ServerLevel level, boolean bench, List<ItemStack> carried, String item, int count, CompanionObtain.Trip trip) {
-        return CompanionObtain.plan(level, carried, bench, item, count, null, null, trip);
+        return CompanionObtain.plan(level, carried, bench, item, count, CompanionObtain.Options.none().withGrows(null).withRoams(null).withTrip(trip));
     }
 
     /** Overworld, a lit portal near: the pickaxe is made at home first, then go, dig at the exit, back. Quartz is a mine_ore, the stone a gather_block. */
@@ -181,9 +181,9 @@ public final class CompanionNetherErrandTests {
         var trip = new CompanionObtain.Trip(portal, false);
         var pick = List.of(new ItemStack(Items.WOODEN_PICKAXE));
         for (String stone : List.of("minecraft:netherrack", "minecraft:basalt")) {
-            var near = CompanionObtain.plan(level, pick, false, stone, 8, thing -> true, null, trip);
+            var near = CompanionObtain.plan(level, pick, false, stone, 8, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(null).withTrip(trip));
             h.assertTrue(steps(near).equals(List.of(new Step("nether_go", portal.toShortString(), 1), new Step("gather_block", stone, 8), new Step("nether_back", "", 1))), stone + " at hand: " + near);
-            var nowhere = CompanionObtain.plan(level, pick, false, stone, 8, thing -> true, null, null);
+            var nowhere = CompanionObtain.plan(level, pick, false, stone, 8, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(null).withTrip(null));
             h.assertTrue(nowhere.refused() && NO_PORTAL.equals(nowhere.refusal()), stone + " with no portal: " + nowhere);
         }
         var have = plan(level, false, List.of(new ItemStack(Items.QUARTZ, 5)), "minecraft:quartz", 3, trip);

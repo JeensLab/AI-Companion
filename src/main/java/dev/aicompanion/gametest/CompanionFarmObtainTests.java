@@ -36,25 +36,25 @@ public final class CompanionFarmObtainTests {
     @GameTest(template = "empty", timeoutTicks = 40)
     public static void aRipeFieldIsPlannedAsAHarvest(GameTestHelper h) {
         var level = h.getLevel();
-        var wheat = CompanionObtain.plan(level, List.of(), true, "minecraft:wheat", 3, thing -> true);
+        var wheat = CompanionObtain.plan(level, List.of(), true, "minecraft:wheat", 3, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(wheat.steps().equals(List.of(new CompanionObtain.Step("harvest_crops", "minecraft:wheat_seeds", 3))), "Wheat: " + wheat);
         // A carrot plant gives two and more, one goes back into the ground.
-        var carrots = CompanionObtain.plan(level, List.of(), true, "minecraft:carrot", 5, thing -> true);
+        var carrots = CompanionObtain.plan(level, List.of(), true, "minecraft:carrot", 5, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(carrots.steps().equals(List.of(new CompanionObtain.Step("harvest_crops", "minecraft:carrot", 3))), "Carrots: " + carrots);
-        var bread = CompanionObtain.plan(level, List.of(), true, "minecraft:bread", 1, thing -> true);
+        var bread = CompanionObtain.plan(level, List.of(), true, "minecraft:bread", 1, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(bread.steps().equals(List.of(new CompanionObtain.Step("harvest_crops", "minecraft:wheat_seeds", 3), new CompanionObtain.Step("craft_item", "minecraft:bread", 1))), "Bread: " + bread);
         for (String item : List.of("minecraft:bread", "minecraft:potato", "minecraft:beetroot")) {
-            var none = CompanionObtain.plan(level, List.of(), true, item, 1, thing -> false);
+            var none = CompanionObtain.plan(level, List.of(), true, item, 1, CompanionObtain.Options.none().withGrows(thing -> false));
             h.assertTrue(none.refused() && none.steps().isEmpty() && none.refusal().contains("огород"), item + " with no ripe field: " + none);
         }
         // Bone meal in his bag: the harvest may ripen young ones («meal:»), a step a model cannot order.
-        var meal = CompanionObtain.plan(level, List.of(new ItemStack(Items.BONE_MEAL, 8)), true, "minecraft:wheat", 3, thing -> true);
+        var meal = CompanionObtain.plan(level, List.of(new ItemStack(Items.BONE_MEAL, 8)), true, "minecraft:wheat", 3, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(meal.steps().equals(List.of(new CompanionObtain.Step("harvest_crops", "meal:minecraft:wheat_seeds", 3))), "Wheat with meal: " + meal);
         boolean mealTaken = true;
         try { CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"harvest_crops\",\"item\":\"meal:minecraft:wheat_seeds\"}]")); } catch (RuntimeException refused) { mealTaken = false; }
         h.assertTrue(!mealTaken, "meal: was taken from a model");
         // Seeds are his own business at sowing: no field is reaped for them.
-        var seeds = CompanionObtain.plan(level, List.of(), true, "minecraft:wheat_seeds", 1, thing -> true);
+        var seeds = CompanionObtain.plan(level, List.of(), true, "minecraft:wheat_seeds", 1, CompanionObtain.Options.none().withGrows(thing -> true));
         h.assertTrue(seeds.steps().stream().noneMatch(step -> step.type().equals("harvest_crops")), "Seeds: " + seeds);
         h.succeed();
     }
@@ -64,17 +64,17 @@ public final class CompanionFarmObtainTests {
     public static void boneMealIsPlannedOfACompostBeforeAFight(GameTestHelper h) {
         var level = h.getLevel();
         var meal = new CompanionObtain.Step("compost_meal", "scrap", 1);
-        var bones = CompanionObtain.plan(level, List.of(new ItemStack(Items.BONE)), true, "minecraft:bone_meal", 2, thing -> true, thing -> true);
+        var bones = CompanionObtain.plan(level, List.of(new ItemStack(Items.BONE)), true, "minecraft:bone_meal", 2, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> true));
         h.assertTrue(bones.steps().equals(List.of(new CompanionObtain.Step("craft_item", "minecraft:bone_meal", 2))), "Bones carried: " + bones);
         // Twenty poppies are thirteen layers on average, seven make one bone meal; a composter stands by.
-        var scrap = CompanionObtain.plan(level, List.of(new ItemStack(Items.POPPY, 20)), true, "minecraft:bone_meal", 1, thing -> true, thing -> true);
+        var scrap = CompanionObtain.plan(level, List.of(new ItemStack(Items.POPPY, 20)), true, "minecraft:bone_meal", 1, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> true));
         h.assertTrue(scrap.steps().equals(List.of(meal)), "Scrap carried: " + scrap);
         // The four saplings and sixteen seeds he keeps for planting are no scrap.
-        var reserve = CompanionObtain.plan(level, List.of(new ItemStack(Items.OAK_SAPLING, 4), new ItemStack(Items.WHEAT_SEEDS, 16)), true, "minecraft:bone_meal", 1, thing -> false, thing -> false);
+        var reserve = CompanionObtain.plan(level, List.of(new ItemStack(Items.OAK_SAPLING, 4), new ItemStack(Items.WHEAT_SEEDS, 16)), true, "minecraft:bone_meal", 1, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> false));
         h.assertTrue(reserve.refused() && reserve.refusal().contains("компостера"), "The reserve was planned into a composter: " + reserve);
         // Food and harvest he carries are the player's, whatever a composter would make of them; a few flowers are not worth a composter of his own.
         for (ItemStack kept : List.of(new ItemStack(Items.MELON_SLICE, 64), new ItemStack(Items.SUGAR_CANE, 64), new ItemStack(Items.POPPY, 3))) {
-            var plan = CompanionObtain.plan(level, List.of(kept), true, "minecraft:bone_meal", 1, thing -> false, thing -> false);
+            var plan = CompanionObtain.plan(level, List.of(kept), true, "minecraft:bone_meal", 1, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> false));
             h.assertTrue(plan.refused(), kept + " was planned into a composter: " + plan);
         }
         // The step is the chain's own: a model cannot order it.
@@ -82,14 +82,14 @@ public final class CompanionFarmObtainTests {
         try { CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"compost_meal\",\"item\":\"scrap\",\"count\":1}]")); } catch (RuntimeException refused) { taken = false; }
         h.assertTrue(!taken, "compost_meal was taken from a model");
         // No composter about: wood for his own first (the work makes it, of whatever wood that is).
-        var own = CompanionObtain.plan(level, List.of(new ItemStack(Items.POPPY, 20)), true, "minecraft:bone_meal", 1, thing -> false, thing -> false);
+        var own = CompanionObtain.plan(level, List.of(new ItemStack(Items.POPPY, 20)), true, "minecraft:bone_meal", 1, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> false));
         h.assertTrue(own.steps().equals(List.of(new CompanionObtain.Step("gather_wood", "", 2), meal)), "No composter about: " + own);
         // An empty bag among plants: they are picked and composted, the skeleton about is left alone.
-        var picked = CompanionObtain.plan(level, List.of(), true, "minecraft:bone_meal", 1, thing -> true, thing -> true);
+        var picked = CompanionObtain.plan(level, List.of(), true, "minecraft:bone_meal", 1, CompanionObtain.Options.none().withGrows(thing -> true).withRoams(thing -> true));
         h.assertTrue(picked.steps().size() == 2 && picked.steps().getFirst().type().equals("gather_block") && picked.steps().getFirst().count() == 14
                 && picked.steps().getLast().equals(meal), "Plants about: " + picked);
         // Nothing to compost: the skeleton it is.
-        var fight = CompanionObtain.plan(level, List.of(new ItemStack(Items.STONE_AXE)), true, "minecraft:bone_meal", 1, thing -> false, thing -> true);
+        var fight = CompanionObtain.plan(level, List.of(new ItemStack(Items.STONE_AXE)), true, "minecraft:bone_meal", 1, CompanionObtain.Options.none().withGrows(thing -> false).withRoams(thing -> true));
         h.assertTrue(fight.steps().equals(List.of(new CompanionObtain.Step("hunt_drop", "minecraft:bone", 1), new CompanionObtain.Step("craft_item", "minecraft:bone_meal", 1))), "Nothing to compost: " + fight);
         h.succeed();
     }

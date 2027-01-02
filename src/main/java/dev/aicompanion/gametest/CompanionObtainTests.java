@@ -654,9 +654,7 @@ public final class CompanionObtainTests {
     /** A search that has not finished this tick is «ещё ищу», not a refusal: the gather step stays planned. */
     @GameTest(template = "empty")
     public static void aPendingSearchStillPlansTheGather(GameTestHelper h) {
-        var pending = CompanionObtain.plan(h.getLevel(), List.of(), false, "minecraft:pumpkin", 1, null, null,
-                new CompanionObtain.Trip(null, false), stack -> true,
-                item -> new CompanionReach.Available(0, 0, false, true, false), item -> "вижу");
+        var pending = CompanionObtain.plan(h.getLevel(), List.of(), false, "minecraft:pumpkin", 1, CompanionObtain.Options.none().withTrip(new CompanionObtain.Trip(null, false)).withHis(stack -> true).withReachable(item -> new CompanionReach.Available(0, 0, false, true, false)).withWhyNot(item -> "вижу"));
         h.assertTrue(!pending.refused(), "A pending search refused the order: " + pending);
         h.assertTrue(types(pending).contains("gather_block"), "A pending search lost the gather step: " + pending);
         h.succeed();
