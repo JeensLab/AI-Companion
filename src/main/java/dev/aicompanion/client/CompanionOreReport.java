@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 /** What the reports of ore steps mean (ticket 52): why nothing more was dug, and the kinds of «всю руду» that gave nothing. */
 final class CompanionOreReport {
-    private static final Pattern DUG = Pattern.compile("Добыл (\\d+) блок\\p{L}* «([^»]+)»");
+    private static final Pattern DUG = Pattern.compile("Добыл (\\d+)(?: из (\\d+))? блок\\p{L}* «([^»]+)»");
 
     private CompanionOreReport() { }
 
@@ -78,7 +78,7 @@ final class CompanionOreReport {
 
     /** The spoken end of a plan with ore orders that went through: what was dug, why nothing more, what gave nothing. */
     static String ofAll(String report) {
-        int blocks = 0;
+        int blocks = 0, asked = 0;
         boolean noMore = false, full = false;
         Set<String> mined = new LinkedHashSet<>(), reasons = new LinkedHashSet<>();
         List<String> missing = new ArrayList<>(), unseen = new ArrayList<>();
@@ -88,7 +88,7 @@ final class CompanionOreReport {
             if (unmade != null) { missing.add("Для " + unmade.genitive + " нужна железная кирка, а железа я не набрал."); continue; }
             var dug = DUG.matcher(line);
             if (!dug.find()) continue;
-            String name = dug.group(2);
+            String name = dug.group(3);
             var kind = java.util.Arrays.stream(CompanionOre.Kind.values()).filter(value -> value.oreName.equals(name)).findFirst().orElse(null);
             if (kind == null) continue;
             int count = Integer.parseInt(dug.group(1));
@@ -102,6 +102,7 @@ final class CompanionOreReport {
                 continue;
             }
             blocks += count;
+            asked += dug.group(2) == null ? count : Integer.parseInt(dug.group(2));
             mined.add(kind.genitive);
             if (said.contains("остальную руду оставил")) reasons.add("Сумка забита, остальную оставил.");
             else if (said.contains("Кирки не осталось")) reasons.add("Кирки не осталось, новую сделать не получилось.");
@@ -122,7 +123,8 @@ final class CompanionOreReport {
         }
         String what = String.join(" и ", mined);
         List<String> spoken = new ArrayList<>();
-        spoken.add(blocks == 1 ? "Готово, накопал " + what + " — один блок руды." : "Готово, накопал " + what + ": " + CompanionDialogue.blocks(blocks) + " руды.");
+        if (asked > blocks) spoken.add("Накопал " + what + ": " + blocks + " из " + CompanionDialogue.blocks(asked) + " руды.");
+        else spoken.add(blocks == 1 ? "Готово, накопал " + what + " — один блок руды." : "Готово, накопал " + what + ": " + CompanionDialogue.blocks(blocks) + " руды.");
         if (reasons.isEmpty() && noMore) reasons.add("Больше доступной рядом нет.");
         spoken.addAll(reasons);
         spoken.addAll(missing);

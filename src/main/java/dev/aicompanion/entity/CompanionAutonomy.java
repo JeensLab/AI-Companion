@@ -439,7 +439,7 @@ public final class CompanionAutonomy {
     }
     public boolean oreNear(ServerLevel level, CompanionOre.Kind kind) {
         return knownOre.getOrDefault(kind, List.of()).stream().anyMatch(pos -> inArea(pos) && pos.getY() >= center().getY() - CompanionOre.MAX_DROP
-                && level.hasChunkAt(pos) && kind.isSource(level, level.getBlockState(pos)));
+                && level.hasChunkAt(pos) && kind.is(level.getBlockState(pos)));
     }
     private static boolean isMeat(net.minecraft.world.item.Item item) { return new ItemStack(item).is(ItemTags.MEAT); }
     private boolean animalsNear(ServerLevel level) {

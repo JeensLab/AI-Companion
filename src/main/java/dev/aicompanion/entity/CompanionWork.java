@@ -200,12 +200,21 @@ public final class CompanionWork {
     net.minecraft.world.phys.Vec3 dryAnchor;
     /** mine_ore: one kind, counted in ore blocks broken; the drop gained is reported from the bag. */
     public static final int MAX_ORE = 16;
+    /** The number an ore order without one carries: four, the amount the player expects when none is named. */
+    public static final int DEFAULT_ORE = 4;
     /** An order for every block of the kind that stands in the search box (the server resolves the count). */
     public static final int ALL_VISIBLE = -1;
     CompanionOre.Kind ore;
+    /** The ore count the order asked for: kept apart from requestedCount, which tool preparation overwrites. */
+    int oreRequested;
     int oreWanted, oreMined, oreDropsBefore, oreFound, oreUnreachable, orePickaxeAttempts;
     int oreLootWait;
-    /** The autonomy's own ore deed: a batch to add, not the player's total. */
+    /** One answer of dropTaken for a block and a stand: remembered for a moment so a bridge being built is no search every tick. */
+    record DropSpot(long block, long stand) { }
+    static final int DROP_ANSWER_TICKS = 20;
+    final java.util.Map<DropSpot, Boolean> dropAnswers = new java.util.HashMap<>();
+    long dropAnswersAt = Long.MIN_VALUE, dropAnswersChanges = Long.MIN_VALUE;
+    /** An ore deed counted by what it brings, not against the player's whole stock: autonomy's own deed, a chain step, the rest of a split order. */
     boolean oreBatch;
     /** The promise was said once from the world at the order's start; a re-look keeps it. */
     boolean orePromised;
@@ -651,7 +660,7 @@ public final class CompanionWork {
                 ore = CompanionOre.Kind.of(item);
                 if (ore == null) return CompanionActionResult.failed("Не понял, какую руду добыть: уголь, железо, медь, лазурит, золото, редстоун, алмазы или изумруды.");
                 if (count > MAX_ORE) return CompanionActionResult.failed("За раз добываю до " + MAX_ORE + " блоков руды.");
-                job = Job.ORE; phase = Phase.ORE_PICK; oreWanted = CompanionOreMining.wanted(count);
+                job = Job.ORE; phase = Phase.ORE_PICK; oreWanted = CompanionWorkOre.wanted(count); oreRequested = count;
             }
             case "dig_for_diamonds" -> {
                 if (count > 16) return CompanionActionResult.failed("За раз ищу до 16 алмазов.");
@@ -707,7 +716,8 @@ public final class CompanionWork {
         progress.reset();
         dryTicks = dryGathered = dryWalkTicks = 0; dryAnchor = null; dug.clear(); offFoot.clear(); stoneMining.endStoneChoice(); stoneTravel = null; stoneTravels = 0; travelFailed.clear(); owner.travel().reset(); trip.reset();
         oreOffFoot.clear(); oreNoTunnel.clear(); oreNoReturn.clear(); oreBlockedCells.clear(); pickaxeSense.reset(); shovelSense.reset();
-        oreMined = oreFound = oreUnreachable = orePickaxeAttempts = 0; oreDone = oreChoosing = oreLootRetried = false;
+        oreMined = oreFound = oreUnreachable = orePickaxeAttempts = 0; oreDone = oreChoosing = oreLootRetried = false; oreLootWait = 0;
+        dropAnswers.clear(); dropAnswersAt = Long.MIN_VALUE;
         oreSearch = null; oreCandidates = null; oreRejected.clear(); oreTunnel.clear(); oreExit = null;
         if (job == Job.ORE) {
             oreDropsBefore = items.countCarried(ore.drop); oreMining.carryOn(); CompanionWorkOre.beginOrder(this);
@@ -778,6 +788,7 @@ public final class CompanionWork {
         endPortal.cancel();
         stoneSearch = null; quarrySoil.clear(); quarryTried = selectingStone = false; exitCell = null; stairs = 0;
         oreTunnel.clear(); oreSearch = null; oreCandidates = null;
+        dropAnswers.clear(); dropAnswersAt = Long.MIN_VALUE;
         // An order's game or catch is let go with the order (a fish or a squid is no Animal): the melee goal would strike on.
         if (owner.getTarget() instanceof net.minecraft.world.entity.animal.Animal || owner.getTarget() != null && huntTargets.contains(owner.getTarget().getUUID())) owner.setTarget(null);
         gameTarget = null;

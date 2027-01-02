@@ -406,17 +406,23 @@ public final class CompanionLocalCommands {
             return "companion unguard";
         }
         if (normalized.matches("(?sU).*\\b(?:по|про)?следуй(?:те)?\\b.*") || normalized.contains("иди за мной")
-                || normalized.contains("пойдем со мной") || normalized.contains("пошли со мной")) {
+                || normalized.contains("пойдем со мной") || normalized.contains("пошли со мной") || wholeCall(normalized, told, "(?:пошли|пойдем|идем)\\s+за\\s+мной")) {
             return "companion follow";
         }
         if (normalized.contains("приди ко мне") || normalized.contains("телепортируйся ко мне")
                 || normalized.contains("появись рядом") || normalized.contains("иди ко мне")
-                || normalized.contains("подойди ко мне") || normalized.contains("вернись ко мне")) {
+                || normalized.contains("подойди ко мне") || normalized.contains("вернись ко мне") || wholeCall(normalized, told, "ко\\s+мне")) {
             return "companion summon";
         }
         if (normalized.contains("погуляй") || normalized.contains("прогуляйся")) return "companion roam";
         if (normalized.matches("(?s).*\\d.*")) return null;
         return CompanionEquipmentCommands.parse(normalized, companionName);
+    }
+
+    /** «Ко мне», «пошли за мной»: the whole message only, as «пошли за мной волка» and «ко мне идет крипер» say something else. */
+    private static boolean wholeCall(String message, String told, String words) {
+        // A «?» after his name goes with the name, so the question is looked for in the whole message.
+        return !message.contains("?") && told.matches("(?U)(?:(?:ну|а|давай)[\\s,]+)*" + words + "(?:[\\s,]+пожалуйста)?[\\s.!]*");
     }
 
     private static String portalDestination(String told) {

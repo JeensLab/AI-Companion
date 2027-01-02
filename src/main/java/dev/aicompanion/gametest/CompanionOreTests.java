@@ -16,6 +16,7 @@ import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFacts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -24,6 +25,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -741,6 +743,55 @@ public final class CompanionOreTests {
         });
     }
 
+/**
+     * One iron ore on the face of the wall and three more buried in the stone behind it: the promise is the one he sees. The order
+     * mines that block, is done with it and never names the hidden ones («1 из 4» / «1 из 3» over ore nobody saw).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void oneVisibleOreWithThreeHiddenInStonePromisesOne(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos visible = new BlockPos(20, 1, 16);
+        h.setBlock(visible, Blocks.IRON_ORE);
+        List<BlockPos> hidden = List.of(new BlockPos(22, 1, 16), new BlockPos(22, 1, 17), new BlockPos(22, 1, 18));
+        for (BlockPos pos : hidden) h.setBlock(pos, Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 4).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            done(h, companion);
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && result.success(), "The hidden ore was counted in the promise: " + report(companion) + " | " + result);
+            h.assertTrue(count(companion, Items.RAW_IRON) == 1 && h.getBlockState(visible).isAir(), "The one visible ore was not taken: " + report(companion));
+            for (BlockPos pos : hidden) h.assertTrue(h.getBlockState(pos).is(Blocks.IRON_ORE), "He dug to ore he could not see at " + pos + ": " + report(companion));
+            String said = companion.getLastTaskResult();
+            h.assertTrue(!said.contains("из 4") && !said.contains("из 3"), "The hidden ore was promised: " + said);
+        });
+    }
+/**
+     * The ore order's own search looks sixteen blocks up, as every other search did: iron twelve blocks over the slope is seen,
+     * one seventeen blocks over is not. The order's constructor is the one that is checked, not a search made by hand.
+     */
+    @GameTest(template = "way_high")
+    public static void theOreOrderSearchSeesOreSixteenAbove(GameTestHelper h) {
+        h.setBlock(new BlockPos(16, 0, 16), Blocks.STONE);
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        bind(h, companion);
+        companion.setNoGravity(true);
+        BlockPos origin = h.absolutePos(new BlockPos(16, 1, 16));
+        BlockPos seen = h.absolutePos(new BlockPos(16, 13, 16)), tooHigh = h.absolutePos(new BlockPos(16, 18, 16));
+        h.setBlock(new BlockPos(16, 13, 16), Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(16, 18, 16), Blocks.IRON_ORE);
+        var search = new dev.aicompanion.entity.CompanionOre.Search(h.getLevel(), origin, companion, companion.getSearchRadius(),
+                9, dev.aicompanion.entity.CompanionOre.Kind.IRON); // MAX_DROP + 1: the cap the ore order passes
+        while (!search.scan(h.getLevel())) { }
+        var found = search.results(h.getLevel());
+        int expectedDepth = origin.getY() - Math.max(h.getLevel().getMinBuildHeight(), origin.getY() - 9);
+        h.assertTrue(search.depth() == expectedDepth, "The order's own depth changed: " + search.depth() + " not " + expectedDepth);
+        h.assertTrue(found.contains(seen), "Ore twelve blocks above the order was not seen (maxY cut to the drop depth): " + found);
+        h.assertTrue(!found.contains(tooHigh), "Ore seventeen blocks above the order was seen past the sixteen of sight: " + found);
+        h.succeed();
+    }
     private static CompanionEntity autonomyArena(GameTestHelper h, boolean open) {
         CompanionEntity companion = flat(h);
         wall(h);
@@ -924,12 +975,12 @@ public final class CompanionOreTests {
         });
     }
 /**
-     * The owner's exact scene (26.11): a redstone block lies about and «добудь 4 редстоуна» was asked. The block is the order —
-     * it is taken as one block, and its nine redstone are what the bag holds; the line is «Собрал: «Блок редстоуна», 1 шт.»,
-     * never «1 из 4» and never «с этим пока не справился».
-     */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400)
-    public static void aRedstoneBlockLyingAboutIsTheWholeOrder(GameTestHelper h) {
+ * A block of storage is no ore: a redstone block lies about, «добудь 4 редстоуна» is a mine_ore order, and the mine leaves the
+ * block where it is — the refusal names the redstone ore it did not see; a storage block is the obtain_item path's, and its nine
+ * redstone in the bag still count towards the promise.
+ */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aStorageBlockLyingAboutIsNoOreForTheMine(GameTestHelper h) {
         CompanionEntity companion = flat(h);
         BlockPos block = new BlockPos(20, 1, 16);
         h.setBlock(block, Blocks.REDSTONE_BLOCK);
@@ -939,12 +990,54 @@ public final class CompanionOreTests {
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
             String report = future.join().report();
-            h.assertTrue(count(companion, Items.REDSTONE_BLOCK) == 1, "The block lying about is not in the bag: " + report);
-            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "Failed over the block: " + report);
-            h.assertTrue(!report.contains("из 4"), "The four redstone were promised over one block: " + report);
+            h.assertTrue(count(companion, Items.REDSTONE_BLOCK) == 0, "The storage block was taken for ore: " + report);
+            h.assertTrue(count(companion, Items.REDSTONE) == 0, "Redstone came out of the storage block: " + report);
+            h.assertTrue(report.contains("Не вижу рядом руды"), "No refusal about the missing ore: " + report);
+            h.assertTrue(h.getBlockState(block).is(Blocks.REDSTONE_BLOCK), "The storage block was broken: " + report);
+        });
+    }
+/** An ore order of four redstone over one ore block: the block drops four redstone, and the hand-over says four, not «1 из 4». */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void oneRedstoneBlockGivesFourForTheWholeHandOver(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        BlockPos ore = new BlockPos(20, 1, 16);
+        h.setBlock(ore, Blocks.REDSTONE_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        var actions = List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:redstone_ore"),
+                new PlannedAction("give_items", 0, 4, "minecraft:redstone"));
+        var future = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-ore-handover", () -> false));
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
             String said = CompanionDialogue.summarize(actions, report);
-            h.assertTrue(!said.contains("не справился") && !said.contains("из 4"), "The player heard: " + said);
-            h.assertBlockPresent(Blocks.AIR, block);
+            int given = player.getInventory().countItem(Items.REDSTONE) + h.getEntities(net.minecraft.world.entity.EntityType.ITEM).stream()
+                    .filter(drop -> drop.getItem().is(Items.REDSTONE)).mapToInt(drop -> drop.getItem().getCount()).sum();
+            h.assertTrue(given >= 4, "The four redstone did not reach the player: " + given + ", " + report);
+            h.assertTrue(!said.contains("из 4") && !said.startsWith("Добыл 1"), "The blocks were counted as items: " + said);
+            h.assertBlockPresent(Blocks.AIR, ore);
+        });
+    }
+/** «Добудь 4 железа и переплавь» with four raw iron already in the bag: nothing is dug, nothing is called short, the smelt is done. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void fourRawIronInTheBagNeedsNoDigAndNoShortLine(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        BlockPos ore = new BlockPos(20, 1, 16); h.setBlock(ore, Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(14, 1, 18), Blocks.FURNACE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 4));
+        companion.setItem(1, new ItemStack(Items.COAL, 4));
+        var actions = List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"),
+                new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron"));
+        var future = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-ore-smelt-bag", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            String said = CompanionDialogue.summarize(actions, report);
+            h.assertTrue(count(companion, Items.IRON_INGOT) == 4, "Not four ingots smelted from the bag: " + companion.getStoredItemsSummary() + ", " + report);
+            h.assertTrue(h.getBlockState(ore).is(Blocks.IRON_ORE), "He dug for iron the bag already had: " + report);
+            h.assertTrue(!said.contains("Добыл 0") && !said.contains("из 4") && !said.contains("не справился"), "The met order was called short: " + said);
+            h.assertTrue(report.contains("Переплавил"), "The smelt is not in the report: " + report);
         });
     }
 /** «Добудь 10 камня» is still ten: the ore's promise changed nothing for the stone order (a regression pin, green at base). */
@@ -1261,6 +1354,527 @@ public final class CompanionOreTests {
         });
     }
 
+    /**
+     * A craft order for an iron pickaxe, a stone pickaxe and eight iron ore in sight: exactly the three ingots' worth of ore is
+     * broken, never all that is visible.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void ironPickaxeOrderMinesExactlyThreeOfEightIronOre(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int z = 12; z <= 19; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(14, 1, 16), Blocks.CRAFTING_TABLE);
+        h.setBlock(new BlockPos(14, 1, 18), Blocks.FURNACE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.STICK, 2)); companion.setItem(1, new ItemStack(Items.COAL, 1));
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "craft_item", "minecraft:iron_pickaxe", 1).success(), "Craft order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            done(h, companion);
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && result.success() && count(companion, Items.IRON_PICKAXE) == 1, report(companion) + " | " + result);
+            int left = 0;
+            for (int z = 12; z <= 19; z++) if (h.getBlockState(new BlockPos(20, 1, z)).is(Blocks.IRON_ORE)) left++;
+            h.assertTrue(left == 5, "Expected exactly three of eight iron ore broken, left " + left + ": " + report(companion));
+        });
+    }
+
+    /** Silk touch hands back the ore block itself: the order still stops at the four promised blocks, not at every ore in sight. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void silkTouchOrderStopsAtThePromisedBlocks(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int z = 12; z <= 17; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.IRON_ORE);
+        ItemStack pick = new ItemStack(Items.IRON_PICKAXE);
+        pick.enchant(h.getLevel().registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.SILK_TOUCH), 1);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, pick);
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 4).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            done(h, companion);
+            CompanionActionResult result = companion.workResult(id);
+            int left = 0;
+            for (int z = 12; z <= 17; z++) if (h.getBlockState(new BlockPos(20, 1, z)).is(Blocks.IRON_ORE)) left++;
+            h.assertTrue(result != null && result.success() && count(companion, Items.IRON_ORE) == 4 && left == 2,
+                    "The silk touch order took more than four blocks (left " + left + "): " + report(companion));
+        });
+    }
+
+    /** Nether gold ore gives nuggets: the order still stops at the four promised blocks, not at every ore in sight. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void netherGoldOrderStopsAtThePromisedBlocks(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int z = 12; z <= 17; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.NETHER_GOLD_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:gold_ore", 4).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            done(h, companion);
+            CompanionActionResult result = companion.workResult(id);
+            int left = 0;
+            for (int z = 12; z <= 17; z++) if (h.getBlockState(new BlockPos(20, 1, z)).is(Blocks.NETHER_GOLD_ORE)) left++;
+            h.assertTrue(result != null && result.success() && count(companion, Items.GOLD_NUGGET) > 0 && count(companion, Items.RAW_GOLD) == 0 && left == 2,
+                    "The nether gold order took more than four blocks (left " + left + "): " + report(companion));
+        });
+    }
+
+    /**
+     * «Добудь 2 железа» with Silk Touch over a vein of four behind the one block in sight: the break opens the next block, the
+     * promise grows to the two asked, and the order stops at two blocks — not at every block of the vein.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void silkTouchOrderTakesTwoOfAVeinOfFourBehindOneSeen(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int x = 20; x <= 23; x++) h.setBlock(new BlockPos(x, 1, 16), Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, silkPick(h, Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 2).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            done(h, companion);
+            CompanionActionResult result = companion.workResult(id);
+            int left = 0;
+            for (int x = 22; x <= 23; x++) if (h.getBlockState(new BlockPos(x, 1, 16)).is(Blocks.IRON_ORE)) left++;
+            h.assertTrue(result != null && result.success() && count(companion, Items.IRON_ORE) == 2,
+                    "Not two of the vein: " + report(companion) + " | " + result);
+            h.assertTrue(left == 2 && h.getBlockState(new BlockPos(20, 1, 16)).is(Blocks.AIR) && h.getBlockState(new BlockPos(21, 1, 16)).is(Blocks.AIR),
+                    "The order did not stop at two blocks (left " + left + "): " + report(companion) + " | " + result);
+            h.assertTrue(result.message().startsWith("Добыл 2 блока «") && !result.message().contains("0 шт."), "Wrong answer for the silk blocks: " + result.message());
+        });
+    }
+
+    /** The same vein with nether gold ore: nuggets are no count of their own, the two asked blocks are taken and the rest left. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void netherGoldOrderTakesTwoOfAVeinOfFourBehindOneSeen(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int x = 20; x <= 23; x++) h.setBlock(new BlockPos(x, 1, 16), Blocks.NETHER_GOLD_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:gold_ore", 2).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            done(h, companion);
+            CompanionActionResult result = companion.workResult(id);
+            int left = 0;
+            for (int x = 22; x <= 23; x++) if (h.getBlockState(new BlockPos(x, 1, 16)).is(Blocks.NETHER_GOLD_ORE)) left++;
+            h.assertTrue(result != null && result.success() && count(companion, Items.GOLD_NUGGET) > 0 && count(companion, Items.RAW_GOLD) == 0,
+                    "Not two blocks of nuggets: " + report(companion) + " | " + result);
+            h.assertTrue(left == 2 && h.getBlockState(new BlockPos(20, 1, 16)).is(Blocks.AIR) && h.getBlockState(new BlockPos(21, 1, 16)).is(Blocks.AIR),
+                    "The order did not stop at two blocks (left " + left + "): " + report(companion) + " | " + result);
+            h.assertTrue(result.message().startsWith("Добыл 2 блока «") && !result.message().contains("0 шт."), "Wrong answer for the nuggets: " + result.message());
+        });
+    }
+
+    /**
+     * «Добудь 2 железа» with Silk Touch over one iron in sight and a second that opens behind it, not touching it: the re-look
+     * counts the block already mined and the newly seen one, so the order takes both and does not end at one.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void silkTouchOrderTakesTheOreOpenedBehindTheFirst(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos front = new BlockPos(20, 1, 16), gap = new BlockPos(21, 1, 16), back = new BlockPos(22, 1, 16);
+        h.setBlock(front, Blocks.IRON_ORE); h.setBlock(gap, Blocks.AIR); h.setBlock(back, Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, silkPick(h, Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 2).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            done(h, companion);
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && result.success() && count(companion, Items.IRON_ORE) == 2,
+                    "The opened ore was not taken: " + report(companion) + " | " + result);
+            h.assertTrue(h.getBlockState(front).is(Blocks.AIR) && h.getBlockState(back).is(Blocks.AIR), "An ore stands: " + report(companion));
+            h.assertTrue(result.message().startsWith("Добыл 2 блока «") && !result.message().contains("0 шт."), "The order ended short: " + result.message());
+        });
+    }
+
+    /** The same opened-behind-the-first order with nether gold ore: both blocks are taken, never one with «Добыл 1 блок». */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void netherGoldOrderTakesTheOreOpenedBehindTheFirst(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos front = new BlockPos(20, 1, 16), gap = new BlockPos(21, 1, 16), back = new BlockPos(22, 1, 16);
+        h.setBlock(front, Blocks.NETHER_GOLD_ORE); h.setBlock(gap, Blocks.AIR); h.setBlock(back, Blocks.NETHER_GOLD_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:gold_ore", 2).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            done(h, companion);
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && result.success() && count(companion, Items.GOLD_NUGGET) > 0 && count(companion, Items.RAW_GOLD) == 0,
+                    "The opened ore was not taken: " + report(companion) + " | " + result);
+            h.assertTrue(h.getBlockState(front).is(Blocks.AIR) && h.getBlockState(back).is(Blocks.AIR), "An ore stands: " + report(companion));
+            h.assertTrue(result.message().startsWith("Добыл 2 блока «") && !result.message().contains("0 шт."), "The order ended short: " + result.message());
+        });
+    }
+
+    /**
+     * «Добудь 20 железа» split by the plan into steps of 16 and 4: the second step digs its four blocks instead of stopping
+     * because the bag already holds the first sixteen.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 6000)
+    public static void twentyIronInTwoStepsDigsAllTwenty(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int z = 11; z <= 20; z++) for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(20, y, z), Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        var actions = List.of(new PlannedAction("mine_ore", 0, 16, "minecraft:iron_ore"), new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"));
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "The order failed: " + report);
+            h.assertTrue(count(companion, Items.RAW_IRON) >= 20, "Only " + count(companion, Items.RAW_IRON) + " of twenty: " + report);
+            int left = 0;
+            for (int z = 11; z <= 20; z++) for (int y = 1; y <= 2; y++) if (h.getBlockState(new BlockPos(20, y, z)).is(Blocks.IRON_ORE)) left++;
+            h.assertTrue(left == 0, left + " iron blocks left: " + report);
+        });
+    }
+
+    /**
+     * «Сделай алмазную кирку» with two diamonds in the bag and one more in sight: the chain's mine step digs the missing one,
+     * it does not see the two carried and stop without a diamond.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void aCraftOrderWithTwoDiamondsMinesTheMissingOne(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos ore = new BlockPos(20, 1, 16);
+        h.setBlock(ore, Blocks.DIAMOND_ORE);
+        h.setBlock(new BlockPos(14, 1, 16), Blocks.CRAFTING_TABLE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.DIAMOND, 2));
+        companion.setItem(1, new ItemStack(Items.STICK, 2));
+        var future = say(h, companion, List.of(new PlannedAction("craft_item", 0, 1, "minecraft:diamond_pickaxe")));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.DIAMOND_PICKAXE) == 1, "No diamond pickaxe: " + companion.getStoredItemsSummary() + " | " + report);
+            h.assertTrue(h.getBlockState(ore).is(Blocks.AIR), "The missing diamond was not mined: " + companion.getStoredItemsSummary() + " | " + report);
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Не хватает"), "The craft failed: " + report);
+        });
+    }
+
+    /**
+     * «Добудь 4 золота» over four nether gold blocks and an extra one above lava: the four blocks give the nuggets, the extra
+     * one is left as a hazard, the step is done and the next step of the plan goes on.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void netherGoldOrderWithAnExtraOreOverLavaIsDoneAndThePlanGoesOn(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int z = 12; z <= 15; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.NETHER_GOLD_ORE);
+        h.setBlock(new BlockPos(20, 1, 18), Blocks.NETHER_GOLD_ORE);
+        h.setBlock(new BlockPos(20, 0, 18), Blocks.LAVA);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        var actions = List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:gold_ore"),
+                new PlannedAction("give_items", 0, 4, "minecraft:gold_nugget"));
+        var future = say(h, companion, actions);
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("Добыл 4 блока «") && !report.contains("из 4") && !report.contains("План остановлен"),
+                    "The done order was called a failure: " + report);
+            h.assertTrue(h.getBlockState(new BlockPos(20, 1, 18)).is(Blocks.NETHER_GOLD_ORE) && h.getBlockState(new BlockPos(20, 0, 18)).is(Blocks.LAVA),
+                    "The ore over the lava was opened: " + h.getBlockState(new BlockPos(20, 1, 18)));
+            int given = player.getInventory().countItem(Items.GOLD_NUGGET) + h.getEntities(net.minecraft.world.entity.EntityType.ITEM).stream()
+                    .filter(drop -> drop.getItem().is(Items.GOLD_NUGGET)).mapToInt(drop -> drop.getItem().getCount()).sum();
+            h.assertTrue(given >= 4, "The next plan step did not run: " + report);
+        });
+    }
+
+    /** The same done order with Silk Touch: four ore blocks in the bag, the extra one above lava left, no «из 4» refusal. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void silkTouchOrderWithAnExtraOreOverLavaIsDone(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int z = 12; z <= 15; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(20, 1, 18), Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(20, 0, 18), Blocks.LAVA);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, silkPick(h, Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 4).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            done(h, companion);
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && result.success() && count(companion, Items.IRON_ORE) == 4,
+                    "The four blocks did not finish the silk order: " + report(companion) + " | " + result);
+            h.assertTrue(h.getBlockState(new BlockPos(20, 1, 18)).is(Blocks.IRON_ORE) && h.getBlockState(new BlockPos(20, 0, 18)).is(Blocks.LAVA),
+                    "The ore over the lava was opened: " + h.getBlockState(new BlockPos(20, 1, 18)));
+            h.assertTrue(result.message().startsWith("Добыл 4 блока «") && !result.message().contains("из 4") && !result.message().contains("0 шт."),
+                    "Wrong answer with the lava ore left: " + result.message());
+        });
+    }
+
+    /** «Добудь 16 алмазов» over one visible block names the shortfall: «из 16», not «Готово» for one block. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void sixteenDiamondsOverOneBlockNamesTheShortfall(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        h.setBlock(new BlockPos(20, 1, 16), Blocks.DIAMOND_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        var actions = List.of(new PlannedAction("mine_ore", 0, 16, "minecraft:diamond_ore"));
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            String said = CompanionDialogue.summarize(actions, report);
+            h.assertTrue(count(companion, Items.DIAMOND) == 1, "The one block was not taken: " + report);
+            h.assertTrue(said.contains("из 16"), "The shortfall was not named: " + said + " | " + report);
+            h.assertTrue(!said.contains("Готово, накопал алмазов — один блок руды") && !said.contains("Готово, накопал алмазов: 1"),
+                    "Said done for one of sixteen: " + said);
+        });
+    }
+
+    /** Three raw iron already in the bag and one ore dug answer the four asked: the hand-over is made and no «1 из 4» is said. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void threeRawIronInBagAndOneDugMeetTheOrderOfFour(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos ore = new BlockPos(20, 1, 16); h.setBlock(ore, Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 3));
+        var actions = List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"),
+                new PlannedAction("give_items", 0, 4, "minecraft:raw_iron"));
+        var future = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-ore-stock", () -> false));
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            String said = CompanionDialogue.summarize(actions, report);
+            h.assertBlockPresent(Blocks.AIR, ore);
+            int given = player.getInventory().countItem(Items.RAW_IRON) + h.getEntities(net.minecraft.world.entity.EntityType.ITEM).stream()
+                    .filter(drop -> drop.getItem().is(Items.RAW_IRON)).mapToInt(drop -> drop.getItem().getCount()).sum();
+            h.assertTrue(given >= 4, "The four raw iron did not reach the player: " + given + ", " + report);
+            h.assertTrue(!report.contains("из 4") && !said.contains("из 4") && !said.contains("Добыл 1 из"), "A met order was called short: " + said);
+        });
+    }
+
+    /** «Добудь железа» without a number carries four, and over one block the answer names the block, never «1 из 4». */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void theUnnumberedIronOrderOverOneBlockSaysNoFour(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos ore = new BlockPos(20, 1, 16); h.setBlock(ore, Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        String command = CompanionLocalCommands.route("добудь железа", "Олег", item -> new ItemStack(item).getHoverName().getString());
+        h.assertTrue("companion work mine_ore 4 minecraft:iron_ore".equals(command), "The phrase left the router: " + command);
+        var actions = CompanionLocalCommands.actions(command);
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            String said = CompanionDialogue.summarize(actions, report);
+            h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.RAW_IRON) == 1, "The one block was not taken: " + report);
+            h.assertBlockPresent(Blocks.AIR, ore);
+            h.assertTrue(!report.contains("из 4") && !said.contains("из 4") && !said.contains("Добыл 1 из"), "The one block was called short of four: " + said);
+            h.assertTrue(said.contains("накопал железа"), "The player was not told of the iron: " + said);
+        });
+    }
+
+    /**
+     * «Добудь 20 железа» split into 16 and 4 with twenty raw iron already in the bag: the stock answers the whole order,
+     * so no ore block is dug and the bag keeps its twenty.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void twentyIronWithTwentyInBagDigsNone(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int z = 11; z <= 20; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 20));
+        var actions = List.of(new PlannedAction("mine_ore", 0, 16, "minecraft:iron_ore"), new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"));
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "The plan failed: " + report);
+            h.assertTrue(count(companion, Items.RAW_IRON) == 20, "The bag changed: " + count(companion, Items.RAW_IRON) + " | " + report);
+            int left = 0;
+            for (int z = 11; z <= 20; z++) if (h.getBlockState(new BlockPos(20, 1, z)).is(Blocks.IRON_ORE)) left++;
+            h.assertTrue(left == 10, left + " ore blocks were dug over a covered order: " + report);
+        });
+    }
+
+    /**
+     * «Добудь 40 железа» as the codec splits it (16, 16, 8) with thirty raw iron in the bag: only the ten missing are dug.
+     * The stock counts once for the whole order and passes from one part to the next.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 6000)
+    public static void fortyIronWithThirtyInBagDigsOnlyTen(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int z = 11; z <= 22; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 30));
+        var actions = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":40}]"));
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "The plan failed: " + report);
+            h.assertTrue(count(companion, Items.RAW_IRON) == 40, "Expected forty raw iron, have " + count(companion, Items.RAW_IRON) + ": " + report);
+            int left = 0;
+            for (int z = 11; z <= 22; z++) if (h.getBlockState(new BlockPos(20, 1, z)).is(Blocks.IRON_ORE)) left++;
+            h.assertTrue(left == 2, "Expected exactly ten of twelve blocks dug, left " + left + ": " + report);
+        });
+    }
+
+    /**
+     * «Добудь 4 железа» with Silk Touch, two blocks taken, then «иди ко мне» puts the order aside: it resumes as the same
+     * order with its two blocks still counted, and only the two left are mined — never four more.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void silkTouchOrderPutAsideResumesWithOnlyTheBlocksLeft(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int z = 12; z <= 17; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, silkPick(h, Items.STONE_PICKAXE));
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 4).success(), "Ore order not accepted");
+        boolean[] ordered = {false};
+        h.onEachTick(() -> {
+            if (ordered[0] || count(companion, Items.IRON_ORE) < 2 || companion.hasPendingLoot()) return;
+            ordered[0] = true;
+            h.assertTrue(CompanionEvents.executeAction(player, "come", "", 1).success(), "The call was refused");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(ordered[0], "The order was never put aside");
+            done(h, companion);
+            String result = companion.getLastTaskResult();
+            int left = 0;
+            for (int z = 12; z <= 17; z++) if (h.getBlockState(new BlockPos(20, 1, z)).is(Blocks.IRON_ORE)) left++;
+            h.assertTrue(count(companion, Items.IRON_ORE) == 4 && left == 2, "The resumed order dug past four blocks (left " + left + "): " + report(companion));
+            h.assertTrue(result.startsWith("Добыл 4 блока «") && !result.contains("из 4"), "Wrong answer: " + result);
+        });
+    }
+
+    /**
+     * «Добудь 4 золота» over nether gold ore: two blocks taken, «иди ко мне» puts it aside, and the nuggets from the first
+     * blocks still count — the resumed order takes only two more blocks, not four.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void netherGoldOrderPutAsideResumesWithOnlyTheBlocksLeft(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int z = 12; z <= 17; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.NETHER_GOLD_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:gold_ore", 4).success(), "Ore order not accepted");
+        boolean[] ordered = {false};
+        h.onEachTick(() -> {
+            if (ordered[0] || companion.hasPendingLoot() || count(companion, Items.GOLD_NUGGET) < 2) return;
+            int broken = 0;
+            for (int z = 12; z <= 17; z++) if (!h.getBlockState(new BlockPos(20, 1, z)).is(Blocks.NETHER_GOLD_ORE)) broken++;
+            if (broken < 2) return;
+            ordered[0] = true;
+            h.assertTrue(CompanionEvents.executeAction(player, "come", "", 1).success(), "The call was refused");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(ordered[0], "The order was never put aside");
+            done(h, companion);
+            String result = companion.getLastTaskResult();
+            int left = 0;
+            for (int z = 12; z <= 17; z++) if (h.getBlockState(new BlockPos(20, 1, z)).is(Blocks.NETHER_GOLD_ORE)) left++;
+            h.assertTrue(count(companion, Items.GOLD_NUGGET) > 0 && count(companion, Items.RAW_GOLD) == 0 && left == 2,
+                    "The resumed order dug past four blocks (left " + left + "): " + report(companion));
+            h.assertTrue(result.startsWith("Добыл 4 блока «") && !result.contains("из 4"), "Wrong answer: " + result);
+        });
+    }
+
+    /**
+     * «Добудь 4 железа» with only two blocks in sight, one taken, then put aside: the resumed order still asks the whole four,
+     * so the two blocks that opened meanwhile are dug up to four, not stopped at the old promise of two.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void aResumedOrderGrowsBackToTheNumberAskedWhenOreOpens(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        h.setBlock(new BlockPos(20, 1, 14), Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(20, 1, 15), Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 4).success(), "Ore order not accepted");
+        boolean[] ordered = {false};
+        h.onEachTick(() -> {
+            if (ordered[0] || companion.hasPendingLoot() || count(companion, Items.RAW_IRON) < 1) return;
+            ordered[0] = true;
+            h.assertTrue(CompanionEvents.executeAction(player, "come", "", 1).success(), "The call was refused");
+            h.setBlock(new BlockPos(20, 1, 16), Blocks.IRON_ORE);
+            h.setBlock(new BlockPos(20, 1, 17), Blocks.IRON_ORE);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(ordered[0], "The order was never put aside");
+            done(h, companion);
+            String result = companion.getLastTaskResult();
+            int left = 0;
+            for (int z = 14; z <= 17; z++) if (h.getBlockState(new BlockPos(20, 1, z)).is(Blocks.IRON_ORE)) left++;
+            h.assertTrue(count(companion, Items.RAW_IRON) == 4 && left == 0,
+                    "The resumed order stopped short (left " + left + ", " + count(companion, Items.RAW_IRON) + " raw iron): " + report(companion));
+            h.assertTrue(result.startsWith("Добыл 4 блока «") && !result.contains("из 4"), "Wrong answer: " + result);
+        });
+    }
+
+    /** A separate ore order later in the plan counts the bag's own stock: the second «добудь 4 железа» digs nothing over four carried. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aSeparateOreOrderInThePlanStillCountsTheBagStock(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int z = 12; z <= 15; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 4));
+        var actions = List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"),
+                new PlannedAction("verify_item", 0, 4, "minecraft:raw_iron"),
+                new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"));
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "The plan failed: " + report);
+            int left = 0;
+            for (int z = 12; z <= 15; z++) if (h.getBlockState(new BlockPos(20, 1, z)).is(Blocks.IRON_ORE)) left++;
+            h.assertTrue(left == 4 && count(companion, Items.RAW_IRON) == 4, "The separate order dug over the bag stock: " + left + " left, " + report);
+        });
+    }
+
+    /** «Добудь 8 редстоуна» over one block: the shortfall is named in items («4 из 8 редстоуна»), not in blocks of another unit. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void eightRedstoneOverOneBlockNamesTheItems(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        h.setBlock(new BlockPos(20, 1, 16), Blocks.REDSTONE_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        var actions = List.of(new PlannedAction("mine_ore", 0, 8, "minecraft:redstone_ore"));
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.REDSTONE) >= 4, "No redstone: " + report);
+            h.assertTrue(report.contains("из 8 редстоуна") && !report.contains("из 8 блоков"), "Mixed units: " + report);
+        });
+    }
+
+    /** «Добудь 16 алмазов» with five in sight and three over lava: the refusal names the sixteen asked, not the five promised. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void sixteenDiamondsRefusedNamesTheNumberAsked(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        for (int z = 12; z <= 16; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.DIAMOND_ORE);
+        for (int z = 14; z <= 16; z++) h.setBlock(new BlockPos(20, 0, z), Blocks.LAVA);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        var actions = List.of(new PlannedAction("mine_ore", 0, 16, "minecraft:diamond_ore"));
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.DIAMOND) == 2, "Expected two diamonds: " + report);
+            h.assertTrue(report.contains("из 16 блоков") && !report.contains("из 5 блоков"), "Wrong shortfall: " + report);
+        });
+    }
+
     /** The words of the phrase above, through the player's own router, run by the plan runner. */
     private static CompletableFuture<CompanionPlanRunner.Outcome> say(GameTestHelper h, CompanionEntity companion, List<PlannedAction> actions) {
         return CompanionPlanRunner.run(actions,
@@ -1303,6 +1917,12 @@ public final class CompanionOreTests {
         for (int slot = 0; slot < companion.getContainerSize(); slot++) if (companion.getItem(slot).is(item)) found = Math.max(found, companion.getItem(slot).getDamageValue());
         for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) if (companion.getItemBySlot(slot).is(item)) found = Math.max(found, companion.getItemBySlot(slot).getDamageValue());
         return found;
+    }
+    /** A pickaxe with Silk Touch: it brings the ore block itself instead of the raw drop. */
+    private static ItemStack silkPick(GameTestHelper h, Item tool) {
+        ItemStack pick = new ItemStack(tool);
+        pick.enchant(h.getLevel().registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.SILK_TOUCH), 1);
+        return pick;
     }
     private static int count(CompanionEntity companion, Item item) {
         int count = 0;
