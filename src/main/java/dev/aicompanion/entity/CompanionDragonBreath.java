@@ -20,7 +20,8 @@ import java.util.UUID;
  * The dragon's breath, as a player reads it: the purple cloud its fireball leaves on the ground (30 seconds, growing from 3 blocks
  * across to 7) and the flame it breathes sitting on the portal, both hurting through any armour (DragonFireball.onHit,
  * DragonSittingFlamingPhase). He keeps clear of it by a margin: caught in it he drops what he does (the work only waits) and walks
- * out; and so with the dragon itself at the portal ({@link CompanionDragonRam}). Only the dragon's: a lingering potion's cloud does not show from outside whether it hurts or heals.
+ * out; and so with the dragon itself at the portal ({@link CompanionDragonRam}). With no way out he stands up on his own blocks
+ * ({@link CompanionDragonRefuge}). Only the dragon's: a lingering potion's cloud does not show from outside whether it hurts or heals.
  */
 final class CompanionDragonBreath {
     /** How far clear of a cloud's edge he keeps: a fireball's cloud grows by a block in some eight seconds. */
@@ -49,6 +50,7 @@ final class CompanionDragonBreath {
 
     private final CompanionEntity c;
     final CompanionDragonRam ram;
+    private final CompanionDragonRefuge refuge;
     private Set<BlockPos> out = Set.of();
     /** The cells to walk out to are every one near him, not those along the rays. */
     private boolean every;
@@ -65,7 +67,7 @@ final class CompanionDragonBreath {
     private long seenAt = Long.MIN_VALUE / 2;
     private static final int SEEN = 60;
 
-    CompanionDragonBreath(CompanionEntity c) { this.c = c; ram = new CompanionDragonRam(c); }
+    CompanionDragonBreath(CompanionEntity c) { this.c = c; ram = new CompanionDragonRam(c); refuge = new CompanionDragonRefuge(c); }
 
     /** The dragon's breath whose cloud reaches into the box. */
     static List<AreaEffectCloud> clouds(Level level, AABB box) {
@@ -96,8 +98,8 @@ final class CompanionDragonBreath {
     }
 
     // No order cancels this, as with his air (CompanionBreath): an order waits while he walks out.
-    boolean canUse() { return caught(MARGIN) || c.isAlive() && ram.hits(0) && !letIn(0); }
-    boolean canContinue() { return caught(CLEAR) || c.isAlive() && ram.hits(CompanionDragonRam.WALL) && !letIn(CompanionDragonRam.WALL); }
+    boolean canUse() { return caught(MARGIN) || c.isAlive() && refuge.perched() || c.isAlive() && ram.hits(0) && !letIn(0); }
+    boolean canContinue() { return caught(CLEAR) || c.isAlive() && (refuge.perched() || refuge.climbing()) || c.isAlive() && ram.hits(CompanionDragonRam.WALL) && !letIn(CompanionDragonRam.WALL); }
 
     /** The ring's way is his once the blade is to go in (CompanionDragonBlade): he is let in, and stays out only of what he is not let into. */
     private boolean letIn(double margin) {
@@ -106,8 +108,11 @@ final class CompanionDragonBreath {
         return !ram.hits(margin);
     }
 
+    /** The game tick he was caught on. */
+    long caughtAt() { return caughtAt; }
+
     void begin() { c.getNavigation().stop(); out = Set.of(); to = null; lookedAt = Long.MIN_VALUE / 2; caughtAt = c.level().getGameTime(); if (ram.hits(0)) ram.tell(); event("dragon_breath_caught"); }
-    void end() { c.getNavigation().stop(); out = Set.of(); event("dragon_breath_out"); }
+    void end() { c.getNavigation().stop(); out = Set.of(); refuge.end(); event("dragon_breath_out"); }
 
     /** The journal's line: where he is, how far the nearest breath's edge is (negative: in it), his health, the ticks since caught. */
     private void event(String name) {
@@ -120,6 +125,8 @@ final class CompanionDragonBreath {
     }
 
     void tick() {
+        // Up on his column or half way there: nothing else is looked for. Not with the dragon coming at him.
+        if ((refuge.perched() || refuge.rising()) && !ram.hits(0)) { refuge.keep(); return; }
         // A blow at the edge throws him past the ledge he is dropping to, over the void: he steers back to it in the fall, as a player does
         // (the full push of a player's step, as CompanionLavaExit). The walk pushes a tenth of that in the air, so it lets go of him.
         if (!c.onGround() && to != null && to.getY() < c.getY() - 1 && c.distanceToSqr(to.getX() + .5, c.getY(), to.getZ() + .5) < STEERS * STEERS) {
@@ -127,6 +134,8 @@ final class CompanionDragonBreath {
             c.getMoveControl().setWantedPosition(to.getX() + .5, to.getY(), to.getZ() + .5, 1 / c.getAttributeValue(Attributes.MOVEMENT_SPEED));
             return;
         }
+        // Thrown with no way out to steer to: back to what he stood on.
+        if (!c.onGround()) refuge.steer();
         if (!c.getNavigation().isDone() && !c.getNavigation().isStuck()) return;
         long now = c.level().getGameTime();
         if (now - lookedAt >= AGAIN) { out = cellsOut(); lookedAt = now; every = false; }
@@ -138,7 +147,9 @@ final class CompanionDragonBreath {
             out = cellsNear();
             path = out.isEmpty() ? null : c.work.route.toCells(out);
         }
-        if (path != null) { to = path.getTarget(); c.work.route.walk(path); }
+        if (path != null) { to = path.getTarget(); refuge.leave(); c.work.route.walk(path); }
+        // No way at all, and that is known, not a search still to be made: he keeps where he is the safest.
+        else if (c.work.route.busyAnswers() + c.work.route.notSearchedAnswers() == unknown && !ram.hits(CompanionDragonRam.WALL)) refuge.keep();
     }
 
     /**

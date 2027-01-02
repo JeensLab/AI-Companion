@@ -32,13 +32,18 @@ public final class CompanionCrystalBlowTests {
     private CompanionCrystalBlowTests() { }
 
     /** One dragon and one crystal at a time, as in CompanionEndCrystalTests. */
-    private static void clean(ServerLevel level) {
+    static void clean(ServerLevel level) {
         CompanionFixtureCleanup.afterAtomicTests(level);
         for (EnderDragon dragon : level.getDragons()) dragon.discard();
         java.util.List<EndCrystal> crystals = new java.util.ArrayList<>();
         for (var entity : level.getAllEntities()) if (entity instanceof EndCrystal crystal) crystals.add(crystal);
         crystals.forEach(EndCrystal::discard);
     }
+    @AfterBatch(batch = "crystal_blow_hungry_wounded") public static void afterHungryWounded(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_raw_wounded") public static void afterRawWounded(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_bread_wounded") public static void afterBreadWounded(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_told_wounded") public static void afterToldWounded(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_bitten_wounded") public static void afterBittenWounded(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_bare") public static void afterBare(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_changed") public static void afterChanged(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_obsidian") public static void afterObsidian(ServerLevel level) { clean(level); }
@@ -67,6 +72,15 @@ public final class CompanionCrystalBlowTests {
     @AfterBatch(batch = "crystal_blow_bars_off") public static void afterBarsOff(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_later") public static void afterLater(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_penned") public static void afterPenned(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_worn_out") public static void afterWornOut(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_short") public static void afterShort(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_resume") public static void afterResume(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_caged_bare") public static void afterCagedBare(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_caged_wounded") public static void afterCagedWounded(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_full") public static void afterFull(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_walking") public static void afterWalking(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_again") public static void afterAgain(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_dig_stop") public static void afterDigStop(ServerLevel level) { clean(level); }
 
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_bare")
     public static void withNoBowHeBreaksItFromUnderAndLives(GameTestHelper h) { broken(h, 2, fighter(h, BLOCKS, false), tower(h, 2)); }
@@ -368,7 +382,7 @@ public final class CompanionCrystalBlowTests {
         EndCrystal crystal = tower(h, 5);
         CompanionEntity c = fighter(h, BLOCKS, false);
         h.runAtTickTime(300, () -> h.succeedIf(() -> h.assertTrue(crystal.isAlive() && count(c, Items.COBBLESTONE) == BLOCKS
-                && CompanionEndCrystals.said(c).contains("Нечем сбивать кристаллы: нужны лук и стрелы."), "Said " + CompanionEndCrystals.said(c))));
+                && CompanionEndCrystals.said(c).equals(java.util.List.of("Нечем сбивать кристаллы: нужны лук и стрелы.", "А дашь алмазную кирку — врежусь в край широкой башни и разобью вплотную.")), "Said " + CompanionEndCrystals.said(c))));
     }
 
     @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "crystal_blow_few")
@@ -425,6 +439,270 @@ public final class CompanionCrystalBlowTests {
         broken(h, 2, c, crystal);
     }
 
+    /** His pickaxe wore out on the last column (game 02.01, five minutes of walking after the player): a new one of the wood and stone he carries. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_worn_out")
+    public static void withHisPickaxeWornOutHeMakesOneAndClimbs(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        c.setItem(2, new ItemStack(Items.BIRCH_LOG, 7));
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && c.isAlive() && count(c, Items.STONE_PICKAXE) == 1,
+                "No climb: " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c)));
+    }
+
+    /** Four blocks for a column of ten, on the End's stone: he digs the rest as a player does, and not what is under his own feet. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_short")
+    public static void shortOfBlocksHeDigsTheEndsStoneAndClimbs(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        int all = endFloor(h);
+        CompanionEntity c = onTheEndsStone(h, 4);
+        // The player's torches beside him: the stone under them is not his to take.
+        java.util.List<BlockPos> torches = java.util.List.of(new BlockPos(X + 1, GROUND + 2, 8), new BlockPos(X - 1, GROUND + 2, 8),
+                new BlockPos(X, GROUND + 2, 9), new BlockPos(X, GROUND + 2, 7));
+        torches.forEach(at -> h.setBlock(at, Blocks.TORCH));
+        var left = new java.util.HashSet<BlockPos>();
+        for (int x = 6; x <= 26; x++) for (int z = 2; z <= 28; z++) if (h.getBlockState(new BlockPos(x, GROUND + 1, z)).is(Blocks.END_STONE)) left.add(new BlockPos(x, GROUND + 1, z));
+        String[] under = {""};
+        h.onEachTick(() -> left.removeIf(at -> {
+            if (h.getBlockState(at).is(Blocks.END_STONE)) return false;
+            BlockPos feet = h.relativePos(c.blockPosition());
+            if (feet.getX() == at.getX() && feet.getZ() == at.getZ()) under[0] = at.toShortString();
+            return true;
+        }));
+        h.succeedWhen(() -> {
+            h.assertTrue(crystal.isRemoved() && c.isAlive(), "No climb: " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c));
+            h.assertTrue(under[0].isEmpty(), "Dug from under himself at " + under[0]);
+            h.assertTrue(torches.stream().allMatch(at -> h.getBlockState(at).is(Blocks.TORCH)), "A torch knocked off");
+            h.assertTrue(all - left.size() >= 6 && all - left.size() <= 14, "Dug " + (all - left.size()));
+        });
+    }
+
+    /** «Стоп» between two blocks of the digging: no more of them, and no column. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "crystal_blow_dig_stop")
+    public static void toldToStopWhileDiggingHeStops(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        int all = endFloor(h);
+        CompanionEntity c = onTheEndsStone(h, 4);
+        var owner = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        long[] told = {0};
+        int[] then = {0};
+        h.onEachTick(() -> {
+            if (told[0] == 0 && endStone(h) < all) {
+                told[0] = h.getTick();
+                then[0] = endStone(h);
+                CompanionEvents.executeAction(owner, "stop", "", 1);
+            }
+        });
+        h.succeedWhen(() -> h.assertTrue(told[0] > 0 && h.getTick() > told[0] + 300 && crystal.isAlive() && endStone(h) == then[0],
+                "Went on digging: " + (then[0] - endStone(h)) + " " + CompanionEndCrystals.state(c)));
+    }
+
+    /** A bag with no room for the End's stone: said once, and no block broken for nothing. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "crystal_blow_full")
+    public static void withAFullBagHeSaysSoAndDigsNothing(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        int all = endFloor(h);
+        CompanionEntity c = onTheEndsStone(h, 4);
+        for (int slot = 3; slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.SADDLE));
+        h.runAtTickTime(400, () -> h.succeedIf(() -> h.assertTrue(crystal.isAlive() && endStone(h) == all
+                && CompanionEndCrystals.said(c).stream().filter(line -> line.startsWith("Сумка полна")).count() == 1,
+                "Dug " + (all - endStone(h)) + ", said " + CompanionEndCrystals.said(c))));
+    }
+
+    /** Between the End's stone and bare rock what he lacks changes with where he stands: each word of it is said once. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2200, batch = "crystal_blow_walking")
+    public static void walkingOnAndOffTheEndsStoneHeSaysEachLineOnce(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        Vec3 near = h.absoluteVec(new Vec3(X + .5, TOP + 20, Z + .5)), over = h.absoluteVec(new Vec3(16.5, TOP + 70, 16.5));
+        for (EnderDragon dragon : h.getLevel().getDragons()) if (dragon.distanceToSqr(over) < 1) dragon.moveTo(near.x, near.y, near.z);
+        for (int x = 2; x <= 10; x++) for (int z = 2; z <= 10; z++) h.setBlock(new BlockPos(x, GROUND + 1, z), Blocks.END_STONE);
+        CompanionEntity c = fighter(h, 4, false);
+        var owner = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        java.util.function.Consumer<Vec3> go = to -> {
+            Vec3 at = h.absoluteVec(to);
+            c.teleportTo(at.x, at.y, at.z);
+            owner.teleportTo(at.x - 2, at.y, at.z);
+        };
+        Vec3 stone = new Vec3(6.5, GROUND + 2, 6.5), rock = new Vec3(26.5, GROUND + 1, 8.5);
+        go.accept(rock);
+        h.runAtTickTime(100, () -> go.accept(stone));
+        h.runAtTickTime(1500, () -> go.accept(rock));
+        h.runAtTickTime(1600, () -> go.accept(stone));
+        h.runAtTickTime(1900, () -> h.succeedIf(() -> {
+            var said = CompanionEndCrystals.said(c);
+            h.assertTrue(crystal.isAlive() && said.stream().filter(line -> line.startsWith("А дашь ещё блоки")).count() == 1
+                    && said.stream().filter(line -> line.startsWith("К остальным кристаллам")).count() == 1, "Said " + said);
+        }));
+    }
+
+    /** The pickaxe given him wears out too: once a crystal is broken, what he lacks is said anew. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_again")
+    public static void withThePickaxeGoneAgainHeAsksAgain(GameTestHelper h) {
+        EndCrystal first = tower(h, 2);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        c.setItem(2, ItemStack.EMPTY);
+        double floor = c.getY();
+        java.util.function.LongSupplier asked = () -> CompanionEndCrystals.said(c).stream().filter(line -> line.startsWith("А дашь кирку")).count();
+        h.runAtTickTime(100, () -> {
+            h.assertTrue(asked.getAsLong() == 1, "Not told: " + CompanionEndCrystals.said(c));
+            c.setItem(2, new ItemStack(Items.IRON_PICKAXE));
+        });
+        boolean[] gone = {false};
+        h.onEachTick(() -> {
+            if (gone[0] || !first.isRemoved() || !c.onGround() || c.getY() > floor + .5 || c.temporaryPillar().isActive()) return;
+            gone[0] = true;
+            for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.IRON_PICKAXE)) c.setItem(slot, ItemStack.EMPTY);
+            if (c.getMainHandItem().is(Items.IRON_PICKAXE)) c.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+            EndCrystal second = new EndCrystal(h.getLevel(), first.getX(), first.getY(), first.getZ());
+            h.getLevel().addFreshEntity(second);
+        });
+        h.succeedWhen(() -> h.assertTrue(gone[0] && asked.getAsLong() == 2, "Said " + CompanionEndCrystals.said(c) + "; " + CompanionEndCrystals.state(c)));
+    }
+
+    /** Only the caged one left and no pickaxe: what he lacks is said, and to «продолжай»; with wood in the bag he makes one and breaks it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_caged_bare")
+    public static void withOnlyTheCagedLeftHeAsksForAPickaxeOrMakesIt(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        cage(h);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        c.setItem(2, ItemStack.EMPTY);
+        var owner = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        java.util.function.LongSupplier asked = () -> CompanionEndCrystals.said(c).stream().filter(line -> line.startsWith("Кристалл в клетке. А дашь кирку")).count();
+        h.runAtTickTime(100, () -> {
+            h.assertTrue(asked.getAsLong() == 1, "Not told: " + CompanionEndCrystals.said(c));
+            CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1);
+        });
+        h.runAtTickTime(200, () -> CompanionEvents.executeAction(owner, "goal_resume", "", 1));
+        h.runAtTickTime(300, () -> {
+            h.assertTrue(asked.getAsLong() == 2 && crystal.isAlive(), "To «продолжай»: " + CompanionEndCrystals.said(c));
+            c.setItem(2, new ItemStack(Items.BIRCH_LOG, 7));
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 300 && crystal.isRemoved() && c.isAlive(), CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c)));
+    }
+
+    /** Only the caged one left, wounded with nothing to eat: said, as for an open one. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "crystal_blow_caged_wounded")
+    public static void woundedWithOnlyTheCagedLeftHeSaysSo(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        cage(h);
+        CompanionEntity c = wounded(h);
+        h.runAtTickTime(300, () -> h.succeedIf(() -> h.assertTrue(crystal.isAlive() && CompanionEndCrystals.said(c).stream().filter(line -> line.startsWith("Я ранен, а есть нечего")).count() == 1,
+                "Said " + CompanionEndCrystals.said(c))));
+    }
+
+    /** A layer of the End's stone over the ground round the tower; the count laid. */
+    private static int endFloor(GameTestHelper h) {
+        for (int x = 6; x <= 26; x++) for (int z = 2; z <= 28; z++) {
+            BlockPos at = new BlockPos(x, GROUND + 1, z);
+            if (h.getBlockState(at).isAir()) h.setBlock(at, Blocks.END_STONE);
+        }
+        return endStone(h);
+    }
+
+    private static int endStone(GameTestHelper h) {
+        int count = 0;
+        for (int x = 6; x <= 26; x++) for (int z = 2; z <= 28; z++) if (h.getBlockState(new BlockPos(x, GROUND + 1, z)).is(Blocks.END_STONE)) count++;
+        return count;
+    }
+
+    private static CompanionEntity onTheEndsStone(GameTestHelper h, int blocks) {
+        CompanionEntity c = fighter(h, blocks, false);
+        Vec3 on = h.absoluteVec(new Vec3(X + .5, GROUND + 2, 8.5));
+        c.teleportTo(on.x, on.y, on.z);
+        return c;
+    }
+
+    /** No pickaxe and no wood for one: what he lacks is said once, and again to «продолжай». */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "crystal_blow_resume")
+    public static void toldToGoOnHeSaysAgainWhatHeLacks(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        c.setItem(2, ItemStack.EMPTY);
+        var owner = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        java.util.function.LongSupplier asked = () -> CompanionEndCrystals.said(c).stream().filter(line -> line.startsWith("А дашь кирку")).count();
+        h.runAtTickTime(100, () -> {
+            h.assertTrue(asked.getAsLong() == 1, "Not told once: " + CompanionEndCrystals.said(c));
+            CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1);
+        });
+        h.runAtTickTime(300, () -> {
+            h.assertTrue(asked.getAsLong() == 1, "Said again unasked: " + CompanionEndCrystals.said(c));
+            CompanionEvents.executeAction(owner, "goal_resume", "", 1);
+        });
+        h.runAtTickTime(600, () -> h.succeedIf(() -> h.assertTrue(crystal.isAlive() && asked.getAsLong() == 2, "Said " + CompanionEndCrystals.said(c))));
+    }
+
+    /** Wounded with nothing to eat (game 02.01, six minutes in silence): said once, to the order too; fed, he climbs by himself. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000, batch = "crystal_blow_hungry_wounded")
+    public static void woundedWithNothingToEatHeSaysSoOnceAndClimbsWhenFed(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = wounded(h);
+        var owner = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        String hurt = "Я ранен, а есть нечего";
+        h.runAtTickTime(200, () -> {
+            h.assertTrue(crystal.isAlive() && count(c, Items.COBBLESTONE) == BLOCKS && CompanionEndCrystals.said(c).stream().filter(line -> line.startsWith(hurt)).count() == 1,
+                    "Not told once: " + CompanionEndCrystals.said(c));
+            var answer = CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1);
+            h.assertTrue(answer.message().contains(hurt), "The order answered " + answer.message());
+        });
+        h.runAtTickTime(1600, () -> {
+            h.assertTrue(crystal.isAlive() && CompanionEndCrystals.said(c).size() == 1, "Said more: " + CompanionEndCrystals.said(c));
+            c.setItem(5, new ItemStack(Items.COOKED_BEEF, 3));
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 1600 && crystal.isRemoved() && c.isAlive(), "Fed, no climb: health " + c.getHealth() + ", " + CompanionEndCrystals.state(c)));
+    }
+
+    /** Raw chicken and nothing else: he eats it as a player would, and climbs. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000, batch = "crystal_blow_raw_wounded")
+    public static void woundedWithOnlyRawChickenHeEatsItAndClimbs(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = wounded(h);
+        c.setItem(5, new ItemStack(Items.CHICKEN, 10));
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && c.isAlive() && count(c, Items.CHICKEN) < 10
+                && CompanionEndCrystals.said(c).stream().noneMatch(line -> line.contains("ранен")), "Chicken " + count(c, Items.CHICKEN) + ", health " + c.getHealth() + " " + CompanionEndCrystals.said(c)));
+    }
+
+    /** With bread enough the raw chicken stays in the bag. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000, batch = "crystal_blow_bread_wounded")
+    public static void woundedWithBreadHeLeavesTheRawChicken(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = wounded(h);
+        c.setItem(5, new ItemStack(Items.CHICKEN, 10));
+        c.setItem(6, new ItemStack(Items.BREAD, 4));
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && count(c, Items.CHICKEN) == 10, "Chicken " + count(c, Items.CHICKEN) + ", health " + c.getHealth()));
+    }
+
+    /** «Стой»: no fight waits for him, so no raw meat and no word. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "crystal_blow_told_wounded")
+    public static void toldToStopHeDoesNotEatTheRawChicken(GameTestHelper h) {
+        tower(h, 2);
+        CompanionEntity c = wounded(h);
+        var owner = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        CompanionEvents.executeAction(owner, "stop", "", 1);
+        c.setItem(5, new ItemStack(Items.CHICKEN, 10));
+        h.runAtTickTime(200, () -> h.succeedIf(() -> h.assertTrue(count(c, Items.CHICKEN) == 10 && CompanionEndCrystals.said(c).isEmpty(),
+                "Chicken " + count(c, Items.CHICKEN) + " " + CompanionEndCrystals.said(c))));
+    }
+
+    /** A monster after him at his side: no time for raw meat. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "crystal_blow_bitten_wounded")
+    public static void withAMonsterAtHisSideHeDoesNotStopForRawChicken(GameTestHelper h) {
+        tower(h, 2);
+        CompanionEntity c = wounded(h);
+        var husk = h.spawn(EntityType.HUSK, X + 2, GROUND + 1, 8);
+        husk.setNoAi(true);
+        husk.setInvulnerable(true);
+        // Kept at his side wherever he backs off to.
+        h.onEachTick(() -> { husk.moveTo(c.getX() + 1, c.getY(), c.getZ()); husk.setTarget(c); });
+        c.setItem(5, new ItemStack(Items.CHICKEN, 10));
+        h.runAtTickTime(200, () -> h.succeedIf(() -> h.assertTrue(count(c, Items.CHICKEN) == 10, "Chicken " + count(c, Items.CHICKEN))));
+    }
+
+    /** The health of the game of 02.01, and a stomach long empty. */
+    private static CompanionEntity wounded(GameTestHelper h) {
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        c.setHealth(8.75F);
+        return c;
+    }
+
     /** Broken from two under it, with nearly all his health, and the column's blocks back in the bag. */
     private static void broken(GameTestHelper h, int radius, CompanionEntity c, EndCrystal crystal) { broken(h, radius, c, crystal, Items.COBBLESTONE); }
 
@@ -457,7 +735,7 @@ public final class CompanionCrystalBlowTests {
     private static EndCrystal tower(GameTestHelper h, int radius) { return tower(h, radius, TOP); }
 
     /** A pillar as the game makes them (SpikeFeature), the crystal on its bedrock, and a dragon with no mind high overhead. */
-    private static EndCrystal tower(GameTestHelper h, int radius, int top) {
+    static EndCrystal tower(GameTestHelper h, int radius, int top) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y < 48; y++) h.setBlock(new BlockPos(x, y, z), y <= GROUND ? Blocks.BEDROCK : Blocks.AIR);
         for (int k = -radius; k <= radius; k++) for (int l = -radius; l <= radius; l++)
             if (k * k + l * l <= radius * radius + 1) for (int y = GROUND + 1; y <= top; y++) h.setBlock(new BlockPos(X + k, y, Z + l), Blocks.OBSIDIAN);
@@ -472,7 +750,7 @@ public final class CompanionCrystalBlowTests {
         return crystal;
     }
 
-    private static CompanionEntity fighter(GameTestHelper h, int blocks, boolean bow) {
+    static CompanionEntity fighter(GameTestHelper h, int blocks, boolean bow) {
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), X, GROUND + 1, 8);
         var owner = h.makeMockServerPlayerInLevel();
         Vec3 beside = h.absoluteVec(new Vec3(X - 2.5, GROUND + 1, 7.5));
@@ -491,7 +769,7 @@ public final class CompanionCrystalBlowTests {
         return c;
     }
 
-    private static int count(CompanionEntity c, Item item) {
+    static int count(CompanionEntity c, Item item) {
         int count = c.getMainHandItem().is(item) ? c.getMainHandItem().getCount() : 0;
         for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
         return count;

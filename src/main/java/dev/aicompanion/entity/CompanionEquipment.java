@@ -419,6 +419,12 @@ final class CompanionEquipment {
         return !choice.isEmpty() && meleeScore(choice) > meleeScore(hand) ? choice : ItemStack.EMPTY;
     }
 
+    /** A blow at a foe in reach with the bow out for a far one: the blade's, if he has one. With anything else in hand, or no blade, the blow is of what he holds. */
+    void blowPastTheBow(Runnable blow) {
+        if (c.getMainHandItem().getItem() instanceof net.minecraft.world.item.BowItem && hasMeleeWeapon()) blowWithWeapon(blow);
+        else blow.run();
+    }
+
     /**
      * A blow with the weapon {@link #selectWeaponForCombat} would take (no bow) or a pickaxe over a bare hand, for a goal that must keep its tool: the two trade places for the blow alone and are
      * back after it, the same stacks in the same cells. The game gives a new hand item its damage only on the next tick, so it is given and taken back here.
