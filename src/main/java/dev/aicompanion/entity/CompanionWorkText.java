@@ -80,7 +80,7 @@ final class CompanionWorkText {
             case WOOD -> "рубку дерева";
             case GIVE -> "передачу вещей";
             case SMELT -> "плавку" + (work.smelt == null ? "" : " «" + CompanionWork.itemName(work.smelt.input()) + "»");
-            case ORE -> "добычу руды «" + work.ore.oreName + "» (" + CompanionOreMining.tally(work.oreMined, work.oreWanted) + ")";
+            case ORE -> "добычу руды «" + work.ore.oreName + "» (" + CompanionWorkOre.tally(work.oreMined, work.oreWanted) + ")";
             case EXPEDITION -> work.requestedItem.startsWith(CompanionExpeditionOre.IRON_ONLY) ? "шахту за железом" : CompanionLavaTrip.trip(work) ? "поиск лавы под землёй" : "шахту за алмазами";
             case FARM -> work.farming.jobName();
             case SURVEY -> "осмотр местности";
