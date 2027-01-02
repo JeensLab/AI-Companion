@@ -595,8 +595,10 @@ public final class CompanionPlanCodec {
         if ("gather_wood".equals(parsed.type) || "mine_ore".equals(parsed.type) || "hunt_animals".equals(parsed.type)) {
             int chunk = "mine_ore".equals(parsed.type) ? dev.aicompanion.entity.CompanionWork.MAX_ORE
                     : "hunt_animals".equals(parsed.type) ? dev.aicompanion.entity.CompanionWork.MAX_GAME : WOOD_STEP;
-            for (int left = parsed.count; left > 0; left -= chunk)
-                result.add(new PlannedAction(parsed.type, 0, Math.min(chunk, left), parsed.item, parsed.slot, parsed.location));
+            // The parts after the first are marked continuation: they belong to the one order and share its stock.
+            int part = 0;
+            for (int left = parsed.count; left > 0; left -= chunk, part++)
+                result.add(new PlannedAction(parsed.type, 0, Math.min(chunk, left), parsed.item, parsed.slot, parsed.location, false, "mine_ore".equals(parsed.type) && part > 0));
         } else result.add(new PlannedAction(parsed.type, "wait".equals(parsed.type) ? parsed.seconds : 0, parsed.count, parsed.item, parsed.slot, parsed.location));
         if (result.size() > MAX_STEPS) throw invalid();
     }
