@@ -490,12 +490,14 @@ public final class CompanionDragonBlade {
 
     /**
      * Straight there at a sprint (a sitting with nobody by lasts five seconds), over a step in the ground: with no path, the steering itself
-     * jumps only right under its aim. Not up into the bite: under its head he passes by a hand. Nor up into the breath that lies higher on the
-     * slope: under it he is clear of it, and the breath's reflex would catch him at the top of the jump and let him go as he lands, over and over.
+     * jumps only right under its aim. Not up into the bite: under its head he passes by a hand. Nor up into what the breath's reflex walks him
+     * out of higher up (the cloud on the slope, the wings): under it he is clear, and the reflex would catch him at the top of the jump and let him
+     * go as he lands, over and over.
      */
     private void walkTo(double x, double y, double z) {
         c.getMoveControl().setWantedPosition(x, y, z, 1.3);
-        if (c.horizontalCollision && c.onGround() && !bites(c.getBoundingBox().expandTowards(0, JUMP, 0), TOO_NEAR) && !cloudNear(c.getX(), c.getY() + JUMP, c.getZ())) c.getJumpControl().jump();
+        if (c.horizontalCollision && c.onGround() && !bites(c.getBoundingBox().expandTowards(0, JUMP, 0), TOO_NEAR) && !cloudNear(c.getX(), c.getY() + JUMP, c.getZ())
+                && !c.dragonBreath.ram.hits(c.getX(), c.getY() + JUMP, c.getZ(), 0)) c.getJumpControl().jump();
     }
 
     private DamageSource source(ServerLevel level) {

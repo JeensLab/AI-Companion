@@ -15,12 +15,13 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** What the blade's way to the sitting dragon must not walk him into: the lane before its head, its breath. */
+/** What the blade's way to the sitting dragon must not walk him into: the lane before its head, its breath, its wings. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDragonLaneTests {
     private CompanionDragonLaneTests() { }
 
+    @AfterBatch(batch = "lane_under_wings") public static void afterUnderWings(ServerLevel level) { CompanionDragonBladeTests.clean(level); }
     @AfterBatch(batch = "lane_slope") public static void afterSlope(ServerLevel level) { CompanionDragonBladeTests.clean(level); }
     @AfterBatch(batch = "lane_far") public static void afterFar(ServerLevel level) { CompanionDragonBladeTests.clean(level); }
 
@@ -71,6 +72,31 @@ public final class CompanionDragonLaneTests {
             // As the breath's reflex has it: at the height of his feet, within two of its edge.
             if (Math.hypot(c.getX() - at.x, c.getZ() - at.z) <= 5 && c.getY() < at.y + 1 && at.y < c.getY() + 2)
                 h.fail("In the breath's margin at tick " + h.getTick() + ": " + c.position().subtract(at) + " from the cloud");
+        });
+        h.runAtTickTime(95, h::succeed);
+    }
+
+    /**
+     * Live, 02.01: from the ground a block under the ground by the portal the wings did not reach him, and the straight way was taken for
+     * clear. Higher up on it they passed just over him, and each jump lifted him into them: the reflex walked him out, and he went in again.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "lane_under_wings")
+    public static void fromUnderTheWingsHeDoesNotStepUpIntoThem(GameTestHelper h) {
+        CompanionDragonBladeTests.arena(h);
+        CompanionEntity c = CompanionDragonBladeTests.oleg(h, true);
+        EnderDragon dragon = CompanionDragonBladeTests.sitting(h);
+        // As high over the ground as in the live End: on the ground by the portal the wings pass just over him.
+        dragon.moveTo(dragon.getX(), dragon.getY() + 1, dragon.getZ(), 90, 0);
+        int portal = CompanionDragonBladeTests.PORTAL, floor = CompanionDragonBladeTests.FLOOR;
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
+            double away = Math.hypot(x - portal, z - portal);
+            if (away >= 4.5 && away < 13) h.setBlock(new BlockPos(x, floor, z), Blocks.END_STONE);
+        }
+        Vec3 start = h.absoluteVec(new Vec3(portal + .5 - 17.8, floor, portal + .5 - 8));
+        c.moveTo(start.x, start.y, start.z);
+        h.onEachTick(() -> {
+            if (c.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.isRunning() && g.getGoal().getClass().getSimpleName().equals("DragonBreathGoal")))
+                h.fail("Walked back out at tick " + h.getTick() + " from " + c.position().subtract(dragon.position()));
         });
         h.runAtTickTime(95, h::succeed);
     }
