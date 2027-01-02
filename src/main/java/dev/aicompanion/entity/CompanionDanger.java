@@ -214,6 +214,9 @@ public final class CompanionDanger {
      */
     boolean tooManyToStrike(LivingEntity attacker) { return on && overwhelmedAfter(attacker); }
 
+    /** The danger stands, or the foes weigh more than he does, whether he holds off from them or not (CompanionArrowSaving). */
+    boolean outweighed() { return on && !c.work.expedition.active() && (look(c.level().getGameTime()) || !crowd.isEmpty() || !foes.isEmpty() && weight > reserve); }
+
     /** A crowd twice his gear about him now, weighed with the one that struck him last. */
     private boolean overwhelmedAfter(LivingEntity attacker) {
         // The foe that struck him came after the last look (the half second, the second with nothing in sight): looked at again, so that the crowd it belongs to is weighed too.

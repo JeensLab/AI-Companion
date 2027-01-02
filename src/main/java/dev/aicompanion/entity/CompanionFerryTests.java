@@ -447,7 +447,7 @@ public final class CompanionFerryTests {
             }
             h.onEachTick(this::play);
             // The eyes are given before the walk begins.
-            if (stronghold) oleg.setItem(1, new ItemStack(Items.ENDER_EYE, 8));
+            if (stronghold) oleg.setItem(1, new ItemStack(Items.ENDER_EYE, 20));
             h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", item, stronghold ? 0 : blocks).success(), "Walk not accepted");
             walk = oleg.activeWorkId();
         }

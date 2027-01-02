@@ -685,7 +685,7 @@ public final class CompanionAgenda {
         if (progressed) {
             counter[1] = 0;
             // A mine step that opened new cells is the goal moving: steps and time are not counted against it.
-            if (milestone.kind() == Kind.EXPEDITION) { counter[0] = 0; goal.workTicks = 0; }
+            if (milestone.kind() == Kind.EXPEDITION) { counter[0] = 0; goal.workTicks = 0; CompanionAgendaSaid.emptyTrip(goal, c, milestone, run.progress, facts); }
             return;
         }
         // No iron in sight: not a failure of the milestone, the way to it is down (the stairs of the mine), then he looks again.
