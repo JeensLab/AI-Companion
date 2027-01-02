@@ -300,7 +300,7 @@ final class CompanionArchery {
 
     /** The game looks only four blocks up and down for a target: a ghast or a phantom hangs higher. */
     static final class FlierTargetGoal extends NearestAttackableTargetGoal<FlyingMob> {
-        FlierTargetGoal(CompanionEntity c) { super(c, FlyingMob.class, 10, true, false, target -> c.archery.armed() && c.combat.fliesAtOwner(target)); }
+        FlierTargetGoal(CompanionEntity c) { super(c, FlyingMob.class, 10, true, false, target -> c.archery.armed() && (c.combat.fliesAtOwner(target) || c.recovery.keptOffBy(target))); }
         @Override protected AABB getTargetSearchArea(double range) { return mob.getBoundingBox().inflate(range); }
     }
 
