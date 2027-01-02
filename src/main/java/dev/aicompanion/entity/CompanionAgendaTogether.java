@@ -194,6 +194,8 @@ final class CompanionAgendaTogether {
         return true;
     }
 
+    static final String NO_ROOM = "Сумка забита, сам освободить место не могу. Забери что-нибудь или скажи «выброси …».";
+
     /**
      * A step that did not come off and is no reason to stop the goal: a hunt for the eyes is left for a minute, the bow is put off till what it
      * lacked is about (no spider for its string by day is the usual case) and the rest goes on without it.
@@ -203,7 +205,12 @@ final class CompanionAgendaTogether {
         if (milestone.supported() && milestone.kind() != Kind.BOW || progressed && counter[0] < CompanionAgenda.MAX_ATTEMPTS) return false;
         counter[0] = 0;
         goal.restUntil = c.level().getGameTime() + REST_TICKS;
-        if (milestone.kind() != Kind.BOW) return true;
+        if (milestone.kind() != Kind.BOW) {
+            // Tried again every minute in silence: a bag he could not make room in is the one reason the player has to hear, once.
+            if (CompanionAgendaWaits.fullBag(why)) CompanionAgendaSaid.once(goal, c, NO_ROOM);
+            else goal.heard.remove(NO_ROOM);
+            return true;
+        }
         goal.bowPutOff = true;
         CompanionFacts facts = CompanionFacts.of(c);
         goal.bowStock = bowStock(facts); goal.bowPrey = facts.prey(Items.STRING);

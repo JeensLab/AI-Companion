@@ -27,7 +27,8 @@ import java.util.Set;
  * not take back: cobbled deepslate and the mine's rubble over the seal reserve, mob leftovers
  * ({@link CompanionExpeditionDig#SPARE}), a wooden or stone tool when he carries a better one of its kind, iron armor about to
  * break under a better piece he has on (a sound one goes into a chest, {@link CompanionAgendaStow}), stone pickaxes
- * over the mine's stock, seeds and gunpowder, and out of the mine small heaps of that rubble too. Cobblestone stays, and so does what the player had him bring or gave him. Never on a deed of his
+ * over the mine's stock, seeds and gunpowder, then the Nether's growth, leather and raw meat over the food reserve, and out of the mine
+ * small heaps of that rubble too. Cobblestone stays, and so does what the player had him bring or gave him. Never on a deed of his
  * own, nor while a house is being built (#270).
  */
 public final class CompanionFreeCell {
@@ -35,9 +36,12 @@ public final class CompanionFreeCell {
     private static final List<String> TIERS = List.of("wooden_", "stone_", "iron_", "diamond_", "netherite_");
     /** Orders of the player's that bring things into the bag. */
     private static final Set<String> BRINGING = Set.of("gather_stone", "gather_dirt", "gather_loose", "gather_block",
-            "hunt_drop", "take_items", "smelt_items", CompanionBrewing.ACTION, "craft_item", "pick_up");
+            "hunt_drop", "hunt_animals", "take_items", "smelt_items", CompanionBrewing.ACTION, "craft_item", "pick_up");
     private static final String SAVED = "OrderedItems";
     private static final int MATERIAL_KEPT = 64;
+    /** What he breaks on a walk through the Nether's forests and nothing is made of on the way. */
+    private static final Set<Item> NETHER_GROWTH = Set.of(Items.WARPED_NYLIUM, Items.CRIMSON_NYLIUM, Items.WARPED_ROOTS, Items.CRIMSON_ROOTS,
+            Items.NETHER_SPROUTS, Items.WARPED_WART_BLOCK, Items.NETHER_WART_BLOCK, Items.TWISTING_VINES, Items.WEEPING_VINES);
     /** As many as the mine stocks ({@link CompanionMilestones}); those beyond are spare. */
     private static final int STONE_PICKAXES_STOCK = 6;
     /** Sealing blocks that stay with him when small heaps of rubble are let go of above the ground. */
@@ -350,6 +354,9 @@ public final class CompanionFreeCell {
             // The shovel for the dig is not paid for with the stack the dig is to fill.
             keep.add(c.work.ground.item());
             if (c.work.ground == CompanionGround.FLINT) keep.add(Items.GRAVEL);
+        } else if (c.work.job == CompanionWork.Job.GAME) {
+            // Not thrown for itself: what the hunt under way is after.
+            for (var kind : CompanionGame.Kind.values()) if (c.work.game == null || c.work.game == kind) keep.addAll(loot(kind));
         }
         return keep;
     }
@@ -363,7 +370,10 @@ public final class CompanionFreeCell {
         List<Integer> slots = new ArrayList<>();
         int seals = CompanionSeal.available(c), stonePickaxes = carried(Items.STONE_PICKAXE);
         Map<Item, Integer> left = new HashMap<>();
-        for (int rank = 0; rank < 6; rank++) for (int slot = 0; slot < c.getContainerSize(); slot++) {
+        // Raw meat is food to be: it is spare only over the reserve, counted with what can be eaten as it is.
+        int meals = 0;
+        for (ItemStack stack : c.companionInventory) if (CompanionEating.safeFood(stack) || CompanionMilestones.RAW_MEAT.contains(stack.getItem())) meals += stack.getCount();
+        for (int rank = 0; rank < 9; rank++) for (int slot = 0; slot < c.getContainerSize(); slot++) {
             ItemStack stack = c.getItem(slot);
             if (stack.isEmpty() || slots.contains(slot) || someonesOrSpecial(stack) || CompanionAgendaDetour.keeps(c, stack)) continue;
             int rest = left.computeIfAbsent(stack.getItem(), this::carried) - stack.getCount();
@@ -374,12 +384,16 @@ public final class CompanionFreeCell {
                 case 2 -> CompanionExpeditionDig.SPARE.get(1).contains(stack.getItem());
                 case 3 -> !stack.is(Items.STONE_PICKAXE) && outdated(stack) || outworn(stack) && ruined(stack);
                 case 4 -> stack.is(Items.STONE_PICKAXE) && stonePickaxes > STONE_PICKAXES_STOCK;
-                default -> CompanionExpeditionDig.SPARE.get(4).contains(stack.getItem());
+                case 5 -> CompanionExpeditionDig.SPARE.get(4).contains(stack.getItem());
+                case 6 -> NETHER_GROWTH.contains(stack.getItem());
+                case 7 -> stack.is(Items.LEATHER);
+                default -> CompanionMilestones.RAW_MEAT.contains(stack.getItem()) && meals - stack.getCount() >= CompanionAutonomy.FOOD_RESERVE;
             };
             // The mine's seal reserve stays whole, or the next preparations would dig it again.
             if (!spare || CompanionSeal.seals(stack) && seals - stack.getCount() < CompanionExpeditionDig.SEAL_RESERVE) continue;
             if (CompanionSeal.seals(stack)) seals -= stack.getCount();
             if (rank == 4) stonePickaxes--;
+            if (rank == 8) meals -= stack.getCount();
             left.put(stack.getItem(), rest);
             slots.add(slot);
         }

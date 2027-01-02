@@ -105,6 +105,94 @@ public final class CompanionFreeCellTests {
         h.succeed();
     }
 
+    /** Game log of 02.01, 05:00: the Nether's growth held the last cells, and neither the eyes nor «выброси мусор» found anything spare. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theNetherLitterMakesRoomForTheEyes(GameTestHelper h) {
+        CompanionEntity c = netherBag(h);
+        h.assertTrue(c.freeCell.forCraft("minecraft:ender_eye", 12, false), "No room for the eyes: " + c.companionInventory);
+        h.assertTrue(CompanionCrafting.plan(h.getLevel(), c.companionInventory, "minecraft:ender_eye", 12, false).success(), "The eyes still do not fit: " + c.companionInventory);
+        h.assertTrue(count(c, Items.ENDER_PEARL) == 13 && count(c, Items.BLAZE_POWDER) == 14 && count(c, Items.BLAZE_ROD) == 11, "The goal's things went: " + c.companionInventory);
+        h.succeed();
+    }
+
+    /** The drop of a hunt with no cell for it: one heap of litter goes. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theNetherLitterMakesRoomForTheDrop(GameTestHelper h) {
+        CompanionEntity c = netherBag(h);
+        c.setItem(3, new ItemStack(Items.OBSIDIAN, 10));
+        int cells = c.freeCell.free();
+        h.assertTrue(c.freeCell.forDrops(List.of(new ItemStack(Items.ENDER_PEARL))) && c.freeCell.free() == cells + 1, "No cell for the pearl: " + c.companionInventory);
+        h.succeed();
+    }
+
+    /**
+     * «Выброси мусор»: the litter, the leather and the raw meat over the food reserve; what the goal needs, the food up to the reserve
+     * and what the player gave stay.
+     */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void spareThingsAreTheLitterTheLeatherAndTheMeatOverTheReserve(GameTestHelper h) {
+        CompanionEntity c = netherBag(h);
+        var done = CompanionThrowOut.order(c, CompanionThrowOut.SPARE, 0, false);
+        h.assertTrue(done.success(), done.message());
+        for (var gone : List.of(Items.WARPED_NYLIUM, Items.WARPED_ROOTS, Items.CRIMSON_ROOTS, Items.NETHER_WART_BLOCK, Items.LEATHER, Items.CHICKEN))
+            h.assertTrue(count(c, gone) == 0, "Kept " + gone + ": " + c.companionInventory);
+        h.assertTrue(count(c, Items.PORKCHOP) == 16 && count(c, Items.COOKED_MUTTON) == 9 && count(c, Items.COOKED_CHICKEN) == 7, "Food under the reserve went: " + c.companionInventory);
+        h.assertTrue(count(c, Items.BOW) == 2 && count(c, Items.ARROW) == 14 && count(c, Items.FLINT) == 4 && count(c, Items.FEATHER) == 1
+                && count(c, Items.ENDER_PEARL) == 13 && count(c, Items.BLAZE_ROD) == 11, "The goal's things went: " + c.companionInventory);
+        h.succeed();
+    }
+
+    /** What the player had him bring stays, and so does what the hunt under way is after. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void orderedLeatherAndTheHuntsOwnLootStay(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.IRON_AXE));
+        c.setItem(0, new ItemStack(Items.LEATHER, 3));
+        c.work.job = CompanionWork.Job.GAME;
+        c.work.game = CompanionGame.Kind.COW;
+        h.assertTrue(!c.freeCell.forDrops(List.of(new ItemStack(Items.BEEF))) && count(c, Items.LEATHER) == 3, "The hunted leather went: " + c.companionInventory);
+        c.work.job = null;
+        c.freeCell.gave(Items.LEATHER, 3);
+        h.assertTrue(!c.freeCell.forDrops(List.of(new ItemStack(Items.BEEF))) && count(c, Items.LEATHER) == 3, "The given leather went: " + c.companionInventory);
+        h.succeed();
+    }
+
+    /** A hunt for the eyes rests a minute on a full bag: the reason is said once, not every time, and again after another reason. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theFullBagOfARestedStepIsSaidOnce(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        var goal = new CompanionAgendaData.Goal(java.util.UUID.randomUUID(), "defeat_ender_dragon", 0);
+        var hunt = goal.book().milestone("prey:ender_pearl");
+        int before = c.autonomyLineSerial();
+        for (int again = 0; again < 3; again++) CompanionAgendaTogether.rests(goal, hunt, c, false, CompanionPicking.FULL_BAG);
+        h.assertTrue(c.autonomyLineSerial() == before + 1, "Said " + (c.autonomyLineSerial() - before) + " times");
+        CompanionAgendaTogether.rests(goal, hunt, c, false, "рядом никого.");
+        CompanionAgendaTogether.rests(goal, hunt, c, false, "Не могу сделать «Око Эндера»: в сумке нет места.");
+        h.assertTrue(c.autonomyLineSerial() == before + 2, "Not said again: " + (c.autonomyLineSerial() - before));
+        h.assertTrue(CompanionAgendaWaits.fullBag(CompanionPicking.FULL_BAG), "«Сумка забита» is no full bag to the goal");
+        h.succeed();
+    }
+
+    /** The bag of the log, all 27 cells taken; the pearls and the powder are over the eyes to be made, so that no cell empties by itself. */
+    private static CompanionEntity netherBag(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        List<ItemStack> bag = List.of(new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.COOKED_MUTTON, 9), new ItemStack(Items.BLAZE_ROD, 11),
+                new ItemStack(Items.ENDER_PEARL, 13), new ItemStack(Items.BOW), new ItemStack(Items.STONE_AXE), new ItemStack(Items.LEATHER, 4),
+                new ItemStack(Items.BOW), new ItemStack(Items.WARPED_NYLIUM, 14), new ItemStack(Items.OMINOUS_BOTTLE), new ItemStack(Items.STONE_SHOVEL),
+                new ItemStack(Items.ARROW, 14), new ItemStack(Items.BLAZE_POWDER, 14), new ItemStack(Items.WARPED_ROOTS, 4), new ItemStack(Items.PORKCHOP, 16),
+                new ItemStack(Items.RAW_IRON, 6), new ItemStack(Items.STRING, 6), new ItemStack(Items.DIAMOND_PICKAXE), new ItemStack(Items.CRIMSON_ROOTS),
+                new ItemStack(Items.FLINT_AND_STEEL), new ItemStack(Items.FEATHER), new ItemStack(Items.COAL, 12), new ItemStack(Items.NETHER_WART_BLOCK, 4),
+                new ItemStack(Items.CHICKEN, 10), new ItemStack(Items.IRON_INGOT), new ItemStack(Items.COOKED_CHICKEN, 7), new ItemStack(Items.FLINT, 4));
+        for (int slot = 0; slot < bag.size(); slot++) c.setItem(slot, bag.get(slot));
+        return c;
+    }
+
+    private static int count(CompanionEntity c, net.minecraft.world.item.Item item) {
+        int count = 0;
+        for (ItemStack stack : c.companionInventory) if (stack.is(item)) count += stack.getCount();
+        return count;
+    }
+
     private static CompanionEntity spawn(GameTestHelper h) {
         h.setBlock(new BlockPos(8, 0, 8), Blocks.BEDROCK);
         return h.spawn(AICompanionMod.COMPANION.get(), 8, 1, 8);
