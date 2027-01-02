@@ -32,6 +32,8 @@ public final class CompanionAutonomy {
     public static final int IDLE_TICKS = 20 * 5;
     /** Targets stay this close horizontally to the remembered workplace. */
     public static final int LEASH = 24;
+    /** After a refused plan nothing new of his own starts for this long: the player is about to ask again (issue 260). */
+    public static final int REFUSED_QUIET_TICKS = 20 * 60;
     /** A deed that did not work out is not taken up again for this long. */
     public static final int FAILURE_BREAK_TICKS = 20 * 60 * 5;
     /** A collection that could not even be dispatched is tried again after this long. */
@@ -102,6 +104,8 @@ public final class CompanionAutonomy {
     private int fishingMinutes;
     private long nextFishing;
     private int idleTicks;
+    /** Game time up to which a refused plan keeps new deeds away. Not saved. */
+    private long quietUntil;
     private Deed deed;
     private long deedWorkId;
     /** True while the deed's order is being given, before its workId exists. */
@@ -184,6 +188,7 @@ public final class CompanionAutonomy {
         if (told != null) told.connection.send(new ClientboundSetEntityDataPacket(owner.getId(),
                 List.of(SynchedEntityData.DataValue.create(CompanionEntity.DATA_AUTONOMY, on))));
         if (on) {
+            quietUntil = 0;
             // Resume a paused workplace in the same area; a pit floor reached during an order is not a new surface.
             if (!was || workArea == null || !here() || held && !inArea(owner.blockPosition())) rememberArea();
             held = false;
@@ -215,6 +220,7 @@ public final class CompanionAutonomy {
     void playerOrder(String action) {
         idleTicks = 0;
         if ("verify_item".equals(action) || "autonomy".equals(action) || owner.firstThrough.keeps(action)) return;
+        quietUntil = 0;
         dream.pause();
         owner.sleep.giveWayToOrder();
         owner.portals.stop(); owner.firstThrough.stop();
@@ -232,6 +238,15 @@ public final class CompanionAutonomy {
         };
         halted = stopped = held && ("stop".equals(action) || "wait".equals(action));
         if (held != wasHeld) { owner.syncAutonomy(); event(held ? "autonomy_held" : "autonomy_released", "action", action); }
+    }
+
+    /**
+     * The model's plan was refused and none of it started: nothing new of his own starts right after, what already runs
+     * goes on. Returns the words that name it as his own, or an empty string.
+     */
+    public String planRefused() {
+        quietUntil = owner.level().getGameTime() + REFUSED_QUIET_TICKS;
+        return running() ? "Это не по той просьбе, а моё дело: " + deedName() + "." : "";
     }
 
     /** A «wait» inside a plan is a pause, not the player's «стой»: he stays where he is, but nothing waits for a call to move him again. */
@@ -262,7 +277,9 @@ public final class CompanionAutonomy {
         if (owner.tickCount % 20 != 0) return;
         if (owner.goals().outstanding() || CompanionAgenda.suppressesDeeds(owner)) return;
         if (deed != null) { watchDeed(level); return; }
-        if (chopHelp.tick(level)) return;
+        boolean quiet = level.getGameTime() < quietUntil;
+        // The help with a tree already going on takes its next step; a new one waits like any deed.
+        if ((!quiet || chopHelp.helping()) && chopHelp.tick(level)) return;
         if (!enabled || held) { idleTicks = 0; return; }
         // Old saves had only the mode flag. Adopt the existing location once, without moving him.
         if (workArea == null) rememberArea();
@@ -278,6 +295,7 @@ public final class CompanionAutonomy {
         }
         // His own drops still lying near: the pickup comes first (the ordinary pickup of his harvest, no order of its own).
         if (owner.reclaimOwnDrops(center(), LEASH) > 0) { idleTicks = Math.min(idleTicks, IDLE_TICKS - FIRST_DEED_TICKS); return; }
+        if (quiet) { idleTicks = 0; return; }
         if (available(Deed.DREAM, level.getGameTime()) && dream.start(level, player)) {
             idleTicks = 0;
             explain = false;
@@ -301,8 +319,8 @@ public final class CompanionAutonomy {
     private boolean explain;
     private static final Map<String, String> REASONS = Map.of(
             "not_following", "Пока охраняю тебя. Скажи «прекрати защищать» — займусь делом.",
-            "monsters", "Рядом монстры — сначала прикрою тебя, делом займусь потом.",
-            "player_fighting", "Ты в бою — сначала прикрою тебя, делом займусь потом.",
+            "monsters", "Рядом монстры — прикрываю тебя, делом займусь потом.",
+            "player_fighting", "Ты в бою — прикрываю тебя, делом займусь потом.",
             "campfire", "Играю на гитаре — делом займусь потом.",
             "new_year", "У нас снежный бой, дела потом.");
 
@@ -424,7 +442,7 @@ public final class CompanionAutonomy {
     }
 
     /** Loaded, bounded section search. Empty ore searches do not become orders or repeated path failures. */
-    private void scanOre(ServerLevel level) {
+    public void scanOre(ServerLevel level) {
         if (!enabled || held || !here()) return;
         for (var kind : List.of(CompanionOre.Kind.COAL, CompanionOre.Kind.IRON)) {
             var search = oreSearches.get(kind);
@@ -437,7 +455,7 @@ public final class CompanionAutonomy {
             }
         }
     }
-    private boolean oreNear(ServerLevel level, CompanionOre.Kind kind) {
+    public boolean oreNear(ServerLevel level, CompanionOre.Kind kind) {
         return knownOre.getOrDefault(kind, List.of()).stream().anyMatch(pos -> inArea(pos) && pos.getY() >= center().getY() - CompanionOre.MAX_DROP
                 && level.hasChunkAt(pos) && kind.is(level.getBlockState(pos)));
     }

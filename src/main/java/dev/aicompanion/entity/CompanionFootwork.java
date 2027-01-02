@@ -119,24 +119,27 @@ final class CompanionFootwork {
                 BlockPos cell = BlockPos.containing(at.x + dx / length * far, at.y + SETTLED, at.z + dz / length * far);
                 // A wall stops him.
                 if (!level.hasChunkAt(cell) || !level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) break;
-                if (bottomless(level, cell)) most = thrown - far;
+                if (bottomless(level, cell, DROP)) most = thrown - far;
             }
         }
         return most;
     }
 
     /** Lava or a deep drop within a throw of the place, on any of its eight sides, with no wall before it. */
-    static boolean byTheBrink(ServerLevel level, Vec3 at) {
+    static boolean byTheBrink(ServerLevel level, Vec3 at) { return byTheBrink(level, at, DROP); }
+
+    /** As above, a drop being deep with no floor in {@code drop} cells from the feet's own down. */
+    static boolean byTheBrink(ServerLevel level, Vec3 at, int drop) {
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int far = 1; far <= THROW + 2 && (dx != 0 || dz != 0); far++) {
             BlockPos cell = BlockPos.containing(at.x + dx * far, at.y + SETTLED, at.z + dz * far);
             if (!level.hasChunkAt(cell) || !level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) break;
-            if (bottomless(level, cell)) return true;
+            if (bottomless(level, cell, drop)) return true;
         }
         return false;
     }
 
-    private static boolean bottomless(ServerLevel level, BlockPos cell) {
-        for (int down = 0; down <= DROP; down++) {
+    private static boolean bottomless(ServerLevel level, BlockPos cell, int drop) {
+        for (int down = 0; down <= drop; down++) {
             BlockPos under = cell.below(down);
             var fluid = level.getFluidState(under);
             if (!fluid.isEmpty()) return fluid.is(FluidTags.LAVA);

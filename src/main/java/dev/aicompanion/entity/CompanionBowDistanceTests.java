@@ -169,11 +169,21 @@ public final class CompanionBowDistanceTests {
         var front = husk(rig, Z + 10, 30);
         var behind = husk(rig, Z - 10, 30);
         int[] steps = {0};
-        h.onEachTick(() -> { if (front.isAlive() && behind.isAlive() && rig.c.archery.distance.stepping) steps[0]++; });
+        boolean[] beside = {false}, near = {false};
+        // Once they are no longer on two sides of him, backing away from both is right. Stricter than the mechanic's own 120 degrees by a tick's movement.
+        h.onEachTick(() -> {
+            if (!front.isAlive() || !behind.isAlive()) return;
+            var at = rig.c.position();
+            beside[0] |= front.position().subtract(at).multiply(1, 0, 1).normalize().dot(behind.position().subtract(at).multiply(1, 0, 1).normalize()) > -.7;
+            if (beside[0]) return;
+            near[0] |= rig.c.distanceTo(front) < 8 || rig.c.distanceTo(behind) < 8;
+            if (rig.c.archery.distance.stepping) steps[0]++;
+        });
         rig.say(List.of(new PlannedAction("hunt_mobs", 0, 2)));
         h.succeedWhen(() -> {
             h.assertTrue(!front.isAlive() && !behind.isAlive(), "Alive: " + front.getHealth() + " and " + behind.getHealth());
             h.assertTrue(rig.struckWithTheSword(), "No sword");
+            h.assertTrue(near[0], "They never came at him from two sides");
             h.assertTrue(steps[0] == 0, "He backed from one into the other for " + steps[0] + " ticks");
         });
     }

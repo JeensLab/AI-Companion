@@ -114,6 +114,50 @@ public final class CompanionPickaxeSparingTests {
         h.succeedWhen(() -> h.assertTrue(!c.mineSite().kitBenches().isEmpty(), "No bench of the kit recorded: " + c.getLastTaskResult()));
     }
 
+    /** The dragon goal has obsidian ahead and the diamond pickaxe only the wear for it: rock goes to the iron one, even into what is kept for ore. */
+    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = 1200)
+    public static void theWearForTheObsidianAheadIsNotSpentOnRock(GameTestHelper h) { obsidianAhead(h, true); }
+
+    /** The same with no other pickaxe: he digs on with the diamond one. */
+    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = 1200)
+    public static void withNothingElseTheDiamondOneDigsOnBeforeTheObsidian(GameTestHelper h) { obsidianAhead(h, false); }
+
+    /** The wear left to the diamond pickaxe (the ten of a portal and a spare) and to the iron one (under the spare kept for ore). */
+    private static final int KEPT_WEAR = 70, WORN_IRON = 30, DUG = 5;
+
+    private static void obsidianAhead(GameTestHelper h, boolean iron) {
+        CompanionMineArena.mountain(h, false);
+        CompanionEntity c = CompanionMineArena.rig(h);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, ItemStack.EMPTY);
+        c.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        ItemStack diamond = new ItemStack(Items.DIAMOND_PICKAXE), spare = new ItemStack(Items.IRON_PICKAXE);
+        diamond.setDamageValue(diamond.getMaxDamage() - KEPT_WEAR);
+        spare.setDamageValue(spare.getMaxDamage() - WORN_IRON);
+        c.setItem(0, diamond);
+        c.setItem(1, new ItemStack(Items.TORCH, 64));
+        c.setItem(2, new ItemStack(Items.BREAD, 16));
+        if (iron) c.setItem(3, spare);
+        var stairs = CompanionMineArena.carveMine(h, c, 0);
+        BlockPos foot = stairs.get(stairs.size() - 1);
+        c.teleportTo(foot.getX() + .5, foot.getY(), foot.getZ() + .5);
+        var owner = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        int diamondBefore = diamond.getDamageValue(), ironBefore = spare.getDamageValue();
+        boolean[] started = {false};
+        h.onEachTick(() -> {
+            if (iron) h.assertTrue(wear(c, Items.DIAMOND_PICKAXE) == diamondBefore, "The wear for the obsidian went on rock: " + wear(c, Items.DIAMOND_PICKAXE));
+        });
+        h.succeedWhen(() -> {
+            if (!started[0]) {
+                h.assertTrue(c.onGround(), "He has not landed yet");
+                h.assertTrue(CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1).success(), "No dragon goal");
+                h.assertTrue(c.startWork("dig_for_diamonds", "", 1).success(), "Diamond mine not accepted: " + c.getLastTaskResult());
+                started[0] = true;
+            }
+            int now = wear(c, iron ? Items.IRON_PICKAXE : Items.DIAMOND_PICKAXE), before = iron ? ironBefore : diamondBefore;
+            h.assertTrue(now >= before + DUG, "Not dug yet: " + now + " | " + c.getLastTaskResult());
+        });
+    }
+
     /** The way out he cuts is rock too: the stone pickaxe cuts it, not the diamond one. */
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void stepsOutOfTheRavineAreCutWithTheStonePickaxe(GameTestHelper h) {

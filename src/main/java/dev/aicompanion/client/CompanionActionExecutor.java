@@ -23,6 +23,19 @@ public final class CompanionActionExecutor {
     static long beginRecording() { return planGeneration.beginRecording(); }
     static boolean acceptsRecording(long recording) { return planGeneration.acceptsRecording(recording); }
     public static List<CompanionTaskQueue.View> tasks() { return link.tasks(); }
+    /** The model's plan was refused: the companion holds back new deeds of his own, and {@code say} names one already running. */
+    static void planRefused(java.util.function.Consumer<String> say) {
+        var client = Minecraft.getInstance();
+        var server = client.getSingleplayerServer();
+        if (server == null || client.player == null) return;
+        var playerId = client.player.getUUID();
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(playerId);
+            var companion = player == null ? null : dev.aicompanion.entity.CompanionEvents.getOwnedCompanion(player);
+            String own = companion == null ? "" : companion.autonomy().planRefused();
+            if (!own.isEmpty()) client.execute(() -> { if (client.getSingleplayerServer() == server) say.accept(own); });
+        });
+    }
     static CompanionGoOnMark goOnMark() { return CompanionGoOnMark.of(planGeneration.get(), link.newest()); }
     static boolean hasPendingRequests() { return link.busy(); }
     public static boolean cancelTask(long id) {

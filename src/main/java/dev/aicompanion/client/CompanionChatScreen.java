@@ -521,10 +521,10 @@ public final class CompanionChatScreen extends Screen {
         return found.isEmpty() ? null : found.getFirst();
     }
 
-    /** The model's plan for a «подбери» phrase was rejected: the pickup is taken locally, with its own honest answer. */
+    /** The model's plan was rejected: a «подбери» phrase is taken locally, with its own honest answer; else it stays refused. */
     private static boolean pickupFallback(String text, String trace) {
         PlannedAction fallback = CompanionPickUpCommands.fallback(text, companionName());
-        if (fallback == null) return false;
+        if (fallback == null) { CompanionActionExecutor.planRefused(own -> grayLine(companionName() + ": " + own)); return false; }
         CompanionDiagnostics.event(trace, "message_route", "route", "local_pickup_fallback", "action", fallback);
         runPickup(fallback, trace);
         return true;

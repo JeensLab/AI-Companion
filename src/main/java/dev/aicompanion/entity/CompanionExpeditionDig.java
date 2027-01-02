@@ -84,6 +84,9 @@ final class CompanionExpeditionDig {
     /** The last NO_TOOL was the stone pickaxe kept for the way up (see {@link #pickaxesLeft}), not a missing tool. */
     boolean reserved;
     private int ironReserve = KEPT;
+    /** {@link #savedForObsidian} and the count of broken blocks it was worked out at. */
+    private boolean saved;
+    private int savedAt = -1;
 
     CompanionExpeditionDig(CompanionWork w) {
         this.w = w;
@@ -347,7 +350,7 @@ final class CompanionExpeditionDig {
     }
 
     /** A trip after diamonds. Elsewhere (iron, lava, the way up, the stairs to a stronghold) no ore is worth a refusal. */
-    private boolean diamondTrip() {
+    boolean diamondTrip() {
         return w.job == CompanionWork.Job.EXPEDITION && !CompanionExpedition.SURFACE.equals(w.requestedItem)
                 && !w.requestedItem.startsWith(CompanionExpeditionOre.IRON_ONLY) && !CompanionLavaTrip.trip(w);
     }
@@ -384,12 +387,36 @@ final class CompanionExpeditionDig {
     /**
      * Stone pickaxes; with none, and no new one made (CompanionExpeditionSupply.restockPickaxe), the iron one while it has wear to
      * spare ({@link #reserve}): beside a diamond pickaxe at once, alone once that is allowed ({@link #ironForRock}). The diamond or
-     * netherite one only when there is no other.
+     * netherite one only when there is no other, and that one not into the wear the obsidian still ahead takes while the iron one has any.
      */
     private Item rockTool() {
         if (count(Items.STONE_PICKAXE) > 0) return Items.STONE_PICKAXE;
         Item hard = hardPickaxe();
+        if (hard != null && ironLeft(0) && savedForObsidian()) return Items.IRON_PICKAXE;
         return (ironForRock || hard != null) && ironLeft(reserve()) ? Items.IRON_PICKAXE : hard;
+    }
+
+    /** The goal still has obsidian to mine, and no diamond or netherite pickaxe of his has more wear left than that and a spare. */
+    private boolean savedForObsidian() {
+        // Asked on every tick of a cell: worked out once for each block broken.
+        if (savedAt != broken) { savedAt = broken; saved = wearSaved(); }
+        return saved;
+    }
+
+    private boolean wearSaved() {
+        int left = 0;
+        for (ItemStack stack : tools()) {
+            if (stack.is(Items.NETHERITE_PICKAXE) || stack.is(Items.DIAMOND_PICKAXE)) left = Math.max(left, stack.getMaxDamage() - stack.getDamageValue());
+        }
+        // The goal is looked at only once the wear is this low.
+        if (left > CompanionPortalBuild.OBSIDIAN + SPARE_DURABILITY || owner.getServer() == null || owner.getOwnerId() == null) return false;
+        var goal = CompanionAgendaData.get(owner.getServer()).active(owner.getOwnerId());
+        if (goal == null || !goal.state.outstanding()) return false;
+        var book = goal.book();
+        var obsidian = book.milestone("stock:obsidian");
+        if (obsidian == null) return false;
+        CompanionFacts facts = CompanionFacts.of(owner);
+        return !obsidian.satisfied(facts, goal.fallback, book.milestones()) && left <= obsidian.count() - facts.carried(Items.OBSIDIAN) + SPARE_DURABILITY;
     }
 
     /**
@@ -650,6 +677,7 @@ final class CompanionExpeditionDig {
     void reset() {
         flush();
         cell = walking = lastBroken = null;
+        savedAt = -1;
         keepIron();
         reaching = null;
         around = List.of();

@@ -43,6 +43,8 @@ public final class CompanionMilestones {
 
     static final Set<Item> READY_FOOD = Set.of(Items.COOKED_BEEF, Items.COOKED_PORKCHOP, Items.COOKED_MUTTON, Items.COOKED_CHICKEN,
             Items.COOKED_RABBIT, Items.COOKED_COD, Items.COOKED_SALMON, Items.BREAD, Items.BAKED_POTATO, Items.GOLDEN_CARROT);
+    /** The ready food a long goal stocks. */
+    static final int FOOD_STOCK = 16;
     static final Set<Item> RAW_MEAT = Set.of(Items.BEEF, Items.PORKCHOP, Items.MUTTON, Items.CHICKEN, Items.RABBIT);
     /**
      * What a step of the mine starts with: below the minimum he tops up to the stock on the surface (supplies are never milestones,
@@ -64,6 +66,8 @@ public final class CompanionMilestones {
     static final int FRAMES = 12;
     // In a live End (30.12) an arrow of his took 2.1-2.6 of the dragon's 200 health, misses counted; the crystals take some first.
     private static final int EYES = FRAMES + 3, ARROWS = 96, ARROW_LOT = 16;
+    /** Fewer arrows than this are worth another go: about ten go on the crystals, and the other fifty-odd take only some 110-140 of the dragon's 200 at that rate, the blade the rest. */
+    static final int ARROWS_ENOUGH = 4 * ARROW_LOT;
     /** Kept with the goal ({@link CompanionAgendaTogether}): the frames counted at the portal that the eyes of the two of them do not fill. */
     static final String FRAMES_LEFT = "frames:";
     /** Swords he goes down with; without one he fights the tunnel's monsters with his pickaxes (a wooden or golden one is no better). */
@@ -209,6 +213,7 @@ public final class CompanionMilestones {
                     least.accept(Items.ARROW, ARROWS);
                     if (satisfied(facts, fallback, List.of())) return;
                     least.accept(Items.STRING, 3); least.accept(Items.FLINT, ARROWS / 4); least.accept(Items.FEATHER, ARROWS / 4); least.accept(Items.STICK, ARROWS / 4);
+                    least.accept(Items.GRAVEL, 64); // flint comes of it, placed and broken again
                 }
                 case PORTAL -> { least.accept(Items.OBSIDIAN, 10); least.accept(Items.BUCKET, 1); }
                 case EYES -> {

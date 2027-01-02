@@ -159,8 +159,11 @@ public final class CompanionPlanRequirements {
             result.add(step);
         }
         String objects = placementObjects(text);
-        for (String[] block : new String[][]{{"сундук", "minecraft:chest"}, {"печ", "minecraft:furnace"}, {"верстак", "minecraft:crafting_table"}}) {
-            if (objects.contains(block[0]) && result.stream().noneMatch(step -> step.type().equals("place_block") && step.item().equals(block[1]))) {
+        for (String[] block : new String[][]{
+                {"сундук(?:и|ов|а)?", "minecraft:chest"},
+                {"печ(?:ь|и|ей|ку|ки|ек)", "minecraft:furnace"},
+                {"верстак(?:и|ов|а)?", "minecraft:crafting_table"}}) {
+            if (objects.matches("(?sU).*\\b" + block[0] + "\\b.*") && result.stream().noneMatch(step -> step.type().equals("place_block") && step.item().equals(block[1]))) {
                 int beforeStorage = 0, end = endOf(result);
                 while (beforeStorage < end && !result.get(beforeStorage).type().equals("store_items")) beforeStorage++;
                 result.add(beforeStorage, new PlannedAction("place_block", 0, 1, block[1], "auto", location));
@@ -442,7 +445,7 @@ public final class CompanionPlanRequirements {
     /** «Сходи один за углём»: who goes, not how much. */
     private static final Pattern ALONE = Pattern.compile("(?U)\\b(?:сходи|иди|пойди|сбегай|сам|ты|я)\\s+(?:за\\s+\\p{L}+\\s+)?(?:один|одна)\\b");
     /** The number an ore order without one carries: four, the amount the player expects when none is named. */
-    static final int DEFAULT_ORE = 4;
+    static final int DEFAULT_ORE = dev.aicompanion.entity.CompanionWork.DEFAULT_ORE;
     static final int DEFAULT_GAME = 3;
     /** Unnumbered food/hunting requests make a larger, bounded food run. */
     static final int FOOD_RUN = 8;
@@ -499,8 +502,9 @@ public final class CompanionPlanRequirements {
             if (!gathering.contains(step)) { result.add(step); continue; }
             if (placed) continue;
             placed = true;
-            for (int left = total; left > 0; left -= chunk)
-                result.add(new PlannedAction(type, step.seconds(), Math.min(chunk, left), huntItem(step.item(), game, foodRun, said.count()), step.slot(), step.location()));
+            int part = 0;
+            for (int left = total; left > 0; left -= chunk, part++)
+                result.add(new PlannedAction(type, step.seconds(), Math.min(chunk, left), huntItem(step.item(), game, foodRun, said.count()), step.slot(), step.location(), step.interrupted(), "mine_ore".equals(type) && part > 0));
         }
         if (result.size() > CompanionPlanCodec.MAX_STEPS) return decoded;
         if (result.equals(decoded.actions()) && !cut) return decoded;
@@ -526,6 +530,8 @@ public final class CompanionPlanRequirements {
             // requested block. Stop the object list at the next action or location.
             objects.append(tail.split("(?U)\\b(рядом|возле|около|на|под|за|перед|к|внутри|в|с|сложи|сложить|забери|сделай|скажи|потом)\\b", 2)[0]).append(' ');
         }
-        return objects.toString();
+        // Only plain blocks have a fallback. A blast furnace must not also order a regular furnace.
+        return objects.toString().replaceAll("(?U)\\b(?:(?:плавильн|доменн)\\p{L}*\\s+печ\\p{L}*|эндер[-\\s]*сундук\\p{L}*"
+                + "|сундук\\p{L}*[-\\s]+ловушк\\p{L}*|сундук\\p{L}*\\s+края)\\b", " ");
     }
 }

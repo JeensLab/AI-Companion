@@ -106,6 +106,8 @@ public final class CompanionAgendaData extends SavedData {
         /** Waits for food that a hurt goal has made, and the game time they last to. Not saved: a reload tries the step again. */
         int hungryWaits;
         long waitUntil;
+        /** The wait for the morning for gravel (CompanionAgendaWaits.stillDusk). Not saved. */
+        CompanionAgendaWaits.Dusk dusk;
         /** What the two of them have made together, by the keys of the milestones, and how far the goal has set out ({@link CompanionAgendaTogether}). */
         final Set<String> reached = new LinkedHashSet<>();
         /** The bow waits for what it lacks and the rest goes on without it. */
@@ -113,7 +115,9 @@ public final class CompanionAgendaData extends SavedData {
         /** The string and wood he carried, and whether a spider was about, when the bow was last put off. Not saved: a reload tries again. */
         int bowStock;
         boolean bowPrey;
-        /** Where the bow put off has had its one more try (CompanionAgendaTogether.bowOnceMore). Not saved: a reload tries again. */
+        /** The line last said of the bow or of the arrows short. Not saved: a reload says it again. */
+        String bowLine = "";
+        /** Where the bow put off or short of arrows has had its one more try (CompanionAgendaTogether.bowOnceMore). Not saved: a reload tries again. */
         final Set<String> bowTried = new LinkedHashSet<>();
         /** The last line of the waiting together; he hunts for the eyes again from this game time. Not saved: a reload tries again. */
         String said = "";
