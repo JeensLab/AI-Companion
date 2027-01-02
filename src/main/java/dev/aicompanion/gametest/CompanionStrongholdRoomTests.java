@@ -17,7 +17,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Ticket 465: the dragon's goal taken in the portal room does not send him up for what is made above (game 02.01: from the open portal he
- * climbed for the way out, failed and stood). By the frames of the End the stronghold is found and the road there is behind them.
+ * climbed for the way out, failed and stood). With a frame in sight, the portal open or eyes for every empty one, nothing is left to get ready.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -29,6 +29,7 @@ public final class CompanionStrongholdRoomTests {
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
     public static void atTheOpenPortalHeStays(GameTestHelper h) {
         var s = deep(h);
+        s.c().setItem(12, ItemStack.EMPTY);
         portal(h, true);
         s.start();
         stays(h, s, "открыть портал и войти в Край");
@@ -48,25 +49,34 @@ public final class CompanionStrongholdRoomTests {
     }
 
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
-    public static void atEmptyFramesWithTheEyesHeStaysAndAsksToSetThem(GameTestHelper h) {
+    public static void atEmptyFramesWithThePlayersTwelveEyesHeStays(GameTestHelper h) {
         var s = deep(h);
+        s.c().setItem(12, ItemStack.EMPTY);
+        s.p().getInventory().add(new ItemStack(Items.ENDER_EYE, 12));
         portal(h, false);
         s.start();
         stays(h, s, "открыть портал и войти в Край");
         h.runAtTickTime(150, () -> h.assertTrue(s.c().autonomyLine().contains("вставь очи"), "Said: " + s.c().autonomyLine()));
     }
 
-    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
-    public static void atEmptyFramesWithNoEyeHeStaysAndSaysWhatIsShort(GameTestHelper h) {
+    /** Neither eyes for the frames nor armour: what is made above is still to be made. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 1200)
+    public static void atEmptyFramesShortOfEyesHeGoesUpAsBefore(GameTestHelper h) {
         var s = deep(h);
         s.c().setItem(12, ItemStack.EMPTY);
+        s.c().setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, ItemStack.EMPTY);
         portal(h, false);
         s.start();
-        stays(h, s, null);
-        h.runAtTickTime(150, () -> {
-            String said = s.c().autonomyLine();
-            h.assertTrue(said.contains("Пустых рамок 12, а очей у нас 0"), "Said: " + said);
-        });
+        climbs(h, s);
+    }
+
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 1200)
+    public static void aPortalBehindAWallDoesNotKeepHimDown(GameTestHelper h) {
+        var s = deep(h);
+        for (int z = 2; z <= 14; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(7, y, z), Blocks.STONE);
+        portal(h, true);
+        s.start();
+        climbs(h, s);
     }
 
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)

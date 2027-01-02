@@ -115,13 +115,24 @@ public final class CompanionEndPortal {
         return false;
     }
 
-    /** The frames still empty of the ring by the place, 0 with its portal open; -1 with no frame of the End near. */
-    static int emptyNear(ServerLevel level, BlockPos from) {
-        if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD || !frameNear(level, from)) return -1;
-        List<BlockPos> frames = ringNear(level, from);
-        if (frames.stream().anyMatch(frame -> net.minecraft.core.Direction.Plane.HORIZONTAL.stream().anyMatch(side -> level.getBlockState(frame.relative(side)).is(Blocks.END_PORTAL))))
+    /**
+     * The frames still empty of the ring by him, 0 with its portal open; -1 unless he, or the player beside him, sees a frame of it:
+     * asked with no word of the player's, so nothing is learnt through stone.
+     */
+    static int emptySeen(CompanionEntity c) {
+        if (!(c.level() instanceof ServerLevel level) || level.dimension() != net.minecraft.world.level.Level.OVERWORLD || !frameNear(level, c.blockPosition())) return -1;
+        List<BlockPos> frames = ringNear(level, c.blockPosition());
+        var player = c.getOwnerPlayer();
+        if (frames.stream().noneMatch(frame -> seen(level, c, frame) || CompanionFacts.beside(player, c) && seen(level, player, frame))) return -1;
+        if (frames.stream().anyMatch(frame -> Direction.Plane.HORIZONTAL.stream().anyMatch(side -> level.getBlockState(frame.relative(side)).is(Blocks.END_PORTAL))))
             return 0;
         return (int) frames.stream().map(level::getBlockState).filter(state -> state.is(Blocks.END_PORTAL_FRAME) && !state.getValue(EndPortalFrameBlock.HAS_EYE)).count();
+    }
+
+    /** A ray from the eyes into the upper half of the frame meets it first. */
+    private static boolean seen(ServerLevel level, net.minecraft.world.entity.Entity viewer, BlockPos frame) {
+        return level.clip(new net.minecraft.world.level.ClipContext(viewer.getEyePosition(), Vec3.atBottomCenterOf(frame).add(0, .75, 0),
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, viewer)).getBlockPos().equals(frame);
     }
 
     /** The frames of the ring whose frame is nearest to him: those at its height within a ring's width of it. */

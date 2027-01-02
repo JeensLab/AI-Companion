@@ -102,9 +102,10 @@ final class CompanionAgendaTogether {
 
     /** The answer to the goal just taken: the place they are already at counts, and what is made at home is not promised away from it. */
     static String summary(Goal goal, ServerPlayer player, CompanionEntity c) {
-        atPortal(goal, c);
+        boolean beside = CompanionFacts.beside(player, c);
+        if (beside) atPortal(goal, c);
         CompanionFacts facts = CompanionFacts.of(c);
-        if (!facts.home() && CompanionFacts.beside(player, c)) arrived(goal, c, facts);
+        if (beside && !facts.home()) arrived(goal, c, facts);
         return goal.book().summary(facts, false, milestone -> passes(goal, milestone, facts));
     }
 
@@ -121,29 +122,23 @@ final class CompanionAgendaTogether {
         goal.state = State.TOGETHER;
         // «Стой здесь» and then «продолжай»: he asks to be led, so he comes along (a guard the player set stays).
         if (!c.isFollowing() && !c.isProtecting()) c.setFollowing(true);
-        String words = (next.kind() == Kind.TRIP ? framesShort(goal, facts) : "") + words(next, facts);
+        String words = words(next, facts);
         if (words.contains(ABOVE)) news(goal, c);
         if (!words.equals(goal.said)) c.autonomySay(words);
         goal.said = words;
     }
 
-    /** Frames counted and not enough eyes for them: said before the road back for more, which the portal's room does not explain. */
-    private static String framesShort(Goal goal, CompanionFacts facts) {
-        for (String key : goal.reached) if (CompanionMilestones.frames(key) > 0)
-            return "Пустых рамок " + CompanionMilestones.frames(key) + ", а очей у нас " + facts.ours(Items.ENDER_EYE) + ". ";
-        return "";
-    }
-
     /**
-     * By the frames of the End the stronghold is found, however they came: the road there and what is made for it are behind (game 02.01:
-     * the goal taken in the portal room sent him up from the open portal). Looked for when the goal is taken, at «продолжай» and before a way
-     * up, not every tick. True when that is news to the goal.
+     * At the End's portal there is nothing left to get ready (game 02.01: the goal taken in the portal room sent him up from the open portal):
+     * a frame in sight, and the portal open or eyes between the two for every empty one. Short of eyes the goal gets ready as ever.
+     * Looked for when the goal is taken, at «продолжай» and down in his mine between two steps, not every tick. True when that is news.
      */
     static boolean atPortal(Goal goal, CompanionEntity c) {
-        if (!goal.playbook().equals("defeat_ender_dragon") || goal.reached.contains(STRONGHOLD) || !(c.level() instanceof ServerLevel level)) return false;
-        int empty = CompanionEndPortal.emptyNear(level, c.blockPosition());
-        if (empty >= 0) framesCounted(c, empty);
-        return empty >= 0;
+        if (!goal.playbook().equals("defeat_ender_dragon") || goal.reached.contains(STRONGHOLD)) return false;
+        int empty = CompanionEndPortal.emptySeen(c);
+        if (empty < 0 || CompanionFacts.of(c).ours(Items.ENDER_EYE) < empty) return false;
+        framesCounted(c, empty);
+        return true;
     }
 
     /**
