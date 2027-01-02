@@ -322,6 +322,42 @@ public final class CompanionBreathTests {
         });
     }
 
+    /**
+     * Playthrough 02.01: after his death he came back beside the player, who stood on the bed of the sea, and drowned again twice in
+     * twenty seconds. He comes back where he can breathe: over eighteen blocks of open water, that is its top.
+     */
+    @GameTest(template = "large_search", timeoutTicks = 900)
+    public static void heComesBackOnTheWaterOverADivingPlayer(GameTestHelper h) {
+        box(h, 8, 1, 8, 14, 19, 14, Blocks.STONE);
+        box(h, 10, 2, 10, 12, 19, 12, Blocks.WATER);
+        CompanionEntity c = oleg(h, 11, 11);
+        diesAndComesBack(h, c, new BlockPos(11, 2, 11));
+    }
+
+    /** The same under the rock overhang of that death: the sea is far, the air he comes back in is the cave his stairs broke into. */
+    @GameTest(template = "drown_under_overhang", timeoutTicks = 900)
+    public static void heComesBackInTheAirNearAPlayerUnderAnOverhang(GameTestHelper h) {
+        seaWalls(h);
+        CompanionEntity c = oleg(h, 8, 8);
+        diesAndComesBack(h, c, new BlockPos(8, 12, 6));
+    }
+
+    /** The player under water at {@code dives}, he dies and comes back: on his first tick his head is out, and he takes no harm after. */
+    private static void diesAndComesBack(GameTestHelper h, CompanionEntity c, BlockPos dives) {
+        ServerPlayer owner = (ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        BlockPos at = h.absolutePos(dives);
+        owner.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+        h.runAfterDelay(5, c::kill);
+        CompanionEntity[] back = {null};
+        h.startSequence().thenWaitUntil(() -> {
+            back[0] = CompanionEvents.getOwnedCompanion(owner);
+            h.assertTrue(back[0] != null && back[0] != c && back[0].isAlive(), "Not back yet");
+        }).thenExecute(() -> h.assertTrue(!back[0].isEyeInFluid(FluidTags.WATER), "Came back under water at " + h.relativePos(back[0].blockPosition()).toShortString()))
+                .thenExecuteAfter(200, () -> h.assertTrue(back[0].isAlive() && back[0].getHealth() >= back[0].getMaxHealth(),
+                        "Drowning after the return: health " + back[0].getHealth() + " air " + back[0].getAirSupply()))
+                .thenSucceed();
+    }
+
     /** The sea round the cut-out cells of drown_under_overhang is held in: its sides were open water in the world. */
     private static void seaWalls(GameTestHelper h) {
         box(h, -1, 0, -1, -1, 17, 22, Blocks.BARRIER); box(h, 18, 0, -1, 18, 17, 22, Blocks.BARRIER);
