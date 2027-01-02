@@ -456,7 +456,7 @@ public final class CompanionAgenda {
         if (CompanionAgendaWaits.hungryBelow(data, owner, goal, c, pick, facts)) return;
         if (goal.ascendForWood || facts.belowMine() && (pick.doneAbove(facts, goal.fallback) || CompanionLavaTrip.portalAbove(goal, pick, facts))) {
             goal.ascendForWood = false;
-            if (facts.belowMine()) { start(server, owner, goal, c, ASCEND, null, List.of(new PlannedAction("dig_for_diamonds", 0, 1, CompanionExpedition.SURFACE))); return; }
+            if (facts.belowMine()) { CompanionAgendaTogether.leaving(goal, c); start(server, owner, goal, c, ASCEND, null, List.of(new PlannedAction("dig_for_diamonds", 0, 1, CompanionExpedition.SURFACE))); return; }
         }
         if (goal.descendForOre) {
             Milestone dig = CompanionAgendaMine.trip(goal, c, facts);
@@ -659,7 +659,7 @@ public final class CompanionAgenda {
         counter[0]++;
         CompanionFacts facts = CompanionFacts.of(c);
         if (milestone.satisfied(facts, goal.fallback, book.milestones())) {
-            counter[0] = 0; counter[1] = 0; goal.reason = "";
+            counter[0] = 0; counter[1] = 0; goal.reason = ""; if (c.freeCell.free() > 0) goal.heard.remove(CompanionAgendaTogether.NO_ROOM);
             goal.record(milestone.key(), run.port.ownedWorkId(), c.level().getGameTime(), c.getUUID());
             data.setDirty();
             return;

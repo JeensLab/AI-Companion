@@ -43,6 +43,8 @@ public final class CompanionMilestones {
 
     static final Set<Item> READY_FOOD = Set.of(Items.COOKED_BEEF, Items.COOKED_PORKCHOP, Items.COOKED_MUTTON, Items.COOKED_CHICKEN,
             Items.COOKED_RABBIT, Items.COOKED_COD, Items.COOKED_SALMON, Items.BREAD, Items.BAKED_POTATO, Items.GOLDEN_CARROT);
+    /** The ready food a long goal stocks. */
+    static final int FOOD_STOCK = 16;
     static final Set<Item> RAW_MEAT = Set.of(Items.BEEF, Items.PORKCHOP, Items.MUTTON, Items.CHICKEN, Items.RABBIT);
     /**
      * What a step of the mine starts with: below the minimum he tops up to the stock on the surface (supplies are never milestones,
