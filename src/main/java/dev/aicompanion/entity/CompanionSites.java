@@ -192,7 +192,7 @@ public final class CompanionSites {
     private static final int LAST_STEPS = 24;
     static final int SHORT_OF = 3;
     /** Come to: this near a piece of it across the ground. That much above or below him is told. */
-    private static final int BESIDE = 8, LEVEL = 6;
+    static final int BESIDE = 8, LEVEL = 6;
     /** To a place under ground or water he comes right over it: a chest of treasure is one block. */
     private static final int OVER_IT = 2;
     /** In a biome he is come to from no farther off the place picked: a patch of it on the way is not the one led to. */
@@ -266,8 +266,10 @@ public final class CompanionSites {
     /** A column of this search was not loaded; he stands waiting for such ground; no new look before this time. */
     private boolean unseen, waited;
     private long again;
+    /** By the fortress across the ground: on to one of its floors. */
+    private final CompanionFortressFoot foot;
 
-    CompanionSites(CompanionCourse course) { this.course = course; climb = new CompanionPortalClimb(course); }
+    CompanionSites(CompanionCourse course) { this.course = course; climb = new CompanionPortalClimb(course); foot = new CompanionFortressFoot(course); }
 
     /**
      * A walk he leads is under way: a new walk order takes its place (CompanionHeadingCommands.leavesTheRound). The client
@@ -313,7 +315,7 @@ public final class CompanionSites {
         boolean again = OTHER.equals(item) || item.endsWith(SUFFIX);
         Site wanted = OTHER.equals(item) ? last : Site.of(again ? item.substring(0, item.length() - SUFFIX.length()) : item);
         if (wanted == null) return "Мы ещё никуда не ходили: скажи, к чему вести.";
-        said = warned = false; been.clear(); side = 1; group = 0; asked = null; unseen = waited = false; this.again = 0; pieces = arena; map = null; offer = null; here = false; like = null; portal = null; noWay = false; climb.reset();
+        said = warned = false; been.clear(); side = 1; group = 0; asked = null; unseen = waited = false; this.again = 0; pieces = arena; map = null; offer = null; here = false; like = null; portal = null; noWay = false; climb.reset(); foot.reset();
         waitingSince = -1; met = false; told = 0;
         if (wanted == Site.PORTAL) return beginPortal(level);
         String refused = refusal(level, wanted);
@@ -357,7 +359,7 @@ public final class CompanionSites {
                 biomes(level), level.getMinBuildHeight(), level.getMaxBuildHeight());
     }
 
-    void end() { site = null; pieces = null; map = null; offer = null; portal = null; climb.reset(); }
+    void end() { site = null; pieces = null; map = null; offer = null; portal = null; climb.reset(); foot.reset(); }
 
     boolean beside() { return active() && site.building(); }
 
@@ -431,6 +433,11 @@ public final class CompanionSites {
         if (pieces.isEmpty()) { none(level); return true; }
         // The player first: called from afar, he may stand at the place already, and it is the player who is led there.
         if (!met && site.building() && !owner.social.fightHolds() && fetch(level)) return true;
+        if (site == Site.FORTRESS && (foot.going() || arrived(level))) {
+            var step = foot.tick(level, pieces);
+            if (step == CompanionTravel.Step.NEAR) arrive();
+            return step != CompanionTravel.Step.FAILED;
+        }
         if (arrived(level)) { if (met || !site.building()) arrive(); return true; } // else in a fight: after it
         if (!said) {
             said = true;
@@ -507,7 +514,7 @@ public final class CompanionSites {
         String there = (Math.abs(up) < LEVEL ? "." : ", только " + (up > 0 ? "выше" : "ниже") + " на " + Math.abs(up) + " " + CompanionCourse.blocksWord(Math.abs(up)) + ".");
         // The map tells no depth: under ground or water is said of the kind (the box of a real building is the whole column).
         if (site.under) there = ": прямо под нами. Внутрь не поведу, копать — отдельный разговор.";
-        course.w.finish(true, (said ? "Пришли: " : "Мы уже на месте: ") + site.name.toLowerCase(Locale.ROOT) + (there.startsWith(":") ? "" : " рядом") + there
+        course.w.finish(true, (said || foot.going() ? "Пришли: " : "Мы уже на месте: ") + site.name.toLowerCase(Locale.ROOT) + (there.startsWith(":") ? "" : " рядом") + there
                 + (site.building() ? " " + site.joke : ""));
     }
 
