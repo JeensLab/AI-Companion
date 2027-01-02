@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import net.minecraft.server.level.ServerLevel;
+
 import static dev.aicompanion.entity.CompanionWork.*;
 
 /** Movement rules and the outcome of an order that has stopped making progress. */
@@ -40,5 +42,27 @@ final class CompanionWorkWay {
         w.finish(CompanionActionResult.blocked("Полторы минуты стоял без продвижения" + (doing.isEmpty() ? "" : ": «" + doing + "»")
                 + ". Остановился, вещи у меня." + w.expedition.leftOpen()));
         return true;
+    }
+
+    /**
+     * go_to_place: the normal walk to the marker's point, in legs like any long way (CompanionTravel), never a teleport.
+     * Arriving within a couple of blocks is the marker; no path at all is said as such.
+     */
+    static void walkToPlace(CompanionWork w, ServerLevel level) {
+        if (w.owner.portals.leg.step(level)) return;
+        if (w.placeGoal == null) { w.finish(false, "Не знаю, куда идти."); return; }
+        if (w.escort.holds(level, w.placeGoal)) return;
+        String arrived = w.placeHome ? "Пришёл домой." : "Пришёл к метке «" + w.placeName + "»: " + w.placeGoal.toShortString() + ".";
+        if (w.owner.blockPosition().distSqr(w.placeGoal) <= 4) {
+            w.owner.portals.leg.done(); w.finish(true, arrived);
+            return;
+        }
+        w.owner.workStatus(w.placeHome ? "Иду домой." : "Иду к метке «" + w.placeName + "» на " + w.placeGoal.toShortString() + ".");
+        var step = w.owner.travel().toward(w.placeGoal, 2);
+        if (step == CompanionTravel.Step.WALKING) return;
+        w.owner.travel().reset();
+        if (step == CompanionTravel.Step.NEAR || w.owner.blockPosition().distSqr(w.placeGoal) <= 4)
+            { w.owner.portals.leg.done(); w.finish(true, arrived); }
+        else w.finish(false, w.placeHome ? "Домой дойти не смог: нет пути." : "До метки «" + w.placeName + "» дойти не смог: нет пути.");
     }
 }

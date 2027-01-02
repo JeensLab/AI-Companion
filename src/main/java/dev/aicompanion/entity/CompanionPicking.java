@@ -658,9 +658,12 @@ public final class CompanionPicking {
             // Some gathered: obtain_item plans the rest again (red dye goes on with the tulips once the poppies are out). None: it ends here.
             if (got > 0) { release(); w.finish(CompanionActionResult.failed("Собрал «" + name() + "»: " + got + " из " + wanted + ", " + rest + "." + lava)); return; }
             // The stone's ask in one line short enough to be spoken whole with the longest name (CompanionDialogue).
-            if (stone) end(false, CompanionLookAround.told(c, BuiltInRegistries.ITEM.getKey(item).toString(), (!passed.isEmpty() ? "«" + name() + "» вижу, но подойти не смог" : !lavaKept.isEmpty() ? "«" + name() + "» вижу только у лавы, не трогал"
-                    : "Рядом не нашёл, где взять «" + name() + "»") + ": отведи меня к склону или в пещеру."));
-            else {
+            if (stone) {
+                BlockPos nearest = passed.stream().min(java.util.Comparator.comparingDouble(pos -> pos.distSqr(c.blockPosition()))).orElse(null);
+                String seen = nearest == null ? "" : " (" + CompanionReach.distance(c, nearest) + ")";
+                end(false, CompanionLookAround.told(c, BuiltInRegistries.ITEM.getKey(item).toString(), (!passed.isEmpty() ? "«" + name() + "» вижу, но подойти не смог" + seen : !lavaKept.isEmpty() ? "«" + name() + "» вижу только у лавы, не трогал"
+                        : "Рядом не нашёл, где взять «" + name() + "»") + ": отведи меня к склону или в пещеру."));
+            } else {
                 String why = (passed.isEmpty() ? "Рядом не нашёл, где взять «" + name() + "»" + (built.isEmpty() ? "." : ": " + built + ".")
                         : "Вижу, где взять «" + name() + "», но подойти не смог.") + lava;
                 // Leaves he saw but could not come at, with the soil for a column lying about him: the chain is planned again and
