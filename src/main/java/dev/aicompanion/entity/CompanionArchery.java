@@ -64,6 +64,7 @@ final class CompanionArchery {
 
     final CompanionEntity c;
     final CompanionBowDistance distance;
+    private final CompanionArrowSaving saving;
     private boolean aiming;
     private int pause, held, bladeUntil, asideUntil;
     /** Arrows in a row that took no health of one foe: from one spot he sent fifty at one blaze (game 31.12), and with the blade had its rod in half a minute. */
@@ -75,7 +76,7 @@ final class CompanionArchery {
     private BlockPos aside;
     private LivingEntity blocked;
 
-    CompanionArchery(CompanionEntity c) { this.c = c; distance = new CompanionBowDistance(c); }
+    CompanionArchery(CompanionEntity c) { this.c = c; distance = new CompanionBowDistance(c); saving = new CompanionArrowSaving(c); }
 
     private boolean ownBow(ItemStack stack) { return stack.getItem() instanceof BowItem && !c.carriedForPlayer(stack); }
 
@@ -115,7 +116,7 @@ final class CompanionArchery {
         // alone (he does not dive with a bow either, CompanionSwimming.WadingFloatGoal); one under him within it is shot at any distance.
         if (target.isInWater() && CompanionSwimming.waterOverhead(target) > ARROW_WATER_REACH) return false;
         if (target.isInWater() && c.isInWater() && target.getY() < c.getY() - .5) return true;
-        return target instanceof FlyingMob || range >= (aiming || beyondTheBlade(target) ? BLADE_RANGE : BOW_RANGE) || distance.holdsBow(target, range, aiming);
+        return (target instanceof FlyingMob || range >= (aiming || beyondTheBlade(target) ? BLADE_RANGE : BOW_RANGE) || distance.holdsBow(target, range, aiming)) && !saving.spares(target);
     }
 
     /** The blade does not get to it: it hangs over his head, or is a shooter there is no way to, at which the melee goal does not go (game 30.12: a blaze four blocks off shot at him while he stood with the sword). */

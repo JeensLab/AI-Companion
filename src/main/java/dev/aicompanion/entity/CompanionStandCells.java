@@ -78,7 +78,7 @@ final class CompanionStandCells {
     }
 
     /** Nothing in the way of his body on the straight line to the middle of the cell, and a floor under every step of it. */
-    private boolean walksStraightTo(ServerLevel level, BlockPos cell) {
+    boolean walksStraightTo(ServerLevel level, BlockPos cell) {
         double dx = cell.getX() + 0.5D - owner.getX(), dz = cell.getZ() + 0.5D - owner.getZ();
         for (int step = 1; step <= STRAIGHT_SAMPLES; step++) {
             double part = step / (double) STRAIGHT_SAMPLES;

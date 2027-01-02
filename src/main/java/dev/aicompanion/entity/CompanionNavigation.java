@@ -681,9 +681,17 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
 
     /**
      * A stroll beside the player, to a cell picked at random: only if it is near on foot. A cell of a cave under the ground he stands on has no way
-     * to it, and finding that out took a tick's whole share for choices (1500 cells, 11 to 14 ms).
+     * to it, and finding that out took a tick's whole share for choices (1500 cells, 11 to 14 ms). Nor down a drop he cannot jump back up
+     * (ticket 471): idle by the player on a ledge, he strolled off it and stayed below.
      */
-    void stroll(double x, double y, double z, double speed) { moveTo(glance(cellsOf(BlockPos.containing(x, y, z)), 1), speed); }
+    void stroll(double x, double y, double z, double speed) {
+        Path way = glance(cellsOf(BlockPos.containing(x, y, z)), 1);
+        for (int i = 0, from = mob.getBlockY(); way != null && i < way.getNodeCount(); i++) {
+            if (from - way.getNode(i).y > 1) way = null;
+            else from = way.getNode(i).y;
+        }
+        moveTo(way, speed);
+    }
 
     /** The walk is over or its goal changed: the search to it is not gone on with. */
     void forget(CompanionSearch search) { searches.values().remove(search); }
