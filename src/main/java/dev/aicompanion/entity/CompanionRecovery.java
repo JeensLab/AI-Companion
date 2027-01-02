@@ -191,6 +191,9 @@ final class CompanionRecovery {
                 && !heldOff();
     }
     /** Waits by the start of his bridge for a ghast to go ({@link CompanionSpan#heldOff}). */
+    /** A ghast that keeps him from his bridge to the player ({@link CompanionSpan#keptOffBy}). */
+    boolean keptOffBy(net.minecraft.world.entity.LivingEntity one) { return span.keptOffBy(one); }
+
     boolean heldOff() { return owner.level() instanceof ServerLevel level && span.heldOff(level); }
     void begin() {
         previousHand = owner.getMainHandItem().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(owner.getMainHandItem().getItem()).toString();
