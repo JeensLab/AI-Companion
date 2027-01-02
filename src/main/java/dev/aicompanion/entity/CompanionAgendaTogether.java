@@ -194,7 +194,7 @@ final class CompanionAgendaTogether {
         return true;
     }
 
-    static final String NO_ROOM = "Сумка забита, сам освободить место не могу. Забери что-нибудь или скажи «выброси …».";
+    static final String NO_ROOM = "Сумка забита, сам освободить место не могу. Забери что-нибудь или скажи, что выбросить.";
 
     /**
      * A step that did not come off and is no reason to stop the goal: a hunt for the eyes is left for a minute, the bow is put off till what it
