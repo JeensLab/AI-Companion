@@ -5,8 +5,7 @@ import java.util.Locale;
 /** Local, one-shot consent. Merely reaching the next invitation time never starts an order. */
 public final class CompanionFishingInvitation {
     public static final String ORDER = "companion work fish 3 fish";
-    private static final int MINUTE = 20 * 60;
-    private static final int ANSWER_TICKS = MINUTE;
+    private static final int ANSWER_TICKS = CompanionTime.TICKS_PER_MINUTE;
     private long dueAt, retryAt, answerUntil = -1;
     private int interval;
 
@@ -65,7 +64,7 @@ public final class CompanionFishingInvitation {
     }
 
     private void schedule(long now, int random) {
-        long minimum = (long) interval * MINUTE;
+        long minimum = (long) interval * CompanionTime.TICKS_PER_MINUTE;
         dueAt = now + minimum + Math.floorMod((long) random, minimum + 1);
     }
 

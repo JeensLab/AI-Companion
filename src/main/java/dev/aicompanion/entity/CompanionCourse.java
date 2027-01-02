@@ -341,7 +341,7 @@ public final class CompanionCourse {
             return true;
         }
         over = far <= OVER;
-        if (!eyes.throwAt(level, goal, over)) { w.finish(false, "Не могу взять око в руку: в сумке нет места."); return true; }
+        if (!eyes.throwAt(level, goal, over)) { w.finish(false, dev.aicompanion.CompanionFailureMessages.noRoomInHand("око")); return true; }
         point = null; thrown++;
         if (over) owner.workStatus("Бросил око над крепостью.");
         else if (thrown == 1) { memory.flew(level, owner.blockPosition(), goal); owner.workStatus("Бросил око Края: летит на " + heading.name + "."); }

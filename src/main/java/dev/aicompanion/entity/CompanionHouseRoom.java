@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionTime;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -79,6 +81,6 @@ final class CompanionHouseRoom {
         String where = where(step.pos(), occupant(level, step));
         if (tickWait()) { owner.workStatus("Жду, пока освободится место для блока на " + where + "."); return CompanionHouse.Result.working(); }
         waited = 0;
-        return CompanionHouse.Result.failed("Жду уже " + WAIT_TICKS / 1200 + " минут, блок на " + where + ". Стройку сохранил; скажи «дострой», когда место освободится.");
+        return CompanionHouse.Result.failed("Жду уже " + WAIT_TICKS / CompanionTime.TICKS_PER_MINUTE + " минут, блок на " + where + ". Стройку сохранил; скажи «дострой», когда место освободится.");
     }
 }

@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionTime;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -366,7 +368,7 @@ public final class CompanionFoundation {
         if (waitSince < 0) waitSince = level.getGameTime();
         String where = CompanionHouseRoom.where(pos, occupant(level, pos));
         if (level.getGameTime() - waitSince > CompanionHouseRoom.WAIT_TICKS) {
-            work.finish(false, "Жду уже " + CompanionHouseRoom.WAIT_TICKS / 1200 + " минут, блок на " + where + ". Когда место освободится, подтверди ту же площадку.");
+            work.finish(false, "Жду уже " + CompanionHouseRoom.WAIT_TICKS / CompanionTime.TICKS_PER_MINUTE + " минут, блок на " + where + ". Когда место освободится, подтверди ту же площадку.");
             return;
         }
         owner.workStatus("Жду, пока освободится место для блока на " + where + ".");

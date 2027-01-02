@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailureMessages;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -241,7 +243,7 @@ public final class CompanionGolem {
             return false;
         }
         waitingSince = 0;
-        if (!c.getMainHandItem().is(item) && !c.equipForWork(BuiltInRegistries.ITEM.getKey(item).toString()).success()) { end("Не могу взять блок в руку: в сумке нет места."); return false; }
+        if (!c.getMainHandItem().is(item) && !c.equipForWork(BuiltInRegistries.ITEM.getKey(item).toString()).success()) { end(CompanionFailureMessages.noRoomInHand("блок")); return false; }
         ItemStack held = c.getMainHandItem();
         if (!held.is(item) || !level.setBlock(cell, state, 3)) { end(TAKEN); return false; }
         c.animateAction(1, cell, held);
@@ -257,7 +259,7 @@ public final class CompanionGolem {
 
     /** His pumpkin on the body carved with his shears, as the game carves one for a player (PumpkinBlock.useItemOn): the golem stands up then. */
     private void carve(ServerLevel level, BlockPos cell) {
-        if (!c.getMainHandItem().is(Items.SHEARS) && !c.equipForWork("minecraft:shears").success()) { end("Не могу взять ножницы в руку: в сумке нет места."); return; }
+        if (!c.getMainHandItem().is(Items.SHEARS) && !c.equipForWork("minecraft:shears").success()) { end(CompanionFailureMessages.noRoomInHand("ножницы")); return; }
         ItemStack shears = c.getMainHandItem();
         Set<UUID> before = golemsAbout(level);
         c.getLookControl().setLookAt(Vec3.atCenterOf(cell));

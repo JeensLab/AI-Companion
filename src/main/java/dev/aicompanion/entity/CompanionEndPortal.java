@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailureMessages;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -261,7 +263,7 @@ public final class CompanionEndPortal {
         nextAt = level.getGameTime() + PACE;
         if (!c.getMainHandItem().is(Items.ENDER_EYE)) c.equipForWork("minecraft:ender_eye");
         ItemStack held = c.getMainHandItem();
-        if (!held.is(Items.ENDER_EYE)) { end(false, "Не могу взять око в руку: в сумке нет места." + (put > 0 ? " Вставил " + eyes(put) + "." : "")); return; }
+        if (!held.is(Items.ENDER_EYE)) { end(false, CompanionFailureMessages.noRoomInHand("око") + (put > 0 ? " Вставил " + eyes(put) + "." : "")); return; }
         BlockState state = level.getBlockState(frame), filled = state.setValue(EndPortalFrameBlock.HAS_EYE, true);
         ItemStack shown = held.copyWithCount(1);
         Block.pushEntitiesUp(state, filled, level, frame);

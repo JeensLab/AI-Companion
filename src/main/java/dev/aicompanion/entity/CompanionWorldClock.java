@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionTime;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,7 +28,6 @@ public final class CompanionWorldClock {
     private static final long NOON = 6000;
     /** PhantomSpawner: none before three whole days without sleep. */
     private static final int PHANTOMS_AFTER = 72000;
-    private static final int TICKS_PER_MINUTE = 20 * 60;
     private static final String[] MOONS = {"полнолуние", "убывающая луна, почти полная", "последняя четверть", "убывающий серп",
             "новолуние", "растущий серп", "первая четверть", "растущая луна, почти полная"};
 
@@ -98,8 +99,8 @@ public final class CompanionWorldClock {
 
     // ponytail: the usual twenty ticks a second and a day of 24000; «/tick rate» or a mod's longer day would want the level's own pace.
     private static String minutes(long ticks) {
-        if (ticks < TICKS_PER_MINUTE) return "меньше минуты";
-        long minutes = (ticks + TICKS_PER_MINUTE / 2) / TICKS_PER_MINUTE;
+        if (ticks < CompanionTime.TICKS_PER_MINUTE) return "меньше минуты";
+        long minutes = (ticks + CompanionTime.TICKS_PER_MINUTE / 2) / CompanionTime.TICKS_PER_MINUTE;
         return minutes + " " + plural(minutes, "минута", "минуты", "минут");
     }
 

@@ -62,7 +62,7 @@ final class CompanionOreMining {
      * or with the room in the bag. Each block of it mined gives the order its ten minutes anew.
      */
     static final int ALL = Integer.MAX_VALUE;
-    private static final String BAG_FULL = "В сумке нет места для добычи. Освободи место или попроси сложить ресурсы в сундук.";
+    private static final String BAG_FULL = dev.aicompanion.CompanionFailureMessages.NO_ROOM_FOR_DIGGING;
 
     CompanionOreMining(CompanionWork w) { this.w = w; }
 

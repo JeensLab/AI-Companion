@@ -14,7 +14,7 @@ public final class CompanionActivityOfferSession {
     /** What agrees to being led somewhere besides: «пошли», «веди домой». To an errand they are other words. */
     private static final Pattern LED = Pattern.compile("(?!.*да ладно)(?:(?:" + YES + ") )*(?:(?:пошли|пойдем|идем|веди|погнали|проводи)"
             + "(?: (?:меня|нас))?(?: (?:домой|до дома))?|домой)(?: пожалуйста)?");
-    public static final int ANSWER_TICKS = 20 * 60;
+    public static final int ANSWER_TICKS = CompanionTime.TICKS_PER_MINUTE;
     private static final int RETRY_TICKS = 20 * 30;
     private long dueAt, answerUntil = -1;
     private int interval, missed;
@@ -41,7 +41,7 @@ public final class CompanionActivityOfferSession {
     public boolean due(long now, int minutes) {
         if (minutes != interval) {
             interval = minutes;
-            dueAt = now + minutes * 1200L;
+            dueAt = now + (long) minutes * CompanionTime.TICKS_PER_MINUTE;
             answerUntil = -1;
         }
         return !waiting(now) && missed < 2 && now >= dueAt;
@@ -59,7 +59,7 @@ public final class CompanionActivityOfferSession {
 
     public void offered(long now) {
         sequence++;
-        dueAt = now + interval * 1200L;
+        dueAt = now + (long) interval * CompanionTime.TICKS_PER_MINUTE;
         answerUntil = now + ANSWER_TICKS;
     }
 

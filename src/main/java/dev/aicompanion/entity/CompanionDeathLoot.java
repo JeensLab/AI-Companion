@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionTime;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.nbt.CompoundTag;
@@ -111,8 +113,8 @@ final class CompanionDeathLoot {
         String text = tag.getString("Text");
         if (text.isEmpty()) return "вещей там не выпало";
         if (gone(player, tag, place)) return "выпадало: " + text + ", но вещей там уже не видно";
-        long minutes = (player.getServer().overworld().getGameTime() - tag.getLong("At")) / 1200;
-        return "выпало: " + text + (minutes * 1200 >= DESPAWN_TICKS ? " (прошло " + minutes + " мин, могло пропасть)" : "");
+        long minutes = (player.getServer().overworld().getGameTime() - tag.getLong("At")) / CompanionTime.TICKS_PER_MINUTE;
+        return "выпало: " + text + (minutes * CompanionTime.TICKS_PER_MINUTE >= DESPAWN_TICKS ? " (прошло " + minutes + " мин, могло пропасть)" : "");
     }
 
     /** The list he reads out, a number for each place, the newest first; empty while nothing is known of any of them. */

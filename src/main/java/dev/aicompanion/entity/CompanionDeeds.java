@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionTime;
+
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 
@@ -46,7 +48,7 @@ final class CompanionDeeds {
     }
 
     static String ago(long ticks) {
-        long minutes = Math.max(0, ticks) / (20 * 60);
+        long minutes = Math.max(0, ticks) / CompanionTime.TICKS_PER_MINUTE;
         if (minutes < 1) return "только что";
         if (minutes < 60) return minutes + " мин назад";
         long hours = minutes / 60;
