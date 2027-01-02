@@ -78,6 +78,8 @@ public final class CompanionDragonBladeTests {
     @AfterBatch(batch = "blade_landings") public static void afterLandings(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_landings_near") public static void afterLandingsNear(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_landings_short") public static void afterLandingsShort(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_across") public static void afterAcross(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_side") public static void afterSide(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_last_near") public static void afterLastNear(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_last_past") public static void afterLastPast(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_last_dead") public static void afterLastDead(ServerLevel level) { clean(level); }
@@ -510,6 +512,52 @@ public final class CompanionDragonBladeTests {
             dragon.setHealth(1);
         });
         h.succeedWhen(() -> h.assertTrue(gone[0] && dragon.getHealth() <= 0, "The dragon has " + dragon.getHealth()));
+    }
+
+    /**
+     * Live, 02.01: the head stood a little askew of the way the dragon looked (the turn its landing left in it), the only stand in reach was
+     * across the lane before it, and he went straight at it: the ring walked him back out every few ticks of the whole sitting. He does not go in there.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "blade_across")
+    public static void theStandAcrossTheLaneHeDoesNotGoStraightToIt(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = oleg(h, true);
+        owner(h, c, 22);
+        EnderDragon dragon = sitting(h);
+        Vec3 seat = dragon.position(), start = seat.add(3.5, -4, 7.5);
+        c.moveTo(start.x, start.y, start.z);
+        dragon.yRotA = -25;
+        h.onEachTick(() -> {
+            Vec3 at = c.position().subtract(seat);
+            if (at.z > 0 && Math.abs(at.x) < 2.4) h.fail("Before its head at tick " + h.getTick() + ": " + at);
+        });
+        h.runAtTickTime(95, () -> {
+            h.assertTrue(CompanionEndCrystals.said(c).contains("Встань ближе к порталу — дольше просидит."), "The player is past twenty from it: said " + CompanionEndCrystals.said(c));
+            h.succeed();
+        });
+    }
+
+    /** At its side, nobody by it: it sits five seconds, and walking he did not get to its head in them. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "blade_side")
+    public static void fromItsSideHeRunsToStrikeWhileItSits(GameTestHelper h) {
+        arena(h);
+        // The way round its wings leaves the arena: its barriers are taken down and the floor goes on.
+        for (int x = -2; x < 40; x++) for (int z = -2; z < 40; z++) for (int y = 0; y < 12; y++)
+            if (x <= 0 || x >= 31 || z <= 0 || z >= 31) h.setBlock(new BlockPos(x, y, z), y == 0 ? Blocks.END_STONE : Blocks.AIR);
+        CompanionEntity c = oleg(h, true);
+        EnderDragon dragon = sitting(h);
+        dragon.moveTo(dragon.getX(), dragon.getY(), dragon.getZ(), 90, 0);
+        Vec3 start = h.absoluteVec(new Vec3(PORTAL + .5, FLOOR, PORTAL - 18.5));
+        c.moveTo(start.x, start.y, start.z);
+        h.onEachTick(() -> {
+            bitten(h, dragon, c);
+            if (c.getHealth() < c.getMaxHealth()) h.fail("Hurt by " + c.getLastDamageSource() + " at tick " + h.getTick());
+        });
+        // The game's own sitting: a hundred ticks with nobody near, then it takes off.
+        h.runAtTickTime(99, () -> {
+            h.assertTrue(dragon.getHealth() < dragon.getMaxHealth(), "No blow in the sitting; he is " + h.relativeVec(c.position()));
+            h.succeed();
+        });
     }
 
     /** His player, in survival and out of harm, {@code away} blocks from the portal's middle, behind the dragon. */
