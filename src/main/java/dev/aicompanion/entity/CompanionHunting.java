@@ -57,8 +57,10 @@ final class CompanionHunting {
         }
         if (remaining.isEmpty()) {
             // Removed entities may have died or unloaded; only our hits give an exact kill count.
-            w.finish(!unavailable, unavailable ? "Часть целей исчезла, ушла далеко или выгрузилась. Их гибель не подтверждаю. Моих добивающих ударов: " + w.huntKills + "."
-                    : "С выбранными ближайшими монстрами закончил. Моих добивающих ударов: " + w.huntKills + "."); return;
+            if (unavailable) w.finish(false, "Часть целей исчезла, ушла далеко или выгрузилась. Их гибель не подтверждаю. Моих добивающих ударов: " + w.huntKills + ".");
+            else if (w.huntKills == 0) w.finish(true, "Целей для боя больше нет. Я никого не добил.");
+            else w.finish(true, "С выбранными ближайшими монстрами закончил. Моих добивающих ударов: " + w.huntKills + ".");
+            return;
         }
         if (retreat(level, remaining)) return;
         // A silverfish by lava is not struck (CompanionCombat.wakesLava): it would let the lava out. A creeper he is not fit to fight now

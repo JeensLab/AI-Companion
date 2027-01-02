@@ -326,6 +326,24 @@ public final class CompanionFairFightTests {
         h.succeed();
     }
 
+    /** An ordered target dies before Oleg gets there. He must not claim a kill or say he finished it off. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void noKillClaimWhenSomeoneElseFinishesTheHunt(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        var zombie = h.spawn(EntityType.ZOMBIE, 25, 1, 16);
+        zombie.setNoAi(true);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        zombie.kill();
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still hunting");
+            String report = companion.getLastTaskResult();
+            h.assertTrue(report.contains("никого не добил") && !report.contains("закончил"), "Claimed another kill: " + report);
+            String spoken = dev.aicompanion.client.CompanionDialogue.summarize(
+                    java.util.List.of(new dev.aicompanion.client.PlannedAction("hunt_mobs", 0, 1)), report);
+            h.assertTrue(spoken.contains("никого не добил"), "Lost the outcome: " + spoken);
+        });
+    }
+
     /** Game 03.12, the End: ten endermen killed, and the player heard «С этим пока не справился» for the hunt's own longer line. */
     @GameTest(template = "tall_tree", timeoutTicks = 20)
     public static void huntFailureIsSaidInItsOwnWords(GameTestHelper h) {
