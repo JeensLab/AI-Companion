@@ -657,7 +657,7 @@ public final class CompanionAgenda {
         counter[0]++;
         CompanionFacts facts = CompanionFacts.of(c);
         if (milestone.satisfied(facts, goal.fallback, book.milestones())) {
-            counter[0] = 0; counter[1] = 0; goal.reason = "";
+            counter[0] = 0; counter[1] = 0; goal.reason = ""; if (c.freeCell.free() > 0) goal.heard.remove(CompanionAgendaTogether.NO_ROOM);
             goal.record(milestone.key(), run.port.ownedWorkId(), c.level().getGameTime(), c.getUUID());
             data.setDirty();
             return;
