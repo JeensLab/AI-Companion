@@ -5,6 +5,7 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.monster.Ghast;
 import net.minecraft.world.level.pathfinder.Path;
 
@@ -38,6 +39,10 @@ final class CompanionSpan {
     private static final int TELL_AGAIN = 20 * 60;
     /** The follow keeps its «не могу пройти» back so long while the bank is looked for. */
     private static final int LOOKING = 20 * 10;
+    /** Ticks a passing thing (a jump) is waited for in the rescue. */
+    private static final int HOLD = 20;
+    /** By so much nearer to him or to the start of the bridge than to its far end, the player has come back. */
+    private static final int BACK = 4;
 
     private final CompanionEntity c;
     private boolean tried, triedAside, outside, walking;
@@ -64,6 +69,10 @@ final class CompanionSpan {
     private boolean crossing, noColumn;
     /** The search under way: to whom. */
     private BlockPos sought;
+    /** A way found and not yet laid (a passing thing), from where; the start and the last cell of the bridge being walked. */
+    private Path ready;
+    private BlockPos readyFrom, bridgeFrom, landing;
+    private int held;
     /** The last look: when, from where (null: none holds), with how many blocks, and the blocks short (0: no bank; -1: the player has gone, wait). */
     private long lookedAt, saidAt, mutedAt;
     private BlockPos lookedFrom;
@@ -74,65 +83,115 @@ final class CompanionSpan {
     CompanionSpan(CompanionEntity c) { this.c = c; }
 
     /** «Ко мне», «стой», «за мной»: looked for and told anew. */
-    void called() { lookedFrom = sought = null; saidShort = 0; }
+    void called() { lookedFrom = sought = null; ready = null; saidShort = 0; mutedAt = 0; }
 
-    boolean noColumn() { return noColumn; }
+    /** No column of what he has: short of blocks for the bridge, or out on his own unfinished one, where it would rise over the void. */
+    boolean noColumn() { return noColumn || onHisBridge(); }
 
-    /** On a bridge of his to a bank, or the player farther off than a bridge is long with a drop by him and nothing to cut into (bedrock and the like is nothing of that). */
+    private boolean onHisBridge() {
+        return bridged != null && bridgedIn == c.level().dimension() && CompanionCrossing.overSea((ServerLevel) c.level(), c.blockPosition());
+    }
+
+    /** Stepped off his bridge onto firm ground: no bridge of his is under him any more. */
+    private void offBridge() {
+        if (c.onGround() && !onHisBridge()) bridged = null;
+    }
+
+    /** On a bridge of his to a bank, or the player farther off than a bridge is long with a drop by him and nothing to cut steps or a passage into. */
     private boolean cutOff(ServerLevel level) {
         var player = c.getOwnerPlayer();
         if (player == null || player.level() != level || !c.buildWay() || !c.lavaBridgeOn) return false;
+        offBridge();
         BlockPos feet = c.blockPosition();
-        if (bridged != null && CompanionCrossing.overSea(level, feet)) return true;
+        if (onHisBridge()) return true;
         if (Math.max(Math.abs(player.getBlockX() - feet.getX()), Math.abs(player.getBlockZ() - feet.getZ())) <= FAR) return false;
         boolean drop = false;
         for (BlockPos cell : BlockPos.betweenClosed(feet.offset(-ROUND, 0, -ROUND), feet.offset(ROUND, 1, ROUND))) {
-            if (!hollow(level, cell) && level.getBlockState(cell).getDestroySpeed(level, cell) >= 0) return false;
+            if (wall(level, feet, cell)) return false;
             drop |= cell.getY() == feet.getY() && !CompanionBridge.missing(level, cell.below()) && edge(level, cell);
         }
         return drop;
     }
 
+    /** What the rescue would dig, not a block he set down himself, and floor all the way to it: not across a drop. */
+    private boolean wall(ServerLevel level, BlockPos feet, BlockPos cell) {
+        if (hollow(level, cell) || c.placedByMe(cell) || !c.recovery.safeToDig(level, cell)) return false;
+        for (BlockPos at = feet; at.getX() != cell.getX() || at.getZ() != cell.getZ(); at = at.offset(Integer.signum(cell.getX() - at.getX()), 0, Integer.signum(cell.getZ() - at.getZ())))
+            if (CompanionBridge.missing(level, at.below())) return false;
+        return true;
+    }
+
     /**
      * Cut off, before any climb towards him: the bridge to the near bank. True while that has his legs or the rescue is put off (a jump, a
-     * flight, a fight, a ghast, the dragon in the way: a column raised for a passing thing strands him); false: as without this.
+     * flight, a fight, a ghast, the dragon in the way: a column raised for a passing thing strands him); false: as without this. What passes of
+     * itself keeps a look from being begun and a block from being laid, never a look under way from being gone on with.
      */
     boolean ashore(ServerLevel level) {
         if (walking || !cutOff(level)) return false;
         var player = c.getOwnerPlayer();
-        BlockPos to = player.blockPosition();
-        // At the very edge of a block the cell under him is air.
-        if (player.onGround() && CompanionBridge.missing(level, to.below())) to = player.getOnPos().above();
-        if (!player.onGround() || c.getTarget() != null || CompanionCrossing.ghast(level, c)
-                || !player.blockPosition().equals(c.dragonBreath.meetingPoint(player, false))) return waits();
         long now = level.getGameTime();
-        int carried = CompanionLava.plugsCarried(c);
-        if (sought == null && lookedFrom != null && now - lookedAt < LOOK_AGAIN && carried <= lookedCarried) {
-            if (lookedShort == 0) return false;
-            if (lookedShort < 0 || !c.blockPosition().closerThan(lookedFrom, 4)) return waits();
-            return shortOf(lookedShort, now);
-        }
         var nav = (CompanionNavigation) c.getNavigation();
-        // One target to the end of the search: a player walking on would begin it anew for ever.
-        if (sought == null) { sought = to.immutable(); looks++; }
-        CompanionSearch search = nav.probeCross(Set.of(sought));
-        if (search != null && search.state() == CompanionSearch.State.RUNNING) return true;
-        BlockPos end = sought;
-        sought = null;
-        Path way = search == null || !search.reached() ? null : search.from(c.position());
-        int takes = way == null ? 0 : CompanionCrossing.take(level, way);
-        dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "span_shore", "entity", c.getUUID(), "from", c.blockPosition().toShortString(), "player", end.toShortString(), "blocks", takes, "carried", carried);
-        lookedAt = now; lookedFrom = c.blockPosition(); lookedCarried = carried;
-        lookedShort = takes == 0 || takes > FAR ? 0 : Math.max(0, takes - carried);
-        if (takes == 0 || takes > FAR) return false;
-        if (lookedShort > 0) return shortOf(lookedShort, now);
-        lookedFrom = null; saidShort = 0;
-        bridged = end; bridgedIn = level.dimension(); crossing = true;
+        if (ready == null) {
+            int carried = CompanionLava.plugsCarried(c);
+            if (sought == null) {
+                if (lookedFrom != null && now - lookedAt < LOOK_AGAIN && carried <= lookedCarried) {
+                    if (lookedShort == 0) return false;
+                    if (lookedShort < 0 || !c.blockPosition().closerThan(lookedFrom, 4)) return waits();
+                    return shortOf(lookedShort, now);
+                }
+                if (passing(level, player)) return hold();
+                // At the very edge of a block the cell under him is air.
+                BlockPos to = player.blockPosition();
+                if (CompanionBridge.missing(level, to.below())) to = player.getOnPos().above();
+                // One target to the end of the search: a player walking on would begin it anew for ever.
+                sought = to.immutable(); looks++;
+            }
+            CompanionSearch search = nav.probeCross(Set.of(sought));
+            if (search != null && search.state() == CompanionSearch.State.RUNNING) return true;
+            Path way = search == null || !search.reached() ? null : search.from(c.position());
+            int takes = way == null ? 0 : CompanionCrossing.take(level, way);
+            dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "span_shore", "entity", c.getUUID(), "from", c.blockPosition().toShortString(), "player", sought.toShortString(), "blocks", takes, "carried", carried);
+            lookedAt = now; lookedFrom = c.blockPosition(); lookedCarried = carried;
+            lookedShort = takes == 0 || takes > FAR ? 0 : Math.max(0, takes - carried);
+            if (takes == 0 || takes > FAR || lookedShort > 0) {
+                sought = null;
+                return lookedShort > 0 && shortOf(lookedShort, now);
+            }
+            lookedFrom = null; saidShort = 0;
+            ready = way; readyFrom = c.blockPosition();
+        }
+        if (passing(level, player)) return hold();
+        Path way = ready;
+        bridged = sought; bridgedIn = level.dimension(); crossing = true;
+        ready = null; sought = null; held = 0;
+        bridgeFrom = c.blockPosition();
+        for (int i = 0; i < way.getNodeCount(); i++)
+            if (way.getNode(i) instanceof CompanionNodeEvaluator.Laid) landing = way.getNode(i).asBlockPos();
         c.workStatus("Кладу к тебе мост.");
         nav.moveTo(way, 1);
         if (!resume || shore == null) shore = c.blockPosition();
         driven = 0;
         return set();
+    }
+
+    private boolean passing(ServerLevel level, ServerPlayer player) {
+        boolean passing = !player.onGround() || c.getTarget() != null || CompanionCrossing.ghast(level, c)
+                || !player.blockPosition().equals(c.dragonBreath.meetingPoint(player, false));
+        if (!passing) held = 0;
+        return passing;
+    }
+
+    /** Waited in the rescue for about a jump's length; longer, and the rescue is put off. */
+    private boolean hold() {
+        if (++held <= HOLD) return true;
+        held = 0;
+        return waits();
+    }
+
+    /** The player come back: nearer to him or to where the bridge was begun than to the bank it goes to. */
+    private boolean cameBack(ServerPlayer player) {
+        double back = Math.min(player.distanceTo(c), Math.sqrt(player.distanceToSqr(bridgeFrom.getCenter())));
+        return back + BACK < Math.sqrt(player.distanceToSqr(landing.getCenter()));
     }
 
     /** Told once; steps and digging go on as ever, only no column takes what he has. */
@@ -156,13 +215,13 @@ final class CompanionSpan {
         return waits();
     }
 
-    /** Whether the follow keeps its «не могу пройти» back: the bridge speaks for itself, short of blocks or not yet looked at. */
+    /** Whether the follow keeps its «не могу пройти» back, a minute at the most: the bridge speaks for itself, short of blocks or not yet looked at. */
     boolean speaks(ServerLevel level) {
         if (!cutOff(level)) return false;
-        if (lookedFrom != null) return lookedShort != 0;
+        if (lookedFrom != null && lookedShort == 0) return false;
         long now = level.getGameTime();
-        if (now - mutedAt > TELL_AGAIN) mutedAt = now;
-        return now - mutedAt < LOOKING;
+        if (mutedAt == 0 || now - mutedAt > 2 * TELL_AGAIN) mutedAt = now;
+        return now - mutedAt < (lookedFrom != null ? TELL_AGAIN : LOOKING);
     }
 
     /** No block of the bridge is left ahead on this way. */
@@ -178,7 +237,11 @@ final class CompanionSpan {
         resume = driven != 0 && off <= 2 * CompanionCrossing.BESIEGED && shore != null && c.blockPosition().closerThan(shore, FAR);
         if (resume && off > CompanionCrossing.BESIEGED && !told) besieged(to);
         tried = triedAside = outside = walking = crossing = noColumn = false; foe = null;
-        if (bridgedIn != c.level().dimension()) bridged = null;
+        held = 0;
+        offBridge();
+        var player = c.getOwnerPlayer();
+        boolean gone = sought != null && (player == null || !player.blockPosition().closerThan(sought, GONE));
+        if (gone || ready != null && !c.blockPosition().equals(readyFrom)) { sought = null; ready = null; }
     }
 
     /**
@@ -222,16 +285,16 @@ final class CompanionSpan {
             if (shore != null && driven(level, to)) return true;
             if (!walking) return crossing && over();
             if (crossing) {
-                var player = c.getOwnerPlayer();
-                // Gone elsewhere: he stops where he is and it is decided anew, no sooner than the next look.
-                if (player == null || player.level() != level || !player.blockPosition().closerThan(bridged, GONE)) {
-                    nav.stop();
-                    lookedFrom = c.blockPosition(); lookedShort = -1;
-                    return over();
-                }
                 if (c.onGround() && nav.getPath() != null && crossed(nav.getPath()) && !CompanionCrossing.overSea(level, c.blockPosition())) {
                     nav.stop();
                     bridged = null;
+                    return over();
+                }
+                var player = c.getOwnerPlayer();
+                // Running about over there the bridge goes on; come back, or gone to another world, he stops and it is decided anew.
+                if (player == null || player.level() != level || cameBack((ServerPlayer) player)) {
+                    nav.stop();
+                    lookedFrom = c.blockPosition(); lookedShort = -1;
                     return over();
                 }
             }

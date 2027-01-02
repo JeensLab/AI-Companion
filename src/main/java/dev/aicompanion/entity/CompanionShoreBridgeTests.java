@@ -87,7 +87,7 @@ public final class CompanionShoreBridgeTests {
             if (c.autonomyLine().contains("нужно ещё")) said[0]++;
             if (c.autonomyLine().startsWith("Не могу пройти")) other[0]++;
         });
-        h.runAtTickTime(1500, () -> h.succeedIf(() -> h.assertTrue(said[0] == 1 && other[0] == 0 && c.recovery.span.looks <= 5 && count(c) == 10,
+        h.runAtTickTime(1100, () -> h.succeedIf(() -> h.assertTrue(said[0] == 1 && other[0] == 0 && c.recovery.span.looks <= 5 && count(c) == 10,
                 "Told " + said[0] + ", «не могу» " + other[0] + ", looks " + c.recovery.span.looks + ", blocks " + count(c))));
     }
 
@@ -119,6 +119,55 @@ public final class CompanionShoreBridgeTests {
             for (int z = 20; z <= 24; z++) for (int y = FLOOR; y < FLOOR + 4; y++) if (h.getBlockState(new BlockPos(4, y, z)).isAir()) dug++;
             h.assertTrue(dug > 0, "No step cut: " + at(h, c) + " | " + c.getLastTaskResult() + " | " + c.autonomyLine());
         });
+    }
+
+    /** The player running ten blocks to and fro on the island and hopping all the while: the bridge is laid through without a halt. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1500)
+    public static void toAPlayerRunningAndJumpingHeLaysItThrough(GameTestHelper h) {
+        CompanionEntity c = platform(h, ALL);
+        var owner = owner(h, c);
+        int[] laid = {ALL};
+        long[] last = {0}, halt = {0};
+        boolean[] over = {false};
+        h.onEachTick(() -> {
+            long t = h.getTick(), step = t / 4 % 20;
+            boolean up = t % 12 < 10;
+            BlockPos to = h.absolutePos(new BlockPos(30, FLOOR, 2 + (int) (step < 10 ? step : 20 - step)));
+            owner.teleportTo(to.getX() + .5, to.getY() + (up ? 1 : 0), to.getZ() + .5);
+            owner.setOnGround(!up);
+            over[0] |= h.getLevel().getBlockState(c.getOnPos()).is(Blocks.END_STONE);
+            if (count(c) == laid[0]) return;
+            if (laid[0] < ALL && !over[0]) halt[0] = Math.max(halt[0], t - last[0]);
+            laid[0] = count(c); last[0] = t;
+        });
+        h.succeedWhen(() -> {
+            noColumn(h);
+            h.assertTrue(over[0] && halt[0] < 60, "Over: " + over[0] + ", longest halt " + halt[0] + ", blocks " + count(c) + " at " + at(h, c));
+        });
+    }
+
+    /** A bench and a block of his own on the platform are no wall to cut steps into: the bridge all the same. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aBenchAndHisOwnBlockDoNotStopTheBridge(GameTestHelper h) {
+        CompanionEntity c = platform(h, ALL);
+        h.setBlock(new BlockPos(1, FLOOR, 20), Blocks.CRAFTING_TABLE);
+        h.setBlock(new BlockPos(4, FLOOR, 23), Blocks.COBBLESTONE);
+        c.rememberPlaced(h.absolutePos(new BlockPos(4, FLOOR, 23)));
+        h.succeedWhen(() -> there(h, c));
+    }
+
+    /** The shore gone while he is out on the bridge: no column from its end over the void. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void withTheShoreGoneHeRaisesNoColumnOnTheBridge(GameTestHelper h) {
+        CompanionEntity c = platform(h, ALL);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(count(c) <= ALL - 8, "No bridge yet: " + at(h, c)))
+                .thenExecute(() -> {
+                    for (BlockPos pos : BlockPos.betweenClosed(18, FLOOR - 2, 2, 30, FLOOR + TOP, 26))
+                        if (!pos.equals(new BlockPos(30, FLOOR + TOP - 1, 22))) h.setBlock(pos, Blocks.AIR);
+                    c.getNavigation().stop();
+                })
+                .thenExecuteFor(700, () -> noColumn(h))
+                .thenSucceed();
     }
 
     private static void noColumn(GameTestHelper h) {

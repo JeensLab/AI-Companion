@@ -568,7 +568,7 @@ final class CompanionRecovery {
         if (wild == null) wild = destination != null && destination.getY() - owner.getY() > 1.25 && CompanionClimbToPlayer.wild(level, owner.blockPosition(), destination);
         return !wild;
     }
-    private boolean safeToDig(ServerLevel level, BlockPos pos) { return !ownStairFloor(pos) && diggable(level, pos); }
+    boolean safeToDig(ServerLevel level, BlockPos pos) { return !ownStairFloor(pos) && diggable(level, pos); }
     private boolean theirs(ServerLevel level, BlockPos pos) {
         if (owner.getOwnerId() == null) return false;
         if (spared(level, pos)) return true;
