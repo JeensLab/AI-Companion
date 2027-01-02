@@ -56,6 +56,8 @@ final class CompanionExpeditionStairsUp {
     private Set<BlockPos> kept = Set.of();
     /** Blocks set by a player, and his homes: no step cuts them (a walk's stairs; {@link CompanionStairsDown} does the same). */
     private Predicate<BlockPos> theirs = cell -> false;
+    /** A walk's stairs lay no floor under the open sky: that is a causeway over the flat before a wall, not a stair in it. */
+    private boolean roofedFloors;
     /** The stands this climb has stood on: a level step back onto one goes round a chamber with no way out, not up (a pit in bedrock). */
     private final Set<BlockPos> stood = new HashSet<>();
     /** The steps taken, the last one on top: out of a dead end he goes back down them. */
@@ -102,7 +104,7 @@ final class CompanionExpeditionStairsUp {
     /** The cells that stay as they are, taken again at every tick. */
     void keep(Set<BlockPos> cells) { kept = cells; }
 
-    void spare(Predicate<BlockPos> blocks) { theirs = blocks; }
+    void spare(Predicate<BlockPos> blocks) { theirs = blocks; roofedFloors = true; }
 
     int steps() { return steps; }
 
@@ -215,6 +217,7 @@ final class CompanionExpeditionStairsUp {
                         if (!level.getBlockState(under).isFaceSturdy(level, under, Direction.UP)) { shutBy.put(side, "floor_on_nothing"); continue; }
                         // With no block to lay, the side that needs none comes first (the rock cut at a wall is the floor blocks of the next steps).
                         if (CompanionSeal.available(owner) == 0) { noFloor = true; shutBy.put(side, "no_floor_block"); continue; }
+                        if (roofedFloors && CompanionExpeditionRecord.underSky(level, hazard.cell().above())) { shutBy.put(side, "open_floor"); continue; }
                         laying = new CompanionExpeditionFloor(hazard.cell());
                     }
                     case OK -> laying = null;

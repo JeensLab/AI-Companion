@@ -367,8 +367,9 @@ public final class CompanionCourse {
         if (sites.active() && sites.tick(level)) return;
         double along = along(owner.getX(), owner.getZ());
         if (along > best + 1) { failed = 0; sites.nearer(); best = along; lastAdvance = now; }
-        if (goal != null && eyeTick(level, now, along)) return;
-        if (blocks > 0 && along >= blocks - .5) { w.finish(true, "Прошли " + blocks + " " + blocksWord(blocks) + " на " + heading.name + "."); return; }
+        // On the stairs no eye is thrown (fallen into the slot it is never picked up) and no count ends the walk: out first.
+        if (goal != null && !hill.on() && eyeTick(level, now, along)) return;
+        if (!hill.on() && blocks > 0 && along >= blocks - .5) { w.finish(true, "Прошли " + blocks + " " + blocksWord(blocks) + " на " + heading.name + "."); return; }
         if (now - began >= LIMIT_SECONDS * 20L) {
             String to = sites.active() ? sites.site.to : "к крепости";
             if (goal != null || sites.active()) w.finish(false, "Идём " + to + " уже двадцать минут, остановился передохнуть. Скажи «продолжай» — пойдём дальше.");
@@ -626,7 +627,7 @@ public final class CompanionCourse {
         // No blocks for the bridge is no way closed for good: with more of them the same order goes over. Nor a cliff: tried aside.
         if (!water && crossing.why() != null) reason = "лава, обхода нет, " + crossing.why();
         else if (hill.why() != null) reason = hill.why();
-        else closedWays.add(new Closed(heading, item, w.owner.getX(), w.owner.getZ(), level.getGameTime(),
+        else if (!hill.brokenOff()) closedWays.add(new Closed(heading, item, w.owner.getX(), w.owner.getZ(), level.getGameTime(),
                 water ? "большая вода" : closed != null && closed.startsWith("лава") ? "лава" : "нет прохода"));
         while (closedWays.size() > 16) closedWays.removeFirst();
         boolean island = water && HEADINGS.values().stream().noneMatch(other -> dry(level, other));

@@ -7,10 +7,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The way he leads (CompanionCourse) ends under a wall of rock with no way round on foot (ticket 454, game 02.01: a river under a
@@ -29,6 +31,7 @@ final class CompanionCourseHill {
     /** A climb broken off («стой», the player left behind, a save) is gone on with from this near, this long. */
     private static final int BACK = 24;
     private static final long KEPT = 20L * 60 * 30;
+    private static final String NO_PICKAXE = "нечем копать";
     /** Where the next climb is tried after one that got nowhere: on the line, then to one side and the other. */
     private static final int[] SIDES = {0, 16, -16};
     private static final String STATUS = "Обхода нет, прорубаю ступени наверх.", KEY = "Climb";
@@ -51,6 +54,13 @@ final class CompanionCourseHill {
     /** What stopped the stairs he did begin; {@link #why} is said of it when no other side is left. */
     private String reason, why;
     private boolean gaveUp, resuming;
+    /** This walk has climbed already: from the ledge it came out on, a lower wall is worth stairs too. */
+    private boolean climbed;
+    /**
+     * Stairs broken off under rock (no pickaxe left, shut, too long): the same order from beside them goes on with them, and no way
+     * is closed by it. Handed to {@link #resume} at an order only, or the walk under way would take them up again at once.
+     */
+    private Begun broken;
     /** The walk was begun under the open sky: a wall met later from a tunnel he has dug into it is a slope still, not a cave's. */
     private boolean open;
 
@@ -61,16 +71,20 @@ final class CompanionCourseHill {
     boolean gaveUp() { return gaveUp; }
     /** What the player is told about the stairs that did not come out, or null. */
     String why() { return why; }
+    /** He stands by stairs of his broken off under rock: what closes the walk now is not remembered against the next order. */
+    boolean brokenOff() { return broken != null && course.w.owner.blockPosition().distSqr(broken.stand) <= BACK * BACK; }
     /** Steps cut by the climb under way. */
     int steps() { return top != null && foot == null ? stairs.steps() : 0; }
 
     void reset() {
         // From over his head: swimming, his own cell is water, and water shuts the sky in that check.
-        open = course.w.owner.level() instanceof ServerLevel level && CompanionExpeditionRecord.underSky(level, course.w.owner.blockPosition().above());
+        open = brokenOff() || course.w.owner.level() instanceof ServerLevel level && CompanionExpeditionRecord.underSky(level, course.w.owner.blockPosition().above());
         if (stairs != null) stairs.reset();
-        if (why != null) first++;
+        // Another side next time, after stairs that did not come out; not after an order with no pickaxe.
+        if (why != null && reason != null) first++;
         failed = 0;
-        top = null; foot = null; reason = why = null; gaveUp = false;
+        top = null; foot = null; reason = why = null; gaveUp = resuming = climbed = false;
+        if (broken != null) begun = broken;
     }
 
     /** Begun over what closed the way; false, and the walk ends as ever, where this is not a case for it. */
@@ -91,7 +105,7 @@ final class CompanionCourseHill {
             BlockPos ground = column.atY(ground(level, column));
             if (high == null || ground.getY() > high.getY()) high = ground;
         }
-        if (high == null || high.getY() < feet.getY() + HIGH) return false;
+        if (high == null || high.getY() < feet.getY() + (climbed ? FACE : HIGH)) return false;
         // Stairs go a block forward for a block up: aimed far past the high ground they run on straight, not back over themselves.
         BlockPos on = course.ahead(AHEAD, side);
         top = new BlockPos(feet.getX() + (on.getX() - feet.getX()) * 3, high.getY(), feet.getZ() + (on.getZ() - feet.getZ()) * 3);
@@ -137,24 +151,44 @@ final class CompanionCourseHill {
         var owner = course.w.owner;
         int y = owner.blockPosition().getY();
         Set<BlockPos> cells = new HashSet<>();
+        Predicate<BlockPos> theirs = theirs(level);
         for (int at = 1; at <= AHEAD; at += 2 * AROUND) {
             BlockPos column = course.ahead(at, side);
             if (!level.hasChunkAt(column)) break;
             for (BlockPos cell : BlockPos.betweenClosed(column.atY(y - 2).offset(-AROUND, 0, -AROUND), column.atY(y + FACE).offset(AROUND, 0, AROUND)))
-                if (level.hasChunkAt(cell) && level.getFluidState(cell).isEmpty() && CompanionMiningNavigation.standable(owner, cell) && atWall(level, cell))
+                if (level.hasChunkAt(cell) && level.getFluidState(cell).isEmpty() && CompanionMiningNavigation.standable(owner, cell) && atWall(level, cell, theirs))
                     cells.add(cell.immutable());
         }
         return cells;
     }
 
-    /** Right beside the cell, the way the stairs will go: rock, with ground rising well over it and on behind, a wall, not a bump. */
-    private boolean atWall(ServerLevel level, BlockPos cell) {
+    /** Blocks a player set, and homes: never cut. */
+    private static Predicate<BlockPos> theirs(ServerLevel level) {
+        var builds = CompanionPlayerBuilds.get(level.getServer());
+        return builds.anyonesPlaced(level).or(builds.anyonesSites(level));
+    }
+
+    /**
+     * Right beside the cell, the way the stairs will go: a wall, not a bump, with ground rising well over it and on behind, and a
+     * first step he can cut (not sandstone, terracotta, sand, a player's block, nor with water or lava behind it).
+     */
+    private boolean atWall(ServerLevel level, BlockPos cell, Predicate<BlockPos> theirs) {
         Direction d = onward(cell);
         BlockPos side = cell.relative(d);
-        if (!rock(level, side)) return false;
+        if (!rock(level, side) || theirs.test(side)) return false;
+        for (BlockPos cut : new BlockPos[] {cell.above(2), side.above(), side.above(2)})
+            if (!cuttable(level, cut, theirs)) return false;
+        if (level.getBlockState(side.above(3)).getBlock() instanceof FallingBlock) return false;
         for (int on = 0; on < FACE; on++)
-            if (ground(level, side.relative(d, on)) < cell.getY() + FACE + on) return false;
+            if (ground(level, side.relative(d, on)) < cell.getY() + FACE + (climbed ? 0 : on)) return false;
         return true;
+    }
+
+    private static boolean cuttable(ServerLevel level, BlockPos pos, Predicate<BlockPos> theirs) {
+        var state = level.getBlockState(pos);
+        if (CompanionOre.liquidNear(level, pos)) return false;
+        return state.getCollisionShape(level, pos).isEmpty()
+                || CompanionOre.tunnelable(state) && !(state.getBlock() instanceof FallingBlock) && !theirs.test(pos);
     }
 
     private Direction onward(BlockPos cell) {
@@ -185,13 +219,14 @@ final class CompanionCourseHill {
             looked = feet;
             begun = new Begun(begun.item, begun.world, feet, top, from, level.getGameTime());
             // Out on open ground: no step more, or he piles up stairs of his own blocks over the top.
-            if (feet.getY() >= from + GAINED && CompanionExpeditionRecord.underSky(level, feet) && !CompanionClimbToPlayer.walledIn(level, feet, feet.getY()) && walkOn(level, feet)) { end(level, ""); return; }
+            if (feet.getY() >= from + Math.min(GAINED, top.getY() - from) && CompanionExpeditionRecord.underSky(level, feet)
+                    && !CompanionClimbToPlayer.walledIn(level, feet, feet.getY() - 3) && walkOn(level, feet)) { end(level, ""); return; }
         }
         var player = owner.getOwnerPlayer();
         if (player != null && player.level() == level) stairs.keep(CompanionClimbToPlayer.support(level, player));
         var result = stairs.tick(level);
         if (result == CompanionExpeditionStairsUp.Result.ARRIVED) end(level, "");
-        else if (result == CompanionExpeditionStairsUp.Result.NO_TOOL) end(level, "нечем копать");
+        else if (result == CompanionExpeditionStairsUp.Result.NO_TOOL) end(level, NO_PICKAXE);
         else if (result == CompanionExpeditionStairsUp.Result.STUCK) end(level, stairs.why());
         else if (level.getGameTime() - began > LIMIT) end(level, "слишком долго");
     }
@@ -224,14 +259,12 @@ final class CompanionCourseHill {
         dig.ironForRock = true;
         owner.getNavigation().stop();
         if (!dig.hasTool(Blocks.STONE.defaultBlockState())) {
-            // One answer, no round of the other sides: there is nothing to cut any of them with.
-            why = "впереди обрыв, а прорубить ступени нечем: дай кирку и повтори.";
-            begun = null; top = null; foot = null; gaveUp = true;
+            noPickaxe();
             return;
         }
+        broken = null;
         stairs = new CompanionExpeditionStairsUp(course.w, dig, false, STATUS);
-        var builds = CompanionPlayerBuilds.get(level.getServer());
-        stairs.spare(builds.anyonesPlaced(level).or(builds.anyonesSites(level)));
+        stairs.spare(theirs(level));
         stairs.begin(top);
         foot = null; looked = null; began = level.getGameTime();
         BlockPos feet = owner.blockPosition();
@@ -241,16 +274,25 @@ final class CompanionCourseHill {
         begun = new Begun(course.item, level.dimension().location().toString(), feet, top, from, level.getGameTime());
     }
 
+    /** One answer, no round of the other sides: there is nothing to cut any of them with. */
+    private void noPickaxe() {
+        why = "впереди обрыв, а прорубить ступени нечем: дай кирку и повтори.";
+        begun = null; top = null; foot = null; gaveUp = true;
+    }
+
     private void end(ServerLevel level, String stopped) {
         var owner = course.w.owner;
         boolean gained = owner.blockPosition().getY() >= from + GAINED;
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "course_climb_end", "entity", owner.getUUID(), "feet", owner.blockPosition(),
                 "steps", stairs.steps(), "reason", stopped);
         stairs.reset();
+        broken = !stopped.isEmpty() && !CompanionExpeditionRecord.underSky(level, owner.blockPosition().above())
+                ? new Begun(begun.item, begun.world, owner.blockPosition(), top, from, level.getGameTime()) : null;
         begun = null;
         owner.getNavigation().stop();
+        if (NO_PICKAXE.equals(stopped)) { noPickaxe(); return; }
         // Higher up, the walk goes on; from there another climb may be begun.
-        if (stopped.isEmpty() || gained) { top = null; failed = 0; return; }
+        if (stopped.isEmpty() || gained) { top = null; failed = 0; climbed = true; return; }
         reason = stopped;
         next(level);
     }
