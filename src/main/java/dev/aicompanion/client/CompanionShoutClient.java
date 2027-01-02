@@ -22,7 +22,7 @@ final class CompanionShoutClient {
         String line = LINES.pick(kind, OpenRouterConfig.SWEARING.get(), java.util.concurrent.ThreadLocalRandom.current());
         if (line == null) return;
         String trace = CompanionDiagnostics.newTrace();
-        CompanionChatScreen.shout(line, trace);
+        CompanionChat.shout(line, trace);
         var voice = voice(speaker, line, trace);
         CompanionSpeechBubble.said(line, line, trace, voice);
     }

@@ -37,7 +37,7 @@ final class CompanionFactClient {
         String fact = CompanionFactCommands.TOLD.poll(System.currentTimeMillis(), CompanionFactCommands.around(client.player),
                 OpenRouterConfig.SHORT_MURMURS.get(), ThreadLocalRandom.current());
         if (fact == null) return false;
-        CompanionChatScreen.instantLine(fact, dev.aicompanion.CompanionDiagnostics.newTrace(), true);
+        CompanionChat.instantLine(fact, dev.aicompanion.CompanionDiagnostics.newTrace(), true);
         return true;
     }
 

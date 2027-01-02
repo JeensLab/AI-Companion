@@ -135,7 +135,7 @@ public final class CompanionLocalAnswers {
                 client.execute(() -> {
                     if (client.level != world) return;
                     OpenRouterClient.recordSpokenLine(away);
-                    CompanionChatScreen.addVoiceReply(away, trace, gesture ? "gesture" : "new_year");
+                    CompanionChat.addVoiceReply(away, trace, gesture ? "gesture" : "new_year");
                 });
                 return;
             }
@@ -162,7 +162,7 @@ public final class CompanionLocalAnswers {
             client.execute(() -> {
                 if (client.level != world) return;
                 OpenRouterClient.recordSpokenLine(message);
-                CompanionChatScreen.addVoiceReply(message, trace, "keep_gift");
+                CompanionChat.addVoiceReply(message, trace, "keep_gift");
             });
         });
     }

@@ -142,7 +142,7 @@ public final class CompanionHeadingCommands {
     static String markedPlace(String normalized, String companionName, java.util.List<String> markers) {
         String rest = withoutName(normalized, companionName);
         var point = AIMED_MARKER.matcher(rest);
-        if (point.matches()) return "companion place point " + CompanionMarkerNames.nameIn(point.group(1));
+        if (point.matches()) return CompanionLocalCommands.placePoint(CompanionMarkerNames.nameIn(point.group(1)));
         var course = ROW_MARKER.matcher(rest);
         if (!course.matches()) return null;
         String raw = course.group(2).replaceFirst("[.!?]+$", "");

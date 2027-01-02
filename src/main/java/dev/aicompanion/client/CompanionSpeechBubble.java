@@ -106,14 +106,14 @@ public final class CompanionSpeechBubble {
         int widest = 0;
         for (var line : lines) widest = Math.max(widest, font.width(line));
         return new Bubble(lines, 2 * PADDING + widest * TEXT_SCALE, 2 * PADDING + lines.size() * 10 * TEXT_SCALE,
-                font.width(CompanionChatScreen.companionName()));
+                font.width(CompanionChat.companionName()));
     }
 
     /** His lines that come from the server, not through the chat screen: «Олег: …» as a system message. */
     @SubscribeEvent
     public static void chat(ClientChatReceivedEvent.System event) {
         if (event.isOverlay()) return;
-        String text = event.getMessage().getString(), prefix = CompanionChatScreen.companionName() + ": ";
+        String text = event.getMessage().getString(), prefix = CompanionChat.companionName() + ": ";
         if (!text.startsWith(prefix)) {
             // A LAN guest's configured name does not reach his companion on the host: ask the entity itself.
             var speaker = text.contains(": ") ? CompanionVoiceAudio.speaker() : null;

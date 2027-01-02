@@ -105,7 +105,7 @@ public final class CompanionActionExecutor {
             return CompletableFuture.completedFuture("Такое поручение уже выполняется или стоит в очереди. Повторно не запускаю.");
         }
         return link.submit(actions, trace, () -> generation != planGeneration.get(), asked, notice -> Minecraft.getInstance().execute(() -> {
-            if (generation == planGeneration.get()) CompanionChatScreen.sortingNotice(notice, trace);
+            if (generation == planGeneration.get()) CompanionChat.sortingNotice(notice, trace);
         }), words);
     }
     public static CompletableFuture<String> execute(List<PlannedAction> actions) { return execute(actions, currentPlanGeneration()); }

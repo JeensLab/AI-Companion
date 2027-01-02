@@ -76,7 +76,7 @@ public final class CompanionChatVoiceProbe {
             generation = CompanionActionExecutor.currentPlanGeneration();
             sentBeforeInput = CompanionActionExecutor.messageSent();
             if (voice) {
-                CompanionChatScreen.processVoiceInBackground(CompletableFuture.completedFuture(scenario.text()),
+                CompanionChat.processVoiceInBackground(CompletableFuture.completedFuture(scenario.text()),
                         CompanionActivityClient.question());
             } else {
                 var screen = new CompanionChatScreen();

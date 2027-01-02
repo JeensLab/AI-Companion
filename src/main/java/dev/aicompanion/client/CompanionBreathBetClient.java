@@ -41,7 +41,7 @@ public final class CompanionBreathBetClient {
                 || CompanionActionExecutor.hasPendingRequests()) return false;
         session.checked(now);
         if (!CompanionFishing.waterNearby(client.level, player.blockPosition())) return false;
-        CompanionChatScreen.autonomousReply(OFFERS.get(ThreadLocalRandom.current().nextInt(OFFERS.size())),
+        CompanionChat.autonomousReply(OFFERS.get(ThreadLocalRandom.current().nextInt(OFFERS.size())),
                 dev.aicompanion.CompanionDiagnostics.newTrace(), CompanionVoiceAudio.audible(speaker));
         session.offered(now);
         asker = speaker.getUUID();
@@ -59,7 +59,7 @@ public final class CompanionBreathBetClient {
             return null;
         }
         var said = dev.aicompanion.entity.CompanionBreathBet.answer(session,
-                CompanionActivityOfferSession.withoutName(text, CompanionChatScreen.companionName()), level.getGameTime());
+                CompanionActivityOfferSession.withoutName(text, CompanionChat.companionName()), level.getGameTime());
         return said == CompanionActivityOfferSession.Answer.AGREED ? COMMAND : said == CompanionActivityOfferSession.Answer.REFUSED ? DECLINE : null;
     }
 
@@ -88,6 +88,6 @@ public final class CompanionBreathBetClient {
 
     private static void reply(String message, String trace) {
         OpenRouterClient.recordSpokenLine(message);
-        CompanionChatScreen.addVoiceReply(message, trace, "underwater_bet");
+        CompanionChat.addVoiceReply(message, trace, "underwater_bet");
     }
 }

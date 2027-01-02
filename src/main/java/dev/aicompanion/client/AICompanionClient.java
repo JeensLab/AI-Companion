@@ -120,7 +120,7 @@ public final class AICompanionClient {
     private void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
         var server = Minecraft.getInstance().getSingleplayerServer();
         // The seed too: a deleted world and a new one of the same name share the folder.
-        CompanionChatScreen.enterWorld(server == null ? null : server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+        CompanionChat.enterWorld(server == null ? null : server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
                 + "|" + server.getWorldData().worldGenOptions().seed());
         if (!CompanionMusicPack.folderChanged()) return;
         Minecraft.getInstance().reloadResourcePacks();
@@ -235,7 +235,7 @@ public final class AICompanionClient {
             recordingKey = "";
             var recording = MicrophoneRecorder.stop();
             if (gameplay) {
-                CompanionChatScreen.processVoiceInBackground(recording.thenCompose(audio -> {
+                CompanionChat.processVoiceInBackground(recording.thenCompose(audio -> {
                     CompanionSpeech.logLevel(audio, listener);
                     return CompanionSpeech.transcribe(audio, listener, key);
                 }), recordedActivityQuestion, recordedAt);

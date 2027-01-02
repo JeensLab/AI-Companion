@@ -113,7 +113,7 @@ final class CompanionMarker {
         var player = minecraft.player;
         if (spot == null || present || player == null || minecraft.level == null || farWorld != minecraft.level
                 || minecraft.options.hideGui || minecraft.getDebugOverlay().showDebugScreen() || !OpenRouterConfig.COMPANION_MARKER.get()) return;
-        String name = CompanionChatScreen.companionName();
+        String name = CompanionChat.companionName();
         var font = minecraft.font;
         if (!spot.dimension().equals(minecraft.level.dimension())) {
             // Below one boss bar (its name at 3, the bar at 12–17): the dragon's stays readable.

@@ -34,6 +34,6 @@ public final class CompanionChatListener {
                 chat.getMessage().getString(), minecraft.player.getGameProfile().getName());
         String name = CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get());
         if (!CompanionChatAddress.shouldForward(text, name, OpenRouterConfig.LISTEN_NORMAL_CHAT.get())) return;
-        CompanionChatScreen.fromNormalChat(text);
+        CompanionChat.fromNormalChat(text);
     }
 }

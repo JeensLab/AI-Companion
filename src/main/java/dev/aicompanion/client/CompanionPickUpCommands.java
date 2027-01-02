@@ -157,13 +157,13 @@ public final class CompanionPickUpCommands {
         return String.join(", ", drops.stream().map(drop -> drop.name() + " (" + drop.count() + ")").toList());
     }
 
-    /** The action for the model's answer: only a drop of the list, or null when it named none of them. */
+    /** The action for the model's answer: only a drop of the list, or null when it named none of them or the step fails the plan codec. */
     public static PlannedAction chosen(Ask ask, List<CompanionPickUp.Drop> drops, String answer) {
         if (answer == null || answer.isBlank()) return null;
         String said = answer.toLowerCase(Locale.ROOT);
         // The answer is the id itself: an exact one wins, so «minecraft:coal_block» is not the coal it begins with.
         for (CompanionPickUp.Drop drop : drops) {
-            if (said.trim().equals(drop.id().toLowerCase(Locale.ROOT))) return new PlannedAction("pick_up", 0, ask.count(), drop.id());
+            if (said.trim().equals(drop.id().toLowerCase(Locale.ROOT))) return chosenStep(ask, drop);
         }
         // A sentence around the id: the longest id named wins, so «coal_block» beats the «coal» inside it.
         CompanionPickUp.Drop longest = null;
@@ -171,7 +171,7 @@ public final class CompanionPickUpCommands {
             String id = drop.id().toLowerCase(Locale.ROOT);
             if (said.contains(id) && (longest == null || id.length() > longest.id().length())) longest = drop;
         }
-        if (longest != null) return new PlannedAction("pick_up", 0, ask.count(), longest.id());
+        if (longest != null) return chosenStep(ask, longest);
         // A reply that names the thing instead of its id is still the thing lying on the ground: the longest name wins
         // for the same reason, «угольный блок» over «уголь».
         CompanionPickUp.Drop named = null;
@@ -179,7 +179,16 @@ public final class CompanionPickUpCommands {
             String name = drop.name().toLowerCase(Locale.ROOT);
             if (!name.isBlank() && said.contains(name) && (named == null || name.length() > named.name().length())) named = drop;
         }
-        return named == null ? null : new PlannedAction("pick_up", 0, ask.count(), named.id());
+        return named == null ? null : chosenStep(ask, named);
+    }
+
+    /** The chosen drop as a one-step plan the codec reads like a model plan: no executable step is built from the reply text itself. */
+    private static PlannedAction chosenStep(Ask ask, CompanionPickUp.Drop drop) {
+        try {
+            return CompanionPlanCodec.validateStep(new PlannedAction("pick_up", 0, ask.count(), drop.id()));
+        } catch (IllegalStateException refused) {
+            return null;
+        }
     }
 
     /** The noun and the number of a pickup phrase, before the registry is asked what the noun is. */

@@ -178,6 +178,25 @@ public final class CompanionPlanCodec {
         return parsePlanWithRepeat(input).actions();
     }
 
+    /**
+     * One step through the codec's own checks, the same a written plan meets: a locally adapted step is checked as the
+     * model wrote it (before the offer behind «guide me to where I died» is built). Returns the step as the queue runs it.
+     */
+    public static PlannedAction validateStep(PlannedAction step) {
+        JsonObject json = new JsonObject();
+        json.addProperty("action", step.type());
+        json.addProperty("count", step.count());
+        json.addProperty("item", step.item());
+        json.addProperty("slot", step.slot());
+        json.addProperty("location", step.location());
+        if (step.seconds() != 0) json.addProperty("seconds", step.seconds());
+        JsonArray steps = new JsonArray();
+        steps.add(json);
+        List<PlannedAction> parsed = parsePlan(steps);
+        if (parsed.size() != 1) throw invalid();
+        return parsed.getFirst();
+    }
+
     /** The written steps and how many times the walk is walked: only a route of go_to_place steps, with an optional remember_place once, may carry a repeat. */
     public static DecodedPlan parsePlanWithRepeat(JsonElement input) {
         String at = "steps";

@@ -84,7 +84,7 @@ final class CompanionThinking {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.options.hideGui || minecraft.level == null || !waiting()) return;
         // Above the action bar (guiHeight - 72) and the held item's name (- 59), so neither covers it.
-        graphics.drawCenteredString(minecraft.font, CompanionChatScreen.companionName() + " думает…" + seconds(),
+        graphics.drawCenteredString(minecraft.font, CompanionChat.companionName() + " думает…" + seconds(),
                 graphics.guiWidth() / 2, graphics.guiHeight() - 84, 0xE0E6EDF5);
     }
 }
