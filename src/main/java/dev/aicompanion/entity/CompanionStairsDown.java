@@ -67,7 +67,7 @@ final class CompanionStairsDown {
     static boolean canDig(CompanionWork w) {
         var hands = new CompanionExpeditionDig(w);
         hands.ironForRock(CompanionExpeditionDig.SPARE_DURABILITY);
-        return hands.hasTool(Blocks.STONE.defaultBlockState()) || CompanionExpeditionSupply.craftable(w) > 0;
+        return hands.hasTool(Blocks.STONE.defaultBlockState()) || CompanionExpeditionSupply.craftableAway(w) > 0;
     }
 
     /** What to tell the player after NO_TOOL; empty when there is only nothing to dig with. */
@@ -167,6 +167,7 @@ final class CompanionStairsDown {
 
     /** The next step: down as long as the place is lower, the side it goes to chosen by {@link #cost}; a level one where no stair is fit or he is as low already. */
     private CompanionExpeditionStep next(ServerLevel level, BlockPos at) {
+        site.benches = CompanionSpotPickaxe.benches(w);
         var avoid = site.avoid();
         for (boolean down : at.getY() > goal.getY() ? new boolean[]{true, false} : new boolean[]{false}) {
             List<Direction> sides = new ArrayList<>(Direction.Plane.HORIZONTAL.stream().toList());
@@ -201,11 +202,11 @@ final class CompanionStairsDown {
         for (BlockPos cell : cells) {
             if (rooms.stream().noneMatch(box -> box.inflatedBy(1).isInside(cell)) || !level.hasChunkAt(cell)) continue;
             var state = level.getBlockState(cell);
-            if (!wall(level, cell) && (CompanionShaftPlan.built(level, cell) || !CompanionShaftPlan.open(level, cell) && !CompanionOre.tunnelable(state))) continue;
+            if (!wall(level, cell) && (built(level, cell) || !CompanionShaftPlan.open(level, cell) && !CompanionOre.tunnelable(state))) continue;
             boolean apart = true;
             for (Direction side : Direction.values()) {
                 BlockPos beside = cell.relative(side);
-                apart &= level.hasChunkAt(beside) && (!CompanionShaftPlan.built(level, beside) || wall(level, beside));
+                apart &= level.hasChunkAt(beside) && (!built(level, beside) || wall(level, beside));
             }
             if (apart) site.sealed(cell);
         }
@@ -216,10 +217,13 @@ final class CompanionStairsDown {
         for (BlockPos cell : cells) {
             if (!level.hasChunkAt(cell) || !CompanionDescentGround.soft(level.getBlockState(cell)) || theirs.test(cell)) continue;
             boolean apart = true;
-            for (Direction side : Direction.values()) apart &= !CompanionShaftPlan.built(level, cell.relative(side));
+            for (Direction side : Direction.values()) apart &= !built(level, cell.relative(side));
             if (apart) site.sealed(cell);
         }
     }
+
+    /** A block of a player's making; a bench of his own is none. */
+    private boolean built(ServerLevel level, BlockPos pos) { return CompanionShaftPlan.built(level, pos) && !site.benches.contains(pos); }
 
     private boolean wall(ServerLevel level, BlockPos pos) {
         return MASONRY.contains(level.getBlockState(pos).getBlock()) && rooms.stream().anyMatch(box -> box.isInside(pos)) && !theirs.test(pos);

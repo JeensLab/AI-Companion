@@ -304,6 +304,31 @@ public final class CompanionStrongholdTests {
         });
     }
 
+    /** Taken off the bench before it is up (a fight): he walks back for it, then digs. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void takenOffHisBenchHeWalksBackForIt(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        c.setItem(1, new ItemStack(Items.COBBLESTONE, 16));
+        c.setItem(2, new ItemStack(Items.BIRCH_LOG, 4));
+        long id = lead(h, c, "stronghold");
+        boolean[] off = {false};
+        h.onEachTick(() -> {
+            if (off[0]) return;
+            for (BlockPos pos : BlockPos.betweenClosed(c.blockPosition().offset(-4, -2, -4), c.blockPosition().offset(4, 2, 4))) {
+                if (!h.getLevel().getBlockState(pos).is(Blocks.CRAFTING_TABLE)) continue;
+                off[0] = true;
+                BlockPos away = pos.offset(7, 0, 0);
+                c.teleportTo(away.getX() + .5, h.absolutePos(new BlockPos(0, TOP + 1, 0)).getY(), away.getZ() + .5);
+                return;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(off[0], "No bench yet");
+            arrived(h, c, id);
+            benchTaken(h, c);
+        });
+    }
+
     /** The bench he set down is in his bag again and none stands in the hill. */
     private static void benchTaken(GameTestHelper h, CompanionEntity c) {
         for (int x = X0; x <= X1; x++) for (int z = Z0; z <= Z1; z++) for (int y = 0; y <= TOP + 3; y++)

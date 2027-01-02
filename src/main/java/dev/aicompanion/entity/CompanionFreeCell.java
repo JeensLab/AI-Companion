@@ -469,7 +469,7 @@ public final class CompanionFreeCell {
     }
 
     private boolean someonesOrSpecial(ItemStack stack) {
-        return c.carriedForPlayer(stack) || c.work.handOver.reserved(stack) > 0 || stack.isEnchanted()
+        return c.carriedForPlayer(stack) || c.work.handOver.reserved(stack) > 0 || c.work.handOver.asked(stack) || stack.isEnchanted()
                 || stack.has(DataComponents.CUSTOM_NAME) || c.leftForPlayer(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), 0) > 0;
     }
 

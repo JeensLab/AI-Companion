@@ -565,6 +565,8 @@ public final class CompanionMineSite {
         if (!now) above.clear();
     }
 
+    /** His own benches on a way dug outside the mine (empty in the mine). */
+    Set<BlockPos> benches = Set.of();
     /** The remembered refusals as the hazard checks take them; a turn onto a stand of his own stairs is refused, or flat landings would lead him round in a ring. */
     public CompanionShaftPlan.Avoid avoid() {
         Set<BlockPos> own = new HashSet<>(stands);
@@ -572,7 +574,7 @@ public final class CompanionMineSite {
         // The floor under a step is no cell to open either: a landing or a tunnel dug through it would drop the stairs below.
         Set<BlockPos> shut = stairFloors();
         shut.addAll(forbidden);
-        return new CompanionShaftPlan.Avoid(Collections.unmodifiableSet(shut), (at, d) -> refused(at, d) || own.contains(at.relative(d)), this::shunned);
+        return new CompanionShaftPlan.Avoid(Collections.unmodifiableSet(shut), (at, d) -> refused(at, d) || own.contains(at.relative(d)), this::shunned).beside(benches);
     }
 
     /**

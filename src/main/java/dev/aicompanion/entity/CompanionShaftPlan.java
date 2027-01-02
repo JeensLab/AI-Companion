@@ -56,12 +56,17 @@ public final class CompanionShaftPlan {
      * Cells the mine must not open again, moves (a stand and a direction) that already failed, and water cells he wades in (his own stand,
      * which no block can seal while he is in it); consulted only by the overloads that take it.
      */
-    public record Avoid(Set<BlockPos> forbidden, BiPredicate<BlockPos, Direction> refused, Predicate<BlockPos> shunned, Set<BlockPos> waded) {
+    public record Avoid(Set<BlockPos> forbidden, BiPredicate<BlockPos, Direction> refused, Predicate<BlockPos> shunned, Set<BlockPos> waded, Set<BlockPos> benches) {
         public static final Avoid NONE = new Avoid(Set.of(), (stand, d) -> false);
 
         public Avoid(Set<BlockPos> forbidden, BiPredicate<BlockPos, Direction> refused) { this(forbidden, refused, cell -> false); }
 
         public Avoid(Set<BlockPos> forbidden, BiPredicate<BlockPos, Direction> refused, Predicate<BlockPos> shunned) { this(forbidden, refused, shunned, Set.of()); }
+
+        public Avoid(Set<BlockPos> forbidden, BiPredicate<BlockPos, Direction> refused, Predicate<BlockPos> shunned, Set<BlockPos> waded) { this(forbidden, refused, shunned, waded, Set.of()); }
+
+        /** With his own benches left standing on the way: gone round, never dug, and no player's building beside a step. */
+        public Avoid beside(Set<BlockPos> his) { return new Avoid(forbidden, refused, shunned, waded, his); }
     }
 
     /** Cost added to a turn whose first step along is blocked: the landing is reachable, but it only moves the dead end aside. */
@@ -264,10 +269,13 @@ public final class CompanionShaftPlan {
      * {@code ownWork} of the companion, or the mod knows a player set it there or has a home there; it is still not cut, nor a cell right against it
      * ({@link #classify}). Where timber is let be, the cells a player filled himself (a plug of dirt or stone) are told as his too: nothing else shields them.
      */
-    static Predicate<BlockPos> nearBuilt(ServerLevel level, BlockPos min, BlockPos max, int reach, Predicate<BlockPos> ownWork) {
+    static Predicate<BlockPos> nearBuilt(ServerLevel level, BlockPos min, BlockPos max, int reach, Predicate<BlockPos> ownWork) { return nearBuilt(level, min, max, reach, ownWork, Set.of()); }
+
+    /** The same with {@code his} benches left out: they are nobody's building. */
+    static Predicate<BlockPos> nearBuilt(ServerLevel level, BlockPos min, BlockPos max, int reach, Predicate<BlockPos> ownWork, Set<BlockPos> his) {
         List<BlockPos> found = new ArrayList<>(), timber = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(min.offset(-reach, -reach, -reach), max.offset(reach, reach, reach))) {
-            if (level.hasChunkAt(pos) && built(level, pos)) (mineshaftMade(level.getBlockState(pos)) ? timber : found).add(pos.immutable());
+            if (level.hasChunkAt(pos) && built(level, pos) && !his.contains(pos)) (mineshaftMade(level.getBlockState(pos)) ? timber : found).add(pos.immutable());
         }
         Predicate<BlockPos> filled = cell -> false;
         if (!timber.isEmpty()) {
@@ -322,8 +330,8 @@ public final class CompanionShaftPlan {
         return pieces;
     }
 
-    private static boolean builtBeside(ServerLevel level, BlockPos cell) {
-        for (Direction side : Direction.values()) if (built(level, cell.relative(side))) return true;
+    private static boolean builtBeside(ServerLevel level, BlockPos cell, Set<BlockPos> his) {
+        for (Direction side : Direction.values()) if (!his.contains(cell.relative(side)) && built(level, cell.relative(side))) return true;
         return false;
     }
 
@@ -357,6 +365,7 @@ public final class CompanionShaftPlan {
     static Hazard classify(ServerLevel level, BlockPos stand, BlockPos cell, Set<BlockPos> own, Avoid avoid, BlockPos laid) {
         if (avoid.forbidden().contains(cell)) return Hazard.blocked("forbidden");
         if (avoid.shunned().test(cell)) return Hazard.blocked("shunned");
+        if (avoid.benches().contains(cell)) return Hazard.blocked("his_bench");
         if (!level.hasChunkAt(cell) || !level.getWorldBorder().isWithinBounds(cell) || level.isOutsideBuildHeight(cell)) return Hazard.blocked("outside");
         BlockPos liquid = null;
         for (BlockPos pos : around(cell)) {
@@ -374,7 +383,7 @@ public final class CompanionShaftPlan {
         boolean mine = own.contains(cell);
         if (!open(level, cell) && !mine && !CompanionOre.tunnelable(state) && !state.is(BlockTags.LEAVES)) return Hazard.blocked("not_rock");
         if (level.getBlockEntity(cell) != null) return Hazard.blocked("block_entity");
-        if (!mine && builtBeside(level, cell)) return Hazard.blocked("built_beside");
+        if (!mine && builtBeside(level, cell, avoid.benches())) return Hazard.blocked("built_beside");
         BlockPos above = cell.above();
         if (level.hasChunkAt(above) && level.getBlockState(above).getBlock() instanceof FallingBlock) return Hazard.blocked("falling_above");
         return liquid == null ? Hazard.OK : Hazard.seal(liquid);

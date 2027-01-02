@@ -9,6 +9,8 @@ import net.minecraft.world.level.block.Blocks;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The stone pickaxe of a way dug by hand outside the mine (stairs down to a place, stairs out of a pit to the player; ticket 459): with no
@@ -32,10 +34,16 @@ final class CompanionSpotPickaxe {
         this.w = w;
         this.dig = dig;
         supply = new CompanionExpeditionSupply(w, dig);
-        supply.noMoreThanNeeded = true;
-        var level = (ServerLevel) w.owner.level();
-        bench = w.mine.kitBenches().stream().filter(cell -> cell.closerThan(w.owner.blockPosition(), NEAR) && level.hasChunkAt(cell) && level.getBlockState(cell).is(Blocks.CRAFTING_TABLE))
+        supply.away = true;
+        bench = benches(w).stream().filter(cell -> cell.closerThan(w.owner.blockPosition(), NEAR))
                 .min(Comparator.comparingDouble(cell -> w.owner.distanceToSqr(cell.getCenter()))).orElse(null);
+        leave();
+    }
+
+    /** His kit benches that stand: his own, so no way dug by hand takes them for a player's building, and none digs them. */
+    static Set<BlockPos> benches(CompanionWork w) {
+        var level = (ServerLevel) w.owner.level();
+        return w.mine.kitBenches().stream().filter(cell -> level.hasChunkAt(cell) && level.getBlockState(cell).is(Blocks.CRAFTING_TABLE)).collect(Collectors.toSet());
     }
 
     /** The dig had no tool: true when a stone pickaxe is to be made and the way goes on. */
@@ -64,17 +72,19 @@ final class CompanionSpotPickaxe {
         }
         if (level.getGameTime() < pickupUntil && w.owner.hasPendingLoot()) return true;
         if (bench == null) return false;
-        if (!level.hasChunkAt(bench) || !level.getBlockState(bench).is(Blocks.CRAFTING_TABLE)) { bench = null; return false; }
+        if (!level.hasChunkAt(bench)) { drop(); return false; }
+        // Gone: forgotten, so that a bench the player sets on the same cell is not taken for his.
+        if (!level.getBlockState(bench).is(Blocks.CRAFTING_TABLE)) { forget(); return false; }
         // A fight may have taken him off it: he walks back, as to a bench of the mine.
         int reach = ++ticks > PATIENCE ? -1 : w.items.reachBlock(level, bench, false);
         if (reach < 0) { drop(); return false; }
         if (reach == 0) return true;
         // A cell for it is freed of junk, as for the drops of any block; nothing is thrown out of what he is bringing.
-        if (w.job != CompanionWork.Job.GIVE) w.owner.freeCell.forDrops(List.of(new ItemStack(Items.CRAFTING_TABLE)));
+        w.owner.freeCell.forDrops(List.of(new ItemStack(Items.CRAFTING_TABLE)));
         switch (w.handOver.takeUp(level, bench, "Забираю свой верстак.")) {
             case CompanionHandOver.Taking.WORKING -> { }
             case CompanionHandOver.Taking.FULL -> drop();
-            case CompanionHandOver.Taking.DONE -> { w.mine.taken(bench); bench = null; pickupUntil = level.getGameTime() + PICKUP_WAIT; }
+            case CompanionHandOver.Taking.DONE -> { forget(); pickupUntil = level.getGameTime() + PICKUP_WAIT; }
         }
         return true;
     }
@@ -89,12 +99,10 @@ final class CompanionSpotPickaxe {
 
     private void make() {
         var owner = w.owner;
-        if (w.job != CompanionWork.Job.GIVE) {
-            // As in the craft itself: the bench goes up again at once, so a cell of the stairs that shuts the way back will do.
-            owner.placement.takenUpAtOnce = true;
-            try { owner.freeCell.forCraft("minecraft:stone_pickaxe", 1, owner.hasCraftingTableNearby()); }
-            finally { owner.placement.takenUpAtOnce = false; }
-        }
+        // As in the craft itself: the bench goes up again at once, so a cell of the stairs that shuts the way back will do.
+        owner.placement.takenUpAtOnce = true;
+        try { owner.freeCell.forCraft("minecraft:stone_pickaxe", 1, owner.hasCraftingTableNearby()); }
+        finally { owner.placement.takenUpAtOnce = false; }
         int had = w.items.countCarried(Items.STONE_PICKAXE);
         if (!supply.craftStonePickaxe()) {
             making = false;
@@ -105,6 +113,8 @@ final class CompanionSpotPickaxe {
             ticks = 0;
             bench = owner.placement.benchSetDown;
             if (bench != null) w.mine.kitBench(bench);
+            // Listed at once: the way may end this very tick (the player came down), and the end of the order takes it up.
+            leave();
             if (!rockTool()) why = "Новую кирку я тоже несу тебе, копать мне нечем.";
         }
     }
@@ -113,6 +123,12 @@ final class CompanionSpotPickaxe {
 
     private void drop() {
         leave();
+        bench = null;
+    }
+
+    private void forget() {
+        w.mine.taken(bench);
+        w.owner.fieldBenches.remove(bench);
         bench = null;
     }
 

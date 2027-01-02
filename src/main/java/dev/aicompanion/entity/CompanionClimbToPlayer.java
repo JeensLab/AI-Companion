@@ -145,7 +145,7 @@ final class CompanionClimbToPlayer {
         var level = (ServerLevel) w.owner.level();
         BlockPos at = w.owner.blockPosition();
         // A bench of his own, set down for a pickaxe, is no player's making.
-        var his = w.mine.kitBenches();
+        var his = CompanionSpotPickaxe.benches(w);
         int open = rim(level, at, true, true, false, his);
         if (open >= 0 && (open >= ABOVE || higher(player))) return true;
         return higher(player) && rim(level, at, false, true, noWay && !CompanionExpeditionRecord.underSky(level, at), his) >= 0;
@@ -242,6 +242,7 @@ final class CompanionClimbToPlayer {
         }
         stairs.aim(goal(player));
         stairs.keep(support(level, player));
+        stairs.benches = CompanionSpotPickaxe.benches(w);
         var result = stairs.tick(level);
         if (result == CompanionExpeditionStairsUp.Result.NO_TOOL && pickaxe.begin()) { stairs.goOn(); return true; }
         if (result != CompanionExpeditionStairsUp.Result.WORKING) return over();

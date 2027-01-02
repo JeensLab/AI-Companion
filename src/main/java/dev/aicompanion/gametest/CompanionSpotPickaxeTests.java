@@ -122,6 +122,69 @@ public final class CompanionSpotPickaxeTests {
         });
     }
 
+    /**
+     * A bag full of what he does not throw away: the bench has nowhere to go and stays by the foot of the stairs. It is his own, so the
+     * stairs go by it all the same.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void climbsPastHisBenchWithNoCellToTakeItBack(GameTestHelper h) {
+        CompanionEntity c = withMaterials(h);
+        fillOnceTheBenchStands(h, c, Items.DIAMOND);
+        h.assertTrue(c.startWork("come", "", 1).success(), "«Ко мне» not accepted: " + c.getLastTaskResult());
+        long id = c.activeWorkId();
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(result.success(), "He said «" + result.message() + "» | " + report(c));
+            h.assertTrue(c.getBlockY() >= h.absolutePos(new BlockPos(0, GROUND + 1, 0)).getY(), "He came from below the surface | " + report(c));
+            h.assertTrue(benches(h) + count(c, Items.CRAFTING_TABLE) == 1, "The bench is lost | " + report(c));
+        });
+    }
+
+    /** Asked for bread with a bag of rotten flesh: the junk not asked for makes room for the bench, the bread is not thrown. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void bringsTheBreadOutOfThePitThroughABagOfJunk(GameTestHelper h) {
+        CompanionEntity c = withMaterials(h);
+        c.setItem(4, new ItemStack(Items.BREAD, 8));
+        fillOnceTheBenchStands(h, c, Items.ROTTEN_FLESH);
+        h.assertTrue(c.startWork("give_items", "minecraft:bread", 8).success(), "Hand-over not accepted: " + c.getLastTaskResult());
+        long id = c.activeWorkId();
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(result.success(), "He said «" + result.message() + "» | " + report(c));
+            oneBenchInTheBag(h, c);
+        });
+    }
+
+    /** The player comes down to him while he takes the bench up: «Я рядом» ends the order, and the bench is not left behind. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void takesTheBenchThoughThePlayerCameDownToHim(GameTestHelper h) {
+        CompanionEntity c = withMaterials(h);
+        h.assertTrue(c.startWork("come", "", 1).success(), "«Ко мне» not accepted: " + c.getLastTaskResult());
+        long id = c.activeWorkId();
+        boolean[] down = {false};
+        h.onEachTick(() -> {
+            if (down[0] || benches(h) == 0) return;
+            down[0] = true;
+            h.getLevel().getPlayerByUUID(c.getOwnerId()).teleportTo(c.getX(), c.getY(), c.getZ());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(down[0], "No bench standing yet");
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(result.success(), "He said «" + result.message() + "» | " + report(c));
+            oneBenchInTheBag(h, c);
+        });
+    }
+
+    /** Every free cell filled as soon as the bench is down: none is left to take it back into. */
+    private static void fillOnceTheBenchStands(GameTestHelper h, CompanionEntity c, net.minecraft.world.item.Item filler) {
+        boolean[] full = {false};
+        h.onEachTick(() -> {
+            if (full[0] || benches(h) == 0) return;
+            full[0] = true;
+            for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isEmpty()) c.setItem(slot, new ItemStack(filler, 64));
+        });
+    }
+
     /** In the pit with cobblestone and logs and no pickaxe. */
     private static CompanionEntity withMaterials(GameTestHelper h) {
         CompanionEntity c = pit(h);

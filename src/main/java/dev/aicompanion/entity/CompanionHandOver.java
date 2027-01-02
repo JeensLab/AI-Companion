@@ -52,6 +52,9 @@ final class CompanionHandOver {
         return text.toString();
     }
 
+    /** What the player asked for: no stack of it is thrown out to free a cell, however many of it he counted. */
+    boolean asked(ItemStack stack) { return w.job == CompanionWork.Job.GIVE && giftMatches(stack); }
+
     private boolean giftMatches(ItemStack stack) {
         if (stack.isEmpty()) return false;
         if (bundled()) return templateOf(stack) != null;
@@ -378,7 +381,10 @@ final class CompanionHandOver {
                     : " Разобранный верстак пока не подобрал" + (w.packedBenchFrom == null ? "." : " на " + w.packedBenchFrom.toShortString() + ".");
             w.finish(new CompanionActionResult(w.packResult.success(), w.packResult.message() + note, w.packResult.status(), w.packResult.evidence())); return;
         }
-        if (!level.hasChunkAt(w.packTarget) || !level.getBlockState(w.packTarget).is(Blocks.CRAFTING_TABLE)) { w.packTarget = null; w.finish(w.packResult); return; }
+        if (!level.hasChunkAt(w.packTarget) || !level.getBlockState(w.packTarget).is(Blocks.CRAFTING_TABLE)) {
+            if (level.hasChunkAt(w.packTarget)) w.mine.taken(w.packTarget);
+            w.packTarget = null; w.finish(w.packResult); return;
+        }
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
         String left = " Походный верстак оставил на " + w.packTarget.toShortString() + ".";
         if (w.orderHasStalled(level, 300)) { BlockPos at = w.packTarget; w.packTarget = null;
@@ -396,6 +402,7 @@ final class CompanionHandOver {
             case FULL -> { w.packTarget = null;
                 w.finish(new CompanionActionResult(w.packResult.success(), w.packResult.message() + left + " В сумке нет места.", w.packResult.status(), w.packResult.evidence())); }
             case DONE -> {
+                w.mine.taken(w.packTarget);
                 w.packedBenchFrom = w.packTarget;
                 w.packTarget = null; // finished on the next tick, once the dropped bench has been picked up
             }

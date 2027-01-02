@@ -25,8 +25,8 @@ final class CompanionExpeditionSupply {
     private final CompanionExpeditionDig dig;
     private int failedPickaxes, swords;
     private long nextCraft, nextArm;
-    /** Away from the mine: slots are freed only till the pickaxe can be made, not up to {@link #CRAFT_SLOTS}. */
-    boolean noMoreThanNeeded;
+    /** A way dug by hand outside the mine: wood is counted to the board, and slots are freed only till the pickaxe can be made. */
+    boolean away;
 
     CompanionExpeditionSupply(CompanionWork w, CompanionExpeditionDig dig) {
         this.w = w;
@@ -47,8 +47,8 @@ final class CompanionExpeditionSupply {
      */
     boolean craftStonePickaxe() {
         if (failedPickaxes >= MAX_FAILED_PICKAXES) return false;
-        // Nothing goes out of a bag he is bringing to the player.
-        if (w.job != CompanionWork.Job.GIVE && canMakePickaxe()) makeSlots();
+        // Away from the mine nothing goes this way out of a bag he is bringing to the player.
+        if (!(away && w.job == CompanionWork.Job.GIVE) && canMakePickaxe()) makeSlots();
         if (cuttingRoom()) return true;
         boolean made = craft("minecraft:stone_pickaxe");
         failedPickaxes = made ? 0 : failedPickaxes + 1;
@@ -90,13 +90,22 @@ final class CompanionExpeditionSupply {
     void forgiveFailedCrafts() { failedPickaxes = 0; }
 
     /** Stone, wood for the sticks and a bench (carried, or made of the wood) are in the bag: a stone pickaxe can be made on the spot. */
-    boolean canMakePickaxe() { return craftable(w) > 0; }
+    boolean canMakePickaxe() { return (away ? craftableAway(w) : craftable(w)) > 0; }
 
-    /** How many stone pickaxes the bag's stone, sticks (or wood for them) and a bench (near, carried, or made of the wood) can still make; wood alone counts as one. */
+    /** How many stone pickaxes the bag's stone, sticks (or wood for them) and bench can still make; wood alone counts as one. */
     static int craftable(CompanionWork w) {
         CompanionEntity owner = w.owner;
         int planks = CompanionTools.count(owner, ItemTags.PLANKS), logs = CompanionTools.count(owner, ItemTags.LOGS), sticks = w.items.countCarried(Items.STICK);
-        // Honestly counted: one log gives four planks, short of a bench and sticks.
+        boolean bench = w.items.countCarried(Items.CRAFTING_TABLE) > 0 || planks >= BENCH_PLANKS || logs > 0;
+        if (!bench) return 0;
+        int woodSets = Math.max(sticks / PICKAXE_STICKS, planks >= PICKAXE_STICKS || logs > 0 ? 1 : 0);
+        return Math.min(woodSets, CompanionTools.count(owner, ItemTags.STONE_TOOL_MATERIALS) / PICKAXE_STONE);
+    }
+
+    /** The same away from the mine, counted to the board: one log gives four planks, short of a bench and sticks. A bench near serves too. */
+    static int craftableAway(CompanionWork w) {
+        CompanionEntity owner = w.owner;
+        int planks = CompanionTools.count(owner, ItemTags.PLANKS), logs = CompanionTools.count(owner, ItemTags.LOGS), sticks = w.items.countCarried(Items.STICK);
         boolean carried = w.items.countCarried(Items.CRAFTING_TABLE) > 0;
         int boards = planks + logs * BENCH_PLANKS - (carried ? 0 : BENCH_PLANKS);
         // The bench nearby is looked for only when it would make the difference.
@@ -143,7 +152,7 @@ final class CompanionExpeditionSupply {
     /** A full bag fails the whole chain: the rubble he already throws out when a diamond has no slot goes out first, only as many stacks as the chain needs. */
     private void makeSlots() {
         if (!(owner.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
-        while (freeSlots() < CRAFT_SLOTS && !(noMoreThanNeeded && CompanionCrafting.plan(level, owner.companionInventory, "minecraft:stone_pickaxe", 1, owner.hasCraftingTableNearby()).success())
+        while (freeSlots() < CRAFT_SLOTS && !(away && CompanionCrafting.plan(level, owner.companionInventory, "minecraft:stone_pickaxe", 1, owner.hasCraftingTableNearby()).success())
                 && CompanionExpeditionDig.tossSpare(owner, level)) { }
     }
 

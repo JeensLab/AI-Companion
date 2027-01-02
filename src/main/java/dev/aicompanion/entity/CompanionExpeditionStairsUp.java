@@ -107,6 +107,9 @@ final class CompanionExpeditionStairsUp {
     /** The tool it lacked is to be made: that is no reason of the stairs any more. */
     void goOn() { why = ""; }
 
+    /** His own benches by the way (a way out of a pit; none in the mine): see {@link CompanionShaftPlan.Avoid#beside}. */
+    Set<BlockPos> benches = Set.of();
+
     Result tick(ServerLevel level) {
         if (back != null) {
             if (!dig.reach(back) && !dig.walkStuck()) return Result.WORKING;
@@ -182,9 +185,9 @@ final class CompanionExpeditionStairsUp {
         Set<BlockPos> waded = waded(level, here);
         Set<BlockPos> shut = new HashSet<>(own.forbidden());
         shut.addAll(kept);
-        Predicate<BlockPos> built = CompanionShaftPlan.nearBuilt(level, here.offset(-1, 0, -1), here.offset(1, 3, 1), BUILT_NEAR, owner::placedByMe);
+        Predicate<BlockPos> built = CompanionShaftPlan.nearBuilt(level, here.offset(-1, 0, -1), here.offset(1, 3, 1), BUILT_NEAR, owner::placedByMe, benches);
         for (Set<BlockPos> forbidden : List.of(shut, kept)) {
-            CompanionShaftPlan.Avoid avoid = new CompanionShaftPlan.Avoid(forbidden, own.refused(), built, waded);
+            CompanionShaftPlan.Avoid avoid = new CompanionShaftPlan.Avoid(forbidden, own.refused(), built, waded).beside(benches);
             for (Direction d : order(here)) {
                 String side = d.getName() + (up ? "_up" : "_level");
                 if (refused.contains(key(here, d))) { shutBy.put(side, "given_up_here"); continue; }
@@ -254,7 +257,7 @@ final class CompanionExpeditionStairsUp {
     private boolean shutByBlock(ServerLevel level, BlockPos cell) {
         Set<BlockPos> liquid = new HashSet<>();
         for (BlockPos pos : BlockPos.betweenClosed(cell.offset(-1, -1, -1), cell.offset(1, 1, 1))) if (level.getFluidState(pos).is(FluidTags.WATER)) liquid.add(pos.immutable());
-        CompanionShaftPlan.Avoid dry = new CompanionShaftPlan.Avoid(Set.of(), (stand, d) -> false, c -> false, liquid);
+        CompanionShaftPlan.Avoid dry = new CompanionShaftPlan.Avoid(Set.of(), (stand, d) -> false, c -> false, liquid).beside(benches);
         return CompanionShaftPlan.classify(level, from, cell, w.mine.seals(), dry, laying == null ? null : laying.cell).kind() == CompanionShaftPlan.Kind.BLOCKED;
     }
 
@@ -276,7 +279,7 @@ final class CompanionExpeditionStairsUp {
         BlockPos cell = cells.get(index);
         // The cell was free when the step was planned: a player who has walked onto it since keeps his floor, and this side is given up.
         if (kept.contains(cell)) return giveUp(level, "protected");
-        CompanionShaftPlan.Avoid wading = new CompanionShaftPlan.Avoid(Set.of(), (stand, d) -> false, c -> false, waded(level, from));
+        CompanionShaftPlan.Avoid wading = new CompanionShaftPlan.Avoid(Set.of(), (stand, d) -> false, c -> false, waded(level, from)).beside(benches);
         CompanionShaftPlan.Hazard flowed = CompanionShaftPlan.classify(level, from, cell, w.mine.seals(), wading, laying == null ? null : laying.cell);
         // A block put into the cell by a player since it was planned (a chest, planks) shuts this side; in his mine water he cannot seal is for the wading, not a block (a climb to the player gives the side up either way).
         if (flowed.kind() == CompanionShaftPlan.Kind.BLOCKED && (!w.expedition.active() || shutByBlock(level, cell))) return giveUp(level, "blocked");
