@@ -157,20 +157,102 @@ public final class CompanionFreeCellTests {
         h.succeed();
     }
 
-    /** A hunt for the eyes rests a minute on a full bag: the reason is said once, not every time, and again after another reason. */
+    /** A hunt for the eyes rests a minute on a full bag: the reason is said once while the bag stays full, and again once there was room. */
     @GameTest(template = "large_search", timeoutTicks = 100)
     public static void theFullBagOfARestedStepIsSaidOnce(GameTestHelper h) {
         CompanionEntity c = spawn(h);
+        axes(c);
         var goal = new CompanionAgendaData.Goal(java.util.UUID.randomUUID(), "defeat_ender_dragon", 0);
         var hunt = goal.book().milestone("prey:ender_pearl");
         int before = c.autonomyLineSerial();
-        for (int again = 0; again < 3; again++) CompanionAgendaTogether.rests(goal, hunt, c, false, CompanionPicking.FULL_BAG);
-        h.assertTrue(c.autonomyLineSerial() == before + 1, "Said " + (c.autonomyLineSerial() - before) + " times");
-        CompanionAgendaTogether.rests(goal, hunt, c, false, "рядом никого.");
-        CompanionAgendaTogether.rests(goal, hunt, c, false, "Не могу сделать «Око Эндера»: в сумке нет места.");
-        h.assertTrue(c.autonomyLineSerial() == before + 2, "Not said again: " + (c.autonomyLineSerial() - before));
+        for (String why : new String[]{CompanionPicking.FULL_BAG, CompanionPicking.FULL_BAG, "рядом никого.", CompanionPicking.FULL_BAG, "Не могу сделать «Око Эндера»: в сумке нет места."})
+            CompanionAgendaTogether.rests(goal, hunt, c, false, why);
+        h.assertTrue(c.autonomyLineSerial() == before + 1, "Said " + (c.autonomyLineSerial() - before) + " times with the bag full all along");
+        c.setItem(0, ItemStack.EMPTY);
+        CompanionAgendaTogether.rests(goal, hunt, c, true, "добыл 1 из 12.");
+        c.setItem(0, new ItemStack(Items.IRON_AXE));
+        CompanionAgendaTogether.rests(goal, hunt, c, false, CompanionPicking.FULL_BAG);
+        h.assertTrue(c.autonomyLineSerial() == before + 2, "Not said again after there was room: " + (c.autonomyLineSerial() - before));
         h.assertTrue(CompanionAgendaWaits.fullBag(CompanionPicking.FULL_BAG), "«Сумка забита» is no full bag to the goal");
         h.succeed();
+    }
+
+    /** Raw chicken is no meal of his: it goes first, and the beef, which is all he has to eat, stays. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void rawChickenGoesBeforeTheBeef(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        axes(c);
+        c.setItem(3, new ItemStack(Items.BEEF, 20));
+        c.setItem(10, new ItemStack(Items.CHICKEN, 40));
+        h.assertTrue(c.freeCell.forDrops(List.of(new ItemStack(Items.ENDER_PEARL))), "No cell for the pearl: " + c.companionInventory);
+        h.assertTrue(count(c, Items.CHICKEN) == 0 && count(c, Items.BEEF) == 20, "Not the chicken went: " + c.companionInventory);
+        h.succeed();
+    }
+
+    /** The goal's food stage wants cooked meat: carrots over the reserve do not make the meat to be cooked spare, or he would hunt it again. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void carrotsDoNotMakeTheMeatToBeCookedSpare(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        axes(c);
+        c.setItem(0, new ItemStack(Items.CARROT, 40));
+        c.setItem(1, new ItemStack(Items.BEEF, 10));
+        c.setItem(2, new ItemStack(Items.PORKCHOP, 10));
+        h.assertTrue(!c.freeCell.forDrops(List.of(new ItemStack(Items.ENDER_PEARL))), "Meat went: " + c.companionInventory);
+        h.succeed();
+    }
+
+    /** What a hunt for food brought is not the player's: it may go like any spare thing. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theLootOfAFoodHuntIsNotMarked(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        hunted(c, "food");
+        h.assertTrue(c.freeCell.spareNow(h.getLevel()).contains(0), "The leather of the food hunt is held: " + c.companionInventory);
+        h.succeed();
+    }
+
+    /** The loot of a hunt for a named kind is not thrown out, yet goes into a chest with the rest. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theLootOfANamedHuntStaysButCanBeStored(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        hunted(c, "cow");
+        h.assertTrue(c.freeCell.spareNow(h.getLevel()).isEmpty(), "The hunted leather is spare: " + c.companionInventory);
+        int[] keeps = new int[c.getContainerSize()];
+        CompanionHaulHome.keepForPlayer(c, keeps, true);
+        h.assertTrue(keeps[0] == 0, "Held back from the chest: " + keeps[0]);
+        CompoundTag saved = new CompoundTag();
+        c.addAdditionalSaveData(saved);
+        c.readAdditionalSaveData(saved);
+        CompanionHaulHome.keepForPlayer(c, keeps, true);
+        h.assertTrue(keeps[0] == 0 && c.freeCell.spareNow(h.getLevel()).isEmpty(), "Lost over a reload: " + keeps[0]);
+        h.succeed();
+    }
+
+    /** While he is getting a thing, what its recipes are made of is not spare. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theMakingsOfWhatIsBeingGotStay(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        axes(c);
+        c.setItem(0, new ItemStack(Items.LEATHER, 5));
+        c.beginObtain("minecraft:leather_chestplate", true, false);
+        h.assertTrue(!c.freeCell.forDrops(List.of(new ItemStack(Items.ENDER_PEARL))), "The leather of the chestplate went: " + c.companionInventory);
+        c.endObtain("minecraft:leather_chestplate");
+        h.assertTrue(c.freeCell.forDrops(List.of(new ItemStack(Items.ENDER_PEARL))), "Kept after the order: " + c.companionInventory);
+        h.succeed();
+    }
+
+    private static void axes(CompanionEntity c) {
+        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.IRON_AXE));
+    }
+
+    /** The player's hunt, over: three leather came of it into a bag with no cell left. */
+    private static void hunted(CompanionEntity c, String game) {
+        axes(c);
+        c.setItem(0, ItemStack.EMPTY);
+        c.work.job = CompanionWork.Job.GAME;
+        c.freeCell.dispatched(false, "hunt_animals", game, true);
+        c.setItem(0, new ItemStack(Items.LEATHER, 3));
+        c.work.job = null;
+        c.freeCell.tick();
     }
 
     /** The bag of the log, all 27 cells taken; the pearls and the powder are over the eyes to be made, so that no cell empties by itself. */

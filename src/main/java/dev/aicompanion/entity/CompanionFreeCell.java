@@ -27,7 +27,7 @@ import java.util.Set;
  * not take back: cobbled deepslate and the mine's rubble over the seal reserve, mob leftovers
  * ({@link CompanionExpeditionDig#SPARE}), a wooden or stone tool when he carries a better one of its kind, iron armor about to
  * break under a better piece he has on (a sound one goes into a chest, {@link CompanionAgendaStow}), stone pickaxes
- * over the mine's stock, seeds and gunpowder, then the Nether's growth, leather and raw meat over the food reserve, and out of the mine
+ * over the mine's stock, seeds and gunpowder, then the Nether's growth, leather and raw meat over the food to be had, and out of the mine
  * small heaps of that rubble too. Cobblestone stays, and so does what the player had him bring or gave him. Never on a deed of his
  * own, nor while a house is being built (#270).
  */
@@ -55,6 +55,11 @@ public final class CompanionFreeCell {
      * what was actually added, and never more than is carried. That many stay.
      */
     private final Map<Item, Integer> marked = new LinkedHashMap<>();
+    /** Of {@link #marked}, what a hunt brought: not to be thrown out, but a chest takes it as before. */
+    private final Map<Item, Integer> hunted = new LinkedHashMap<>();
+    private static final String SAVED_HUNTED = "HuntedItems";
+    /** Whether the order noted in {@link #before} is a hunt. */
+    private boolean hunting;
     private boolean wasWorking;
     /** What the bag held of each such kind when the order under way was taken; null when none is. */
     private Map<Item, Integer> before;
@@ -206,9 +211,12 @@ public final class CompanionFreeCell {
         clamp();
         if (!taken) return;
         if (action.equals("hunt_animals")) { goalHunt = goalStep; huntShut = false; }
-        if (goalStep || !BRINGING.contains(action)) return;
+        // A hunt for food or for whatever is about brings him his own meat; only game the player named is the player's.
+        boolean hunt = action.equals("hunt_animals");
+        if (goalStep || !BRINGING.contains(action) || hunt && (CompanionGame.anyKind(item) || CompanionGame.foodRun(item))) return;
         Map<Item, Integer> now = held();
-        if (before != null) mark(before, now);
+        if (before != null) over(now);
+        hunting = hunt;
         before = now;
         beforeWork = c.work.taskId;
         // A craft done at once has no work to wait for: its own product is noted by forOrder.
@@ -225,8 +233,20 @@ public final class CompanionFreeCell {
         if (wasWorking && !working) clamp();
         wasWorking = working;
         if (before == null || working && c.work.taskId == beforeWork) return;
-        mark(before, held());
+        over(held());
         before = null;
+    }
+
+    private void over(Map<Item, Integer> now) {
+        mark(before, now);
+        if (hunting) now.forEach((kind, count) -> { if (count > before.getOrDefault(kind, 0)) hunted.merge(kind, count - before.getOrDefault(kind, 0), Integer::sum); });
+    }
+
+    /** {@link #playersCount} without the loot of a hunt: what stays out of a chest. */
+    int broughtCount(Item kind) {
+        int hunt = hunted.getOrDefault(kind, 0);
+        if (before != null && hunting) hunt += Math.max(0, carried(kind) - before.getOrDefault(kind, 0));
+        return Math.max(0, playersCount(kind) - hunt);
     }
 
     void windowOpened() { if (atWindow == null) atWindow = held(); }
@@ -270,16 +290,26 @@ public final class CompanionFreeCell {
             if (owed > 0) kept.putInt(BuiltInRegistries.ITEM.getKey(kind).toString(), owed);
         }
         if (!kept.isEmpty()) tag.put(SAVED, kept);
+        CompoundTag game = new CompoundTag();
+        for (Item kind : kinds()) {
+            int hunt = playersCount(kind) - broughtCount(kind);
+            if (hunt > 0) game.putInt(BuiltInRegistries.ITEM.getKey(kind).toString(), hunt);
+        }
+        if (!game.isEmpty()) tag.put(SAVED_HUNTED, game);
     }
 
     /** Absent in older saves: nothing marked. */
     void load(CompoundTag tag) {
-        marked.clear();
         before = atWindow = null;
-        CompoundTag kept = tag.getCompound(SAVED);
+        load(tag.getCompound(SAVED), marked);
+        load(tag.getCompound(SAVED_HUNTED), hunted);
+    }
+
+    private static void load(CompoundTag kept, Map<Item, Integer> into) {
+        into.clear();
         for (String name : kept.getAllKeys()) {
             ResourceLocation id = ResourceLocation.tryParse(name);
-            if (id != null && BuiltInRegistries.ITEM.containsKey(id)) marked.put(BuiltInRegistries.ITEM.get(id), kept.getInt(name));
+            if (id != null && BuiltInRegistries.ITEM.containsKey(id)) into.put(BuiltInRegistries.ITEM.get(id), kept.getInt(name));
         }
     }
 
@@ -290,6 +320,8 @@ public final class CompanionFreeCell {
     void clamp() {
         marked.replaceAll((kind, count) -> Math.min(count, carried(kind)));
         marked.values().removeIf(count -> count <= 0);
+        hunted.replaceAll((kind, count) -> Math.min(count, marked.getOrDefault(kind, 0)));
+        hunted.values().removeIf(count -> count <= 0);
     }
 
     private Set<Item> kinds() {
@@ -344,6 +376,9 @@ public final class CompanionFreeCell {
     /** What the work under way is made of or fills: the craft's chain, the smelting's raw material and furnace, the ground dug. */
     private Set<Item> materials(ServerLevel level) {
         Set<Item> keep = new HashSet<>();
+        // Whatever the step under way, the thing he is getting is made of these.
+        var getting = ResourceLocation.tryParse(c.bag.getting);
+        if (getting != null) BuiltInRegistries.ITEM.getOptional(getting).ifPresent(item -> keep.addAll(CompanionCrafting.chainMaterials(level, item)));
         if (c.work.job == CompanionWork.Job.CRAFT) {
             BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(c.work.requestedItem))
                     .ifPresent(item -> keep.addAll(CompanionCrafting.chainMaterials(level, item)));
@@ -370,12 +405,15 @@ public final class CompanionFreeCell {
         List<Integer> slots = new ArrayList<>();
         int seals = CompanionSeal.available(c), stonePickaxes = carried(Items.STONE_PICKAXE);
         Map<Item, Integer> left = new HashMap<>();
-        // Raw meat is food to be: it is spare only over the reserve, counted with what can be eaten as it is.
-        int meals = 0;
-        for (ItemStack stack : c.companionInventory) if (CompanionEating.safeFood(stack) || CompanionMilestones.RAW_MEAT.contains(stack.getItem())) meals += stack.getCount();
-        for (int rank = 0; rank < 9; rank++) for (int slot = 0; slot < c.getContainerSize(); slot++) {
+        // Raw meat is food to be: over the stock of the goal's food stage it may go, and what he can eat as it is only over the reserve too.
+        int meals = 0, stock = 0;
+        for (ItemStack stack : c.companionInventory) {
+            if (ownMeal(stack)) meals += stack.getCount();
+            if (CompanionMilestones.READY_FOOD.contains(stack.getItem()) || CompanionMilestones.RAW_MEAT.contains(stack.getItem())) stock += stack.getCount();
+        }
+        for (int rank = 0; rank < 10; rank++) for (int slot = 0; slot < c.getContainerSize(); slot++) {
             ItemStack stack = c.getItem(slot);
-            if (stack.isEmpty() || slots.contains(slot) || someonesOrSpecial(stack) || CompanionAgendaDetour.keeps(c, stack)) continue;
+            if (stack.isEmpty() || slots.contains(slot)) continue;
             int rest = left.computeIfAbsent(stack.getItem(), this::carried) - stack.getCount();
             if (keep.contains(stack.getItem()) && rest < MATERIAL_KEPT || rest < owed(stack.getItem())) continue;
             boolean spare = switch (rank) {
@@ -387,19 +425,25 @@ public final class CompanionFreeCell {
                 case 5 -> CompanionExpeditionDig.SPARE.get(4).contains(stack.getItem());
                 case 6 -> NETHER_GROWTH.contains(stack.getItem());
                 case 7 -> stack.is(Items.LEATHER);
-                default -> CompanionMilestones.RAW_MEAT.contains(stack.getItem()) && meals - stack.getCount() >= CompanionAutonomy.FOOD_RESERVE;
+                // Raw chicken, no meal of his as it is, before the rest of the raw meat.
+                default -> CompanionMilestones.RAW_MEAT.contains(stack.getItem()) && CompanionEating.safeFood(stack) == (rank == 9)
+                        && stock - stack.getCount() >= CompanionMilestones.FOOD_STOCK && (rank == 8 || meals - stack.getCount() >= CompanionAutonomy.FOOD_RESERVE);
             };
             // The mine's seal reserve stays whole, or the next preparations would dig it again.
-            if (!spare || CompanionSeal.seals(stack) && seals - stack.getCount() < CompanionExpeditionDig.SEAL_RESERVE) continue;
+            if (!spare || someonesOrSpecial(stack) || CompanionAgendaDetour.keeps(c, stack) || CompanionSeal.seals(stack) && seals - stack.getCount() < CompanionExpeditionDig.SEAL_RESERVE) continue;
             if (CompanionSeal.seals(stack)) seals -= stack.getCount();
             if (rank == 4) stonePickaxes--;
-            if (rank == 8) meals -= stack.getCount();
+            if (rank >= 8) stock -= stack.getCount();
+            if (rank == 9 && ownMeal(stack)) meals -= stack.getCount();
             left.put(stack.getItem(), rest);
             slots.add(slot);
         }
         if (c.work.job != CompanionWork.Job.EXPEDITION) bits(keep, slots, left, seals);
         return slots;
     }
+
+    /** Food he would eat of his own: not the player's, carried or made for them. */
+    private boolean ownMeal(ItemStack stack) { return CompanionEating.safeFood(stack) && !c.carriedForPlayer(stack) && !c.forPlayer.playersFood(stack); }
 
     /**
      * Out of the mine the seal reserve is not worth the order it stops: the full run of 30.12 stood with five kinds of rock in five cells, 66 blocks in

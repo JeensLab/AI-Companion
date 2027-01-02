@@ -202,13 +202,14 @@ final class CompanionAgendaTogether {
      */
     static boolean rests(Goal goal, Milestone milestone, CompanionEntity c, boolean progressed, String why) {
         int[] counter = goal.counter(milestone.key());
+        // There was room since it was said: a full bag is news again.
+        if (c.freeCell.free() > 0 && !CompanionAgendaWaits.fullBag(why)) goal.heard.remove(NO_ROOM);
         if (milestone.supported() && milestone.kind() != Kind.BOW || progressed && counter[0] < CompanionAgenda.MAX_ATTEMPTS) return false;
         counter[0] = 0;
         goal.restUntil = c.level().getGameTime() + REST_TICKS;
         if (milestone.kind() != Kind.BOW) {
             // Tried again every minute in silence: a bag he could not make room in is the one reason the player has to hear, once.
             if (CompanionAgendaWaits.fullBag(why)) CompanionAgendaSaid.once(goal, c, NO_ROOM);
-            else goal.heard.remove(NO_ROOM);
             return true;
         }
         goal.bowPutOff = true;
