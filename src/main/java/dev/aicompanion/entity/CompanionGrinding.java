@@ -63,17 +63,17 @@ public final class CompanionGrinding {
     /** What a model's plan left unsaid, carried in its step's slot: the thing's own material, its kind, or one is named elsewhere. */
     public static final String UNNAMED = "grind:unnamed", BARE = "grind:bare", ASK = "grind:ask";
     /** Every thing a grindstone takes: what {@link #BARE} looks through. */
-    private static final String ANY = "*";
+    static final String ANY = "*";
 
     /** Made with the work, before its owner is set: the owner is read when used. */
     CompanionGrinding(CompanionWork w) { this.w = w; }
 
     /** A thing of his: in a slot of the bag, or worn or held. */
-    private record Held(int slot, EquipmentSlot worn, ItemStack stack) {
+    record Held(int slot, EquipmentSlot worn, ItemStack stack) {
         void put(CompanionEntity c, ItemStack value) { if (worn != null) c.setItemSlot(worn, value); else c.setItem(slot, value); }
     }
 
-    private static List<Held> things(CompanionEntity c, String kind) {
+    static List<Held> things(CompanionEntity c, String kind) {
         List<Held> found = new ArrayList<>();
         for (int slot = 0; slot < c.getContainerSize(); slot++) if (matches(c, c.getItem(slot), kind)) found.add(new Held(slot, null, c.getItem(slot)));
         for (EquipmentSlot worn : EquipmentSlot.values())
@@ -107,7 +107,7 @@ public final class CompanionGrinding {
         return id != null && BuiltInRegistries.ITEM.containsKey(id) ? words(BuiltInRegistries.ITEM.get(id)) : new CompanionItemWords.Forms("«" + kind + "»", "«" + kind + "»", "«" + kind + "»");
     }
 
-    private static CompanionItemWords.Forms words(Item item) {
+    static CompanionItemWords.Forms words(Item item) {
         CompanionItemWords.Forms forms = CompanionItemWords.of(item);
         String name = "«" + CompanionWork.itemName(item) + "»";
         return forms != null ? forms : new CompanionItemWords.Forms(name, name, name);

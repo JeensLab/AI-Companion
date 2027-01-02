@@ -147,6 +147,7 @@ public final class CompanionMineFoodTests {
         start(h, r, 1);
         // One trip short of the cap: a dig refused for the food is no trip into the mine.
         goal(h, r).counter("mine:steps")[0] = TRIP_CAP - 1;
+        goal(h, r).counter("mine:iron")[0] = 4; // the same for a trip for iron, counted apart
         climbs(goal(h, r), 1);
         long[] wait = {0, 0};
         h.onEachTick(() -> {

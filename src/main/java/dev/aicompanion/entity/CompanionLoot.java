@@ -1,5 +1,4 @@
 package dev.aicompanion.entity;
-
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -10,7 +9,6 @@ import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
@@ -23,9 +21,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-
 /** Harvested items are normal world entities. Transfer to the bag requires physical proximity. */
-final class CompanionLoot {
+public final class CompanionLoot {
     private static final String HARVESTER = "aicompanion:harvester";
     static boolean harvestedBy(ItemEntity item, CompanionEntity owner) { return item.getPersistentData().hasUUID(HARVESTER) && item.getPersistentData().getUUID(HARVESTER).equals(owner.getUUID()); }
     /** On a drop he gave up for good: not his pickup again (saved with the entity, so a reload does not restart it), only taken on contact. */
@@ -35,11 +32,12 @@ final class CompanionLoot {
     private static final double FOE_NEAR = 7, CONTACT = 3;
     /** How near a creeper in sight must be for the pickup to wait, whether or not he fights it: the drop may lie beside it. */
     static final double CREEPER_NEAR = 7;
-    private final CompanionEntity owner;
-    private final Set<UUID> pending = new HashSet<>();
-    private final Set<UUID> unreachable = new HashSet<>();
+    final CompanionEntity owner;
+    final Set<UUID> pending = new HashSet<>();
+    final Set<UUID> unreachable = new HashSet<>();
     private final Map<UUID, Long> born = new HashMap<>();
     private ItemEntity target;
+    private final Map<UUID, Integer> stairLanding = new HashMap<>();
     private Path path;
     private Vec3 pickupPoint;
     private long lastProgress;
@@ -102,10 +100,10 @@ final class CompanionLoot {
         for (ItemEntity item : items) {
             item.getPersistentData().putUUID(HARVESTER, owner.getUUID());
             item.getPersistentData().remove(CompanionPickUp.LEFT); // an order for it ends «leave it lying»
-            item.getPersistentData().remove(GIVEN_UP);
+            item.getPersistentData().remove(GIVEN_UP); item.getPersistentData().remove(CompanionLootRubble.LEFT_UNTIL);
             patience.restart(); patience.forget(item.getUUID());
             pending.add(item.getUUID()); born.put(item.getUUID(), level.getGameTime());
-            leftToFoes.remove(item.getUUID()); // asked for: let lie no longer
+            leftToFoes.remove(item.getUUID()); if (shunned.remove(item.getUUID()) != null) retry(item.getUUID()); // asked for: let lie no longer
             sites.addLast(new Site(item.blockPosition(), List.of(item.getItem().copy()), level.getGameTime() + 20 * 300));
         }
         while (sites.size() > 256) sites.removeFirst();
@@ -145,7 +143,6 @@ final class CompanionLoot {
     }
     /** Not his harvest any more, which an order leaves lying: a plain thing, taken at a touch. */
     void disclaim(ItemEntity item) { releaseSampleDrop(item.getUUID()); item.getPersistentData().remove(HARVESTER); }
-
     void tickNearby() {
         if (!(owner.level() instanceof ServerLevel level) || !owner.canCollectItems()) return;
         while (!sites.isEmpty() && sites.peekFirst().expires < level.getGameTime()) sites.removeFirst();
@@ -188,9 +185,12 @@ final class CompanionLoot {
         }
         if (owner.work.sample == null) collectLoose(level);
         if (owner.tickCount % 20 == 0) giveUpIfBarren(level);
+        // The stair stays while a drop is still wanted: a fight or a trip to the foe pauses the chase, not the need for the drop;
+        // a drop with no room or given up is no longer wanted, and a lifted one gets its bounded wait to land (the reviews, 411).
+        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering() && !stairWanted(level))
+            owner.temporaryDescent.requestCleanup();
         owner.syncWorkState();
     }
-
     /**
      * Each drop has its own tries, and they start over after a few blocks' walk or a rescue: with a pile of them out of reach the work
      * stood behind the pickup for minutes or for ever. So the wait as a whole is bounded. A way being made does not count against it
@@ -201,7 +201,7 @@ final class CompanionLoot {
         boolean canChase = canChase();
         if (pending.isEmpty()) { patience.clear(); return; }
         // Kept while nothing is waited for: a drop given up from here and tried again four blocks on does not start the count over.
-        if (!canChase) return;
+        if (!canChase || owner.temporaryDescent.isActive() || owner.temporaryDescent.isRecovering()) return;
         double near = Double.MAX_VALUE;
         for (UUID id : pending) if (level.getEntity(id) instanceof ItemEntity item && waits(level, List.of(id))) near = Math.min(near, owner.distanceTo(item));
         if (!patience.runsOut(near)) return;
@@ -225,7 +225,6 @@ final class CompanionLoot {
     }
     /** A cell broken on a way (a self-rescue, a tunnel of the walk, a leaf). */
     void broke(BlockPos cell) { if (!pending.isEmpty()) patience.broke(cell); }
-
     /**
      * Anything lying within reach goes into the bag as he passes, like a player's pickup: loot of a kill, what a creeper
      * blew out of the ground, crops washed away, a stack the player threw to him. Three things stay where they are: an
@@ -307,7 +306,43 @@ final class CompanionLoot {
     private boolean waits(ServerLevel level, java.util.Collection<UUID> ids) {
         return ids.stream().anyMatch(id -> !(level.getEntity(id) instanceof ItemEntity item)
                 || hasRoomFor(item)
-                && (chaseable(level, id) || !unreachable.contains(id) && !letLie(level, id) && settling(level, id, item)));
+                && (chaseable(level, id) || !unreachable.contains(id) && !CompanionLootWatches.letLie(this, level, id) && settling(level, id, item)));
+    }
+    /**
+     * Whether the stair still has a drop worth waiting for, regardless of whether the chase can go for it this tick: a foe
+     * pausing the chase or a drop left to the foe keeps it wanted; a drop with no room or given up does not. A living drop
+     * lifted off the ground gets its bounded wait to land.
+     */
+    private boolean stairWanted(ServerLevel level) {
+        Set<UUID> waiting = new HashSet<>();
+        for (UUID id : pending) {
+            if (unreachable.contains(id)) continue;
+            if (!(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive() || item.getItem().isEmpty()) continue;
+            if (!hasRoomFor(item)) continue;
+            if (CompanionLootWatches.letLie(this, level, id) || chaseable(level, id) || settling(level, id, item)) return true;
+            // What he will not walk to (far rubble, behind the plug, or a give's reach) is no reason to hold the stair.
+            if (rubbleFarBelow(item) || behindThePlug(item)
+                    || owner.work.job == CompanionWork.Job.GIVE && owner.distanceToSqr(item) >= GIVE_REACH * GIVE_REACH) continue;
+            waiting.add(id);
+        }
+        stairLanding.keySet().retainAll(waiting);
+        boolean held = false;
+        for (UUID id : waiting) if (stairLanding.merge(id, 1, Integer::sum) <= LANDING_WAIT) held = true;
+        return held;
+    }
+
+    /**
+     * Whether a drop he is owed still lies in or beside this cell: the pickup has not taken it yet. A drop the pickup has given
+     * up is no wait — it is not coming.
+     */
+    boolean pendingNear(BlockPos cell, int reach) {
+        if (!(owner.level() instanceof ServerLevel level)) return false;
+        for (UUID id : pending) {
+            if (unreachable.contains(id)) continue;
+            if (level.getEntity(id) instanceof ItemEntity item && item.isAlive() && !item.getItem().isEmpty()
+                    && item.blockPosition().distSqr(cell) <= reach * reach) return true;
+        }
+        return false;
     }
     private boolean settling(ServerLevel level, UUID id, ItemEntity item) {
         long age = level.getGameTime() - born.getOrDefault(id, 0L);
@@ -315,6 +350,8 @@ final class CompanionLoot {
     }
     /** A drop has this long to come to rest before «no way to it» is believed. */
     private static final int SETTLE = 40;
+    /** How long a living current drop lifted off the ground may take to land before the stair is no longer held for it. */
+    private static final int LANDING_WAIT = 40;
     /**
      * The longest wait for a pickup delay to run out (it is ten ticks for a harvest drop, forty for a thrown one). A drop flushed into a
      * chunk nobody ticks hangs with its delay for ever (run m4b/lava: the work and the goal stood behind it for good); a drop let go here
@@ -357,7 +394,7 @@ final class CompanionLoot {
         }
     }
     /** The drops he had to back off from (CompanionDanger), let lie until this game time or until those foes are no match for him. */
-    private final Map<UUID, Long> leftToFoes = new HashMap<>();
+    final Map<UUID, Long> leftToFoes = new HashMap<>();
     private static final int LEFT_TICKS = 20 * 30;
     private int lookedForBackOff, brokenOffAt;
     /** The drop he was after when the chase last broke off, and his tick count then. */
@@ -378,9 +415,9 @@ final class CompanionLoot {
     }
     boolean canChase() {
         if (owner.level() instanceof ServerLevel level) leaveToFoes(level);
-        // A cave guide stays on the way he is showing. Nearby drops still go into the bag on contact.
-        if (owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null) return false;
-        if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding()
+        // A cave guide stays on the way he is showing, and so does he on the climb to a portal. Nearby drops still go into the bag on contact.
+        if (owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null || owner.work.course.sites.climb.on()) return false;
+        if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding() && !owner.temporaryPillar.onTop()
                 || owner.isSwingingAtBlock() || foeOnHim() || owner.combat.waitsForDrops() || owner.creeperGuard.nearby(CREEPER_NEAR)
                 // The back-off has the pickup's priority and cannot take his legs from it: he walked on to a drop at the feet of the crowd.
                 || !owner.combat.unarmedOnTask() && owner.combat.danger.retreats(false)) return false;
@@ -419,7 +456,25 @@ final class CompanionLoot {
             path = null; pickupPoint = null; nextRoute = 0; routedItem = null; farRoute = false; farUntil = 0; farMoved = null; lastProgress = level.getGameTime(); bestDistance = Double.MAX_VALUE;
             dropLeaf();
         }
-        if (target == null) return;
+        if (target == null) {
+            // The drop the stair was built for is gone (picked, cancelled, or no longer wanted): the stair comes back; a drop
+            // only paused by a foe or lifted off the ground keeps it wanted (the review, 411).
+            if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering() && !stairWanted(level))
+                owner.temporaryDescent.requestCleanup();
+            return;
+        }
+        // A stair down is his way to this drop: while it stands and is not recovering, its own steps carry him down. The
+        // chase's ordinary route would otherwise walk off the half-built stair onto a floor cell and skip the steps below
+        // (the review, 411).
+        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering()
+                && owner.temporaryDescent.isFor(target.blockPosition())) {
+            owner.workStatus("Спускаюсь к выпавшему.");
+            owner.getLookControl().setLookAt(target.getX(), target.getY(), target.getZ());
+            if (touches(owner.position(), target)) { owner.work.route.stop(); return; }
+            CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(target);
+            if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; return; }
+            if (down == CompanionDescent.Outcome.READY) { path = null; owner.work.route.stop(); return; } if (down == CompanionDescent.Outcome.FAILED) { giveUpFromHere(level, target.getUUID()); target = null; path = null; owner.work.route.stop(); return; }
+        }
         // The column of loose blocks above a dug cell is still coming down: whoever walks in for the drop is buried in it,
         // and so is whoever cuts across that cell on his way to a drop pushed out beside it. He waits where he stands.
         if (holdForFall(level)) { owner.work.route.stop(); lastProgress = level.getGameTime(); return; }
@@ -428,7 +483,6 @@ final class CompanionLoot {
         boolean once = target.isInWater() && !CompanionLootRubble.ofDeath(target) && owner.work.job != CompanionWork.Job.PICK_UP;
         owner.movementIntent(once && (path == null || !path.canReach()) ? null : target.blockPosition());
         if (leaf != null) { clearLeaf(level); return; }
-        owner.workStatus("Подбираю добытые вещи.");
         owner.getLookControl().setLookAt(target.getX(), target.getY(), target.getZ());
         double distance = owner.distanceToSqr(target);
         if (distance + .05 < bestDistance || CompanionLootPatience.underway(target)) { bestDistance = Math.min(bestDistance, distance); lastProgress = level.getGameTime(); }
@@ -444,9 +498,11 @@ final class CompanionLoot {
             retryAt.put(id, level.getGameTime() + 20);
             target = null; owner.work.route.stop(); return;
         }
-        if (touches(owner.position(), target)) { owner.work.route.stop(); return; }
-        // A drop in a hole on the bed: the float holds him over it, he dives (CompanionDiveDig).
-        if (owner.work.dive.fetch(target)) { lastProgress = level.getGameTime(); path = null; return; }
+        boolean touching = touches(owner.position(), target);
+        // A drop in a hole on the bed: the float holds him over it, he dives and says so himself (CompanionDiveDig).
+        if (!touching && owner.work.dive.fetch(target)) { lastProgress = level.getGameTime(); path = null; return; }
+        owner.workStatus("Подбираю добытые вещи.");
+        if (touching) { owner.work.route.stop(); return; }
         // Swimming after a drop in the water is walking too; only in the air no route is made.
         if (!owner.onGround() && !owner.isInWater()) return;
         // A drop floating on the water drifts with the current (and one under it rises to the surface): the chase follows
@@ -508,6 +564,16 @@ final class CompanionLoot {
                 if (blocking != null) {
                     leaf = blocking; leavesCleared.merge(target.getUUID(), 1, Integer::sum);
                     leafBest = owner.distanceToSqr(leaf.getCenter()); leafProgress = level.getGameTime();
+                    path = null; owner.work.route.stop(); return;
+                }
+                // A drop below him that no walk reaches is his own stair down to it (PATH7, #105): cells of his soil laid one
+                // below and one aside, he steps down to the drop, and the way back takes every cell up again. Only when no stair
+                // can be laid is the drop given up (the owner, 12.12: a leaf thirty below the platform was «no way to it»).
+                CompanionDescent.Outcome down = CompanionLootRubble.leftWhileLeading(owner, target, born.getOrDefault(target.getUUID(), 0L)) ? CompanionDescent.Outcome.FAILED : owner.temporaryDescent.tickTowardCell(target);
+                if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; return; }
+                if (down == CompanionDescent.Outcome.READY) {
+                    // His body touches the drop: stay on the stair while the pickup takes it (the item has a pickup delay
+                    // when it lands); once it is gone, the next tick's no-target branch brings the stair back.
                     path = null; owner.work.route.stop(); return;
                 }
                 giveUpFromHere(level, target.getUUID());
@@ -636,6 +702,7 @@ final class CompanionLoot {
         leafBreaking.reset(); leaf = null; path = null; nextRoute = 0;
     }
     private boolean gone(ServerLevel level, UUID id) {
+        if (CompanionLootWatches.took(id)) return true;
         var item = level.getEntity(id);
         return item == null ? level.getGameTime() - born.getOrDefault(id, 0L) > 5 : !item.isAlive() || item.getPersistentData().getBoolean(CompanionPickUp.LEFT);
     }
@@ -661,7 +728,6 @@ final class CompanionLoot {
     int collectedStone() { return collectedStone; }
     int collectedSoil() { return collectedSoil; }
     int incomingLogs() { return incoming(stack -> stack.is(ItemTags.LOGS)); }
-    int incomingSoil() { return incoming(CompanionTools::soilItem); }
     /** Picked up of one ground, loose or soil. */
     int collected(CompanionGround ground) { return ground == CompanionGround.SOIL ? collectedSoil : collectedLoose[ground.ordinal()]; }
     int collectedLoose() { int total = 0; for (CompanionGround ground : CompanionGround.values()) if (ground.isLoose()) total += collectedLoose[ground.ordinal()]; return total; }
@@ -716,19 +782,19 @@ final class CompanionLoot {
     }
 
     private boolean chaseable(ServerLevel level, UUID id) {
-        if (letLie(level, id)) return false;
+        if (CompanionLootWatches.letLie(this, level, id)) return false;
         if (unreachable.contains(id)) {
             // Given up from one spot only: four blocks away the drop is tried again.
             BlockPos from = unreachableFrom.get(id);
             if (from == null || owner.blockPosition().distSqr(from) < 4 * 4) return false;
-            unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id);
+            retry(id);
         }
         if (retryAt.getOrDefault(id, 0L) > level.getGameTime()) return false;
         // Floating in the water is taken like one on the ground: he swims to it, as a player does.
         return level.getEntity(id) instanceof ItemEntity item && item.isAlive() && !item.hasPickUpDelay()
                 && (item.onGround() || item.isInWater() || Math.abs(item.getY() - owner.getY()) < 2.3)
                 && (owner.work.job != CompanionWork.Job.GIVE || owner.distanceToSqr(item) < GIVE_REACH * GIVE_REACH)
-                && !rubbleFarBelow(item) && !behindThePlug(item) && hasRoomFor(item);
+                && !rubbleFarBelow(item) && !behindThePlug(item) && !CompanionLootRubble.leftBehind(owner, item) && hasRoomFor(item);
     }
     /** What fell out of the dead player is kept apart from the bag, a full one too. */
     boolean hasRoomFor(ItemEntity item) { return item.getPersistentData().getBoolean(CompanionPlayersThings.MARK) || owner.canStoreDrops(List.of(item.getItem().copyWithCount(1))); }
@@ -789,12 +855,12 @@ final class CompanionLoot {
         return !item.getPersistentData().getBoolean(CompanionPickUp.LEFT) && !unreachable.contains(item.getUUID()) && !underPlug(item);
     }
     /** Drops left lying until the given game time (a creeper that will not leave them): not chased, and the work does not wait for them. */
-    private final Map<UUID, Long> shunned = new HashMap<>();
-    private boolean letLie(ServerLevel level, UUID id) { return Math.max(shunned.getOrDefault(id, 0L), leftToFoes.getOrDefault(id, 0L)) > level.getGameTime(); }
+    final Map<UUID, Long> shunned = new HashMap<>();
     void shun(long until) { for (UUID id : pending) shunned.put(id, until); pause(); }
     /** One drop of his left lying until the given game time; the others are his pickup as before. */
     void shun(UUID id, long until) { shunned.put(id, until); }
+    private void retry(UUID id) { unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); }
     void beginCollection() { collecting = true; shunned.clear(); leavesCleared.clear(); unreachable.clear(); unreachableFrom.clear(); attempts.clear(); retryAt.clear(); }
-    void resumeCollection() { collecting = true; }
+    void reconsider() { if (collecting) beginCollection(); } void resumeCollection() { collecting = true; } // tried anew, but «стой» stays «стой»
     void cancel() { collecting = false; shunned.clear(); leftToFoes.clear(); leavesCleared.clear(); pending.clear(); unreachable.clear(); unreachableFrom.clear(); born.clear(); attempts.clear(); retryAt.clear(); sites.clear(); rescanUntil = 0; pause(); }
 }

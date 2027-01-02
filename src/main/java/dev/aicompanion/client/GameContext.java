@@ -28,10 +28,11 @@ public final class GameContext {
         if (client.level == null || client.player == null) return "";
         String activity = speaker.getActivityForAi().split(";", 2)[0];
         String remembered = PromptMemory.ambient(CompanionMemoryView.current());
-        return "Время=" + timeOfDay(client.level.getDayTime()) + "; дождь=" + client.level.isRaining()
+        return SnapshotLines.sky(client.level, net.minecraft.core.BlockPos.containing(speaker.getEyePosition()))
                 + "; здоровье игрока=" + Math.round(client.player.getHealth()) + "/" + Math.round(client.player.getMaxHealth())
-                + "; в его руке=" + client.player.getMainHandItem().getHoverName().getString()
+                + "; в руке у товарища=" + client.player.getMainHandItem().getHoverName().getString()
                 + "; я=" + activity + "; здоровье=" + Math.round(speaker.getHealth()) + "/" + Math.round(speaker.getMaxHealth())
+                + SnapshotLines.alreadyMined(speaker.getStoredItemsForAi() + ", " + speaker.getEquipmentForAi())
                 + (remembered.isEmpty() ? "" : "; " + remembered);
     }
 
@@ -67,7 +68,7 @@ public final class GameContext {
                 + ", " + SnapshotLines.playerItems(player)
                 + ", время мира=" + Math.floorMod(minecraft.level.getDayTime(), 24000L)
                 + ", время суток=" + (minecraft.level.dimensionType().hasSkyLight() ? timeOfDay(minecraft.level.getDayTime()) : "обычного цикла дня и ночи нет")
-                + ", дождь=" + minecraft.level.isRaining()
+                + ", дождь=" + (minecraft.level.isRaining() && minecraft.level.dimensionType().hasSkyLight())
                 + ", ближайшие монстры=" + (threats.isEmpty() ? "не замечены" : String.join(", ", threats))
                 + boatsPart(message, player, companions.isEmpty() ? player : companions.getFirst())
                 + drops

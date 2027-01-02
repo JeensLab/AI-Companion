@@ -31,6 +31,11 @@ public final class CompanionGearMineTests {
     @AfterBatch(batch = "gear_mine") public static void afterMine(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_shut") public static void afterShut(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_death") public static void afterDeath(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_firstkit") public static void afterFirstKit(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_ownsteps") public static void afterOwnSteps(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_treeless") public static void afterTreeless(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_kitless") public static void afterKitless(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_findiron") public static void afterFindIron(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_hint") public static void afterHint(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_hungry") public static void afterHungry(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_hungry_diamond") public static void afterHungryDiamond(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -203,6 +208,107 @@ public final class CompanionGearMineTests {
         });
     }
 
+    /** The first way down for iron, from a bag with none of the kit: it is made up before the first cell is opened. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_firstkit", timeoutTicks = TIMEOUT)
+    public static void theFirstTripForIronHasItsKit(GameTestHelper h) {
+        mountain(h, false);
+        for (int x = 1; x < SIZE - 1; x++) for (int z = 1; z < SIZE - 1; z++) h.setBlock(new BlockPos(x, ROCK_DEPTH, z), Blocks.IRON_ORE);
+        h.setDayTime(1000);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), CENTER, GROUND + 1, CENTER);
+        ItemStack[] bag = {new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.BREAD, 16), new ItemStack(Items.OAK_LOG, 16), new ItemStack(Items.COAL, 16),
+                new ItemStack(Items.COBBLESTONE, 40), new ItemStack(Items.CRAFTING_TABLE), new ItemStack(Items.FURNACE)};
+        for (int i = 0; i < bag.length; i++) c.setItem(i, bag[i]);
+        Rig r = bind(h, c, 3);
+        gear(h, r);
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Never went down | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+            if (c.mineSite().opened() == 0) return;
+            h.assertTrue(count(c, Items.STONE_SWORD) > 0 && count(c, Items.STONE_PICKAXE) >= 2 && count(c, Items.TORCH) > 0, "Went down without the kit | " + report(h, r));
+            h.succeed();
+        });
+    }
+
+    /** «Добудь алмазы» with no iron pickaxe and no iron in sight: down for iron first, not to the diamonds past it. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_findiron", timeoutTicks = TIMEOUT)
+    public static void diamondsWaitForTheirPickaxesIron(GameTestHelper h) {
+        mountain(h, false);
+        ironBesideTheStairs(h);
+        CompanionEntity c = miner(h, new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.COAL, 16));
+        Rig r = bind(h, c, 3);
+        var result = CompanionEvents.executeAction(r.p(), "pursue_goal", "find_diamonds", 3);
+        h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("No iron pickaxe | " + mine(h, c) + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive(), "Died | " + report(h, r));
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+            if (count(c, Items.IRON_PICKAXE) == 1) { h.succeed(); return; }
+            // The ore beside the stairs ends well above this height; far below it he is after the diamonds.
+            h.assertTrue(rel(h, c.blockPosition()).getY() > 7 || count(c, Items.RAW_IRON) + count(c, Items.IRON_INGOT) >= 3,
+                    "Gone past the iron | " + mine(h, c) + " | " + report(h, r));
+        });
+    }
+
+    /** Diamond trips already made are not counted against the trips for iron: an empty first one stops nothing. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_ownsteps", timeoutTicks = TIMEOUT)
+    public static void diamondTripsAreNotCountedAgainstTheIron(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = miner(h, new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.COAL, 16));
+        Rig r = bind(h, c, 3);
+        var result = CompanionEvents.executeAction(r.p(), "pursue_goal", "find_diamonds", 3);
+        h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
+        goal(h, r).counter(CompanionAgenda.MINE_STEPS)[0] = 4;
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("No trip for iron ended | " + mine(h, c) + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+            if (goal(h, r).counter(CompanionAgenda.MINE_IRON)[0] == 0) return;
+            var registries = h.getLevel().registryAccess();
+            var saved = CompanionAgendaData.load(CompanionAgendaData.get(h.getLevel().getServer()).save(new net.minecraft.nbt.CompoundTag(), registries), registries);
+            h.assertTrue(saved.active(r.p().getUUID()).counter(CompanionAgenda.MINE_IRON)[0] > 0, "The count of iron trips is not saved");
+            h.succeed();
+        });
+    }
+
+    /** Fed, with no tree and two made pickaxes, the least of the kit: he goes down for the iron with what he has. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_treeless", timeoutTicks = TIMEOUT)
+    public static void aFedManWithNoTreeStillGoesDownForIron(GameTestHelper h) {
+        Rig r = noTree(h, new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.STONE_PICKAXE));
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Never went down | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+            if (r.c().mineSite().opened() > 0) h.succeed();
+        });
+    }
+
+    /** Short of the least of the kit he does not: he stops at the top, says that it is the tree, and counts no empty trip. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_kitless", timeoutTicks = TIMEOUT)
+    public static void withNoTreeAndOnePickaxeHeStaysUpAndNamesTheTree(GameTestHelper h) {
+        Rig r = noTree(h, new ItemStack(Items.STONE_PICKAXE));
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Neither down nor stopped | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(r.c().mineSite().opened() == 0, "Down without the kit | " + mine(h, r.c()) + " | " + report(h, r));
+            if (state(h, r) != CompanionAgenda.State.BLOCKED) return;
+            h.assertTrue(report(h, r).contains("дерева"), "The tree is not named: " + report(h, r));
+            h.assertTrue(goal(h, r).counter(CompanionAgenda.MINE_IRON)[0] == 0, "A trip never made is counted");
+            h.succeed();
+        });
+    }
+
+    /** Fed, by day, iron beside the stairs to come, no tree and no sticks in the bag. */
+    private static Rig noTree(GameTestHelper h, ItemStack... pickaxes) {
+        mountain(h, false);
+        ironBesideTheStairs(h);
+        h.setDayTime(1000);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), CENTER, GROUND + 1, CENTER);
+        ItemStack[] bag = {new ItemStack(Items.BREAD, 16), new ItemStack(Items.COAL, 16), new ItemStack(Items.COBBLESTONE, 40), new ItemStack(Items.CRAFTING_TABLE)};
+        for (int i = 0; i < bag.length; i++) c.setItem(i, bag[i]);
+        for (int i = 0; i < pickaxes.length; i++) c.setItem(bag.length + i, pickaxes[i]);
+        Rig r = bind(h, c, 3);
+        var result = CompanionEvents.executeAction(r.p(), "pursue_goal", "find_diamonds", 3);
+        h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
+        return r;
+    }
+
     /** An ordinary order for diamonds with none in sight names the words that send him down for them, and not with the mine off. */
     @GameTest(template = "marathon_cave", batch = "gear_mine_hint", timeoutTicks = 2400)
     public static void noDiamondInSightNamesTheWayToTheMine(GameTestHelper h) {
@@ -314,11 +420,11 @@ public final class CompanionGearMineTests {
         mountain(h, false);
         CompanionEntity c = beforeTheBucket(h);
         // The bow is made already: nothing is left that does not wait for the iron (#274: else the goal goes round to it).
-        c.setItem(25, new ItemStack(Items.BOW)); c.setItem(26, new ItemStack(Items.ARROW, 64));
+        c.setItem(25, new ItemStack(Items.BOW)); c.setItem(26, new ItemStack(Items.ARROW, 64)); c.setItem(24, new ItemStack(Items.ARROW, 32));
         Rig r = bind(h, c, 3);
         dragon(h, r);
         // Some of the empty trips are spent already: a whole set of them is longer than a test may run.
-        goal(h, r).counter(CompanionAgenda.MINE_STEPS)[0] = 3;
+        goal(h, r).counter(CompanionAgenda.MINE_IRON)[0] = 3;
         h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Still going round | " + mine(h, c) + " | " + report(h, r)));
         h.onEachTick(() -> {
             if (state(h, r) != CompanionAgenda.State.BLOCKED) return;

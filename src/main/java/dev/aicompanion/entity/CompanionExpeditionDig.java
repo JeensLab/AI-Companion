@@ -6,13 +6,18 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.Tags;
 
@@ -68,6 +73,8 @@ final class CompanionExpeditionDig {
     final Set<BlockPos> minedOre = new HashSet<>();
     /** The niches he cut for stone this step ({@link CompanionExpeditionStock}, which also clears them): his own air as well. */
     final Set<BlockPos> ownAir = new HashSet<>();
+    /** The way up is shut by ore alone: with no cell for one it is cut all the same, and what it drops stays lying ({@link CompanionExpeditionStairsUp}). */
+    boolean leavesOre;
     /** Cells walked into so far: the same for walking. */
     int walked;
     /** The last NO_TOOL was for an ore (it needs a better pickaxe), not for rock (it needs a stone pickaxe). */
@@ -83,7 +90,14 @@ final class CompanionExpeditionDig {
         this.owner = w.owner;
     }
 
+    static final String SILK_ONLY = "На моей кирке «Шёлковое касание»: она даст руду, а не алмазы. Дай обычную железную кирку.";
+
     boolean hasTool(BlockState state) { return toolFor(state) != null; }
+
+    /** Ore he goes for: on a trip after diamonds a diamond ore needs a plain pickaxe. One in the way of his digging goes with any ({@link #hasTool}). */
+    boolean takes(BlockState state) {
+        return hasTool(state) && (!state.is(BlockTags.DIAMOND_ORES) || !diamondTrip() || cheapest(state, true) != null);
+    }
 
     /** The air that is his and no cave: the mine of the record, the cells of the advance under way, the holes of the ores and the niches. */
     Set<BlockPos> mineAir(List<BlockPos> advance) {
@@ -137,14 +151,25 @@ final class CompanionExpeditionDig {
             reserved = true;
             return Status.NO_TOOL;
         }
-        if (!holdTool(tool)) return Status.NO_HAND;
+        if (!(state.is(BlockTags.DIAMOND_ORES) && cheapest(state, true) != null ? holdPlain(tool) : holdTool(tool))) return Status.NO_HAND;
         Vec3 eye = owner.getEyePosition();
         owner.getLookControl().setLookAt(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
-        if (eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH || !CompanionMiningNavigation.visible(owner, eye, pos)) {
+        if (eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH || !sees(eye, pos)) {
             w.breaking.reset();
             return ++unseen > UNSEEN_PATIENCE ? stuck(eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH ? "reach" : "unseen") : Status.WORKING;
         }
         return w.breaking.tick(level, pos) ? harvest(level, pos, state) : Status.WORKING;
+    }
+
+    /**
+     * The cell is in his sight, a cell over his eyes by the middle of its lower face too: from a tunnel two high the third cell of a landing shows
+     * nothing else, and the ray to its middle or its near edge ends in the ceiling over his head.
+     */
+    private boolean sees(Vec3 eye, BlockPos pos) {
+        if (CompanionMiningNavigation.visible(owner, eye, pos)) return true;
+        if (eye.y >= pos.getY()) return false;
+        var hit = owner.level().clip(new ClipContext(eye, Vec3.atBottomCenterOf(pos).add(0, .01, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+        return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(pos);
     }
 
     private Status stuck(String why) {
@@ -157,12 +182,21 @@ final class CompanionExpeditionDig {
         boolean ore = state.is(Tags.Blocks.ORES);
         List<ItemStack> drops = Block.getDrops(state, level, pos, level.getBlockEntity(pos), owner, tool);
         // Rubble goes out for ore, as a player would throw it (ticket 124: a bag of dirt ended every trip at the first coal on the stairs).
-        while (ore && !w.items.canStore(drops)) if (!tossSpare(owner, level)) return Status.FULL;
+        while (ore && !w.items.canStore(drops)) if (!tossSpare(owner, level)) {
+            if (!leavesOre) return Status.FULL;
+            if (!makeRoom(level)) break;
+        }
+        boolean left = ore && !w.items.canStore(drops);
         if (!level.destroyBlock(pos, false, owner, 512)) return stuck("destroy_refused");
         tool.getItem().mineBlock(tool, level, state, pos, owner);
         broken++;
         lastBroken = pos.immutable();
         if (ore) minedOre.add(lastBroken);
+        if (left) {
+            dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "ore_left_lying", "entity", owner.getUUID(), "pos", lastBroken, "drops", drops);
+            toss(owner, level, pos, drops);
+            return done();
+        }
         // Ore falls at once: a save or quit mid-column must not lose a diamond. Only sealing blocks wait, for the pickup reason above.
         if (ore) {
             owner.dropHarvest(lastBroken, drops);
@@ -192,10 +226,12 @@ final class CompanionExpeditionDig {
     /** In the order of {@link CompanionSeal}'s preference, the best first. */
     static final List<Item> SEALING_ROCK = List.of(Items.TUFF, Items.ANDESITE, Items.DIORITE, Items.GRANITE);
 
-    /** What he can do without when the bag is full, the most useless first: rubble, what mobs leave, raw copper, wooden tools worn out by the stone ones. */
+    /** What he can do without when the bag is full, the most useless first: rubble, what mobs leave, raw copper, wooden tools worn out by the stone ones, gunpowder and what grass and caves leave. */
     static final List<Set<Item>> SPARE = List.of(
             Set.of(Items.DIRT, Items.COARSE_DIRT, Items.ROOTED_DIRT, Items.GRAVEL, Items.SAND, Items.NETHERRACK),
-            Set.of(Items.ROTTEN_FLESH, Items.BONE, Items.SPIDER_EYE), Set.of(Items.RAW_COPPER), Set.of(Items.WOODEN_PICKAXE, Items.WOODEN_SHOVEL));
+            Set.of(Items.ROTTEN_FLESH, Items.BONE, Items.SPIDER_EYE), Set.of(Items.RAW_COPPER), Set.of(Items.WOODEN_PICKAXE, Items.WOODEN_SHOVEL),
+            Set.of(Items.GUNPOWDER, Items.WHEAT_SEEDS, Items.BEETROOT_SEEDS, Items.POISONOUS_POTATO, Items.BIG_DRIPLEAF, Items.SMALL_DRIPLEAF,
+                    Items.HANGING_ROOTS, Items.MOSS_CARPET, Items.CLAY_BALL));
 
     static boolean spare(ItemStack stack) { return SPARE.stream().anyMatch(items -> items.contains(stack.getItem())); }
 
@@ -275,7 +311,50 @@ final class CompanionExpeditionDig {
     /** {@code Items.AIR} is the bare hand: whatever he holds goes into the bag. */
     private boolean holdTool(Item tool) {
         if (tool == Items.AIR) return owner.unequipForSupport("mainhand").success();
-        return owner.getMainHandItem().is(tool) || owner.equipForWork(BuiltInRegistries.ITEM.getKey(tool).toString()).success();
+        return owner.getMainHandItem().is(tool) || owner.equipForWork(BuiltInRegistries.ITEM.getKey(tool).toString()).success() || fromLeftHand(tool, false);
+    }
+
+    /** {@link #tools} counts the left hand too, so what is chosen there can be taken from there: the hands change places, nothing is put away or lost. */
+    private boolean fromLeftHand(Item tool, boolean plain) {
+        ItemStack left = owner.getOffhandItem(), right = owner.getMainHandItem();
+        if (!left.is(tool) || plain && silk(left) || owner.carriedForPlayer(left) || w.handOver.reserved(left) >= left.getCount()) return false;
+        owner.setItemSlot(EquipmentSlot.MAINHAND, left);
+        owner.setItemSlot(EquipmentSlot.OFFHAND, right);
+        return true;
+    }
+
+    /** As {@link #holdTool}, but never the Silk Touch one of two pickaxes of a kind: the pick by id would take the better enchanted one. */
+    private boolean holdPlain(Item tool) {
+        ItemStack hand = owner.getMainHandItem();
+        if (hand.is(tool) && !silk(hand)) return true;
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) {
+            ItemStack stack = owner.getItem(slot);
+            if (!stack.is(tool) || silk(stack) || owner.carriedForPlayer(stack) || w.handOver.reserved(stack) > 0) continue;
+            owner.setItemSlot(EquipmentSlot.MAINHAND, stack);
+            owner.setItem(slot, hand);
+            return true;
+        }
+        return fromLeftHand(tool, true);
+    }
+
+    private boolean silk(ItemStack stack) {
+        return !stack.isEmpty() && EnchantmentHelper.getItemEnchantmentLevel(owner.level().registryAccess().holderOrThrow(Enchantments.SILK_TOUCH), stack) > 0;
+    }
+
+    /** A Silk Touch pickaxe that could take diamond ore is in the bag. */
+    boolean silkCarried() {
+        return tools().stream().anyMatch(stack -> silk(stack) && stack.isCorrectToolForDrops(Blocks.DIAMOND_ORE.defaultBlockState()));
+    }
+
+    /** A trip after diamonds. Elsewhere (iron, lava, the way up, the stairs to a stronghold) no ore is worth a refusal. */
+    private boolean diamondTrip() {
+        return w.job == CompanionWork.Job.EXPEDITION && !CompanionExpedition.SURFACE.equals(w.requestedItem)
+                && !w.requestedItem.startsWith(CompanionExpeditionOre.IRON_ONLY) && !CompanionLavaTrip.trip(w);
+    }
+
+    /** A trip for diamonds with no pickaxe for them but a Silk Touch one: it would bring ore blocks, which count as no diamond. */
+    boolean silkOnly() {
+        return silkCarried() && !takes(Blocks.DIAMOND_ORE.defaultBlockState());
     }
 
     /** What he may dig with: all he carries but what he is handing over to the player (a pickaxe asked for is not worn down on the way). */
@@ -283,13 +362,19 @@ final class CompanionExpeditionDig {
 
     private int count(Item item) { return tools().stream().filter(stack -> stack.is(item)).mapToInt(stack -> stack.getCount() - w.handOver.reserved(stack)).sum(); }
 
-    /** Rock and soil with {@link #rockTool}; ore with the cheapest pickaxe that gets its drop. */
+    /** Rock and soil with {@link #rockTool}; ore with the cheapest pickaxe that gets its drop, diamond ore with a plain one if he has it. */
     private Item toolFor(BlockState state) {
         if (!state.is(Tags.Blocks.ORES)) return rockTool();
+        Item plain = state.is(BlockTags.DIAMOND_ORES) ? cheapest(state, true) : null;
+        return plain != null ? plain : cheapest(state, false);
+    }
+
+    private Item cheapest(BlockState state, boolean plain) {
         Item best = null;
         int least = Integer.MAX_VALUE;
         for (ItemStack stack : tools()) {
             if (!stack.is(ItemTags.PICKAXES) || !stack.isCorrectToolForDrops(state) || stack.getMaxDamage() >= least) continue;
+            if (plain && silk(stack)) continue;
             best = stack.getItem();
             least = stack.getMaxDamage();
         }

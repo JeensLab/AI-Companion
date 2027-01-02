@@ -2,29 +2,22 @@ package dev.aicompanion.entity;
 
 import static dev.aicompanion.entity.CompanionPicking.*;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -48,11 +41,18 @@ final class CompanionPickingSearch {
 
     /** Whether one of these blocks stands within his search radius where he may take it. */
     static boolean near(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources) {
+        return near(c, level, sources, false);
+    }
+
+    static boolean near(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, boolean own) {
         return CompanionMiningNavigation.oneLook(c, () -> {
             List<CompanionPickable.Source> here = CompanionPicking.allowed(level, sources);
             if (here.isEmpty()) return false;
-            Predicate<BlockPos> site = kept(c, level);
+            Predicate<BlockPos> site = own ? keptUnlessOwn(c, level, here.getFirst().block().asItem()) : kept(c, level);
+            Predicate<BlockPos> timber = CompanionBuildings.timber(level, c);
             if (find(c, level, here, site, Set.of(), new HashSet<>(), false, false, false) != null) return true;
+            if (own && CompanionObsidian.nearest(c, level, depth(c), state -> gives(here, state) > 0,
+                    pos -> c.errand.within(pos) && takes(level, pos, site) && !timber.test(pos)) != null) return true;
             // A crown above every stand cell is still his when the soil for the column can be dug about him (the owner, 18.11).
             return find(c, level, here, site, Set.of(), new HashSet<>(), true, false, false) != null && soilAbout(c, level);
         });
@@ -97,6 +97,7 @@ final class CompanionPickingSearch {
     static CompanionWaySearch.Mine requested(CompanionEntity c, ServerLevel level, Item item, boolean takeOwn) {
         Predicate<BlockPos> own = kept(c, level);
         Predicate<BlockPos> keptRule = takeOwn ? keptUnlessOwn(c, level, item) : own;
+        Predicate<BlockPos> timber = CompanionBuildings.timber(level, c);
         return new CompanionWaySearch.Mine() {
             @Override public String why(BlockPos pos) {
                 if (lavaBeside(level, pos)) return LAVA;
@@ -104,6 +105,7 @@ final class CompanionPickingSearch {
                 return null;
             }
             @Override public boolean own(BlockPos pos) { return own.test(pos); }
+            @Override public boolean timber(BlockPos pos) { return timber.test(pos); }
         };
     }
 
@@ -251,8 +253,9 @@ final class CompanionPickingSearch {
     static BlockPos find(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, Predicate<BlockPos> site,
                                  Set<BlockPos> passed, Set<BlockPos> lava, boolean dugSoil, boolean naturalOnly, boolean standOnly) {
         int depth = c.buildWay() && !sources.stream().allMatch(source -> CompanionPickable.stone(source.block())) ? Math.max(DEPTH, c.temporaryPillar.waySpan()) : DEPTH;
+        Predicate<BlockPos> timber = CompanionBuildings.timber(level, c);
         return CompanionObsidian.nearest(c, level, depth, state -> gives(sources, state) > 0, pos -> {
-            if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !atHand(c, level, pos, dugSoil, standOnly)
+            if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || timber.test(pos) || !atHand(c, level, pos, dugSoil, standOnly)
                     || naturalOnly && setDown(level.getBlockState(pos)) || !grounded(c, level, pos)) return false;
             if (!lavaBeside(level, pos)) return true;
             lava.add(pos.immutable());

@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionMemoryFlow;
 import dev.aicompanion.client.CompanionPlanGenerations;
 import dev.aicompanion.client.CompanionReply;
@@ -192,6 +193,26 @@ public final class CompanionModelLinkTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void aCryForHelpNeedsMoreThanAPromiseOfCover(GameTestHelper h) {
+        String request = "Олег, помоги!";
+        for (String promise : List.of("Держись рядом, я прикрою.", "Сейчас защищу тебя.", "Спасу, держись!"))
+            h.assertTrue(OpenRouterClient.promiseWithoutPlan(request, false, new CompanionReply(promise, List.of()), "Олег"),
+                    "Empty combat promise: " + promise);
+        for (String answer : List.of("Я не прикрою, я далеко.", "Прикрою, когда спущусь.", "Прикрою?", "Прячься за стеной!"))
+            h.assertTrue(!OpenRouterClient.promiseWithoutPlan(request, false, new CompanionReply(answer, List.of()), "Олег"), answer);
+        var guard = new CompanionReply("Я прикрою.", List.of(new PlannedAction("protect", 0, 1)));
+        h.assertTrue(!OpenRouterClient.promiseWithoutPlan(request, false, guard, "Олег"), "Valid guard asked twice");
+        h.assertTrue(!OpenRouterClient.promiseWithoutPlan("Кто что делает в бою?", false,
+                new CompanionReply("Я прикрою.", List.of()), "Олег"), "A tactical answer became an order");
+        String accepted = CompanionDialogue.acknowledge(guard.actions());
+        h.assertTrue(accepted.contains("если") && accepted.contains("прикрою"), "Guaranteed cover before reaching the player: " + accepted);
+        for (String words : List.of("Обсудим тактику", "Не помогай мне", "Олег, не прикрывай", "Он сказал помоги"))
+            h.assertTrue(!OpenRouterClient.promiseWithoutPlan(words, false, new CompanionReply("Я прикрою.", List.of()), "Олег"),
+                    "Not a request for help: " + words);
+        h.succeed();
+    }
+
     /**
      * In game 30.11 and the paid run 01.12: «Забери своё железо» got «Щас схожу, заберу», «Отойди на пять блоков и жди» got «Отхожу, жду» —
      * words with no plan, so he stood still. A promise of a deed with no step asks the model once more with the plan required; talk,
@@ -201,7 +222,10 @@ public final class CompanionModelLinkTests {
     public static void aPromiseWithoutAPlanAsksTheModelAgain(GameTestHelper h) {
         String[][] promises = {{"Забери своё железо", "Щас схожу, заберу."}, {"Отойди на пять блоков и жди", "Отхожу, жду."},
                 {"мне палка нужна", "Сейчас сделаю."}, {"верстак нужен", "К верстаку иду!"}, {"отойди", "Отошёл."},
-                {"принеси угля", "Ща принесу, погоди."}, {"иди сюда", "Будет сделано."}};
+                {"принеси угля", "Ща принесу, погоди."}, {"иди сюда", "Будет сделано."},
+                {"Пошли в деревню", "Ладно, пойдём в деревню."}, {"Веди в деревню", "Сейчас поведу тебя в деревню."},
+                {"Проводи до деревни", "Проведу, не отставай."}, {"Заходим в портал", "Захожу за тобой, братан."},
+                {"Поешь, бро", "Ага, подкреплюсь, золотая морковь в сумке есть."}, {"Поешь", "Перекушу."}};
         for (String[] pair : promises)
             h.assertTrue(OpenRouterClient.promiseWithoutPlan(pair[0], false, new CompanionReply(pair[1], List.of()), "Олег"),
                     "A promise with no plan reached the player: " + pair[1]);
@@ -209,6 +233,9 @@ public final class CompanionModelLinkTests {
                 {"построй дом", "Сделаю, если дашь брёвен."}, {"что делаешь", "Рублю деревья, как ты просил."},
                 {"Пойдёшь в шахту?", "Пойду, если возьмём факелы."}, {"куда ты идёшь", "Иду к тебе."},
                 {"расскажи анекдот", "Крипер говорит: щас возьму и взорвусь."}, {"сделай что-нибудь", "Что сделать?"},
+                {"Пошли в деревню", "Не поведу, деревни рядом нет."}, {"Веди", "Пойдём, когда рассветёт."},
+                {"Поешь", "Перекушу позже."}, {"Заходим в портал", "Не зайду, тут нет портала."},
+                {"Веди", "Пойдём в деревню?"}, {"Как попасть в деревню?", "Я проведу тебя по дороге."},
                 {"скучно", "Хочешь, построю башню?"}, {"олег что делаешь", "Рублю дуб, потом принесу брёвна."},
                 {"ты что делаешь", "Скоро дострою."}, {"а куда идёшь", "Иду к тебе."}, {"принеси железо", "Не сейчас, потом схожу."},
                 {"принеси железо", "Как рассветёт — схожу."}, {"принеси железо", "Не\nпойду."}};
@@ -354,7 +381,7 @@ public final class CompanionModelLinkTests {
         h.succeed();
     }
 
-    /** Wafer and Relace drop the count of a step that names an item, and «скрафти 128 досок» was one plank: DeepSeek is not asked of them. */
+    /** Some vendors drop the count of a step that names an item, and «скрафти 128 досок» was one plank: DeepSeek is not asked of them. */
     @GameTest(template = "empty")
     public static void aDeepSeekPlanIsNotSentToTheProvidersThatDropItsCounts(GameTestHelper h) {
         JsonObject routing = null;
@@ -362,7 +389,7 @@ public final class CompanionModelLinkTests {
             JsonObject chat = OpenRouterClient.requestBody(model, new JsonArray(), 1024, false, null, null);
             chat.add("provider", OpenRouterClient.openRouterRouting(model));
             routing = OpenRouterClient.wireBody(OpenRouterClient.endpoint(""), chat).getAsJsonObject("provider");
-            h.assertTrue(routing.has("ignore") && routing.getAsJsonArray("ignore").toString().equals("[\"wafer\",\"relace\"]"), model + " may still go to them: " + routing);
+            h.assertTrue(routing.has("ignore") && routing.getAsJsonArray("ignore").toString().equals("[\"wafer\",\"relace\",\"alibaba\",\"coreweave\",\"inference-net\",\"modal\",\"siliconflow\",\"anyscale\",\"confidential-ai\",\"particle-ai\",\"sail-research\"]"), model + " may still go to them: " + routing);
         }
         h.assertTrue(routing.get("require_parameters").getAsBoolean() && routing.get("allow_fallbacks").getAsBoolean(), "The rest of the routing changed: " + routing);
         h.assertTrue(!OpenRouterClient.openRouterRouting("openai/gpt-5-mini").has("ignore"), "Another model lost providers nobody measured it on");

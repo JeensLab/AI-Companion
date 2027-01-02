@@ -5,6 +5,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -26,7 +27,7 @@ import java.util.function.Predicate;
 final class CompanionExpeditionStairsUp {
     enum Result { WORKING, ARRIVED, STUCK, NO_TOOL }
 
-    private static final int MAX_STEPS = 256, STEP_PATIENCE = 20 * 40, MAX_SEALS = 32, MAX_STUCK = 6, BOB = 2;
+    private static final int MAX_STEPS = 256, STEP_PATIENCE = 20 * 40, MAX_SEALS = 32, MAX_STUCK = 6, MAX_BACK = 16, BOB = 2;
     /**
      * A step is shut when a block of a player's making lies this close to a cell it cuts (a box): a staircase never comes up in a house or a dugout through
      * its plain floor or roof. Three, because a hut of seven by seven outside, the commonest small build, has no floor cell farther than three from one of
@@ -48,10 +49,19 @@ final class CompanionExpeditionStairsUp {
      */
     private final boolean keepsStairs;
     private final Set<Long> refused = new HashSet<>();
+    /** Of those, the sides shut at this stand by an ore the full bag has no cell for. */
+    private final Set<Long> ores = new HashSet<>();
+    private boolean leavingOre;
     /** Cells no step touches: the blocks a player stands on (a climb to him must not dig out his floor). */
     private Set<BlockPos> kept = Set.of();
     /** The stands this climb has stood on: a level step back onto one goes round a chamber with no way out, not up (a pit in bedrock). */
     private final Set<BlockPos> stood = new HashSet<>();
+    /** The steps taken, the last one on top: out of a dead end he goes back down them. */
+    private final ArrayDeque<Step> trail = new ArrayDeque<>();
+    private record Step(BlockPos from, Direction dir) { }
+    /** The stand he goes back to out of a dead end. */
+    private BlockPos back;
+    private int backs;
     private BlockPos goal, from, to;
     private Direction dir;
     private List<BlockPos> cells = List.of();
@@ -95,11 +105,16 @@ final class CompanionExpeditionStairsUp {
     String why() { return why; }
 
     Result tick(ServerLevel level) {
+        if (back != null) {
+            if (!dig.reach(back) && !dig.walkStuck()) return Result.WORKING;
+            back = null;
+            dig.forget();
+        }
         if (to == null) {
             BlockPos here = stand(level);
             // Level or higher than the goal and next to it on the ground: the height is no part of the distance (a goal below him is reached from above).
             if (here.getY() >= goal.getY() && Math.abs(here.getX() - goal.getX()) + Math.abs(here.getZ() - goal.getZ()) <= 1) return Result.ARRIVED;
-            if (!plan(level, here)) return Result.STUCK;
+            if (!plan(level, here)) return leaveOre() || goBack() ? Result.WORKING : Result.STUCK;
             // A seal placed this tick is no step: the side is looked at again next tick.
             if (to == null) return Result.WORKING;
         }
@@ -121,8 +136,11 @@ final class CompanionExpeditionStairsUp {
         if (record != null) record.accept(to);
         stood.add(from);
         stood.add(to);
+        trail.addLast(new Step(from, dir));
         steps++;
         stuck = 0;
+        leavingOre = false;
+        ores.clear();
         owner.workStatus(status != null ? status : "Своей лестницы наверх нет, прокапываю новую: ступень " + steps + ", ноги на высоте " + to.getY() + ".");
         to = null;
         return steps >= MAX_STEPS ? stop("лестница наверх вышла слишком длинной") : Result.WORKING;
@@ -138,6 +156,22 @@ final class CompanionExpeditionStairsUp {
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "stairs_up_shut", "entity", owner.getUUID(), "from", here, "goal", goal, "sides", shutBy);
         why = closed();
         return false;
+    }
+
+    /**
+     * No side is left at this stand (the wall of a cave, bedrock): a step back, and another way from there, as a player digs. Want of a floor block is
+     * another matter: every way needs one, and the climb says so.
+     */
+    private boolean goBack() {
+        if (keepsStairs || noFloor || trail.isEmpty() || backs >= MAX_BACK) return false;
+        Step last = trail.removeLast();
+        refused.add(key(last.from(), last.dir()));
+        back = last.from();
+        dir = null;
+        backs++;
+        dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "stairs_up_back", "entity", owner.getUUID(), "to", back, "direction", last.dir(), "backs", backs);
+        owner.workStatus("Тупик. Вернусь на ступень и прокопаю в другую сторону.");
+        return true;
     }
 
     private boolean step(ServerLevel level, BlockPos here, boolean up, boolean sideways) {
@@ -248,14 +282,23 @@ final class CompanionExpeditionStairsUp {
             if (placed.placed()) { w.mine.sealed(flowed.cell()); seals++; return Result.WORKING; }
             return placed == CompanionSeal.Result.NO_BLOCK ? stop("жидкость на пути наверх надо заделать, а блоков для этого в сумке нет") : giveUp(level, "seal");
         }
-        switch (dig.digUp(level, cell)) {
+        // Said for this one blow: the same dig takes the ore of the mine, and a diamond there is never left.
+        dig.leavesOre = leavingOre;
+        CompanionExpeditionDig.Status dug = dig.digUp(level, cell);
+        dig.leavesOre = false;
+        switch (dug) {
             case DONE -> index++;
             // An ore the pickaxe in the bag cannot take (a diamond with a stone one) shuts that side, not the climb; rock he cannot dig ends it.
             case NO_TOOL -> {
                 if (!level.getBlockState(cell).is(net.neoforged.neoforge.common.Tags.Blocks.ORES)) { why = "нечем копать"; return Result.NO_TOOL; }
                 return giveUp(level, "no tool for ore");
             }
-            case FULL -> { if (!dig.makeRoom(level)) return stop("сумка полна, камень класть некуда"); }
+            // No cell for an ore: round it first, so that it stays for another day; with every side so, through it (leaveOre).
+            case FULL -> {
+                if (dig.makeRoom(level)) return Result.WORKING;
+                ores.add(key(from, dir));
+                return giveUp(level, "bag full for ore");
+            }
             case STUCK, NO_HAND -> { dig.diagnoseDig(cell); dig.forget(); return giveUp(level, "dig"); }
             case WORKING -> { }
         }
@@ -269,7 +312,17 @@ final class CompanionExpeditionStairsUp {
         to = null;
         laying = null;
         dig.forget();
-        return ++stuck > MAX_STUCK ? stop(closed()) : Result.WORKING;
+        return ++stuck > MAX_STUCK && !leaveOre() ? stop(closed()) : Result.WORKING;
+    }
+
+    /** No side is left but those an ore shuts for want of a cell: a full bag ends no climb, he cuts through it and what it drops stays lying, till the next step. */
+    private boolean leaveOre() {
+        if (ores.isEmpty() || leavingOre) return false;
+        leavingOre = true;
+        refused.removeAll(ores);
+        ores.clear();
+        stuck = 0;
+        return true;
     }
 
     private String closed() { return noFloor ? NO_FLOOR : "путь наверх закрыт"; }
@@ -287,7 +340,12 @@ final class CompanionExpeditionStairsUp {
         dig.flush();
         kept = Set.of();
         refused.clear();
+        ores.clear();
+        leavingOre = false;
         stood.clear();
+        trail.clear();
+        back = null;
+        backs = 0;
         goal = from = to = null;
         dir = null;
         cells = List.of();

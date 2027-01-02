@@ -83,6 +83,19 @@ final class CompanionAgendaDetour {
         return all.stream().anyMatch(stage -> !held.contains(stage.key()) && !stage.satisfied(facts, goal.fallback, all) && !CompanionAgendaTogether.passes(goal, stage, facts));
     }
 
+    /** Nothing else can be taken while this stage waits: what is unmet is put aside or needs it. */
+    static boolean alone(Goal goal, Milestone waiting, CompanionFacts facts) {
+        List<Milestone> all = goal.book().milestones();
+        Set<String> held = held(goal, facts);
+        held.add(waiting.key());
+        for (Milestone stage : all) {
+            if (stage.satisfied(facts, goal.fallback, all) || held.contains(stage.key()) || CompanionAgendaTogether.passes(goal, stage, facts)) continue;
+            if (stage.supported() && needs(stage, facts, goal.fallback).stream().noneMatch(held::contains)) return false;
+            held.add(stage.key());
+        }
+        return true;
+    }
+
     /** What of a stage's makings can turn up in the bag by itself, from the player or on the way. */
     private static List<Item> makings(Milestone stage, boolean fallback) {
         return switch (stage.kind()) {
@@ -271,8 +284,8 @@ final class CompanionAgendaDetour {
         stages.forEach(stage -> goal.counter(stage.key())[0] = 0);
         // A mine that stood for another stage (the diamonds wait for their pickaxe) starts anew with it.
         if (stages.stream().noneMatch(stage -> stage.key().equals(milestone.key()))) Arrays.fill(goal.counter(milestone.key()), 0);
-        // With the mine put aside under the ground he goes up first: what is left is not to be had from a tunnel.
-        if (milestone.kind() == Kind.EXPEDITION && facts.belowMine()) goal.ascendForWood = true;
+        // With the mine put aside under the ground he goes up first: what is left is not to be had from a tunnel. Nor is gravel, water or lava not found down there.
+        if ((milestone.kind() == Kind.EXPEDITION || milestone.kind() == Kind.STOCK) && facts.belowMine()) goal.ascendForWood = true;
         if (!open(goal, facts)) {
             added.forEach(key -> goal.aside.get(key).retried = true);
             forget(goal);
@@ -292,7 +305,7 @@ final class CompanionAgendaDetour {
     private static void forget(Goal goal) {
         goal.reason = "";
         goal.descendForOre = false;
-        goal.counter(CompanionAgenda.MINE_STEPS)[0] = 0;
+        CompanionAgendaMine.anew(goal);
         goal.counter("expedition:iron")[0] = 0;
     }
 

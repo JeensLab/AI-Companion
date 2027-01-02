@@ -18,7 +18,6 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -52,9 +51,9 @@ final class CompanionObsidian {
     /** Lava and obsidian above and below his feet that are looked at (blocks), as water is (CompanionWaterFill). */
     static final int DEPTH = 32;
     /** Pours one order takes at most, walks to one place before it is passed over, lava cells of one pond remembered as his. */
-    private static final int POURS = 16, LEGS = 8, BODY = 512;
+    static final int POURS = 16, LEGS = 8, BODY = 512;
     /** How far his water runs from where it is poured (seven cells on the level) and how deep the lava under it is his. */
-    private static final int SPREAD = 8, BELOW = 8;
+    static final int SPREAD = 8, BELOW = 8;
     /** With none to mine, obsidian is looked for again this often (ticks): set lava shows at once, a search costs. */
     private static final int LOOK = 10;
     /** Buckets lying about him looked for at once when one is out of his way (each is a walk), and how many are tried. */
@@ -77,6 +76,7 @@ final class CompanionObsidian {
     private final CompanionWork w;
     private final CompanionEntity c;
     final CompanionLavaSeen seen;
+    private final CompanionObsidianFlood flood;
     /** Obsidian wanted, in his bag at the order, blocks mined for it (picked up or not), pours and walks so far. */
     private int wanted, before, mined, pours, legs;
     private long nextLook, settleAt;
@@ -105,12 +105,12 @@ final class CompanionObsidian {
     /** Cells of lava his water set or is setting: their obsidian is his even beside a portal. */
     private final Set<BlockPos> his = new HashSet<>();
     /** Obsidian and lava he found no way to. */
-    private final Set<BlockPos> passed = new HashSet<>();
+    final Set<BlockPos> passed = new HashSet<>();
     /** The bucket lying about him he walks to and takes up, and the drops no way led to (named honestly, never «нет лавы»). */
     private ItemEntity fetch;
     private final Set<java.util.UUID> fetchless = new HashSet<>();
 
-    CompanionObsidian(CompanionWork w) { this.w = w; this.c = w.owner; seen = new CompanionLavaSeen(w); }
+    CompanionObsidian(CompanionWork w) { this.w = w; this.c = w.owner; seen = new CompanionLavaSeen(w); flood = new CompanionObsidianFlood(c); }
 
     /** Why no obsidian is to be had here with what he carries, or null: no pickaxe that takes it (he does not go for diamonds), the Nether, the End. */
     static String refusal(Level level, Iterable<ItemStack> carried) {
@@ -220,7 +220,7 @@ final class CompanionObsidian {
         wanted = count; before = w.items.countCarried(Items.OBSIDIAN); mined = pours = 0; water = null; ending = null; nextLook = settleAt = 0; retried = false;
         made = madeWater = madeLava = null; madeStep = fromBuckets = 0; madeAt = 0;
         madeFloor = null; madeFloorDrop = null; holeCell = null; holeFloor = null; holeDrop = null;
-        his.clear(); passed.clear(); seen.stop();
+        his.clear(); passed.clear(); seen.stop(); flood.reset();
         fetch = null; fetchless.clear();
         // The buckets lying within his hand are his before the first pour: the plan counted them as the source (CompanionObtain).
         // The ones further off he walks to and takes up as the work goes (fetchLoose).
@@ -245,12 +245,13 @@ final class CompanionObsidian {
         if (ending != null) { if (takeWaterBack(level)) end(ending); return; }
         site = c.getOwnerId() == null ? pos -> false : CompanionPlayerBuilds.get(level.getServer()).sites(c.getOwnerId(), level);
         int got = got();
-        if (got >= wanted) { if (takeWaterBack(level)) end(true, "Накопал обсидиана: " + got + "."); return; }
+        if (got >= wanted) { if (takeWaterBack(level) && !seen.home()) end(true, "Накопал обсидиана: " + got + "."); return; }
         if (refusal(level, w.items.carriedItems()) != null) { end(false, NO_PICKAXE + short_(got)); return; }
         // A block of his own buckets is being made: the hole, his lava, his water, the block waited for.
         if (madeStep != 0) { make(level, got); return; }
+        if (flood.taking(level)) return;
         if (mined >= wanted) { collect(level, got); return; }
-        if (target != null && !minable(level, target, true)) { target = null; w.breaking.reset(); w.resetApproach(); }
+        if (target != null && !minable(level, target, true)) { reset(); w.breaking.reset(); w.resetApproach(); }
         if (target == null && level.getGameTime() >= nextLook) {
             target = nearest(c, level, DEPTH, state -> state.is(Blocks.OBSIDIAN), pos -> minable(level, pos, false));
             // Nothing free-standing within his reach: the obsidian the player set down on his own site is minable too, never a portal's
@@ -377,6 +378,7 @@ final class CompanionObsidian {
         if (now < settleAt) return;
         if (!retried) { retried = true; c.retryHarvestPickup(); return; }
         event("obsidian_drops_lost", "mined", mined, "loot", c.loot.diagnosticState());
+        if (mined - got >= CompanionObsidianFlood.LOST) passed.addAll(flood.left(level));
         mined = got; settleAt = 0; retried = false;
     }
 
@@ -387,7 +389,7 @@ final class CompanionObsidian {
      * his water out it is scooped first, and the drops let lie in it are given back to the pickup (left for the order's end, they
      * lay until they were gone).
      */
-    private void end(boolean success, String message) { end(success ? CompanionActionResult.ok(message) : CompanionActionResult.blocked(message)); }
+    void end(boolean success, String message) { end(success ? CompanionActionResult.ok(message) : CompanionActionResult.blocked(message)); }
 
     private void end(CompanionActionResult result) {
         if (water != null) { ending = result; return; }
@@ -407,7 +409,7 @@ final class CompanionObsidian {
 
     /** Stopped or given another order: his water is scooped if his hand reaches it, else it stays (stop means stop). */
     void cancel() {
-        if (water != null && c.level() instanceof ServerLevel level && inReach(level, water)) CompanionWaterBucket.scoopInto(c, level, water);
+        if (water != null && !flood.foreign(water) && c.level() instanceof ServerLevel level && inReach(level, water)) CompanionWaterBucket.scoopInto(c, level, water);
         if (madeWater != null && c.level() instanceof ServerLevel level && inReach(level, madeWater)) CompanionWaterBucket.scoopInto(c, level, madeWater);
         water = madeWater = null; made = madeLava = null; madeStep = 0; ending = null; seen.stop();
         // The ground of a hole whose block is already gone goes back if his hand reaches it: stop means stop.
@@ -445,19 +447,7 @@ final class CompanionObsidian {
      * too, are at most LOOSE. A portal's frame he is still setting is no whole frame for frame(), and two of its blocks were taken
      * (review in game 24.11).
      */
-    private static boolean loose(ServerLevel level, BlockPos pos) {
-        Set<BlockPos> group = new HashSet<>(List.of(pos.immutable()));
-        ArrayDeque<BlockPos> next = new ArrayDeque<>(group);
-        while (!next.isEmpty()) {
-            BlockPos at = next.poll();
-            for (BlockPos near : BlockPos.betweenClosed(at.offset(-1, -1, -1), at.offset(1, 1, 1))) {
-                if (!level.hasChunkAt(near) || !level.getBlockState(near).is(Blocks.OBSIDIAN) || !group.add(near.immutable())) continue;
-                if (group.size() > LOOSE) return false;
-                next.add(near.immutable());
-            }
-        }
-        return true;
-    }
+    private static boolean loose(ServerLevel level, BlockPos pos) { return CompanionObsidianFlood.lake(level, pos, LOOSE + 1).size() <= LOOSE; }
 
     /** Whether the drop of the block here rests where he can pick it up: under his water, or nowhere near lava. */
     private static boolean safe(ServerLevel level, BlockPos pos) {
@@ -491,6 +481,9 @@ final class CompanionObsidian {
 
     private void mine(ServerLevel level, int got) {
         BlockState state = level.getBlockState(target);
+        boolean foreign = water == null && wet(level, target);
+        if (foreign && stands.isEmpty() && (water = flood.source(level, target, site)) != null) { event("obsidian_water_found", "water", water.toShortString()); return; }
+        if (foreign && !beside(level, got)) return;
         // Once he stands where he sees it he mines from there: in his running water he sways a few hundredths of a block, and the
         // shore's edge took a block level with it in and out of his sight every other tick (GameTest 08.11).
         // The next block within his reach and sight where he stands is mined from there, as a player does: walked to anew, he went
@@ -509,7 +502,7 @@ final class CompanionObsidian {
         if (c.isInWater()) c.getMoveControl().setWantedPosition(foothold.x, foothold.y, foothold.z, 1.0);
         if (!pickaxe()) { end(false, NO_PICKAXE + short_(got)); return; }
         ItemStack tool = c.getMainHandItem();
-        if (!w.items.canStore(List.of(new ItemStack(Items.OBSIDIAN)))) { end(false, FULL_BAG + short_(got)); return; }
+        if (!c.freeCell.forDrops(List.of(new ItemStack(Items.OBSIDIAN)))) { end(false, FULL_BAG + short_(got)); return; }
         c.workStatus("Копаю обсидиан.");
         if (!w.breaking.tick(level, target)) return;
         var drops = CompanionTools.drops(state, level, target, null, c, tool);
@@ -519,18 +512,40 @@ final class CompanionObsidian {
         mined++;
         // Floating in his running water the drop is no use chasing (in game 08.11 each was chased ten seconds in vain): it waits
         // until the water is back in the bucket (collect).
-        if (water != null) c.loot.shun(level.getGameTime() + SHUN);
+        if (water != null || foreign) c.loot.shun(level.getGameTime() + SHUN);
+        if (foreign || flood.foreign(water)) flood.mined(level, target, foreign);
         event("obsidian_mined", "obsidian", target.toShortString(), "his", his.contains(target), "wet", wet(level, target));
-        target = null; foothold = null;
+        reset();
         w.resetApproach();
+    }
+
+    /** Under water no one block stops: true once he stands right beside the block, the drops of those before it dealt with. */
+    private boolean beside(ServerLevel level, int got) {
+        if (mined - got >= CompanionObsidianFlood.LOST) {
+            event("obsidian_drops_lost", "mined", mined, "loot", c.loot.diagnosticState());
+            passed.addAll(flood.left(level));
+            mined = got; reset();
+            return false;
+        }
+        if (stands.isEmpty()) { stands = flood.stands(level, target); legs = 0; path = null; }
+        if (foothold == null && stands.contains(c.blockPosition())) { w.route.stop(); foothold = Vec3.atBottomCenterOf(c.blockPosition()); }
+        if (foothold != null && c.position().distanceToSqr(foothold) < 1) return true;
+        foothold = null;
+        if (!walk()) { passed.add(target); reset(); }
+        return false;
+    }
+
+    /** The nearest lava about him with air over it that he may pour over, or null. */
+    private BlockPos lava(ServerLevel level) {
+        return pours >= POURS ? null
+                : nearest(c, level, DEPTH, state -> state.is(Blocks.LAVA), pos -> !passed.contains(pos) && level.getFluidState(pos).isSource() && level.getBlockState(pos.above()).isAir() && !site.test(pos));
     }
 
     /** To the nearest lava with air over it and his water poured there; the lava under the water is his from now on. With no lava about, his own bucket of it makes the block (see {@link #make}). */
     private void pour(ServerLevel level, int got) {
         if (aim == null) {
-            if (seen.walking()) return;   // a goal on its way to lava seen before: looked for only once there
-            BlockPos lava = pours >= POURS ? null
-                    : nearest(c, level, DEPTH, state -> state.is(Blocks.LAVA), pos -> !passed.contains(pos) && level.getFluidState(pos).isSource() && level.getBlockState(pos.above()).isAir() && !site.test(pos));
+            if (seen.walking(level, () -> lava(level) != null)) return;   // a goal on its way to lava seen before or to look for some: looked for only once there
+            BlockPos lava = lava(level);
             if (lava == null) {
                 // What he mined and has not picked up yet is picked up before he says how far he got.
                 if (mined > got) { collect(level, got); return; }
@@ -547,7 +562,7 @@ final class CompanionObsidian {
                 // A bucket he needs lies there with no way to it: named plainly, never «Не нашёл лавы рядом» over it.
                 boolean lavaLeft = leftBehind(level, Items.LAVA_BUCKET), waterLeft = leftBehind(level, Items.WATER_BUCKET);
                 if (lavaLeft || waterLeft) { end(false, unreached(lavaLeft, waterLeft) + short_(got)); return; }
-                end(false, pours == 0 && got == 0 && fromBuckets == 0 ? NO_LAVA
+                end(false, pours == 0 && got == 0 && fromBuckets == 0 ? NO_LAVA + seen.range().farNote(level)
                         : "Накопал " + got + " из " + wanted + (fromBuckets > 0 ? ": вёдра лавы кончились." : ": лава рядом кончилась."));
                 return;
             }
@@ -563,7 +578,7 @@ final class CompanionObsidian {
             return;
         }
         if (!level.getBlockState(aim).isAir() || !CompanionLava.at(level, aim.below())) { aim = null; return; }
-        Set<BlockPos> under = lavaUnder(level, aim);
+        Set<BlockPos> under = CompanionObsidianFlood.lavaUnder(level, aim);
         // His water runs seven cells: lava of a building of the player's within its run is not poured over (second review 08.11).
         if (under.stream().anyMatch(site)) { passed.addAll(CompanionLavaSeen.pond(level, aim.below(), BODY)); aim = null; return; }
         ItemStack bucket = c.getItem(slot);
@@ -834,7 +849,7 @@ final class CompanionObsidian {
         if (!w.breaking.tick(level, cell)) return false;
         ItemStack tool = c.getMainHandItem();
         var drops = CompanionTools.drops(state, level, cell, null, c, tool);
-        if (!w.items.canStore(drops)) { c.putToolAway(); end(false, FULL_BAG + short_(got)); return false; }
+        if (!c.freeCell.forDrops(drops)) { c.putToolAway(); end(false, FULL_BAG + short_(got)); return false; }
         if (!level.destroyBlock(cell, false, c, 512)) { c.putToolAway(); made = null; return false; }
         CompanionTools.wearOnBreak(tool, level, state, cell, c);
         c.dropHarvest(cell, drops);
@@ -886,16 +901,17 @@ final class CompanionObsidian {
         if (water == null) return true;
         if (!level.getFluidState(water).isSourceOfType(net.minecraft.world.level.material.Fluids.WATER)) { water = null; reset(); return true; }
         if (inReach(level, water)) {
-            if (CompanionWaterBucket.scoopInto(c, level, water)) event("obsidian_water_scooped", "water", water.toShortString());
+            if (flood.inTheWay(water)) { flood.stepOff(water); return false; }
+            if (flood.stop(level, water)) event("obsidian_water_scooped", "water", water.toShortString());
             else event("obsidian_water_left", "water", water.toShortString(), "why", "no_bucket");
             water = null; reset();
             return true;
         }
         if (stands.isEmpty()) { stands = CompanionWaterFill.standsFor(c, level, List.of(water)); legs = 0; path = null; }
-        c.workStatus("Забираю свою воду.");
+        c.workStatus(flood.foreign(water) ? "Перекрываю воду." : "Забираю свою воду.");
         if (walk()) return false;
         event("obsidian_water_left", "water", water.toShortString(), "why", "no_way");
-        c.autonomySay(WATER_LEFT, false);
+        if (!flood.foreign(water)) c.autonomySay(WATER_LEFT, false);
         water = null; reset();
         return true;
     }
@@ -942,20 +958,6 @@ final class CompanionObsidian {
         path = reach.path();
         route.walk(path);
         return true;
-    }
-
-    /** The lava his water poured into this cell sets: the pond under it as far as the water runs, and as deep. */
-    private static Set<BlockPos> lavaUnder(ServerLevel level, BlockPos aim) {
-        Set<BlockPos> cells = new HashSet<>();
-        ArrayDeque<BlockPos> next = new ArrayDeque<>(List.of(aim.below()));
-        while (!next.isEmpty() && cells.size() < BODY) {
-            BlockPos cell = next.poll();
-            if (cells.contains(cell) || !level.hasChunkAt(cell) || !CompanionLava.at(level, cell)) continue;
-            if (Math.abs(cell.getX() - aim.getX()) > SPREAD || Math.abs(cell.getZ() - aim.getZ()) > SPREAD || cell.getY() < aim.getY() - 1 - BELOW) continue;
-            cells.add(cell.immutable());
-            for (Direction side : Direction.values()) if (side != Direction.UP) next.add(cell.relative(side));
-        }
-        return cells;
     }
 
     /**

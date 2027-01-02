@@ -7,9 +7,9 @@ import dev.aicompanion.entity.CompanionEntity;
 import net.minecraft.client.Minecraft;
 
 /**
- * A battle shout in chat and by voice. Never over his phrase, an open screen or out of earshot. The audio of a line is made once per
- * voice and game and kept, so the player's provider is asked at most once for each line of the bank; after a failure nothing is
- * asked for ten minutes.
+ * A battle shout in chat and by voice. Never over his phrase, an open screen or out of earshot. The audio of a line is kept in memory
+ * and on disk ({@link CompanionVoiceStore}), so the player's provider is asked once per voice for each line of the bank; after a
+ * failure nothing is asked for ten minutes.
  */
 final class CompanionShoutClient {
     private static final CompanionShoutLines LINES = new CompanionShoutLines();
@@ -40,7 +40,7 @@ final class CompanionShoutClient {
         SpeechEngine engine = CompanionSpeech.engine(provider, key);
         if (engine == SpeechEngine.NONE) return none;
         String voiceId = OpenRouterConfig.speechVoiceId(provider).get().trim();
-        var audio = AUDIO.get(engine + "|" + voiceId + "|" + line, () -> CompanionSpeech.synthesize(engine, line, key, voiceId, trace));
+        var audio = AUDIO.get(engine + "|" + voiceId + "|" + line, () -> CompanionSpeech.ready("shout", engine, line, key, voiceId, trace));
         if (audio == null) return none;
         var inTime = AUDIO.mayStart(() -> moment(speaker));
         var id = speaker.getUUID();

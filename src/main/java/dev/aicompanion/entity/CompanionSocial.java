@@ -20,6 +20,10 @@ final class CompanionSocial {
     private int timeBand = -1;
     final CompanionWorldTalk world = new CompanionWorldTalk();
     private boolean attacked;
+    /** A foe after him or the player that he does not take on himself (out of his reach) holds a walk he leads this long, no longer. */
+    private static final int IDLE_FOE = 20 * 4;
+    /** Ticks a foe has been about with him fighting none; out of sight for a moment, it goes down as slowly. */
+    private int idleFoe;
     private boolean environmentInitialized;
     private final CompanionUrgent urgent = new CompanionUrgent();
     private String urgentKey = "";
@@ -28,6 +32,8 @@ final class CompanionSocial {
     private final java.util.EnumMap<CompanionInstantLines.Event, Long> nextShout = new java.util.EnumMap<>(CompanionInstantLines.Event.class);
     /** Until then a fuse warning or a call behind is still being heard: a call behind waits for a fuse, a monster's name for both. */
     private long warningHeardThrough;
+    /** Until then a monster's name is still being heard: «отхожу» right after it would cut it, and he is seen backing off anyway. */
+    private long nameHeardThrough;
     private final CompanionFightTalk fightTalk;
     final CompanionFoeSight foeSight;
     final CompanionBuildingSight buildingSight;
@@ -77,6 +83,10 @@ final class CompanionSocial {
      */
     boolean shout(CompanionInstantLines.Event event) { return shout(event, null); }
 
+    private static boolean backOff(CompanionInstantLines.Event event) {
+        return event == CompanionInstantLines.Event.BACK_OFF || event == CompanionInstantLines.Event.BACK_OFF_ARMOUR || event == CompanionInstantLines.Event.BACK_OFF_HEALTH;
+    }
+
     /** {@code mob}: the name for a line with a place for it (FOE), else null. */
     boolean shout(CompanionInstantLines.Event event, String mob) {
         long now = owner.level().getGameTime();
@@ -85,9 +95,10 @@ final class CompanionSocial {
         boolean fuse = event == CompanionInstantLines.Event.CREEPER || event == CompanionInstantLines.Event.TNT;
         if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < shoutDue(event) || player == null
                 || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice
-                || !fuse && now < warningHeardThrough) return false;
+                || !fuse && now < warningHeardThrough || backOff(event) && now < nameHeardThrough) return false;
         nextShout.put(event, event == CompanionInstantLines.Event.FOE ? now : now + Math.max(100, event.gap));
         if (event != CompanionInstantLines.Event.FOE) warningHeardThrough = now + 60;
+        else nameHeardThrough = now + 60;
         String line = lines.next(event, owner.getRandom());
         emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + (mob == null ? line : CompanionInstantLines.named(line, mob)));
         lines.said(event);
@@ -105,10 +116,15 @@ final class CompanionSocial {
         if (!owner.isAlive() || player == null || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice) return false;
         // As a shout, it is heard through for a moment: the newest warning wins on the client, and a back-off or a foe line must not cover the question.
         warningHeardThrough = owner.level().getGameTime() + 60;
+        announce(event, true);
+        return true;
+    }
+    /** Emits the event's next instant line, marks it said and logs it, with the warning flag when asked. */
+    private void announce(CompanionInstantLines.Event event, boolean warning) {
         emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
         lines.said(event);
-        CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
-        return true;
+        if (warning) CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
+        else CompanionDiagnostics.event("", "instant_line", "line", event.name());
     }
     /** His ready reaction (CompanionGrumble): at once and over the pacing, with the owner within earshot; the caller keeps its own pauses. */
     boolean say(CompanionInstantLines.Event event) {
@@ -117,9 +133,7 @@ final class CompanionSocial {
         if (!owner.isAlive() || !owner.talksOnOwn() || player == null || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice) return false;
         // A fuse warning still being heard is not cut by «Ай!» (the newest warning wins on the client); a fuse still cuts this one.
         if (warningHeard()) return false;
-        emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
-        lines.said(event);
-        CompanionDiagnostics.event("", "instant_line", "line", event.name());
+        announce(event, false);
         return true;
     }
     /** His ready line for an event as the answer to an order (CompanionDanger): the next of its deck, handed back to be the order's own reply, not emitted on its own channel. */
@@ -207,6 +221,8 @@ final class CompanionSocial {
                 monster -> CompanionHostiles.observed(owner, monster, 8));
         // Threats are for actions and facial state, not a paid conversation opportunity.
         if (!threats.isEmpty()) return;
+        // The dragon is no Monster: he spoke of chests and torches in the middle of that fight (game 30.12).
+        if (owner.level() instanceof net.minecraft.server.level.ServerLevel here && CompanionEndCrystals.dragonNear(here, owner)) return;
         // A building first seen goes ahead of the ordinary topics, which would otherwise take every pause.
         if (buildingSight.look(this)) return;
         if (owner.tickCount % 100 == 0 && owner.level() instanceof net.minecraft.server.level.ServerLevel level) {
@@ -233,9 +249,11 @@ final class CompanionSocial {
             if (activity.length() > 180) activity = activity.substring(0, 180);
             if (owner.hasActiveWorkOrder() && offer("company:work", "Товарищ рядом, я продолжаю работу: " + activity
                     + ". Можно перекинуться словом о занятии, не отчитываясь о каждой партии; завершение дела не подтверждено.", topicGap)) return;
-            if (!player.getMainHandItem().isEmpty() && offer("company:equipment", "Товарищ рядом, в его руке сейчас: "
-                    + player.getMainHandItem().getHoverName().getString() + ". Можно высказать отношение к этому предмету, без выдуманной истории его получения.", topicGap)) return;
-            if (world.on() && owner.level().isRaining() && offer("company:weather", "Мы рядом, сейчас идёт дождь. Начался ли он только что и есть ли у нас крыша — неизвестно.", topicGap)) return;
+            // By the item: a crafting table held for hours was remarked on every four minutes (game 31.12).
+            if (!player.getMainHandItem().isEmpty() && offer("company:equipment:" + player.getMainHandItem().getItem(), "Товарищ рядом, в его руке сейчас: "
+                    + player.getMainHandItem().getHoverName().getString() + ". Можно высказать отношение к этому предмету, без выдуманной истории его получения.", 20 * 60 * 20)) return;
+            // A world loaded in the rain has it in the Nether and the End as well, for good.
+            if (world.on() && owner.level().isRaining() && owner.level().getBrightness(net.minecraft.world.level.LightLayer.SKY, BlockPos.containing(owner.getEyePosition())) > 0 && offer("company:weather", "Мы рядом, сейчас идёт дождь. Начался ли он только что и есть ли у нас крыша — неизвестно.", topicGap)) return;
             String memory = owner.deeds.conversationMemory(now);
             if (!memory.isEmpty() && offer("company:memory", "Мы рядом. Можно вспомнить подтверждённое прошлое дело из журнала, "
                     + "если оно связано с разговором; не повторяй жалобы и перечень добычи. Прошлые записи: "
@@ -277,10 +295,16 @@ final class CompanionSocial {
         if (owner.campfirePose() == CompanionCampfire.PLAYING) expression = owner.campfire.mood();
         owner.getEntityData().set(CompanionEntity.DATA_EXPRESSION, expression.ordinal());
         // A hunt for meat is no fight; a monster he fights or one near him after either of them is.
-        owner.getEntityData().set(CompanionEntity.DATA_FIGHTING, combat && CompanionCombat.hostile(owner.getTarget()) || attacked);
+        boolean foe = combat && CompanionCombat.hostile(owner.getTarget());
+        owner.getEntityData().set(CompanionEntity.DATA_FIGHTING, foe || attacked);
+        // A shooter there is no way to, with no arrow for it, stays his target and is no fight of his (CompanionShooters).
+        boolean fights = foe && (owner.archery.armed() || !owner.waterBucket.shooters.beyondReach(owner.getTarget()));
+        idleFoe = fights ? 0 : attacked ? Math.min(idleFoe + 1, 2 * IDLE_FOE) : Math.max(0, idleFoe - 1);
         owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_SAFE, !danger && !combat && !owner.nearbySocialThreat && owner.tickCount - owner.lastHurtTick > 200
                 && (owner.getOwnerPlayer() == null || owner.getOwnerPlayer().getHealth() > 8 && owner.getOwnerPlayer().hurtTime == 0));
     }
+    /** A fight that a walk he leads waits for: not a blaze behind a wall that only looks at them, he stood by it for good (the fortress, 01.01). */
+    boolean fightHolds() { return owner.fighting() && idleFoe <= IDLE_FOE; }
     boolean sociallySafe() { return owner.getEntityData().get(CompanionEntity.DATA_SOCIAL_SAFE); }
     String socialObservation() { return owner.getEntityData().get(CompanionEntity.DATA_SOCIAL); }
     int socialSequence() { return owner.getEntityData().get(CompanionEntity.DATA_SOCIAL_SERIAL); }

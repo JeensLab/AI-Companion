@@ -116,13 +116,20 @@ final class CompanionWaterAnswer {
 
     /** «Обходим»: the walk again, round by the side he named. */
     CompanionActionResult round() {
-        if (!(stage == Stage.ROUND || stage == Stage.ASKED && asking()) || !here()) return CompanionActionResult.failed("Обходить сейчас нечего.");
+        if (!(stage == Stage.ROUND || stage == Stage.ASKED && asking() || notCrossed()) || !here()) return CompanionActionResult.failed("Обходить сейчас нечего.");
         if (side == 0) return CompanionActionResult.failed("Тут обойти негде. Могу переплыть — скажи «плывём».");
         rounding = true;
         CompanionActionResult refused = w.course.begin(item, rest());
         rounding = false;
         if (refused == null) { stage = Stage.ROUND; paused = false; job = 0; order = null; }
         return refused;
+    }
+
+    /** The crossing came to nothing and he is still on the shore he asked at: the way round he named is as good as it was. */
+    private boolean notCrossed() {
+        var owner = w.owner;
+        return paused && (stage == Stage.ROW || stage == Stage.MAKE) && side != 0 && asking()
+                && !owner.isPassenger() && !owner.isInWater() && (owner.getX() - x) * dirX + (owner.getZ() - z) * dirZ <= OFFSHORE;
     }
 
     /** No boat and nothing to make one of: along the road by swimming. */
@@ -162,7 +169,7 @@ final class CompanionWaterAnswer {
     CompanionActionResult resume(boolean tell) {
         ServerPlayer player = w.owner.getOwnerPlayer();
         if (!paused || !here() || player == null) return null;
-        if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
+        if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked(CompanionActionResult.BUSY);
         if (stage == Stage.ROUND) {
             CompanionActionResult again = w.owner.startWork("walk_heading", ROUND_ITEM, 1);
             if (tell) mine(again);
@@ -192,9 +199,15 @@ final class CompanionWaterAnswer {
         advance();
         // The client reads «обходим» as an order only at 1; at 2, on the way round, «плывём» takes the walk's place.
         boolean on = stage != Stage.NONE && here();
+        // A crossing that came to nothing leaves the way round as open as one stopped on it.
+        Stage stage = notCrossed() ? Stage.ROUND : this.stage;
         w.owner.getEntityData().set(CompanionEntity.DATA_WATER_QUESTION,
                 on && (stage == Stage.ASKED && asking() || stage == Stage.ROUND && paused) ? 1 : on && stage == Stage.ROUND ? 2 : 0);
-        w.owner.getEntityData().set(CompanionEntity.DATA_LEADING, w.course.sites.active());
+        // Any walk he leads, a pet trip aside: 2 with a boat about, looked for twice a second (CompanionHeadingCommands.leavesTheRound).
+        boolean led = w.isActive() && w.job == CompanionWork.Job.COURSE && w.activePet == null;
+        var player = w.owner.getOwnerPlayer();
+        w.owner.getEntityData().set(CompanionEntity.DATA_LEADING, !led ? 0 : w.owner.tickCount % 10 != 0
+                ? Math.max(1, w.owner.getEntityData().get(CompanionEntity.DATA_LEADING)) : player != null && w.owner.boatCrossing() && boatAbout(player) ? 2 : 1);
         if (words.isEmpty()) return;
         w.owner.autonomySay(words.strip(), false);
         words = "";
@@ -239,7 +252,7 @@ final class CompanionWaterAnswer {
 
     private void halted() {
         paused = true;
-        say("Дорогу помню: скажи «продолжай» — поведу дальше.");
+        say(notCrossed() ? "Скажи «обходим» — поведу в обход, или «продолжай» — попробую переплыть ещё раз." : "Дорогу помню: скажи «продолжай» — поведу дальше.");
     }
 
     /** A step begun from the tick: its end is his to tell; refused, he says why once and waits for «продолжай». */
@@ -251,7 +264,7 @@ final class CompanionWaterAnswer {
 
     private void say(String said) { words += " " + said; }
 
-    private void mine(CompanionActionResult result) { if (result.success() && w.isActive()) told = w.activeTaskId(); }
+    void mine(CompanionActionResult result) { if (result.success() && w.isActive()) told = w.activeTaskId(); }
 
     private CompanionActionResult make() { return begun(Stage.MAKE, w.owner.startWork("bench_craft", craftable(), 1)); }
 

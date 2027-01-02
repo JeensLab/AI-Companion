@@ -37,13 +37,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private static final int DIG_RETREAT_SECONDS = 360;
     public static final int GATHER_LIMIT_SECONDS = 185;
     private static final Set<String> TRACKED_WORK = Set.of(CompanionSampleOrder.ACTION, CompanionBlockOrder.ACTION, CompanionFoundationOrder.ACTION, "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests",
-            "build_house", "craft_item", "place_block", "come", "enter_room", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "brew_potions", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "dig_for_diamonds", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
+            "build_house", "craft_item", "place_block", "come", "enter_room", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "brew_potions", "upgrade_gear", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "dig_for_diamonds", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
             "tame_cat", "find_cat", "sit_cat", "tame_dog", "find_dog", "sit_dog", "tame_parrot", "find_parrot", "sit_parrot", "tame_horse", "ride_horse");
     private static final Set<String> PARKABLE_WORK = Set.of("smelt_items", "collect_smelt");
-    /** A leaf order's refusals: no leaf of any tree he can come at, a crown above him that only soil would let him reach, or one too high for even a full column. */
-    private static final String NO_LEAVES = "Рядом листвы не вижу.";
-    private static final String NO_SOIL_FOR_LEAVES = "До листвы не достану — дай земли.";
-    private static final String TOO_HIGH_FOR_A_COLUMN = "До листвы не достану даже со столбом.";
     private static final Queue<Sleeper> SLEEPERS = new ConcurrentLinkedQueue<>();
     private final MinecraftServer server;
     private final UUID playerId;
@@ -75,6 +71,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** The plan as the runner has it now: the class of the whole request decides how it interrupts a long goal. */
     private volatile List<PlannedAction> plan = List.of();
     private volatile int step;
+    /** An obtain_item chain is running: its mine_ore steps ask for the shortage only and count by what they bring. Server thread only. */
+    private boolean obtainActive;
     /** Where the player stood when he asked (taken on the client thread by the caller), or null. Fixed before the first step. */
     private volatile CompanionAskedPoint asked;
 
@@ -213,6 +211,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             return companion != null && dev.aicompanion.entity.CompanionGoOn.resumesLongGoal(player, companion);
         });
     }
+    @Override public CompletableFuture<Boolean> apart() { return onServer(dev.aicompanion.entity.CompanionAway::apart); }
     /** This plan runs a rest put aside: even one step of it is put aside again with the plan, not as a dig of its own. */
     private volatile boolean resumedRest;
     boolean resumedRest() { return resumedRest; }
@@ -371,10 +370,15 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 dev.aicompanion.entity.CompanionDanger.sentAt(asked == null ? -1 : asked.tick());
                 if (action.equals(weighed)) dev.aicompanion.entity.CompanionDanger.alreadyWeighed();
                 weighed = null;
+                int split = "mine_ore".equals(action.type()) && !obtainActive ? oreSplitBefore(action) : -1;
+                CompanionEvents.planOreGain("mine_ore".equals(action.type()) && (obtainActive || split >= 0));
+                CompanionEvents.planOreSplit(split);
                 if (offer != null && offer.steps().getFirst().type().equals(action.type())) result = offer.start(player, trace);
                 else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
                 else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem(action) : action.item(), action.count(), slot(action), trace, action.location());
             } finally {
+                CompanionEvents.planOreGain(false);
+                CompanionEvents.planOreSplit(-1);
                 if (keeps) before.keepPutAside(false);
                 dev.aicompanion.entity.CompanionDanger.sentAt(-1);
                 if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
@@ -422,112 +426,132 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
-    @Override public CompletableFuture<Void> beginObtain(PlannedAction action) { return beginObtain(action, true); }
-
     @Override public boolean wholeBagObtains() { return goal; }
 
     @Override public CompletableFuture<Boolean> beginObtain(PlannedAction action, boolean newOnly, boolean resumed) {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return newOnly;
+            companion.breaksPlanks(PlannedAction.STANDING.equals(action.slot()));
             // A resumed order keeps the starting bag and counting mode of the interrupted one: the baseline is still in the bag.
-            boolean keep = resumed && companion.hasObtainBaseline(action.item());
+            String item = action.item();
+            if (item != null && item.startsWith("#")) {
+                String member = dev.aicompanion.entity.CompanionGroupLookup.memberOf(companion, item, action.count());
+                if (member != null) item = member;
+            }
+            boolean keep = resumed && companion.hasObtainBaseline(item);
             boolean mode = resumed ? keep : newOnly;
-            companion.beginObtain(action.item(), mode, keep);
+            companion.beginObtain(item, mode, keep);
+            obtainActive = true;
             return mode;
-        });
-    }
-
-    @Override public CompletableFuture<Void> beginObtain(PlannedAction action, boolean newOnly) {
-        return onServer(player -> {
-            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
-            if (companion != null) companion.beginObtain(action.item(), newOnly);
-            return null;
         });
     }
 
     @Override public void endObtain(String item) {
         onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            obtainActive = false;
             if (companion != null) companion.endObtain(item);
             return null;
         });
     }
 
+    /**
+     * How much of one split ore order the steps before this one already asked for; -1 when this step is no continuation.
+     * The parts of one order are consecutive in the plan; a later order of the same ore stands apart and keeps its own stock.
+     * A continuation whose earlier parts were done before a plan was cut counts only what it brings (the max value leaves no stock).
+     */
+    private int oreSplitBefore(PlannedAction action) {
+        List<PlannedAction> current = plan;
+        int at = Math.min(step, current.size());
+        int before = 0;
+        for (int i = at - 1; i >= 0; i--) {
+            PlannedAction earlier = current.get(i);
+            if (!"mine_ore".equals(earlier.type()) || earlier.item() == null || !earlier.item().equals(action.item())) break;
+            before += earlier.count();
+        }
+        if (before > 0) return before;
+        return action.continuation() ? Integer.MAX_VALUE / 2 : -1;
+    }
+
     @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) { return expand(action, false, false, java.util.Set.of()); }
 
-    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, java.util.Set<String> barren) { return expand(action, false, false, barren); }
-
-    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly) { return expand(action, newOnly, newOnly, java.util.Set.of()); }
-
-    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly, boolean ownBuilds) { return expand(action, newOnly, ownBuilds, java.util.Set.of()); }
+    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly, boolean ownBuilds) {
+        return expand(action, newOnly, ownBuilds, java.util.Set.of());
+    }
 
     @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly, boolean ownBuilds, java.util.Set<String> barren) {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Компаньон выгружен из мира.");
+            companion.breaksPlanks(PlannedAction.STANDING.equals(action.slot()));
             // The bag that meets the order is the answer whatever tree stands by: sixteen oak leaves beside a spruce are not cut
             // from the spruce (the owner, 17.11). «Листва» is no item of its own: else the leaf block of a tree he can really
             // gather from, whatever species grows here (CompanionLeaves).
             net.minecraft.server.level.ServerLevel level = (net.minecraft.server.level.ServerLevel) companion.level();
+            if ("obtain_item".equals(action.type()) && action.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE) {
+                var counts = dev.aicompanion.entity.CompanionGroupLookup.visibleCounts(companion, action.item());
+                counts.entrySet().removeIf(entry -> entry.getValue() <= 0);
+                if (counts.isEmpty()) return new CompanionPlanRunner.Expansion(java.util.List.of(), dev.aicompanion.entity.CompanionGroupLookup.noneVisible(companion));
+                // «Все такие блоки»: only the blocks that stand, of every member of the kind, with no craft ahead of them.
+                java.util.List<PlannedAction> all = new java.util.ArrayList<>();
+                for (var entry : counts.entrySet()) {
+                    // A step gathers at most a stack: more that stands is taken in several.
+                    for (int left = entry.getValue(); left > 0; left -= 64)
+                        all.add(new PlannedAction("gather_block", 0, Math.min(64, left), entry.getKey()));
+                    all.add(new PlannedAction("verify_item", 0, entry.getValue(), entry.getKey()));
+                }
+                return new CompanionPlanRunner.Expansion(java.util.List.copyOf(all), null);
+            }
+            int asked = action.count();
             boolean family = dev.aicompanion.entity.CompanionLeaves.isFamily(action.item());
             // A leaf order is leaves of any kind, whatever species the order named: the bag that meets it answers, else the
             // species named when its leaves can be come at, else the leaves of any other tree or hedge about (any #minecraft:leaves).
             boolean leafOrder = family || dev.aicompanion.entity.CompanionLeaves.isLeaf(action.item());
             boolean newOnlyOrder = newOnly && !leafOrder && !"minecraft:obsidian".equals(action.item());
-            String item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.inBag(companion, action.count()) : action.item();
+            String item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.inBag(companion, asked) : action.item();
             boolean byTheBag = item != null;
-            if (item == null) item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.leafTarget(companion, level, action.item(), Math.max(1, action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion)))
+            if (item == null) item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.leafTarget(companion, level, action.item(), Math.max(1, asked - dev.aicompanion.entity.CompanionLeaves.carried(companion)))
                     : dev.aicompanion.entity.CompanionLeaves.resolve(companion, level, action.item());
             // A species the order named that no other tree or hedge about answers is left to the chain: it says what it sees
             // («Рядом не вижу …»), as it did before the leaves of any kind were tried.
             if (item == null) item = dev.aicompanion.entity.CompanionLeaves.resolve(companion, level, action.item());
             // Nothing to take and not enough carried: the reason and the count he holds — never a flat refusal that hides the part he did bring.
-            if (item == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), leavesRefusal(companion, level, action.count()));
+            if (item == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), dev.aicompanion.entity.CompanionLeaves.refusal(companion, level, asked));
             // «Кровать» of no colour is the bed the bag makes or holds, rather than a sheep sought for white wool (BEDCR).
-            item = dev.aicompanion.entity.CompanionBeds.forBag(companion, item, action.count());
+            item = dev.aicompanion.entity.CompanionBeds.forBag(companion, item, asked);
+            if (item != null && item.startsWith("#")) {
+                String member = dev.aicompanion.entity.CompanionGroupLookup.memberOf(companion, item, Math.max(1, asked));
+                if (member == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Не понял, какой предмет нужен.");
+                item = member;
+            }
             // A bag of several kinds meets the leaf order as one count: the check counts them all, and no tree is cut for it.
             if (byTheBag && dev.aicompanion.entity.CompanionLeaves.isFamily(item))
                 return new CompanionPlanRunner.Expansion(java.util.List.of(
-                        new PlannedAction("verify_item", 0, action.count(), dev.aicompanion.entity.CompanionLeaves.FAMILY)), null);
+                        new PlannedAction("verify_item", 0, asked, dev.aicompanion.entity.CompanionLeaves.FAMILY)), null);
             // A leaf order short of its count takes only the part the bag lacks — the leaves of every kind he carries count
             // toward it — and is checked as one count of leaves, not as the species of the tree he came at.
             String check = item;
-            int need = action.count();
+            int need = asked;
             if (leafOrder && !byTheBag) {
-                need = action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion) + companion.carriedCount(item);
+                need = asked - dev.aicompanion.entity.CompanionLeaves.carried(companion) + companion.carriedCount(item);
                 check = dev.aicompanion.entity.CompanionLeaves.FAMILY;
             }
             var plan = companion.obtainPlan(item, need, newOnlyOrder, ownBuilds && !goal, barren);
-            if (plan.refused()) return new CompanionPlanRunner.Expansion(java.util.List.of(), plan.refusal());
+            if (plan.refused()) return new CompanionPlanRunner.Expansion(java.util.List.of(), dev.aicompanion.entity.CompanionLookAround.told(companion, item, plan.refusal()));
             java.util.List<PlannedAction> steps = new java.util.ArrayList<>();
             // A crown above every stand cell is climbed on soil he digs himself: the dirt for the column comes first, and
             // «дай земли» is left for a world with no soil about him (the owner, 18.11: «до листвы не достану — дай земли»
             // over dirt he could dig). Sized for the leaves the order will come at, not only the first: a stair that serves part
             // of a crown still needs the soil for the far leaves (19.11).
             int soil = dev.aicompanion.entity.CompanionLeaves.isLeaf(item)
-                    ? dev.aicompanion.entity.CompanionLeaves.soilToDig(companion, level, item, Math.max(1, action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion))) : 0;
+                    ? dev.aicompanion.entity.CompanionLeaves.soilToDig(companion, level, item, Math.max(1, asked - dev.aicompanion.entity.CompanionLeaves.carried(companion))) : 0;
             // No gather left in the chain (the bag meets the order): the soil for a column is not dug for nothing.
             if (soil > 0 && !plan.steps().isEmpty()) steps.add(new PlannedAction("gather_dirt", 0, soil, ""));
             for (var step : plan.steps()) steps.add(new PlannedAction(step.type(), 0, step.count(), step.item()));
-            steps.add(new PlannedAction("verify_item", 0, action.count(), check));
+            steps.add(new PlannedAction("verify_item", 0, asked, check));
             return new CompanionPlanRunner.Expansion(java.util.List.copyOf(steps), null);
         });
-    }
-
-    /**
-     * Why the leaves cannot be got, with the count he already holds: «У меня 15 из 16 — рядом листвы не вижу.» A leaf order short
-     * of its count names what it did bring — every kind of leaf in the bag counted together — never a flat refusal over a bag
-     * that already has most of it (the owner, 17.11).
-     */
-    private static String leavesRefusal(CompanionEntity companion, net.minecraft.server.level.ServerLevel level, int count) {
-        boolean soil = dev.aicompanion.entity.CompanionLeaves.soilForACrown(companion, level);
-        boolean tooHigh = !soil && dev.aicompanion.entity.CompanionLeaves.aboveAnyColumn(companion, level);
-        int have = dev.aicompanion.entity.CompanionLeaves.carried(companion);
-        if (have <= 0) return soil ? NO_SOIL_FOR_LEAVES : tooHigh ? TOO_HIGH_FOR_A_COLUMN : NO_LEAVES;
-        String why = soil ? "до листвы не достану, дай земли."
-                : tooHigh ? "до листвы не достану даже со столбом." : "рядом листвы не вижу.";
-        return "У меня " + have + " из " + count + " — " + why;
     }
 
     @Override public CompletableFuture<Integer> carried(String item) {
@@ -549,6 +573,16 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             return companion == null ? 0 : companion.leftForPlayer(item, companion.carriedCount(item) - stock);
         });
+    }
+
+    @Override public CompletableFuture<java.util.List<PlannedAction>> craftTakes(PlannedAction craft, boolean forPlayer) {
+        return offServer(player -> CompanionEvents.getOwnedCompanion(player) instanceof CompanionEntity companion
+                ? dev.aicompanion.entity.CompanionCraftSupply.takesLater(companion, craft.item(), craft.count(), forPlayer) : java.util.List::of);
+    }
+
+    @Override public CompletableFuture<java.util.List<String>> craftLacking(String item, int count) {
+        return offServer(player -> CompanionEvents.getOwnedCompanion(player) instanceof CompanionEntity companion
+                ? dev.aicompanion.entity.CompanionCraftSupply.lackingLater(companion, item, count) : java.util.List::of);
     }
 
     @Override public CompletableFuture<dev.aicompanion.entity.CompanionCrafting.Lack> craftLack(String requested, int count, java.util.List<PlannedAction> chain) {
@@ -788,6 +822,15 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             } catch (Exception exception) { result.completeExceptionally(exception); }
         });
         return result.orTimeout(15, TimeUnit.SECONDS);
+    }
+
+    /**
+     * The world is read on the server thread, the long count runs off it, and the plan goes on on the server thread. The way back
+     * waits longer than onServer: a server busy with chunks for more than its 15 seconds must not fail a plan that is under way.
+     */
+    private <T> CompletableFuture<T> offServer(Function<ServerPlayer, java.util.function.Supplier<T>> read) {
+        return onServer(read).thenCompose(count -> CompletableFuture.supplyAsync(count, net.minecraft.Util.backgroundExecutor()))
+                .thenApplyAsync(answer -> answer, server).orTimeout(120, TimeUnit.SECONDS);
     }
 
     private record Sleeper(MinecraftServer server, int wakeTick, CompletableFuture<Void> wake) { }

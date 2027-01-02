@@ -284,6 +284,9 @@ public final class CompanionLiftTests {
         ServerPlayer player = owner(h, c);
         var lines = lines(h, c);
         order(h, c, true);
+        // A gesture that would sit him down waits for «стоп», as with any work.
+        c.gestures().ask(player, CompanionGestures.Kind.SIT);
+        h.assertTrue(!c.gestures().sits() && c.lift.running(), "Sat down over the stairs");
         CompanionEvents.executeAction(player, "wander", "", 1);
         h.assertTrue(!c.lift.active() && c.lift.plan() == null, "Kept after another order");
         stand(h, player, new BlockPos(7, 2, 8), -90);

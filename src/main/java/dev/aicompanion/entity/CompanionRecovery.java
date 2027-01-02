@@ -22,6 +22,7 @@ import net.minecraft.world.phys.Vec3;
 final class CompanionRecovery {
     private final CompanionEntity owner;
     private final CompanionBlockBreaking breaking;
+    private final CompanionSpan span;
     private Vec3 observed;
     private BlockPos destination;
     private BlockPos jumpCell;
@@ -38,6 +39,8 @@ final class CompanionRecovery {
     private long retryAfter;
     private boolean active;
     private boolean exitingToPlayer;
+    /** The climb to the portal he leads to (CompanionPortalClimb): up and over to it as to the player. */
+    private boolean toPortal;
     private String previousHand;
     private BlockPos checkedIntent;
     private long nextRouteCheck;
@@ -55,6 +58,14 @@ final class CompanionRecovery {
     /** The cell beside a stair of his mine where he goes down instead of through the stair, from its choice to the end of the shaft under it. */
     private BlockPos aside;
     private final java.util.Set<Long> blockedStairs = new java.util.HashSet<>();
+    /** The passage to the player: the cells gone aside round what a block of it holds up, and where none was left, until when it is not tried again. */
+    private int asides;
+    private BlockPos shutTo;
+    private long shutUntil;
+    /** When he last said aloud that he digs no further; not again within five minutes. */
+    private long shutSaidAt = -SHUT_SAID_AGAIN;
+    private static final int SHUT_SAID_AGAIN = 6000;
+    private static final String SHUT = "Дальше к тебе не копаю: впереди лава, твоя постройка или то, что держится на стене. Выйди ко мне или открой проход.";
     /**
      * The player's height over the last second (one slot a tick), and whether he fell: 8+ blocks down in that time. Free fall
      * covers that in ~16 ticks; a ladder (0.15 a tick) or digging down only ~3 blocks, so those are followed.
@@ -62,7 +73,10 @@ final class CompanionRecovery {
     private final double[] playerHeights = new double[20];
     { java.util.Arrays.fill(playerHeights, Double.NaN); }
     private boolean playerFell;
-    CompanionRecovery(CompanionEntity owner) { this.owner = owner; breaking = new CompanionBlockBreaking(owner); }
+    /** The cells of the columns he raised here under his own feet, the latest ones: his to come down through whatever stands beside (CompanionTreeDescent). */
+    private final java.util.LinkedHashSet<Long> raised = new java.util.LinkedHashSet<>();
+    private static final int RAISED = 256;
+    CompanionRecovery(CompanionEntity owner) { this.owner = owner; breaking = new CompanionBlockBreaking(owner); span = new CompanionSpan(owner); }
     boolean active() { return active; }
     /** The cell he stands in: on soul sand, a path or farmland, a little lower than a block, his position is that block itself. */
     private BlockPos feet() { return BlockPos.containing(owner.getX(), owner.getY() + .13, owner.getZ()); }
@@ -89,8 +103,27 @@ final class CompanionRecovery {
         if (near(cells, owner.movementIntent)) owner.movementIntent(null);
         if (active && !exitingToPlayer && near(cells, destination)) cancel();
     }
-    void save(CompoundTag tag) { tag.putBoolean("PlayerFell", playerFell); }
-    void load(CompoundTag tag) { playerFell = tag.getBoolean("PlayerFell"); } // absent in older saves: false
+    /** Farther aside than this from the player no column of his ends by him (CompanionSpan bridges as far). */
+    private static final int FAR = 24, LEFT = 8;
+    /** Where he took his column down last: none is raised there again to a player far off. */
+    private BlockPos left;
+    void leftColumn(BlockPos pos) { left = pos.immutable(); }
+    boolean farOff(Vec3 to) { return to.subtract(owner.position()).horizontalDistance() > FAR; }
+    /** On top of his column with the player far aside, and it goes no higher: the player no higher himself, something over it, or nothing to build of, and nothing to dig on through. */
+    boolean endsShortOf(net.minecraft.server.level.ServerPlayer player) {
+        if (!farOff(player.position()) || !raised(feet().below()) || !(owner.level() instanceof ServerLevel level) || player.getY() > owner.getY() + .5 && canJump(level) && blocksCarried() > 0) return false;
+        if (destination == null) destination = player.blockPosition();
+        return findDigTarget(level) == null;
+    }
+    private boolean leftHere() { return left != null && farOff(destination.getCenter()) && feet().atY(0).closerThan(left.atY(0), LEFT); }
+    /** A block of a column he raised, still the one he set. */
+    boolean raised(BlockPos pos) { return raised.contains(pos.asLong()) && owner.placedByMe(pos); }
+    void save(CompoundTag tag) { tag.putBoolean("PlayerFell", playerFell); tag.putLongArray("RaisedColumn", java.util.List.copyOf(raised)); }
+    void load(CompoundTag tag) { // absent in older saves: false, none
+        playerFell = tag.getBoolean("PlayerFell");
+        raised.clear();
+        for (long cell : tag.getLongArray("RaisedColumn")) raised.add(cell);
+    }
     private boolean waitsForFallenPlayer(BlockPos intent) {
         var player = owner.getOwnerPlayer();
         return playerFell && player != null && intent.distSqr(player.blockPosition()) <= 9;
@@ -98,6 +131,11 @@ final class CompanionRecovery {
 
     void observe() {
         watchFall();
+        // The player came out to him: the word that he digs no further is over.
+        if (shutTo != null && owner.getOwnerPlayer() != null && owner.distanceToSqr(owner.getOwnerPlayer()) <= 16) {
+            shutTo = null;
+            if (owner.getLastTaskResult().equals(SHUT)) owner.workStatus("");
+        }
         if (active) { if (owner.lift.needless()) cancel(); return; }
         BlockPos intent = owner.recoveryDestination();
         if (!owner.canRecoverRoute() || intent == null || owner.isMiningAnimation() || owner.actionAnimation() != 0) { stalled = 0; observed = owner.position(); return; }
@@ -154,11 +192,14 @@ final class CompanionRecovery {
     }
     void begin() {
         previousHand = owner.getMainHandItem().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(owner.getMainHandItem().getItem()).toString();
-        active = true; begun++; elapsed = placed = dug = jumpTicks = 0; climbing = false; stairDirection = null; stepUp = aside = null; blockedStairs.clear();
+        active = true; begun++; elapsed = placed = dug = jumpTicks = 0; climbing = false; stairDirection = null; stepUp = aside = null; blockedStairs.clear(); asides = 0;
         destination = owner.recoveryDestination(); start = owner.position();
+        span.begin();
         sites = owner.level() instanceof ServerLevel level ? CompanionPicking.sites(owner, level) : pos -> false; wild = null;
         var player = owner.getOwnerPlayer();
         exitingToPlayer = player != null && destination != null && destination.equals(player.blockPosition());
+        toPortal = destination != null && owner.work.course.sites.climb.leadsTo(destination);
+        exitingToPlayer |= toPortal;
         jumpCell = digTarget = pickaxeCheckedFor = bench = null; breaking.reset(); owner.getNavigation().stop(); owner.syncWorkState();
     }
     void cancel() {
@@ -170,10 +211,14 @@ final class CompanionRecovery {
         if (!(owner.level() instanceof ServerLevel level) || !active) return;
         // The bench set down for a pickaxe is taken again first, past the limits too: left, it shuts the cells beside it to digging.
         if (bench != null && owner.onGround()) { packBench(level); return; }
+        // By the portal he goes no further: a bridge walked to its end took him into it, and the player stayed.
+        if (toPortal && owner.work.course.sites.climb.arrived()) { stop(true); return; }
         // Steps dug up a wall take longer and dig more than a short clearance; still bounded.
         if (++elapsed > (climbing ? 1800 : 600) || placed >= 8 || dug >= (climbing ? 60 : 12) || destination == null) { stop(false); return; }
         if (jumpCell != null) { jump(level); return; }
         if (stepUp != null) { stepUp(); return; }
+        // On his bridge to the player its own watch is the bound, not the time the climb before it took.
+        if (span.walking() && span.tick(level, destination)) { elapsed = 0; return; }
         if (!owner.onGround()) return;
         int busy = owner.work.route.busyAnswers();
         Path exit = owner.work.route.toCells(java.util.Set.of(destination), 1);
@@ -190,11 +235,13 @@ final class CompanionRecovery {
             if (dx * dx + dz * dz > 2.25 || owner.distanceToSqr(destination.getCenter()) < 9) stop(true);
             return;
         }
+        if (exitingToPlayer && !climbing && placed == 0 && span.aside(level, destination)) return;
         if (digTarget != null) {
             if (!safeTarget(level, digTarget)) { digTarget = null; breaking.reset(); }
             else { dig(level); return; }
         }
         if (aside != null && goAside(level)) return;
+        if (exitingToPlayer && (toPortal || !climbing) && span.tick(level, destination)) return;
         // Down like a player (a pillar, a ledge with no way off): the block under the feet is dug where ground is seen at most
         // three blocks lower — a drop that does not hurt (marathon 23.10: on a pillar of soil seven high, «иди ко мне» ended in
         // «застрял» while every block under him was soil).
@@ -206,12 +253,18 @@ final class CompanionRecovery {
         }
         // Up a wall like a player (game log 23.10: a ravine, nothing to build a column from): dig the cell over the head and the
         // two in front one higher, step up, again — a staircase cut into the wall, then the ordinary way once there is one.
-        if (destination.getY() > owner.getY() + 1.5 && stairStep(level)) return;
-        if (destination.getY() > owner.getY() + .5 && prepareBlock() && canJump(level)) {
+        if (destination.getY() > owner.getY() + 1.5 && !span.outside() && stairStep(level)) return;
+        // Pushed to the very edge of his column (the player stands there too), nothing is under his own cell: back to its middle first.
+        if (toPortal && destination.getY() > owner.getY() + .5 && toTheMiddle(level)) return;
+        // To the portal no column is begun with fewer blocks than its height takes; what a bridge from its top would take is not counted.
+        if (destination.getY() > owner.getY() + .5 && !leftHere() && !(toPortal && blocksCarried() < destination.getY() - owner.getY() - .5) && prepareBlock() && canJump(level)) {
             BlockPos cell = feet();
             double horizontal = Math.pow(owner.getX() - cell.getX() - .5, 2) + Math.pow(owner.getZ() - cell.getZ() - .5, 2);
             if (horizontal > .0144) {
                 owner.getNavigation().stop(); owner.getMoveControl().setWantedPosition(cell.getX() + .5, cell.getY(), cell.getZ() + .5, .6); return;
+            }
+            if (toPortal && !level.getEntities(owner, new AABB(cell), e -> e instanceof net.minecraft.world.entity.player.Player && e.isAlive()).isEmpty()) {
+                owner.getNavigation().stop(); owner.workStatus("Отойди на шаг: ты стоишь там, куда мне ставить блок."); return;
             }
             jumpCell = cell.immutable(); jumpTicks = 0;
             owner.getNavigation().stop(); owner.getJumpControl().jump();
@@ -219,9 +272,13 @@ final class CompanionRecovery {
         }
         // Straight on through a wall at his own height (the Nether's rock between a pit's top and the portal): the passage is dug cell by cell
         // and stepped into; the cells round him below would be opened without ever getting him through more than one block of it.
-        // Only on a walk to a portal in the Nether (the errand's walk out, or the player's «зайди в портал» there): following the player or
-        // walking to work he never bores through the land (review 15.11).
-        if (Math.abs(destination.getY() - owner.getY()) <= 1.5 && level.dimension() == Level.NETHER && owner.portals.walking() && tunnelStep(level)) return;
+        // Only on the climb to the portal he leads to, and in the Nether, on a walk to a portal (the errand's walk out, or the player's «зайди в
+        // портал» there) or to the player with digging on the way switched on: the search that digs sees a short passage only, and he stood in the
+        // rock fifty blocks from the player (game 31.12). Walking to work he never bores through the land (review 15.11).
+        if (Math.abs(destination.getY() - owner.getY()) <= 1.5) {
+            boolean nether = level.dimension() == Level.NETHER;
+            if (toPortal || nether && owner.portals.walking() ? tunnelStep(level) : nether && exitingToPlayer && owner.digThroughOn && tunnelToPlayer(level)) return;
+        }
         digTarget = findDigTarget(level);
         if (digTarget != null) { dig(level); return; }
         // Shut in right under his own stairs: their floor goes last.
@@ -230,6 +287,15 @@ final class CompanionRecovery {
         // An item just dislodged above the mob may still be falling toward pickup range.
         if (owner.hasPendingLoot() && elapsed < 150) return;
         stop(false);
+    }
+
+    /** Over the edge of the one block that holds him: to the middle of it; false when his cell has a floor of its own. */
+    private boolean toTheMiddle(ServerLevel level) {
+        BlockPos under = feet().below(), held = owner.getOnPos();
+        if (held.equals(under) || held.getY() != under.getY() || level.getBlockState(under).isFaceSturdy(level, under, Direction.UP)
+                || !level.getBlockState(held).isFaceSturdy(level, held, Direction.UP)) return false;
+        owner.getNavigation().stop(); owner.getMoveControl().setWantedPosition(held.getX() + .5, held.getY() + 1, held.getZ() + .5, .6);
+        return true;
     }
 
     /** A block destination can end the path beside it, below its own height. */
@@ -263,6 +329,12 @@ final class CompanionRecovery {
             if (owner.craftFromBag("minecraft:" + type + "_planks", 1).success()) return prepareBlock();
         }
         return false;
+    }
+    /** The blocks he carries that a column of his would be built of. */
+    int blocksCarried() {
+        int count = spare(owner.getMainHandItem()) ? owner.getMainHandItem().getCount() : 0;
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (spare(owner.getItem(slot))) count += owner.getItem(slot).getCount();
+        return count;
     }
     private boolean spare(ItemStack stack) {
         if (!buildingBlock(stack) || owner.carriedForPlayer(stack) || stack.getCount() <= owner.work.handOver.reserved(stack)) return false;
@@ -300,11 +372,17 @@ final class CompanionRecovery {
         owner.getMoveControl().setWantedPosition(jumpCell.getX() + .5, owner.getY(), jumpCell.getZ() + .5, .35);
         if (owner.getBoundingBox().minY > jumpCell.getY() + 1.001 && !owner.getBoundingBox().intersects(new AABB(jumpCell))) {
             if (ownMineCell(jumpCell) || !buildingBlock(owner.getMainHandItem()) || !level.getBlockState(jumpCell).canBeReplaced()
-                    || !level.getFluidState(jumpCell).isEmpty() || !level.getWorldBorder().isWithinBounds(jumpCell)
-                    || !level.getEntities(owner, new AABB(jumpCell), e -> e instanceof LivingEntity && e.isAlive()).isEmpty()) { stop(false); return; }
+                    || !level.getFluidState(jumpCell).isEmpty() || !level.getWorldBorder().isWithinBounds(jumpCell)) { stop(false); return; }
+            if (!level.getEntities(owner, new AABB(jumpCell), e -> e instanceof LivingEntity && e.isAlive()).isEmpty()) {
+                // The player he leads stands by him, now and then in his very cell: he comes down and tries again, the climb is not over for that.
+                if (toPortal) jumpCell = null; else stop(false);
+                return;
+            }
             BlockState state = ((BlockItem)owner.getMainHandItem().getItem()).getBlock().defaultBlockState();
             if (!state.canSurvive(level, jumpCell) || !level.setBlockAndUpdate(jumpCell, state)) { stop(false); return; }
             owner.rememberPlaced(jumpCell);
+            raised.remove(jumpCell.asLong()); raised.add(jumpCell.asLong());
+            if (raised.size() > RAISED) raised.removeFirst();
             owner.animateAction(1, jumpCell, owner.getMainHandItem());
             owner.getMainHandItem().shrink(1); owner.setChanged(); owner.swing(InteractionHand.MAIN_HAND); placed++;
             var sound = state.getSoundType(level, jumpCell, owner);
@@ -316,7 +394,8 @@ final class CompanionRecovery {
     private boolean stairStep(ServerLevel level) {
         BlockPos feet = feet();
         java.util.List<Direction> directions = new java.util.ArrayList<>(Direction.Plane.HORIZONTAL.stream().toList());
-        directions.sort(java.util.Comparator.comparingDouble((Direction direction) -> direction == stairDirection ? -1 : feet.relative(direction).distSqr(destination)));
+        // To the portal the steps wind up under it: thirty-five of them straight on ended twenty-four blocks aside.
+        directions.sort(java.util.Comparator.comparingDouble((Direction direction) -> direction == stairDirection && !toPortal ? -1 : feet.relative(direction).distSqr(destination)));
         for (Direction direction : directions) {
             if (blockedStairs.contains(feet.asLong() * 4 + direction.get2DDataValue())) continue;
             BlockPos step = feet.relative(direction), next = step.above();
@@ -339,6 +418,7 @@ final class CompanionRecovery {
             BlockPos aside = feet.relative(direction);
             if (blockedStairs.contains(feet.asLong() * 4 + direction.get2DDataValue()) || !CompanionMiningNavigation.standable(owner, aside)) continue;
             if (aside.distSqr(destination) >= feet.distSqr(destination)) continue;
+            if (exitingToPlayer && span.shuts(level, feet, aside, destination)) continue;
             stairDirection = direction; stepUp = aside.immutable(); stepFrom = feet; stepTicks = 0; climbing = true;
             owner.getNavigation().stop();
             return true;
@@ -360,6 +440,44 @@ final class CompanionRecovery {
             if (feet.relative(direction).distSqr(destination) < feet.distSqr(destination) && stepInto(level, feet, direction, builds)) return true;
         }
         return false;
+    }
+    /**
+     * The same passage to the player, where people live: no block that holds a torch, a ladder, a sign, a frame or a painting, none by a door, a bed
+     * or glass (the rules of digging on the way). Round such a block by up to three cells aside, never back; no way round, and he says so and waits.
+     */
+    private boolean tunnelToPlayer(ServerLevel level) {
+        if (shutTo != null && shutTo.closerThan(destination, 4) && level.getGameTime() < shutUntil) { shut(); return true; }
+        BlockPos feet = feet();
+        var rules = new CompanionDigging(owner, level, true);
+        boolean[] kept = {false};
+        java.util.function.Predicate<BlockPos> builds = ((java.util.function.Predicate<BlockPos>) cell -> {
+            boolean keeps = !level.getBlockState(cell).getCollisionShape(level, cell).isEmpty() && (!rules.spares(cell, level.getBlockState(cell), true) || CompanionDigging.hung(level, cell));
+            kept[0] |= keeps;
+            return keeps;
+        }).or(CompanionPicking.sites(owner, level));
+        java.util.List<Direction> directions = new java.util.ArrayList<>(Direction.Plane.HORIZONTAL.stream().toList());
+        directions.sort(java.util.Comparator.comparingDouble((Direction direction) -> feet.relative(direction).distSqr(destination)));
+        Direction back = directions.getLast(), before = stairDirection;
+        if (before != null) { directions.remove(before); directions.addFirst(before); }
+        for (Direction direction : directions)
+            if (feet.relative(direction).distSqr(destination) < feet.distSqr(destination) && stepInto(level, feet, direction, builds)) return true;
+        if (!kept[0]) return false;
+        for (Direction direction : directions) {
+            if (direction == back || asides >= 3 || !stepInto(level, feet, direction, builds)) continue;
+            if (blockedStairs.add(feet.relative(direction).asLong() * 4 + direction.getOpposite().get2DDataValue())) asides++;
+            return true;
+        }
+        shutTo = destination; shutUntil = level.getGameTime() + 1200;
+        shut();
+        return true;
+    }
+    private void shut() {
+        stop(false);
+        owner.workStatus(SHUT);
+        long now = owner.level().getGameTime();
+        if (now - shutSaidAt < SHUT_SAID_AGAIN) return;
+        shutSaidAt = now;
+        owner.autonomySay(SHUT, false);
     }
     /** From a stair of his mine into the rock beside it, to a cell he can dig down from as safely as from the stair; no such side, and nothing is done. */
     private boolean stepOffStairs(ServerLevel level) {
@@ -464,7 +582,10 @@ final class CompanionRecovery {
                     || level.getBlockState(near).is(Blocks.CRAFTING_TABLE)
                     || direction == Direction.UP && level.getBlockState(near).getBlock() instanceof net.minecraft.world.level.block.FallingBlock) return false;
         }
-        return !CompanionMiningNavigation.supportsLivingEntity(owner, pos)
+        // Himself only on top of it: pressed to a wall he is over the edge of its block, and stood there for good (review 31.12).
+        AABB top = new AABB(pos.above()).inflate(.05, .1, .05);
+        return level.getEntities(owner, top, entity -> entity instanceof LivingEntity && entity.isAlive()).isEmpty()
+                && !(owner.getY() > pos.getY() + .5 && owner.getBoundingBox().intersects(top))
                 && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), pos);
     }
     /** The block under his feet may go: soil or stone, no lava round it, and below it ground within three blocks, nothing hot. */
@@ -541,7 +662,8 @@ final class CompanionRecovery {
         boolean fits = owner.canStoreDrops(drops);
         if (!theirs(level, digTarget) && safeTarget(level, digTarget) && level.destroyBlock(digTarget, false, owner, 512)) {
             CompanionTools.wearOnBreak(tool, level, state, digTarget, owner); dug++;
-            if (fits) owner.dropHarvest(digTarget, drops);
+            // On the way to the portal the rock is no harvest: he went back down for it, thirty blocks.
+            if (fits && !toPortal) owner.dropHarvest(digTarget, drops);
             else for (ItemStack stack : drops) net.minecraft.world.level.block.Block.popResource(level, digTarget, stack);
             owner.loot.broke(digTarget);
         }

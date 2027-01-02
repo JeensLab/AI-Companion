@@ -574,6 +574,23 @@ public final class CompanionPillarTests {
         replacedDirtSupportOnWay(helper, false);
     }
 
+    /** «Стой» stops the pickup; switching the way-building off and on again does not start it anew (#412). */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void theWaySwitchAfterStopLeavesTheDropLying(GameTestHelper helper) {
+        CompanionEntity companion = flat(helper);
+        companion.setFollowing(false);
+        BlockPos at = companion.blockPosition().offset(5, 0, 0);
+        ItemEntity drop = new ItemEntity(helper.getLevel(), at.getX() + .5, at.getY(), at.getZ() + .5, new ItemStack(Items.OAK_LOG), 0, 0, 0);
+        drop.getPersistentData().putUUID("aicompanion:harvester", companion.getUUID()); // his own harvest, as his drop() tags it
+        helper.getLevel().addFreshEntity(drop);
+        helper.runAfterDelay(20, () -> companion.setBuildWay(false));
+        helper.runAfterDelay(40, () -> companion.setBuildWay(true));
+        helper.runAfterDelay(240, () -> {
+            helper.assertTrue(drop.isAlive() && count(companion, Items.OAK_LOG) == 0, "He went for the drop after «стой»: " + diagnostic(companion));
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 900)
     public static void playerDirtReplacingASupportIsLeftWholeWithTheWayOff(GameTestHelper helper) {
         replacedDirtSupportOnWay(helper, true);

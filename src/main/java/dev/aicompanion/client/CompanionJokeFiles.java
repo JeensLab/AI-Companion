@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionJokeBank;
 import dev.aicompanion.CompanionJokeBank.Joke;
 import dev.aicompanion.CompanionJokes;
@@ -16,7 +17,7 @@ final class CompanionJokeFiles {
     private static boolean russianPlayer, bundledRussian;
     private static String status = "Файл ещё не загружен";
     private CompanionJokeFiles() { }
-    static Path path() { return FMLPaths.CONFIGDIR.get().resolve("aicompanion-jokes.txt"); }
+    static Path path() { return FMLPaths.CONFIGDIR.get().resolve(AICompanionMod.MOD_ID + "-jokes.txt"); }
     static boolean loading() { return loading != null; }
     static String status() { return status; }
     static void reset(boolean inWorld) {

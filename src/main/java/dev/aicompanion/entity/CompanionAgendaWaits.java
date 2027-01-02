@@ -15,7 +15,8 @@ import java.util.UUID;
 /** The waits of a goal's mine step for food and game, of any step for daylight to look for wood in, and the iron the ore search could not reach (moved out of {@link CompanionAgenda}). */
 final class CompanionAgendaWaits {
     /** A retreat that ends in a rest he cannot take (hurt, nothing to eat) is waited out this many times, a minute each, before it counts as a failure of the mine step. */
-    private static final int GAME_WAITS = 4, HUNGRY_WAITS = 6, HUNGRY_WAIT_TICKS = 20 * 60;
+    private static final int GAME_WAITS = 4, HUNGRY_WAITS = 6;
+    static final int HUNGRY_WAIT_TICKS = 20 * 60;
     /** What the hunt reports when no game of the kind is in range at all (CompanionHunting.finishHunt). */
     private static final String NO_GAME = "больше не нашёл";
     /** The counter that keeps the most portions of ready food seen at a short hunt, as its failure number. */
@@ -28,19 +29,22 @@ final class CompanionAgendaWaits {
     private CompanionAgendaWaits() { }
 
     private static final int DAYLIGHT_WAIT_TICKS = 20 * 60;
-    private static final String NIGHT = "Дерева рядом нет, а ночью далеко не пойду: подожду утра.",
-            STORM = "Дерева рядом нет, а в грозу далеко не пойду: пережду.";
+    private static final String NIGHT = " рядом нет, а ночью далеко не пойду: подожду утра.", STORM = " рядом нет, а в грозу далеко не пойду: пережду.";
 
     /**
      * A step found no tree and the night (or a thunderstorm) kept him from looking farther: a step that moved nothing on is asked again in a
-     * minute, and by day he goes. No failure is counted.
+     * minute, and by day he goes. No failure is counted. So with gravel, water and lava, once nothing else is left to do meanwhile.
      */
     static boolean forDaylight(CompanionAgendaData data, Goal goal, Milestone milestone, CompanionEntity c, List<Integer> before, Throwable error) {
-        if (error != null || !c.level().isNight() || !c.gathering.range().heldByNight()) return false;
+        String what = error != null || !c.level().isNight() ? null : CompanionFarRange.heldByNight(c);
+        if (what == null) return false;
         CompanionFacts facts = CompanionFacts.of(c);
+        // With a bow in the bag, the arrows gone for once more do not hold the road till morning.
+        if (milestone.kind() == Kind.BOW && goal.reached.contains(CompanionAgendaTogether.BOW_AGAIN) && facts.carried(Items.BOW) > 0) return false;
         var all = goal.book().milestones();
         if (before == null || milestone.satisfied(facts, goal.fallback, all) || !milestone.progress(facts, goal.fallback, all).equals(before)) return false;
-        String wait = c.level().isThundering() ? STORM : NIGHT;
+        if (!what.equals(CompanionFarRange.WOOD) && !CompanionAgendaDetour.alone(goal, milestone, facts)) return false;
+        String wait = what + (c.level().isThundering() ? STORM : NIGHT);
         if (!wait.equals(goal.reason)) c.autonomySay(wait);
         goal.reason = wait;
         goal.waitUntil = c.level().getGameTime() + DAYLIGHT_WAIT_TICKS;
@@ -91,7 +95,7 @@ final class CompanionAgendaWaits {
             if (goal.foodClimb) { goal.foodClimbs++; goal.reason = ""; }
             return;
         }
-        String why = error != null ? "сбой механики, подробности в журнале диагностики." : CompanionAgenda.reason(outcome.report());
+        String why = error != null ? CompanionAgenda.MECHANICS_FAILURE : CompanionAgenda.reason(outcome.report());
         if (goal.foodClimb) {
             if (handsOverShort(data, goal, c)) return;
             int at = why.indexOf(CLIMB_FAILED);
@@ -105,11 +109,19 @@ final class CompanionAgendaWaits {
         return dig.foodShort(facts) && c.level() instanceof ServerLevel level && c.batches().cookingOutputs(level).stream().anyMatch(output -> dig.dependsOn(output, facts, false));
     }
 
+    /** In a cave with no mine of his yet there is no way up to take, and the hunt sees no animal from it. */
+    static boolean shutFromGame(CompanionEntity c) {
+        return !c.mineSite().exists() && !CompanionExpeditionRecord.underSky(c.level(), c.blockPosition().above());
+    }
+
+    /** The hunt and the cooking before the rest of a trip's kit: its torches would take the coal the meat is cooked on. */
+    static List<PlannedAction> foodFirst(List<PlannedAction> plan) {
+        return plan.stream().sorted(java.util.Comparator.comparing(step -> !"hunt_animals".equals(step.type()) && !"smelt_items".equals(step.type()))).toList();
+    }
+
     /** The mine without the rest of its kit, but never without food (runs 8f6339b1 and h2c: down for iron with an empty bag, hurt there with nothing to mend). */
     static List<PlannedAction> asIs(CompanionEntity c, Milestone pick, CompanionFacts facts, List<PlannedAction> plan) {
-        // In a cave with no mine of his yet there is no way up to take, and the hunt sees no animal from it: the dig alone, as before.
-        boolean shutFromGame = !c.mineSite().exists() && !CompanionExpeditionRecord.underSky(c.level(), c.blockPosition().above());
-        if (!pick.foodShort(facts) || shutFromGame) return List.of(plan.getLast());
+        if (!pick.foodShort(facts) || shutFromGame(c)) return List.of(plan.getLast());
         return plan.stream().filter(step -> step == plan.getLast() || "hunt_animals".equals(step.type()) || "smelt_items".equals(step.type())).toList();
     }
 
@@ -239,10 +251,12 @@ final class CompanionAgendaWaits {
     }
 
     /** The goal's own hunt found no cell for what the animals drop: waiting changes nothing, so it is said at once (#270). */
-    static boolean forBag(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Throwable error) {
+    static boolean forBag(CompanionAgendaData data, UUID owner, Goal goal, Milestone milestone, CompanionEntity c, Throwable error) {
         if (!c.freeCell.takeHuntShut() || error != null) return false;
         if (CompanionFacts.of(c).carried(Items.DIAMOND) > 0 && goal.playbook().equals("find_diamonds")) { goal.handOverShort = true; data.setDirty(); return true; }
-        CompanionAgenda.block(data, owner, goal, c, "сумка полна, добыче с охоты некуда лечь. Освободи ячейку, и я продолжу.");
+        String why = "сумка полна, добыче с охоты некуда лечь.";
+        if (CompanionAgendaTogether.arrowsWait(goal, milestone, c, why)) data.setDirty();
+        else CompanionAgenda.block(data, owner, goal, c, why + " Освободи ячейку, и я продолжу.");
         return true;
     }
 }

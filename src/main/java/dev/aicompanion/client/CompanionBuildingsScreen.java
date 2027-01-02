@@ -33,10 +33,10 @@ final class CompanionBuildingsScreen extends Screen {
     private static final int HEADER = 19, MATERIAL_HEADER = 25, ROW = 14;
     private static final int BACKGROUND = FastColor.ARGB32.color(213, PANEL);
     private static final int PLAYER_MATERIAL = 0xffffca73;
-    private static final Map<String, String> KIND_NAMES = Map.of("дом", "Стандартные дома", "кузница", "Кузницы", "храм", "Храмы", "сарай", "Сараи", "мостик", "Мосты");
-    private final List<Line> entries = catalogueLines(OpenRouterConfig.BUILD_FOUNDATION.get());
-    private final List<String> buildings = entries.stream().map(Line::name).filter(Objects::nonNull).toList();
-    private final ListPane catalogue = new ListPane("Постройки", entries, true);
+    private static final Map<String, String> KIND_NAMES = Map.of("дом", "Стандартные дома", "кузница", "Кузницы", "храм", "Храмы", "башня", "Башни", "стена", "Стены", "сарай", "Сараи", "мостик", "Мосты");
+    private final List<Line> entries;
+    private final List<String> buildings;
+    private final ListPane catalogue;
     private final ListPane materials = new ListPane("Материалы", List.of(), false);
     private String chosen;
     private boolean requesting;
@@ -45,6 +45,9 @@ final class CompanionBuildingsScreen extends Screen {
 
     CompanionBuildingsScreen(String name) {
         super(Component.literal("Стройка"));
+        entries = catalogueLines(OpenRouterConfig.BUILD_FOUNDATION.get(), name);
+        buildings = entries.stream().map(Line::name).filter(Objects::nonNull).toList();
+        catalogue = new ListPane("Постройки", entries, true);
         chosen = name != null && buildings.contains(name) ? name : buildings.stream().filter(building -> !isFoundation(building)).findFirst().orElseThrow();
     }
 
@@ -247,10 +250,10 @@ final class CompanionBuildingsScreen extends Screen {
         static Line dimensionsHeading(String label) { return new Line(null, label, "Ш×Г×В", ItemStack.EMPTY, ACCENT, ""); }
     }
 
-    private static List<Line> catalogueLines(boolean foundationEnabled) {
+    private static List<Line> catalogueLines(boolean foundationEnabled, String asked) {
         List<Line> lines = new ArrayList<>();
         String group = "";
-        for (String name : CompanionVillageBuildings.menu(foundationEnabled)) {
+        for (String name : CompanionVillageBuildings.menu(foundationEnabled, asked)) {
             if (isFoundation(name)) {
                 lines.add(Line.heading("Конструкции", ACCENT));
                 lines.add(new Line(name, "Фундамент", "", ItemStack.EMPTY, INK, ""));
@@ -264,7 +267,7 @@ final class CompanionBuildingsScreen extends Screen {
                 String heading = KIND_NAMES.getOrDefault(group, display(group));
                 lines.add("дом".equals(group) ? Line.dimensionsHeading(heading) : Line.heading(heading, ACCENT));
             }
-            String label = tier == 0 ? display(name) : tier + ". " + building.englishName();
+            String label = (tier == 0 ? "" : tier + ". ") + display(name);
             lines.add(new Line(name, label, dimensions(building), ItemStack.EMPTY, INK, ""));
         }
         return List.copyOf(lines);
@@ -310,6 +313,17 @@ final class CompanionBuildingsScreen extends Screen {
         pose.scale((float) room / width, 1, 1);
         graphics.drawString(font, label, 0, 0, color, false);
         pose.popPose();
+    }
+
+    /** Where a name goes to its second line: at the space or the hyphen that leaves the longer line shortest, never after «4.»; 0 for none. */
+    private int split(String label) {
+        int best = 0, shortest = Integer.MAX_VALUE;
+        for (int i = 1; i < label.length(); i++) {
+            if (label.charAt(i - 1) != '-' && (label.charAt(i) != ' ' || label.charAt(i - 1) == '.')) continue;
+            int longer = Math.max(font.width(label.substring(0, i)), font.width(label.substring(i).strip()));
+            if (longer < shortest) { shortest = longer; best = i; }
+        }
+        return best;
     }
 
     private String fit(String label, int room) {
@@ -415,12 +429,12 @@ final class CompanionBuildingsScreen extends Screen {
                     continue;
                 }
                 String label = fit(line.label(), room);
-                int split = line.label().lastIndexOf(' ', font.plainSubstrByWidth(line.label(), Math.max(0, room)).length());
-                if (split <= 0) split = line.label().indexOf(' ');
+                int split = split(line.label());
                 if (line.name() != null && split > 0 && !label.equals(line.label())) {
-                    graphics.drawString(font, fit(line.label().substring(0, split), room), textX, y + 3, INK, false);
-                    graphics.drawString(font, fit(line.label().substring(split + 1), room), textX, y + 13, INK, false);
-                } else graphics.drawString(font, label, textX, textY, line.color(), false);
+                    drawLabel(graphics, line.label().substring(0, split), textX, y + 3, room, INK);
+                    drawLabel(graphics, line.label().substring(split).strip(), textX, y + 13, room, INK);
+                } else if (line.name() != null) drawLabel(graphics, line.label(), textX, textY, room, line.color());
+                else graphics.drawString(font, label, textX, textY, line.color(), false);
                 graphics.drawString(font, value, valueX, textY, choosing ? ACCENT : INK, false);
                 if (hovered && item && !line.hint().isEmpty()) tooltip = line.label() + " · " + line.hint();
             }

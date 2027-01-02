@@ -39,22 +39,28 @@ public final class AICompanionMod {
                     // Sits down into a boat or minecart as a player does, his legs inside (not perched on top of it).
                     .vehicleAttachment(net.minecraft.world.entity.player.Player.DEFAULT_VEHICLE_ATTACHMENT)
                     // His place goes to the client every tick, not every third: a fast fall is drawn where it is (CompanionEntity.lerpTo).
-                    .updateInterval(1).build("aicompanion:companion"));
+                    .updateInterval(1).build(MOD_ID + ":companion"));
     /** The invisible point a player sits on after /sit (entity/CompanionSeat): low enough that he sits on the block itself. */
     public static final DeferredHolder<EntityType<?>, EntityType<dev.aicompanion.entity.CompanionSeat>> SEAT = ENTITY_TYPES.register(
             "seat", () -> EntityType.Builder.<dev.aicompanion.entity.CompanionSeat>of(dev.aicompanion.entity.CompanionSeat::new, MobCategory.MISC)
-                    .sized(0.2F, 0.1F).noSummon().fireImmune().clientTrackingRange(10).build("aicompanion:seat"));
+                    .sized(0.2F, 0.1F).noSummon().fireImmune().clientTrackingRange(10).build(MOD_ID + ":seat"));
     /** The bobber of his fishing rod (entity/CompanionBobber): the game's own lives only on a player's line. Never saved, as the game's is not. */
     public static final DeferredHolder<EntityType<?>, EntityType<dev.aicompanion.entity.CompanionBobber>> BOBBER = ENTITY_TYPES.register(
             "bobber", () -> EntityType.Builder.<dev.aicompanion.entity.CompanionBobber>of(dev.aicompanion.entity.CompanionBobber::new, MobCategory.MISC)
-                    .noSave().noSummon().sized(0.25F, 0.25F).clientTrackingRange(4).updateInterval(1).build("aicompanion:bobber"));
+                    .noSave().noSummon().sized(0.25F, 0.25F).clientTrackingRange(4).updateInterval(1).build(MOD_ID + ":bobber"));
 
     public AICompanionMod(IEventBus modEventBus, ModContainer modContainer) {
         CompanionConfigLog.guard();
         modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, OpenRouterConfig.SPEC);
         ENTITY_TYPES.register(modEventBus);
         MENUS.register(modEventBus);
+        dev.aicompanion.dream.DreamArtifacts.register(modEventBus);
         ITEMS.register(modEventBus);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::layout);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::login);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::respawn);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::protectGift);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::pickedUp);
         modEventBus.addListener(CompanionEntity::createAttributes);
         modEventBus.addListener(dev.aicompanion.entity.CompanionChunkTicket::register);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onPlayerLoggedIn);
@@ -77,6 +83,7 @@ public final class AICompanionMod {
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionBoatCrossing::reserveBoatDrop);
         // A player took a stack of a fall: the place's manifest loses it before any walk sets out for it.
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionDeathSpots::onPlayerPickup);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionLootWatches::onPlayerPickup);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onServerStarted);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::registerCommands);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.client.CompanionGoOnMark::onCommand);

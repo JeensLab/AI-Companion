@@ -30,7 +30,8 @@ final class CompanionEating {
         if (missing >= 1 && c.satiety > 0 && c.tickCount - c.lastHurtTick > 200 && c.tickCount % 80 == 0) { c.heal(1); c.satiety--; }
         boolean expedition = c.work.expedition.active();
         // An empty stomach does not heal the wound by itself: the retreat's rest eats up to the fit health, however small the wound.
-        boolean mends = c.work.expedition.retreating() && c.satiety <= 0 && c.getHealth() < CompanionExpeditionRetreat.FIT;
+        // A caged crystal that waits for whole health does not wait for the stomach either: it heals no part of one, and nothing at all under blows.
+        boolean mends = c.satiety <= 0 && c.work.expedition.retreating() && c.getHealth() < CompanionExpeditionRetreat.FIT || c.endCrystals.cage.waitsForMeal();
         // In his mine the meal does not wait: a loaf is five health in 32 ticks, as much as a zombie takes from him in that time, and the sword hand
         // is free while he eats (the mine probe: dead from 19 health in 100 ticks with sixteen loaves in the bag). Neither the twenty-tick beat
         // holds it nor a foe farther than a zombie's arm, and the next meal starts the tick this one ends, while the wound is below the line.
@@ -49,6 +50,9 @@ final class CompanionEating {
     static final java.util.List<String> HUNGRY = java.util.List.of("Я ранен, а есть нечего. Дай еды или скажи поохотиться.",
             "Раны сами не заживают, а еды у меня нет. Поделишься — отъемся.", "Еле стою, и в сумке ни крошки. Мне бы поесть.");
     private long nextHungry;
+
+    /** Said by another already (CompanionCover): not told over again. */
+    void toldHungry(ServerLevel level) { nextHungry = level.getGameTime() + HUNGRY_PAUSE; }
 
     /** Half his health or less with no meal in the bag: the wound does not heal by itself. The task window tells it too (CompanionWhereabouts). */
     static boolean woundedWithoutFood(CompanionEntity c) { return c.getHealth() <= c.getMaxHealth() / 2 && !hasMeal(c); }

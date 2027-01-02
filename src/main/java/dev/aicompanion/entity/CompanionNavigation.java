@@ -360,11 +360,21 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      * each tick, on top of what the others have used, so it is neither starved by them nor as dear as a choice.
      */
     Path probe(Set<BlockPos> targets, int accuracy) {
+        return search(targets, accuracy, followRange(1), false, false, probeCap());
+    }
+
+    /** {@link #cross} at the same pace, within the budget it can use so. */
+    CompanionSearch probeCross(Set<BlockPos> targets) {
+        if (targets.isEmpty() || !canUpdatePath()) return null;
+        return step(new Key(Set.copyOf(targets), 1, followRange(1), CompanionMoves.SEA, dig(true) == Dig.OFF ? Dig.OFF : Dig.SOFT), false, probeCap(), level.getGameTime(), budget);
+    }
+
+    private int probeCap() {
         long now = level.getGameTime();
         roll(now);
         // Several searches begun in one tick share the one portion.
         if (probeTick != now) { probeTick = now; probeCap = (int)Math.min(CHOICE_CELLS, tickCells + PROBE_CELLS); }
-        return search(targets, accuracy, followRange(1), false, false, probeCap);
+        return probeCap;
     }
 
     /** {@code whole}: the answer is wanted now: the search goes on to its end whatever this tick's share. */
@@ -384,14 +394,20 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     }
 
     private Path search(Set<BlockPos> targets, int accuracy, float range, boolean whole, boolean bridges, int cap) {
+        notSearched = false;
         if (path instanceof CompanionSearch.Found && !path.isDone() && targets.contains(path.getTarget())) return path;
         CompanionSearch search = advance(targets, accuracy, range, whole, cap, bridges);
-        if (search == null) return null;
+        // No search came about at all (no cell to stand in, in the air): the answer is not known, not «no way».
+        if (search == null) { notSearched = true; return null; }
         if (search.state() == CompanionSearch.State.RUNNING) return BUSY;
         ranOut = search.state() == CompanionSearch.State.EXHAUSTED && !search.complete();
         Path way = search.from(mob.position());
         return way;
     }
+
+    /** Whether the last search did not run at all: the caller waits for the next tick instead of believing «no way». */
+    private boolean notSearched;
+    boolean lastNotSearched() { return notSearched; }
 
     /**
      * This tick's share of the search to these cells: the one begun before is gone on with, else a new one is begun (null if he
@@ -428,7 +444,13 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      * search that digs is the answer while it goes on.
      */
     private CompanionSearch advance(Set<BlockPos> targets, int accuracy, float range, boolean whole, int cap, boolean bridges) {
-        if (targets.isEmpty() || mob.getY() < level.getMinBuildHeight() || !canUpdatePath()) return null;
+        if (targets.isEmpty() || mob.getY() < level.getMinBuildHeight() || !canUpdatePath()) {
+            // A search that did not run at all is no answer: said with the reason, so a wait is read from the world.
+            dev.aicompanion.CompanionDiagnostics.event(mob instanceof CompanionEntity c ? c.diagnosticTrace() : "", "search_skipped",
+                    "entity", mob.getUUID(), "at", mob.blockPosition(), "feetY", Math.round(mob.getY() * 100) / 100D,
+                    "ground", mob.onGround(), "empty", targets.isEmpty(), "cells", targets.size());
+            return null;
+        }
         long now = level.getGameTime();
         Key walkKey = new Key(Set.copyOf(targets), accuracy, range, plugs(bridges), Dig.OFF);
         CompanionSearch walk = awaiting.remove(walkKey);
@@ -621,7 +643,12 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         CompanionNodeEvaluator own = evaluatorAround(key.range);
         CompanionDigging digging = key.dig == Dig.OFF || !(mob instanceof CompanionEntity c) ? null : new CompanionDigging(c, own.level(), key.dig == Dig.ALL).overSea(key.plugs == CompanionMoves.SEA);
         CompanionSearch search = CompanionSearch.create(own, mob, key.targets, key.accuracy, key.range, now, key.plugs, digging);
-        if (search == null) own.done(); else search.budget = limit;
+        if (search == null) {
+            // No cell to stand in at all (inside a block, on a crop's thin shape): said once, so a search that did not run is read.
+            dev.aicompanion.CompanionDiagnostics.event(mob instanceof CompanionEntity c ? c.diagnosticTrace() : "", "search_not_started",
+                    "entity", mob.getUUID(), "at", mob.blockPosition(), "feetY", Math.round(mob.getY() * 100) / 100D, "ground", mob.onGround());
+            own.done();
+        } else search.budget = limit;
         return search;
     }
 

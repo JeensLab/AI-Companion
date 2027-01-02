@@ -12,11 +12,15 @@ import java.util.regex.Pattern;
  * separate flag: with it off nothing is forwarded whatever the text says.
  */
 public final class CompanionChatAddress {
-    /** The case endings a Russian consonant-ending name takes; «Олегович» is not one of them. */
-    private static final String ENDINGS = "а|я|у|ю|ом|ем|е|и";
     /** A name is a whole word: no letter or digit right before or after it. */
     private static final String BEFORE = "(?<![\\p{L}\\p{Nd}])";
     private static final String AFTER = "(?![\\p{L}\\p{Nd}])";
+    /** The Russian case forms of a name ending in «й»: «Андрей» — «Андрея», «Андрею», «Андреем», «Андрее». */
+    private static final String Y_ENDINGS = "й|я|ю|ем|е";
+    /** The Russian case forms of a name ending in «а»/«я»: «Гриша» — «Гриши», «Грише», «Гришей». */
+    private static final String A_ENDINGS = "а|я|е|у|ю|ой|ей|и";
+    /** The Russian case endings of a name ending in a consonant: «Олег» — «Олега», «Олегу», «Олегом», «Олеге». */
+    private static final String CONSONANT_ENDINGS = "а|я|у|ю|ом|ем|е|и";
 
     private CompanionChatAddress() { }
 
@@ -69,9 +73,9 @@ public final class CompanionChatAddress {
         if (name.length() == 1) return Pattern.quote(name);
         char last = name.charAt(name.length() - 1);
         String stem = name.substring(0, name.length() - 1);
-        if (last == 'й') return Pattern.quote(stem) + "(?:й|я|ю|ем|е)";
-        if (last == 'а' || last == 'я') return Pattern.quote(stem) + "(?:а|я|е|у|ю|ой|ей|и)";
-        if (Character.isLetter(last) && !isVowel(last)) return Pattern.quote(name) + "(?:а|я|у|ю|ом|ем|е|и)?";
+        if (last == 'й') return Pattern.quote(stem) + "(?:" + Y_ENDINGS + ")";
+        if (last == 'а' || last == 'я') return Pattern.quote(stem) + "(?:" + A_ENDINGS + ")";
+        if (Character.isLetter(last) && !isVowel(last)) return Pattern.quote(name) + "(?:" + CONSONANT_ENDINGS + ")?";
         return Pattern.quote(name);
     }
 

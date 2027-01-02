@@ -206,6 +206,11 @@ public final class CompanionExpeditionRecord {
         return mine.exists() && origin != null && here.getY() < origin.getY() - CompanionMineSite.UNDERGROUND_DEPTH && !underSky(level, here.above());
     }
 
+    /** Under the sky, or as high as the entrance of his mine, which may be under a ledge: the way up for supplies ends there. */
+    static boolean up(LevelReader level, CompanionMineSite mine, BlockPos here) {
+        return underSky(level, here.above()) || mine.exists() && mine.origin() != null && here.getY() >= mine.origin().getY() - CompanionMineSite.UNDERGROUND_DEPTH;
+    }
+
     /** Under the ground below {@code top}, the mine's entrance on the surface (or its first stand when that is unknown). */
     static boolean belowTop(ServerLevel level, CompanionMineSite mine, BlockPos here, BlockPos top) {
         return mine.exists() && here.getY() < top.getY() - CompanionMineSite.UNDERGROUND_DEPTH && !underSky(level, here.above());

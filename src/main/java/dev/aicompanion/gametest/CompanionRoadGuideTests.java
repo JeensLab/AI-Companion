@@ -189,9 +189,10 @@ public final class CompanionRoadGuideTests {
         h.assertTrue(!end.contains("поход в Незер") && r.ask("road nether").startsWith("Для Незера"), "Been in the Nether: " + end);
         int enough = CompanionPlaybooks.of("defeat_ender_dragon", 0).milestone("eyes").count();
         for (Item item : List.of(Items.ENDER_EYE, Items.ARROW)) r.p.getInventory().add(new ItemStack(item, item == Items.ARROW ? 64 : enough));
+        r.p.getInventory().add(new ItemStack(Items.ARROW, 32));
         r.p.getInventory().add(new ItemStack(Items.BOW));
         String next = r.ask("road"), eyes = r.ask("road end");
-        for (String done : List.of("Незера", "портал", "стержней", "жемчужин", "очей", "обсидиан", "стрелы"))
+        for (String done : List.of("Незера", "портал", "стержней", "жемчужин", "очей", "обсидиан", "стрел"))
             h.assertTrue(!next.contains(done) && !eyes.contains(done), "«" + done + "» with the eyes in the bag: " + next + " / " + eyes);
         r.p.getInventory().clearContent();
         earn(h, r.p, "story/follow_ender_eye");
@@ -206,7 +207,7 @@ public final class CompanionRoadGuideTests {
         Rig r = rig(h);
         geared(r.c);
         List<ItemStack> kit = List.of(new ItemStack(Items.COOKED_BEEF, 16), new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.FLINT_AND_STEEL),
-                new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.BOW), new ItemStack(Items.ARROW, 64));
+                new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.BOW), new ItemStack(Items.ARROW, 64), new ItemStack(Items.ARROW, 32));
         for (int i = 0; i < kit.size(); i++) r.c.setItem(2 + i, kit.get(i));
         r.p.getInventory().add(new ItemStack(Items.ENDER_EYE, 12));
         // Away from him: the goal's own count is of the two side by side, the road's is of both bags anywhere.
@@ -230,7 +231,7 @@ public final class CompanionRoadGuideTests {
         Rig r = rig(h);
         geared(r.c);
         List<ItemStack> kit = List.of(new ItemStack(Items.COOKED_BEEF, 16), new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.FLINT_AND_STEEL),
-                new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.BOW), new ItemStack(Items.ARROW, 64), new ItemStack(Items.BLAZE_ROD, 6));
+                new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.BOW), new ItemStack(Items.ARROW, 64), new ItemStack(Items.BLAZE_ROD, 6), new ItemStack(Items.ARROW, 32));
         for (int i = 0; i < kit.size(); i++) r.c.setItem(2 + i, kit.get(i));
         r.start("defeat_ender_dragon"); r.order("wait");
         String now = r.ask("now");

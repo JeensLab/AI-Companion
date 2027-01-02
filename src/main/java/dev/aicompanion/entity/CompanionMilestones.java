@@ -62,7 +62,10 @@ public final class CompanionMilestones {
      * five, and the one over the stronghold stays in the ground). Arrows for the dragon, and how many are made at a time: what one lot lacks does not take the others with it.
      */
     static final int FRAMES = 12;
-    private static final int EYES = FRAMES + 3, ARROWS = 64, ARROW_LOT = 16;
+    // In a live End (30.12) an arrow of his took 2.1-2.6 of the dragon's 200 health, misses counted; the crystals take some first.
+    private static final int EYES = FRAMES + 3, ARROWS = 96, ARROW_LOT = 16;
+    /** Fewer arrows than this are worth another go: about ten go on the crystals, and the other fifty-odd take only some 110-140 of the dragon's 200 at that rate, the blade the rest. */
+    static final int ARROWS_ENOUGH = 4 * ARROW_LOT;
     /** Kept with the goal ({@link CompanionAgendaTogether}): the frames counted at the portal that the eyes of the two of them do not fill. */
     static final String FRAMES_LEFT = "frames:";
     /** Swords he goes down with; without one he fights the tunnel's monsters with his pickaxes (a wooden or golden one is no better). */
@@ -98,9 +101,17 @@ public final class CompanionMilestones {
 
         /**
          * Below his entrance he climbs before this one: a furnace set down in the tunnels would be taken up by the mine with what cooks in it, and
-         * cobblestone is not to be had from the deepslate down there. The iron of {@code MATERIALS} is smelted where he stands all the same.
+         * cobblestone is not to be had from the deepslate down there; the makings of arrows and the portal's place are up there too. The iron of {@code MATERIALS} is smelted where he stands all the same.
          */
-        boolean doneAbove(CompanionFacts facts, boolean fallback) { return kind == Kind.STOCK && item == Items.COBBLESTONE || smeltsRaw(facts, fallback); }
+        boolean doneAbove(CompanionFacts facts, boolean fallback) { return kind == Kind.STOCK && item == Items.COBBLESTONE || smeltsRaw(facts, fallback) || kind == Kind.BOW
+                // Short of obsidian the portal stage has to get it first, and that may be down here (CompanionLavaTrip); a frame begun, or the player down here too, and it is built here.
+                || kind == Kind.PORTAL && facts.carried(Items.OBSIDIAN) >= CompanionPortalBuild.OBSIDIAN && facts.inFrame() == 0 && !facts.playerBelow(); }
+
+        /** Down in his mine, and of this food or cobblestone he has what a mine is gone down to with. */
+        boolean rationBelow(CompanionFacts facts) {
+            return facts.belowMine() && (kind == Kind.FOOD ? facts.foodPoints() >= FOOD_POINTS
+                    : kind == Kind.STOCK && item == Items.COBBLESTONE && facts.carried(held -> CompanionSeal.seals(new ItemStack(held))) >= SEALS_MIN);
+        }
 
         /** The iron of a piece, a bucket or a flint and steel is in the bag only as ore. */
         private boolean smeltsRaw(CompanionFacts facts, boolean fallback) {
@@ -124,7 +135,9 @@ public final class CompanionMilestones {
                 case FOOD -> facts.carried(READY_FOOD::contains) >= count;
                 case EXPEDITION -> facts.carried(item) >= count;
                 // The obsidian of a portal that stands near went into it: it is not got again for a second one.
-                case STOCK -> facts.carried(item) >= count || item == Items.OBSIDIAN && (facts.carried(item) + facts.inFrame() >= count || facts.portal() || rodsForFrames(facts, all));
+                case STOCK -> facts.carried(item) >= count || item == Items.OBSIDIAN && (facts.carried(item) + facts.inFrame() >= count || facts.portal())
+                        // Nor is the flint and steel that lights it; preparing for the Nether alone still asks for one, whatever rods he has.
+                        || (item == Items.OBSIDIAN || item == Items.FLINT_AND_STEEL && all.stream().anyMatch(other -> other.kind == Kind.EYES)) && rodsForFrames(facts, all);
                 case BOW -> facts.carried(Items.BOW) > 0 && facts.carried(Items.ARROW) >= count;
                 // The Nether is gone to for the rods: with enough of them in the two bags neither it nor its portal is needed.
                 case PORTAL -> facts.portal() || rodsForFrames(facts, all);
@@ -197,7 +210,7 @@ public final class CompanionMilestones {
                 case BOW -> {
                     least.accept(Items.ARROW, ARROWS);
                     if (satisfied(facts, fallback, List.of())) return;
-                    least.accept(Items.STRING, 3); least.accept(Items.FLINT, ARROW_LOT); least.accept(Items.FEATHER, ARROW_LOT); least.accept(Items.STICK, ARROW_LOT);
+                    least.accept(Items.STRING, 3); least.accept(Items.FLINT, ARROWS / 4); least.accept(Items.FEATHER, ARROWS / 4); least.accept(Items.STICK, ARROWS / 4);
                 }
                 case PORTAL -> { least.accept(Items.OBSIDIAN, 10); least.accept(Items.BUCKET, 1); }
                 case EYES -> {
@@ -227,9 +240,14 @@ public final class CompanionMilestones {
         }
 
         /** The torches of the kit wait for {@code output}: charcoal of his own in a furnace, and what he carries does not make the least of them. */
-        boolean torchesFrom(Item output, CompanionFacts facts) {
+        boolean torchesFrom(Item output, CompanionFacts facts) { return torchesShort(output, facts, TORCHES_MIN); }
+
+        /** Down in the mine the torches are all but out and {@code output} makes more: short of the first steps' worth, not of a full kit. */
+        boolean torchesOut(Item output, CompanionFacts facts) { return torchesShort(output, facts, TORCHES_NIGHT); }
+
+        private boolean torchesShort(Item output, CompanionFacts facts, int wanted) {
             return kind == Kind.EXPEDITION && (output == Items.CHARCOAL || output == Items.COAL)
-                    && facts.carried(Items.TORCH) + 4L * (facts.carried(Items.COAL) + facts.carried(Items.CHARCOAL)) < TORCHES_MIN;
+                    && facts.carried(Items.TORCH) + 4L * (facts.carried(Items.COAL) + facts.carried(Items.CHARCOAL)) < wanted;
         }
 
         private static int materialCount(CompanionFacts facts, Tier tier) {
@@ -251,7 +269,10 @@ public final class CompanionMilestones {
                 case EXPEDITION -> {
                     // Below the entrance only the sword is made up (after a death he comes back to his things down there and must not
                     // go on bare-handed); the rest of the kit waits, the way up is for a retreat or a pickaxe he cannot make there.
-                    List<Step> steps = facts.inMine() ? swordSteps(facts) : supplySteps(facts);
+                    // A trip for the iron of his first iron pickaxe: the iron he already has is for it, not for a sword or a shield of the kit.
+                    boolean keepIron = item == Items.RAW_IRON && facts.carried(Items.IRON_PICKAXE) + facts.carried(Items.DIAMOND_PICKAXE)
+                            + facts.carried(Items.NETHERITE_PICKAXE) == 0;
+                    List<Step> steps = facts.inMine() ? swordSteps(facts, keepIron) : supplySteps(facts, keepIron);
                     if (facts.inMine()) steps.addAll(shieldSteps(facts, false));
                     steps.add(digStep(facts));
                     yield steps;
@@ -339,26 +360,30 @@ public final class CompanionMilestones {
             return List.of(obtain(Items.TORCH, target), digStep(facts));
         }
 
-        private static List<Step> supplySteps(CompanionFacts facts) {
+        private List<Step> supplySteps(CompanionFacts facts, boolean keepIron) {
             List<Step> steps = new ArrayList<>();
             // The coal he carries is made into torches first: a trip for ore to reach the full stock may find none, and then the bag's coal must still be enough.
             int sticksLeft = facts.carried(Items.STICK);
             boolean stockShort = false;
             int stockSticks = 0;
+            // A trip for iron cooks before it makes torches (CompanionAgendaWaits.foodFirst): one coal is left to cook the meat on.
+            int coal = Math.max(0, facts.carried(Items.COAL) - (item == Items.RAW_IRON && facts.foodPoints() < FOOD_POINTS ? 1 : 0));
             if (facts.carried(Items.TORCH) < TORCHES_STOCK) {
-                int torches = (int) Math.clamp(facts.carried(Items.TORCH) + 4L * facts.carried(Items.COAL), TORCHES_MIN, TORCHES_STOCK);
+                int torches = (int) Math.clamp(facts.carried(Items.TORCH) + 4L * coal, TORCHES_MIN, TORCHES_STOCK);
                 stockShort = torches < TORCHES_STOCK;
                 if (torches > facts.carried(Items.TORCH)) steps.add(obtain(Items.TORCH, torches));
                 // Only the coal in the bag turns into torches here: a torch the plan cannot make takes no stick.
-                int made = (int) Math.min(torches - facts.carried(Items.TORCH), 4L * facts.carried(Items.COAL));
+                int made = (int) Math.min(torches - facts.carried(Items.TORCH), 4L * coal);
                 sticksLeft -= (made + 3) / 4;
                 stockSticks = (TORCHES_STOCK - torches + 3) / 4;
             }
             if (facts.carried(Items.STONE_PICKAXE) < STONE_PICKAXES_MIN) {
-                steps.add(obtain(Items.STONE_PICKAXE, STONE_PICKAXES_STOCK));
+                // With no coal the torches are made of charcoal, which takes all the wood there is: the pickaxes come first (seed 20261031, 30.12: one board short of the second one).
+                boolean charcoal = facts.carried(Items.COAL) + facts.carried(Items.CHARCOAL) == 0;
+                steps.add(charcoal ? 0 : steps.size(), obtain(Items.STONE_PICKAXE, STONE_PICKAXES_STOCK));
                 sticksLeft -= STICKS_PER_PICKAXE * (STONE_PICKAXES_STOCK - facts.carried(Items.STONE_PICKAXE));
             }
-            steps.addAll(swordSteps(facts));
+            steps.addAll(swordSteps(facts, keepIron));
             if (sparePickaxe(facts)) steps.add(obtain(Items.IRON_PICKAXE, 2));
             if (facts.carried(Items.CRAFTING_TABLE) == 0) steps.add(obtain(Items.CRAFTING_TABLE, 1));
             // The torches and the pickaxes made above take their sticks first, the full stock of torches too (seed 314159: it took the last eight, and the
@@ -370,14 +395,14 @@ public final class CompanionMilestones {
             if (facts.foodPoints() < FOOD_POINTS) steps.addAll(foodSteps(facts, Math.ceilDiv(FOOD_POINTS - facts.foodPoints(), READY_FOOD_POINTS)));
             // The full stock last, and only for coal in sight: coal fetched from afar may not be found, and a failed step must not take the rest of the kit with it.
             if (stockTorches) steps.add(obtain(Items.TORCH, TORCHES_STOCK));
-            steps.addAll(shieldSteps(facts, true));
+            steps.addAll(shieldSteps(facts, !keepIron));
             return steps;
         }
 
-        private static List<Step> swordSteps(CompanionFacts facts) {
+        private static List<Step> swordSteps(CompanionFacts facts, boolean keepIron) {
             List<Step> steps = new ArrayList<>();
             if (facts.carried(MINE_SWORDS::contains) == 0)
-                steps.add(obtain(facts.carried(Items.IRON_INGOT) >= IRON_SWORD_INGOTS ? Items.IRON_SWORD : Items.STONE_SWORD, 1));
+                steps.add(obtain(!keepIron && facts.carried(Items.IRON_INGOT) >= IRON_SWORD_INGOTS ? Items.IRON_SWORD : Items.STONE_SWORD, 1));
             return steps;
         }
 
@@ -406,6 +431,13 @@ public final class CompanionMilestones {
             boolean trek = !facts.belowMine() && !facts.shieldTrekSpent() && facts.carried(Items.SHIELD) == 0 && facts.worn(EquipmentSlot.OFFHAND) != Items.SHIELD
                     && !shieldIron(facts) && facts.ironInSight();
             return trek ? List.of(obtain(Items.SHIELD, 1), equip(Items.SHIELD, "offhand")) : List.of();
+        }
+
+        /** A shield for the blazes of the Nether: of iron he has or sees near, the wood is got for it. By then all else of iron is made. */
+        static List<Step> netherShieldSteps(CompanionFacts facts) {
+            boolean iron = facts.carried(Items.IRON_INGOT) + facts.carried(Items.RAW_IRON) > 0 || facts.ironInSight();
+            return facts.carried(Items.SHIELD) > 0 || facts.worn(EquipmentSlot.OFFHAND) == Items.SHIELD || !iron ? List.of()
+                    : List.of(obtain(Items.SHIELD, 1), equip(Items.SHIELD, "offhand"));
         }
 
         private static boolean shieldAffordable(CompanionFacts facts) {
@@ -487,7 +519,7 @@ public final class CompanionMilestones {
     }
 
     static Milestone bow() {
-        return new Milestone("bow", Kind.BOW, null, null, null, ARROWS, "лук и " + ARROWS + " стрелы", true);
+        return new Milestone("bow", Kind.BOW, null, null, null, ARROWS, "лук и " + ARROWS + " стрел", true);
     }
 
     /** A place he comes to only with the player; {@code prey}: what it is gone to for, null for a place that nothing in the bag stands in for. */

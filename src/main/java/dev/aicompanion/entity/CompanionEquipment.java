@@ -201,11 +201,18 @@ final class CompanionEquipment {
         };
     }
 
+    boolean betterThanWorn(ItemStack piece, EquipmentSlot slot) {
+        ItemStack worn = c.getItemBySlot(slot);
+        return worn.isEmpty() || worn.getItem() instanceof net.minecraft.world.item.ArmorItem && equipmentScore(piece, slot) > equipmentScore(worn, slot);
+    }
+
     private double equipmentScore(ItemStack stack, EquipmentSlot slot) {
         boolean armor = slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR;
         var relevant = stack.getAttributeModifiers().modifiers().stream()
                 .filter(entry -> entry.attribute().equals(armor ? Attributes.ARMOR : Attributes.ATTACK_DAMAGE)).toList();
         double score = new net.minecraft.world.item.component.ItemAttributeModifiers(relevant, true).compute(armor ? 0 : 1, slot);
+        // Diamond and netherite guard alike and differ in toughness: without it a worn netherite piece gave way to a fresh diamond one.
+        if (armor && stack.getItem() instanceof net.minecraft.world.item.ArmorItem piece) score += Math.min(piece.getToughness(), 9) / 10;
         return score * 10000 + (stack.isDamageableItem() ? stack.getMaxDamage() - stack.getDamageValue() : 0);
     }
 
@@ -335,28 +342,41 @@ final class CompanionEquipment {
 
     /**
      * A piece that was on him when he died goes back on as he takes it up, that very stack (ticket 294: it lay in his bag for seven
-     * minutes), unless something as good is on him. Anything else he picks up stays in the bag.
+     * minutes), unless something as good is on him. So does armor the player threw to him; anything else he picks up stays in the bag.
      */
     void putBackOn(net.minecraft.world.entity.item.ItemEntity fell) {
         gifts.received(fell);
         String was = fell.getPersistentData().getString(CompanionBag.WORN);
-        if (was.isEmpty() || c.inventoryViewers > 0 || !fell.getPersistentData().hasUUID(CompanionBag.BELONGINGS)
+        if (was.isEmpty() || !fell.getPersistentData().hasUUID(CompanionBag.BELONGINGS)
                 || !fell.getPersistentData().getUUID(CompanionBag.BELONGINGS).equals(c.getOwnerId())) return;
-        EquipmentSlot slot = EquipmentSlot.byName(was);
+        wearTaken(fell.getItem(), EquipmentSlot.byName(was), "worn_at_death");
+    }
+
+    /** Armor the player threw to him, just taken into the bag: on him at once, in a fight too, unless something as good is on. Not a cursed piece he could not take off. */
+    boolean wearGift(ItemStack gift) {
+        if (!(gift.getItem() instanceof net.minecraft.world.item.ArmorItem) || c.carriedForPlayer(gift) || net.minecraft.world.item.enchantment.EnchantmentHelper.has(gift,
+                net.minecraft.world.item.enchantment.EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE)) return false;
+        EquipmentSlot slot = c.getEquipmentSlotForItem(gift);
+        return slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR && wearTaken(gift, slot, "gift");
+    }
+
+    private boolean wearTaken(ItemStack taken, EquipmentSlot slot, String why) {
+        if (c.inventoryViewers > 0) return false;
         ItemStack worn = c.getItemBySlot(slot);
-        if (!worn.isEmpty() && (!(worn.getItem() instanceof net.minecraft.world.item.ArmorItem) || equipmentScore(worn, slot) >= equipmentScore(fell.getItem(), slot)
-                || net.minecraft.world.item.enchantment.EnchantmentHelper.has(worn, net.minecraft.world.item.enchantment.EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE))) return;
+        if (!worn.isEmpty() && (!(worn.getItem() instanceof net.minecraft.world.item.ArmorItem) || equipmentScore(worn, slot) >= equipmentScore(taken, slot)
+                || net.minecraft.world.item.enchantment.EnchantmentHelper.has(worn, net.minecraft.world.item.enchantment.EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE))) return false;
         for (int index = 0; index < c.companionInventory.size(); index++) {
             ItemStack kept = c.companionInventory.get(index);
-            if (!ItemStack.matches(kept, fell.getItem())) continue;
+            if (!ItemStack.matches(kept, taken)) continue;
             c.companionInventory.set(index, worn.copy()); // one for one: what he wore takes its cell
             c.setItemSlot(slot, kept);
             dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "equipment_changed", "entity", c.getUUID(), "slot", slot.getName(),
                     "before", worn.isEmpty() ? "empty" : BuiltInRegistries.ITEM.getKey(worn.getItem()),
-                    "after", BuiltInRegistries.ITEM.getKey(kept.getItem()), "requested", "worn_at_death");
+                    "after", BuiltInRegistries.ITEM.getKey(kept.getItem()), "requested", why);
             c.refreshInventorySummary();
-            return;
+            return true;
         }
+        return false;
     }
 
     /** What the player threw to him, judged once a second with the hands' own upkeep. */

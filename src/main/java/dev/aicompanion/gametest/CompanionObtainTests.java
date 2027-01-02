@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
@@ -529,6 +530,36 @@ public final class CompanionObtainTests {
         });
     }
 
+    /** A block of clay is balls no way leads to: the answer says that, not that he cannot craft. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void aClayBlockOutOfReachSaysItsBallsAreNotComeAt(GameTestHelper h) {
+        clayOutOfReach(h, false, "«Clay Ball» вижу, но не достать: ");
+    }
+
+    /** The same with the clay out of his sight: no distance to name, and still no word of a craft he does not know. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void aClayBlockOutOfSightSaysItsBallsAreNotSeen(GameTestHelper h) {
+        clayOutOfReach(h, true, "Рядом не вижу: Clay Ball.");
+    }
+
+    private static void clayOutOfReach(GameTestHelper h, boolean screened, String answer) {
+        ground(h);
+        h.setBlock(new BlockPos(22, GROUND + 14, 16), Blocks.CLAY);
+        if (screened) for (int x = 19; x <= 25; x++) for (int z = 13; z <= 19; z++) h.setBlock(new BlockPos(x, GROUND + 12, z), Blocks.BEDROCK);
+        // A pen about him: the way search has few cells to try and answers at once, as it did in the game.
+        for (int x = 11; x <= 17; x++) for (int z = 13; z <= 19; z++) for (int y = GROUND + 1; y <= GROUND + 3; y++)
+            if (x == 11 || x == 17 || z == 13 || z == 19) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        CompanionEntity companion = spawn(h);
+        String json = "[{\"action\":\"obtain_item\",\"item\":\"minecraft:clay\",\"count\":1}]";
+        var future = run(h, companion, json);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone(), "Plan still running");
+            String report = future.join().report(), said = CompanionDialogue.summarize(CompanionPlanCodec.parsePlan(JsonParser.parseString(json)),
+                    report.replace("Clay Ball", "Комок глины").replace("Clay", "Глина"));
+            h.assertTrue(report.contains(answer) && !report.contains("не умею") && said.contains(answer.replace("Clay Ball", "Комок глины")), report + " | said: " + said);
+        });
+    }
+
     /** A bench in plain sight but beyond arm's reach, never stood next to: the plan walks to it (found once, in a fight's wake it was «no bench» and the tree hunt began). */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void aBenchInSightBeyondReachIsNotAReasonToGatherWood(GameTestHelper h) {
@@ -647,9 +678,9 @@ public final class CompanionObtainTests {
         });
     }
 
-    /** Planks lying about him are gathered as planks: the chain plans the block and the picking knows its own blocks. */
+    /** Standing planks are somebody's build, on record or not: an order for planks leaves them (432). */
     @GameTest(template = "empty", timeoutTicks = 1200)
-    public static void planksBlocksAboutHimAreGathered(GameTestHelper h) {
+    public static void planksBlocksAboutHimAreLeft(GameTestHelper h) {
         ground(h);
         CompanionEntity companion = spawn(h);
         h.setBlock(new BlockPos(15, GROUND + 1, 16), Blocks.OAK_PLANKS);
@@ -658,7 +689,8 @@ public final class CompanionObtainTests {
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             String report = future.join().report();
-            h.assertTrue(count(companion, Items.OAK_PLANKS) == 2, "Not two planks gathered: " + count(companion, Items.OAK_PLANKS) + ", " + report);
+            h.assertTrue(h.getBlockState(new BlockPos(15, GROUND + 1, 16)).is(Blocks.OAK_PLANKS)
+                    && h.getBlockState(new BlockPos(16, GROUND + 1, 16)).is(Blocks.OAK_PLANKS), "Standing planks were broken: " + report);
         });
     }
 
@@ -753,9 +785,9 @@ public final class CompanionObtainTests {
         });
     }
 
-    /** Review 6481785237 (2): a block of the ordered item itself is taken by plan and picking alike, even on the player's site. */
+    /** No tree about: the player's plank wall still stands, and he says the planks are only in builds (432). */
     @GameTest(template = "empty", timeoutTicks = 2000)
-    public static void planksOfAPlayersWallAreTakenWhenNoTreeIsAbout(GameTestHelper h) {
+    public static void planksOfAPlayersWallStandWhenNoTreeIsAbout(GameTestHelper h) {
         ground(h);
         CompanionEntity companion = spawn(h);
         placedByPlayer(h, companion, new BlockPos(13, GROUND + 1, 15), Blocks.CHEST);
@@ -765,8 +797,9 @@ public final class CompanionObtainTests {
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             String report = future.join().report();
-            h.assertTrue(count(companion, Items.OAK_PLANKS) == 2, "Not two planks: " + count(companion, Items.OAK_PLANKS) + ", " + report);
-            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+            h.assertTrue(h.getBlockState(new BlockPos(17, GROUND + 1, 14)).is(Blocks.OAK_PLANKS)
+                    && h.getBlockState(new BlockPos(18, GROUND + 1, 14)).is(Blocks.OAK_PLANKS), "The wall was broken: " + report);
+            h.assertTrue(report.contains("постройк"), "The build is not named: " + report);
         });
     }
 

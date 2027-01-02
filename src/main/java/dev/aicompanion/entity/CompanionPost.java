@@ -34,6 +34,7 @@ public final class CompanionPost {
 
     private final CompanionEntity c;
     private Post post, kept;
+    private Vec3 stood;
     /** The kept post was ended by «хватит», not held by «стоп». */
     private boolean over;
     private boolean arrived;
@@ -79,7 +80,7 @@ public final class CompanionPost {
         var target = c.placeTarget(item.substring((sweep ? SWEEP : GUARD).length()));
         if (!target.refusal().isEmpty()) return CompanionActionResult.failed(target.refusal());
         if (target.across() != null) return CompanionActionResult.failed("Метка «" + target.name() + "» в другом измерении ("
-                + CompanionMarkers.worldName(target.across()) + "), пешком отсюда туда не дойти.");
+                + CompanionWorldNames.worldName(target.across()) + "), пешком отсюда туда не дойти.");
         stand(new Post(c.level().dimension().location().toString(), target.pos(), target.name(), sweep));
         String line = sweep ? "Иду гонять мобов от метки «" + post.name + "», потом вернусь." : "Иду сторожить метку «" + post.name + "».";
         if (c.level() instanceof ServerLevel level && !CompanionErrand.holdsChunks(c, level)) {
@@ -126,7 +127,19 @@ public final class CompanionPost {
     }
 
     /** Something else moved him on (a follow, a stay, a guard of the player). */
-    void leave() { post = null; }
+    void leave() { post = null; stood = c.position(); }
+
+    /**
+     * Where he was told to wait, for what moves him about there by itself ({@link CompanionOffEdge}): so far from it and no farther, however often.
+     * Taken off by more than that (work done elsewhere, a blow), he waits where he is now.
+     */
+    Vec3 stood(double strayed) {
+        if (stood == null || stood.subtract(c.position()).horizontalDistance() > strayed) stood = c.position();
+        return stood;
+    }
+
+    /** The last order to follow, to stay or to guard, the same object until the next one: what moves him about by itself lets go at a new one. */
+    Object order() { return stood; }
 
     /** «Продолжай» after «стоп» ({@code ended} false) or after «хватит», or null when no post was left that way. */
     CompanionActionResult resume(boolean ended) {

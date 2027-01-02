@@ -12,6 +12,7 @@ import dev.aicompanion.entity.CompanionMineSite;
 import dev.aicompanion.entity.CompanionPlaybooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -52,7 +53,10 @@ public final class CompanionDiamondGoalTests {
 
     @AfterBatch(batch = "diamond_goal_ends") public static void afterEnds(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "diamond_goal_underfoot") public static void afterUnderfoot(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
-    @AfterBatch(batch = "diamond_goal_top_up") public static void afterTopUp(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    private static long topUpClock;
+    /** The top-up of the kit is a daylight scene: at dusk the night rule sends him down with what he has, and this test is about the full kit. */
+    @BeforeBatch(batch = "diamond_goal_top_up") public static void dayForTopUp(ServerLevel level) { topUpClock = level.getDayTime(); level.setDayTime(1000); }
+    @AfterBatch(batch = "diamond_goal_top_up") public static void afterTopUp(ServerLevel level) { level.setDayTime(topUpClock); CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "diamond_goal_progress") public static void afterProgress(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "diamond_goal_save") public static void afterSave(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "diamond_goal_switch") public static void afterSwitch(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -104,12 +108,12 @@ public final class CompanionDiamondGoalTests {
         });
     }
 
-    /** Ticket 124: the rest of the bag is feathers, nothing in it to throw out for the diamond. The goal stops on the first full trip and says why, not a trip after a trip. */
+    /** Ticket 124: the rest of the bag is bread, nothing in it to throw out or put away for the diamond. The goal stops on the first full trip and says why, not a trip after a trip. */
     @GameTest(template = "marathon_cave", batch = "diamond_goal_ends", timeoutTicks = TIMEOUT)
     public static void aBagFullOfWhatHeKeepsStopsTheGoalAfterOneTrip(GameTestHelper h) {
         Rig r = rig(h, true, supplies(32, 4));
         CompanionEntity c = r.c();
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isEmpty()) c.setItem(slot, new ItemStack(Items.FEATHER, 64));
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isEmpty()) c.setItem(slot, new ItemStack(Items.BREAD, 64));
         start(h, r, 1);
         java.util.Set<Long> trips = new java.util.HashSet<>();
         h.onEachTick(() -> { if (c.isWorking()) trips.add(c.activeWorkId()); });
@@ -297,6 +301,19 @@ public final class CompanionDiamondGoalTests {
         h.succeed();
     }
 
+    /** The charcoal for the torches took all the wood, and the second pickaxe was one board short: with no coal in the bag the pickaxes come first. */
+    @GameTest(template = "tall_tree", batch = "diamond_goal_sword", timeoutTicks = SAVE_TIMEOUT)
+    public static void withNoCoalThePickaxesOfTheKitComeBeforeTheTorches(GameTestHelper h) {
+        CompanionEntity c = bare(h).c();
+        c.setItem(0, new ItemStack(Items.OAK_LOG, 11));
+        List<String> kit = mineSteps(c).stream().map(CompanionMilestones.Step::item).toList();
+        h.assertTrue(kit.indexOf("minecraft:stone_pickaxe") == 0 && kit.indexOf("minecraft:torch") == 1, "With no coal: " + kit);
+        c.setItem(1, new ItemStack(Items.COAL, 8));
+        kit = mineSteps(c).stream().map(CompanionMilestones.Step::item).toList();
+        h.assertTrue(kit.indexOf("minecraft:torch") == 0 && kit.indexOf("minecraft:stone_pickaxe") == 1, "With coal: " + kit);
+        h.succeed();
+    }
+
     /** After a death he comes back to his things down in the mine with nothing in the bag: the mine step makes the sword before the dig, as on the surface. */
     @GameTest(template = "tall_tree", batch = "diamond_goal_sword", timeoutTicks = SAVE_TIMEOUT)
     public static void afterADeathDownInTheMineTheStepMakesTheSwordBeforeTheDig(GameTestHelper h) {
@@ -309,6 +326,24 @@ public final class CompanionDiamondGoalTests {
         c.setItem(0, ItemStack.EMPTY);
         c.setItem(1, new ItemStack(Items.STONE_SWORD));
         h.assertTrue(swordStep(c) == null, "A stone sword in the bag down in the mine: " + mineSteps(c));
+        h.succeed();
+    }
+
+    /** The kit of a trip for the first iron pickaxe spends none of its iron on a sword or a shield; with the pickaxe made, it does as before. */
+    @GameTest(template = "tall_tree", batch = "diamond_goal_sword", timeoutTicks = SAVE_TIMEOUT)
+    public static void theKitOfTheFirstIronTripKeepsThePickaxesIron(GameTestHelper h) {
+        CompanionEntity c = bare(h).c();
+        c.setItem(0, new ItemStack(Items.IRON_INGOT, 2));
+        c.setItem(1, new ItemStack(Items.FURNACE));
+        c.setItem(2, new ItemStack(Items.OAK_LOG, 8));
+        var trip = new CompanionMilestones.Milestone("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 3, "iron", true, false);
+        var all = CompanionPlaybooks.of(GOAL, 3).milestones();
+        List<String> first = trip.method(CompanionFacts.of(c), false, all).stream().map(CompanionMilestones.Step::item).toList();
+        h.assertTrue(first.contains("minecraft:stone_sword") && !first.contains("minecraft:iron_sword") && !first.contains("minecraft:shield"),
+                "The kit spends the pickaxe's iron: " + first);
+        c.setItem(3, new ItemStack(Items.IRON_PICKAXE));
+        List<String> later = trip.method(CompanionFacts.of(c), false, all).stream().map(CompanionMilestones.Step::item).toList();
+        h.assertTrue(later.contains("minecraft:iron_sword"), "With the pickaxe made the sword is no longer of iron: " + later);
         h.succeed();
     }
 

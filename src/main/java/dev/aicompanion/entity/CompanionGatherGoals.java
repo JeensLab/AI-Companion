@@ -2,7 +2,6 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -125,10 +124,10 @@ final class CompanionGatherGoals {
             unreachableLogs.clear(); builtLogs.clear(); walkTried.clear();
             currentTreeLogs.clear();
             treeRefusedNoRoute = treeSearching = false;
-            c.gathering.noTreeFound = c.gathering.treesHeld = false;
+            c.gathering.noTreeFound = c.gathering.treesHeld = c.gathering.builtLeft = false;
             heldByFoes.clear(); drivenOff = false; lookedForBackOff = c.tickCount;
             c.replant.reset();
-            searchOrigin = c.blockPosition();
+            searchOrigin = c.autonomy.supplySearchOrigin();
             searchCandidates = null; searchedByPlayer = false;
         }
 
@@ -209,7 +208,7 @@ final class CompanionGatherGoals {
                         noLogsTicks = range.asking() ? 99 : 0;
                         return;
                     }
-                    c.gathering.noTreeFound = gathered == 0; finish((kind != null ? (gathered == 0 ? unreachableLogs.isEmpty() ? kind.none() : kind.outOfReach()
+                    c.gathering.noTreeFound = gathered == 0; c.gathering.builtLeft = unreachableLogs.isEmpty() && !builtLogs.isEmpty(); finish((kind != null ? (gathered == 0 ? unreachableLogs.isEmpty() ? kind.none() : kind.outOfReach()
                         : "Сбор завершён раньше цели: срубил " + gathered + " из " + c.requestedLogs + " брёвен " + kind.genitive()
                         + (unreachableLogs.isEmpty() ? ", больше рядом не нашёл. " : ", до остальных не добрался. ") + "У меня в сумке: " + c.getStoredItemsSummary() + ".")
                         : gathered == 0
@@ -218,7 +217,8 @@ final class CompanionGatherGoals {
                         : "Сбор завершён раньше цели: срубил " + gathered + " из " + c.requestedLogs + " брёвен; "
                         + (unreachableLogs.isEmpty() ? "рядом больше нет доступных брёвен. "
                         : "оставшиеся брёвна не удалось достать по пути. ")
-                        + "У меня в сумке: " + c.getStoredItemsSummary() + ".") + c.gathering.farNote()); }
+                        + "У меня в сумке: " + c.getStoredItemsSummary() + ".")
+                        + c.gathering.builtNote() + c.gathering.farNote()); }
                 return;
             }
             noLogsTicks = 0;

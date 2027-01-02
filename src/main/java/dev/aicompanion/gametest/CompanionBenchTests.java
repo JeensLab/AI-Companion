@@ -38,6 +38,24 @@ public final class CompanionBenchTests {
         });
     }
 
+    /** His bench is sunk in the ground, and the cell over it is the first he looks at for the furnace: it goes beside, and the bench still makes the pickaxe. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void theFurnaceIsNotSetOnTopOfHisBenchInTheGround(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        BlockPos at = companion.blockPosition(), bench = at.offset(-1, -1, -1);
+        for (BlockPos pos : BlockPos.betweenClosed(at.offset(-3, -1, -3), at.offset(3, 1, 3)))
+            h.getLevel().setBlockAndUpdate(pos, (pos.getY() < at.getY() ? Blocks.DIRT : Blocks.AIR).defaultBlockState());
+        h.getLevel().setBlockAndUpdate(bench, Blocks.CRAFTING_TABLE.defaultBlockState());
+        companion.rememberPlaced(bench);
+        companion.setItem(0, new ItemStack(Items.FURNACE));
+        companion.setItem(1, new ItemStack(Items.IRON_INGOT, 3));
+        companion.setItem(2, new ItemStack(Items.STICK, 2));
+        var placed = companion.placeBlockResult("minecraft:furnace");
+        h.assertTrue(placed.success() && h.getLevel().getBlockState(bench.above()).isAir(), "The furnace is on the bench: " + placed.message());
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "craft_item", "minecraft:iron_pickaxe", 1).success(), "Craft order refused");
+        h.succeedWhen(() -> h.assertTrue(count(companion, Items.IRON_PICKAXE) == 1, companion.getLastTaskResult()));
+    }
+
     /** Where the sealed bench of the next two tests stands: six blocks east of him, shut in bedrock on every side, so that no way leads to it. */
     private static final BlockPos SEALED = new BlockPos(22, 2, 3);
 

@@ -6,7 +6,10 @@ import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionAgenda;
+import dev.aicompanion.entity.CompanionAgendaData;
 import dev.aicompanion.entity.CompanionEvents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -37,11 +40,14 @@ public final class CompanionHintPhraseTests {
      *  Possessive: a plain * over a group recurses once per character, and the longest prompt line overflowed the stack on CI. */
     private static final Pattern COMMENT = Pattern.compile("(\"(?:\\\\.|[^\"\\\\\n])*+\"|'(?:\\\\.|[^'\\\\\n])++')|//[^\n]*|/\\*(?s:.*?)\\*/");
     /** Hints that are no direct command on purpose, each with its reason. */
-    private static final Map<String, String> EXCEPTIONS = Map.of();
+    private static final Map<String, String> EXCEPTIONS = Map.of(
+            "обходим", "the answer to his question about the water, a direct command only while it is open (CompanionRoundTests)");
     /** What the code puts into a hint: each variable part of one, by its expression, with words it can hold. A new one fails the test. */
     private static final Map<String, List<String>> PARTS = Map.ofEntries(
             Map.entry("count + \" \" + word", List.of("3 алмаза")),
             Map.entry("to", List.of("к крепости", "к адской крепости", "к порталу")),
+            Map.entry("project.command", java.util.Arrays.stream(dev.aicompanion.dream.DreamProject.values())
+                    .map(project -> project.command).toList()),
             Map.entry("site.to", dev.aicompanion.entity.CompanionSites.ways()),
             Map.entry("result.site().to", dev.aicompanion.entity.CompanionSites.ways()),
             Map.entry("like.site().to", dev.aicompanion.entity.CompanionSites.ways()),
@@ -57,6 +63,7 @@ public final class CompanionHintPhraseTests {
             Map.entry("CompanionMarkerNames.clean(said)", List.of("дача")));
     /** The goals of the catalog he names (CompanionRoad of «что дальше?» among others), and the same order in the player's other words. */
     private static final Map<String, String> GOALS = Map.of(
+            "Олег, продолжай, победи дракона", "defeat_ender_dragon", "давай победим дракона", "defeat_ender_dragon", "пошли убивать дракона!", "defeat_ender_dragon",
             "победи дракона", "defeat_ender_dragon", "убей дракона", "defeat_ender_dragon", "одолей дракона", "defeat_ender_dragon",
             "Олег, победи дракона Края!", "defeat_ender_dragon", "давай убей эндер-дракона, пожалуйста", "defeat_ender_dragon",
             "подготовься к Незеру", "prepare_nether", "Олег, подготовься к походу в ад.", "prepare_nether");
@@ -89,12 +96,86 @@ public final class CompanionHintPhraseTests {
         List<String> wrong = new ArrayList<>();
         for (String phrase : new String[] {"как победить дракона?", "как убить дракона", "победишь дракона?", "победи дракона?", "сможешь победить дракона",
                 "не надо побеждать дракона", "не убивай дракона", "не готовься к Незеру", "мы вчера победили дракона", "я убил дракона", "дракона победи сначала в мечтах",
-                "победи дракона и собери опыт", "подготовься к Незеру, а потом спать", "потом победи дракона", "победи дракона потом", "убей 2 дракона", "победи двух драконов",
+                "победи дракона и собери опыт", "пошли убивать дракона?", "не продолжай убивать дракона", "продолжай копать, потом победи дракона", "идём к дракону", "продолжай, победи зомби", "подготовься к Незеру, а потом спать", "потом победи дракона", "победи дракона потом", "убей 2 дракона", "победи двух драконов",
                 "Боря, победи дракона", "победи дракона, Боря", "скажи, ты подготовился к Незеру?", "подготовься к Незеру без меня", "когда подготовишься, победи дракона"}) {
             String routed = routed(phrase);
             if (routed != null && routed.contains("pursue_goal")) wrong.add("«" + phrase + "» → " + routed);
         }
         h.assertTrue(wrong.isEmpty(), "a goal taken for more than the order: " + wrong);
+        h.succeed();
+    }
+
+    /** Game 30.12: «давай дальше к дракону» went to the model, which called him to the player. With the dragon's goal begun it is «продолжай». */
+    @GameTest(template = "empty")
+    public static void onwardToTheDragonIsGoOn(GameTestHelper h) {
+        List<String> wrong = new ArrayList<>();
+        var before = CompanionWorkCommands.dragonGoal;
+        try {
+            for (String phrase : new String[] {"Давай дальше к дракону", "идём дальше к дракону", "дальше к дракону", "продолжаем поход к дракону",
+                    "Олег, давай дальше к дракону!", "пошли дальше к дракону, Олег", "ну, дальше к дракону.", "продолжай поход к дракону", "продолжай путь к дракону",
+                    "продолжим поход к дракону", "продолжим путь к дракону", "давай продолжим путь к дракону", "дальше к дракону…", "Олег… дальше к дракону, Олег…"}) {
+                CompanionWorkCommands.dragonGoal = () -> true;
+                String routed = routed(phrase);
+                if (routed == null || !"goal_resume".equals(CompanionLocalCommands.action(routed).type()) || !"long".equals(CompanionLocalCommands.action(routed).item())) wrong.add("«" + phrase + "» → " + routed);
+                CompanionWorkCommands.dragonGoal = () -> false;
+                if (String.valueOf(routed(phrase)).startsWith("companion goal resume")) wrong.add("«" + phrase + "» resumed with no dragon goal");
+            }
+            for (String phrase : new String[] {"не идём дальше к дракону", "что дальше с драконом?", "дальше к дракону?", "дальше к дракону, Олег?",
+                    "давай дальше ко мне", "дальше к деревне", "дальше к 2 драконам", "идём к дракону", "дальше к дракону и накопай угля",
+                    "если что, дальше к дракону", "Боря, дальше к дракону", "не продолжай путь к дракону", "продолжим путь к дракону?", "продолжим путь к дракону и накопай угля"}) {
+                CompanionWorkCommands.dragonGoal = () -> false;
+                String main = routed(phrase);
+                CompanionWorkCommands.dragonGoal = () -> true;
+                String routed = routed(phrase);
+                if (!java.util.Objects.equals(main, routed) || String.valueOf(routed).startsWith("companion goal resume")) wrong.add("«" + phrase + "» → " + routed);
+            }
+        } finally { CompanionWorkCommands.dragonGoal = before; }
+        h.assertTrue(wrong.isEmpty(), "wrongly routed: " + wrong);
+        h.succeed();
+    }
+
+    /** The sign the client reads: only a dragon's goal counts, put aside or loaded again as well, a cancelled one and another world's no more. */
+    @GameTest(template = "tall_tree")
+    public static void theDragonGoalIsSeenUntilCancelled(GameTestHelper h) {
+        for (int x = 0; x < 14; x++) for (int z = 0; z < 14; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), new BlockPos(4, 1, 4));
+        var owner = h.makeMockServerPlayerInLevel();
+        BlockPos stand = h.absolutePos(new BlockPos(6, 1, 4));
+        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        var id = owner.getUUID();
+        h.assertTrue(!CompanionAgenda.dragonGoal(id), "a dragon goal out of nothing");
+        CompanionEvents.executeAction(owner, "pursue_goal", "find_diamonds", 1);
+        h.assertTrue(!CompanionAgenda.dragonGoal(id), "the diamonds taken for the dragon");
+        CompanionEvents.executeAction(owner, "goal_cancel", "", 1);
+        CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1);
+        h.assertTrue(CompanionAgenda.dragonGoal(id), "the dragon goal under way is not seen");
+        CompanionEvents.executeAction(owner, "goal_defer", "", 1);
+        h.assertTrue(CompanionAgenda.dragonGoal(id), "the dragon goal put aside is not seen");
+        var data = CompanionAgendaData.get(h.getLevel().getServer());
+        var registries = h.getLevel().registryAccess();
+        var saved = data.save(new CompoundTag(), registries);
+        CompanionAgendaData.forgetPublished();
+        h.assertTrue(!CompanionAgenda.dragonGoal(id), "still seen after the world closed");
+        CompanionAgendaData.load(saved, registries);
+        h.assertTrue(CompanionAgenda.dragonGoal(id), "a live goal is not seen after the data is loaded again");
+        CompanionAgendaData.load(new CompoundTag(), registries);
+        h.assertTrue(!CompanionAgenda.dragonGoal(id), "seen in a world that has no such goal");
+        data.setDirty();
+        CompanionEvents.executeAction(owner, "goal_cancel", "", 1);
+        h.assertTrue(!CompanionAgenda.dragonGoal(id), "a cancelled goal is still seen");
+        // The diamonds under way and the dragon put aside: «продолжай цель» is about the diamonds, so the words are not for him to take.
+        CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1);
+        CompanionEvents.executeAction(owner, "pursue_goal", "find_diamonds", 1);
+        h.assertTrue(data.deferred(id) != null && "defeat_ender_dragon".equals(data.deferred(id).playbook()), "the dragon was not put aside");
+        var before = CompanionWorkCommands.dragonGoal;
+        try {
+            CompanionWorkCommands.dragonGoal = () -> CompanionAgenda.dragonGoal(id);
+            h.assertTrue(routed("дальше к дракону") == null, "taken with the diamonds under way: " + routed("дальше к дракону"));
+        } finally { CompanionWorkCommands.dragonGoal = before; }
+        CompanionEvents.executeAction(owner, "goal_cancel", "", 1);
         h.succeed();
     }
 

@@ -5,6 +5,7 @@ import dev.aicompanion.CompanionDiagnostics;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.neoforged.fml.loading.FMLPaths;
 
 import java.time.Duration;
 import java.util.Locale;
@@ -15,6 +16,8 @@ import java.util.function.BooleanSupplier;
 
 /** Routes cloud speech and plays replies through the shared positional audio queue. */
 public final class CompanionSpeech {
+    /** Announcement ChatScreen adds to a joke and speech synthesis strips before voicing the story. */
+    public static final String JOKE_INTRO = "Внимание, анекдот. ";
     private static final WindowsVoiceHint WINDOWS_VOICE_HINT = new WindowsVoiceHint();
     private static final MacOsVoiceHint MACOS_VOICE_HINT = new MacOsVoiceHint();
     private static final CloudVoiceHint CLOUD_VOICE_HINT = new CloudVoiceHint();
@@ -71,11 +74,16 @@ public final class CompanionSpeech {
     }
 
     public static synchronized CompletableFuture<Void> speak(String text, String trace) {
-        return speak(text, trace, false);
+        return speak(text, trace, "");
+    }
+
+    /** {@code source}: of the chat line, so that the audio of a ready one is kept ({@link CompanionVoiceStore#keeps}). */
+    static synchronized CompletableFuture<Void> speak(String text, String trace, String source) {
+        return speak(text, trace, source, false, false);
     }
 
     static synchronized CompletableFuture<Void> speakJoke(String text, String trace) {
-        return speak(text, trace, true);
+        return speak(text, trace, "joke", true, false);
     }
 
     /** A warning does not wait its turn: it cuts what he is saying, and audio that comes too late for the fuse is dropped. */
@@ -85,11 +93,7 @@ public final class CompanionSpeech {
             CompanionDiagnostics.event(trace, "speech_skipped", "reason", "remark_while_speaking");
             return CompletableFuture.completedFuture(null);
         }
-        return speak(text, trace, false, true);
-    }
-
-    private static CompletableFuture<Void> speak(String text, String trace, boolean joke) {
-        return speak(text, trace, joke, false);
+        return speak(text, trace, "warning", false, true);
     }
 
     /**
@@ -105,7 +109,7 @@ public final class CompanionSpeech {
         String key = OpenRouterConfig.speechKey(provider).get().trim();
         SpeechEngine engine = engine(provider, key);
         String voiceId = OpenRouterConfig.speechVoiceId(provider).get().trim();
-        FILLERS.prepare(voice, fillerSettingsNow(), CompanionSpeech::fillerSettingsNow, line -> synthesize(engine, line, key, voiceId, ""));
+        FILLERS.prepare(voice, fillerSettingsNow(), CompanionSpeech::fillerSettingsNow, line -> ready("filler", engine, line, key, voiceId, ""));
         return voice;
     }
 
@@ -149,7 +153,7 @@ public final class CompanionSpeech {
         return SpeechEngine.choose(provider, key, localVoiceOn, WindowsVoice.windows(), macos);
     }
 
-    private static CompletableFuture<Void> speak(String text, String trace, boolean joke, boolean warning) {
+    private static CompletableFuture<Void> speak(String text, String trace, String source, boolean joke, boolean warning) {
         if (text == null || text.isBlank()) return CompletableFuture.completedFuture(null);
         SpeechProvider provider = OpenRouterConfig.SPEECH_PROVIDER.get();
         String key = OpenRouterConfig.speechKey(provider).get().trim();
@@ -170,14 +174,13 @@ public final class CompanionSpeech {
         String voiceId = OpenRouterConfig.speechVoiceId(provider).get().trim();
         CompletableFuture<byte[]> synthesis;
         if (joke) {
-            String intro = "Внимание, анекдот. ";
-            var announcement = synthesize(engine, intro.strip(), key, voiceId, trace);
-            var story = synthesize(engine, line.substring(intro.length()), key, voiceId, trace);
+            var announcement = stored(engine, JOKE_INTRO.strip(), key, voiceId, trace, Long.MAX_VALUE);
+            var story = synthesize(engine, line.substring(JOKE_INTRO.length()), key, voiceId, trace);
             synthesis = announcement.thenCombine(story, (first, second) -> {
                 try { return VoicePcm.joinWithPause(first, second); }
                 catch (Exception error) { throw new CompletionException(error); }
             });
-        } else synthesis = synthesize(engine, line, key, voiceId, trace);
+        } else synthesis = warning ? warningAudio(engine, line, key, voiceId, trace) : ready(source, engine, line, key, voiceId, trace);
         if (engine == SpeechEngine.INWORLD || engine == SpeechEngine.ELEVENLABS) {
             synthesis.whenComplete((wav, error) -> tell(CLOUD_VOICE_HINT.take(error, provider + "|" + key + "|" + voiceId)));
         }
@@ -185,7 +188,7 @@ public final class CompanionSpeech {
             long asked = System.currentTimeMillis();
             int mine = WARNINGS.ask();
             return synthesis.thenCompose(wav -> {
-                if (System.currentTimeMillis() - asked > 3000) {
+                if (System.currentTimeMillis() - asked > WARNING_LATE_MS) {
                     CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_late");
                     return CompletableFuture.<Void>completedFuture(null);
                 }
@@ -239,6 +242,43 @@ public final class CompanionSpeech {
                     return null;
                 });
         return playbackQueue;
+    }
+
+    /** A warning whose audio comes later than this is dropped, and an order older than this is not joined. */
+    private static final long WARNING_LATE_MS = 3000;
+    /** The warning lines heard in this voice (with the monsters' names there are over a hundred), in memory: the next time at once. */
+    private static final CompanionShoutAudio WARNING_AUDIO = new CompanionShoutAudio(System::currentTimeMillis);
+    private static String warningVoice;
+
+    private static CompletableFuture<byte[]> warningAudio(SpeechEngine engine, String line, String key, String voiceId, String trace) {
+        if (engine != SpeechEngine.INWORLD && engine != SpeechEngine.ELEVENLABS) return synthesize(engine, line, key, voiceId, trace);
+        String voice = engine + "|" + voiceId + "|";
+        if (!voice.equals(warningVoice)) WARNING_AUDIO.clear();
+        warningVoice = voice;
+        var kept = WARNING_AUDIO.get(voice + line, () -> ready("warning", engine, line, key, voiceId, trace), WARNING_LATE_MS);
+        // Null for ten minutes after a failure: a shout is dropped then, a warning is still asked for.
+        return kept != null ? kept : ready("warning", engine, line, key, voiceId, trace);
+    }
+
+    private static final CompanionVoiceStore STORE = new CompanionVoiceStore(
+            FMLPaths.GAMEDIR.get().resolve("aicompanion").resolve("voice"), System::currentTimeMillis,
+            CompanionVoiceStore.MAX_BYTES, CompanionVoiceStore.MAX_AGE_MS);
+
+    /** {@link #synthesize}, but a ready line of a paid voice is taken from the disk, or kept there once made. */
+    static CompletableFuture<byte[]> ready(String source, SpeechEngine engine, String line, String key, String voiceId, String trace) {
+        if (!CompanionVoiceStore.keeps(source, line)) return synthesize(engine, line, key, voiceId, trace);
+        return stored(engine, line, key, voiceId, trace, "warning".equals(source) ? WARNING_LATE_MS : Long.MAX_VALUE);
+    }
+
+    private static CompletableFuture<byte[]> stored(SpeechEngine engine, String line, String key, String voiceId, String trace, long joinMs) {
+        // The voices of Windows and macOS are free.
+        String sound = switch (engine) {
+            case INWORLD -> InworldTtsClient.sound(voiceId);
+            case ELEVENLABS -> ElevenLabsVoiceClient.sound(voiceId);
+            case WINDOWS, MACOS, NONE -> null;
+        };
+        if (sound == null) return synthesize(engine, line, key, voiceId, trace);
+        return STORE.get(engine + "|" + sound + "|" + line, () -> synthesize(engine, line, key, voiceId, trace), joinMs);
     }
 
     /** Why he is not heard, in the game chat; nothing for null. */

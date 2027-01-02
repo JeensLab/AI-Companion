@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Long goals of each player, saved with the world rather than with the companion: a goal outlives his death (he comes back
@@ -44,6 +45,10 @@ public final class CompanionAgendaData extends SavedData {
         int deaths;
         UUID companion;
         String announced = "";
+        /** The lines that announced a step, already said (CompanionAgendaSaid.once). */
+        final Set<String> heard = new LinkedHashSet<>();
+        /** What he has said of the blazes over him (CompanionAgendaTogether), as bits. Not saved: after a reload it is said again. */
+        int blazesSaid;
         int done;
         /** Where the companion died with things on him, until the one try to fetch them is made (CompanionAgendaBelongings.recover); null otherwise. */
         BlockPos deathPlace;
@@ -108,7 +113,9 @@ public final class CompanionAgendaData extends SavedData {
         /** The string and wood he carried, and whether a spider was about, when the bow was last put off. Not saved: a reload tries again. */
         int bowStock;
         boolean bowPrey;
-        /** Where the bow put off has had its one more try (CompanionAgendaTogether.bowOnceMore). Not saved: a reload tries again. */
+        /** The line last said of the bow or of the arrows short. Not saved: a reload says it again. */
+        String bowLine = "";
+        /** Where the bow put off or short of arrows has had its one more try (CompanionAgendaTogether.bowOnceMore). Not saved: a reload tries again. */
         final Set<String> bowTried = new LinkedHashSet<>();
         /** The last line of the waiting together; he hunts for the eyes again from this game time. Not saved: a reload tries again. */
         String said = "";
@@ -208,6 +215,9 @@ public final class CompanionAgendaData extends SavedData {
             ListTag reachedList = new ListTag();
             reached.forEach(key -> reachedList.add(StringTag.valueOf(key)));
             tag.put("Reached", reachedList);
+            ListTag heardList = new ListTag();
+            heard.forEach(line -> heardList.add(StringTag.valueOf(line)));
+            tag.put("Heard", heardList);
             return tag;
         }
 
@@ -227,7 +237,8 @@ public final class CompanionAgendaData extends SavedData {
             if (goal.state == State.BLOCKED && goal.reason.startsWith("дальше пока не умею")) { goal.state = State.ACTIVE; goal.reason = ""; }
             for (Tag key : tag.getList("Reached", Tag.TAG_STRING))
                 if (book.milestone(key.getAsString()) != null || CompanionAgendaTogether.SET_OUT.equals(key.getAsString())
-                        || CompanionAgendaTogether.BOW_AGAIN.equals(key.getAsString()) || CompanionAgendaTogether.TWELVE.equals(key.getAsString()) || CompanionMilestones.frames(key.getAsString()) > 0) goal.reached.add(key.getAsString());
+                        || CompanionAgendaTogether.BOW_AGAIN.equals(key.getAsString()) || CompanionAgendaTogether.TWELVE.equals(key.getAsString()) || CompanionAgendaTogether.SHIELD_TRIED.equals(key.getAsString()) || CompanionAgendaDanger.RODS_SAID.equals(key.getAsString()) || CompanionAgendaSaid.STOCKED.equals(key.getAsString()) || CompanionMilestones.frames(key.getAsString()) > 0) goal.reached.add(key.getAsString());
+            for (Tag line : tag.getList("Heard", Tag.TAG_STRING)) goal.heard.add(line.getAsString());
             goal.deaths = Math.max(0, Math.min(CompanionAgenda.MAX_DEATHS + 1, tag.getInt("Deaths")));
             goal.companion = tag.hasUUID("Companion") ? tag.getUUID("Companion") : null;
             goal.announced = tag.getString("Announced"); goal.done = Math.max(0, tag.getInt("Done"));
@@ -244,8 +255,9 @@ public final class CompanionAgendaData extends SavedData {
             for (int i = 0; i < counterList.size(); i++) {
                 CompoundTag counter = counterList.getCompound(i);
                 String key = counter.getString("Key");
-                boolean steps = CompanionAgenda.MINE_STEPS.equals(key);
-                if (book.milestone(key) == null && !CompanionAgenda.HAND_OVER.equals(key) && !CompanionAgenda.STORE_HOME.equals(key) && !steps) continue;
+                boolean steps = CompanionAgenda.MINE_STEPS.equals(key) || CompanionAgenda.MINE_IRON.equals(key) || CompanionLavaTrip.STEP.equals(key);
+                if (book.milestone(key) == null && !CompanionAgenda.HAND_OVER.equals(key) && !CompanionAgenda.STORE_HOME.equals(key)
+                        && !CompanionLavaTrip.PORTAL_ABOVE.equals(key) && !steps) continue;
                 goal.counters.put(key, new int[]{Math.max(0, Math.min(steps ? CompanionAgenda.MAX_MINE_STEPS : CompanionAgenda.MAX_ATTEMPTS, counter.getInt("Attempts"))),
                         Math.max(0, Math.min(CompanionAgenda.MAX_FAILURES, counter.getInt("Failures")))});
             }
@@ -257,6 +269,30 @@ public final class CompanionAgendaData extends SavedData {
 
     private final Map<UUID, Goal> active = new LinkedHashMap<>();
     private final Map<UUID, Goal> deferred = new LinkedHashMap<>();
+
+    /** Owners whose long goal under way, or else the one put aside, is the dragon's; for the client's thread: republished at every change and load, gone with the world. */
+    static final Set<UUID> DRAGON = ConcurrentHashMap.newKeySet();
+
+    CompanionAgendaData() { DRAGON.clear(); }
+
+    public static void forgetPublished() { DRAGON.clear(); }
+
+    @Override public void setDirty(boolean dirty) {
+        super.setDirty(dirty);
+        if (dirty) publish();
+    }
+
+    private void publish() {
+        Set<UUID> owners = new LinkedHashSet<>(active.keySet()), dragon = new LinkedHashSet<>();
+        owners.addAll(deferred.keySet());
+        for (UUID owner : owners) {
+            Goal goal = active.get(owner);
+            if (goal == null || !goal.state.outstanding()) goal = deferred.get(owner);
+            if (goal != null && goal.state.outstanding() && "defeat_ender_dragon".equals(goal.playbook)) dragon.add(owner);
+        }
+        DRAGON.retainAll(dragon);
+        DRAGON.addAll(dragon);
+    }
 
     public static CompanionAgendaData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "aicompanion_agenda");
@@ -307,6 +343,7 @@ public final class CompanionAgendaData extends SavedData {
         if (tag.getInt("Schema") != SCHEMA) return data;
         loadAll(tag.getList("Active", Tag.TAG_COMPOUND), data.active);
         loadAll(tag.getList("Deferred", Tag.TAG_COMPOUND), data.deferred);
+        data.publish();
         return data;
     }
 

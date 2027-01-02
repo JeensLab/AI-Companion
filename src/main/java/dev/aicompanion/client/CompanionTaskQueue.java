@@ -286,7 +286,7 @@ public final class CompanionTaskQueue {
             task.status = task.cancelled ? Status.CANCELLED : error != null || !result.success() ? Status.BLOCKED : result.partial() ? Status.PARTIAL : Status.COMPLETED;
             // A sorting cancelled from the tasks window leaves the player's things in his bag: its note stays (review round 4, finding 1).
             String note = task.cancelled && result != null && result.report().contains(CompanionDialogue.BAG_NOTE) ? " " + CompanionDialogue.BAG_NOTE : "";
-            task.report = task.cancelled ? task.report + note : error != null ? "Не выполнено: " + error.getMessage() : result.report();
+            task.report = task.cancelled ? task.report + note : error != null ? CompanionDialogue.SKIPPED_PREFIX + error.getMessage() : result.report();
             // A building whose place was never set was not begun: it is not among the tasks done.
             if (!task.hidden && !dev.aicompanion.entity.CompanionBuildPlacement.neverBegan(task.report)) remember(task);
             if (active == task) active = null;
@@ -324,6 +324,14 @@ public final class CompanionTaskQueue {
     }
     /** A request is running or waits for its turn: parked ones, which wait for their furnaces and not for him, do not count. */
     public synchronized boolean busy() { return active != null || !waiting.isEmpty() || !yielded.isEmpty(); }
+    private static final java.util.Set<String> WALKS = java.util.Set.of("walk_heading", "guide_landmark", "guide_death", "find_cave_exit");
+    /** Something a new walk order must not sweep away: a task beside the running walk, or steps of its plan after the walk. */
+    public synchronized boolean moreThanAWalk() {
+        if (!waiting.isEmpty() || !awaiting.isEmpty() || !yielded.isEmpty()) return true;
+        if (active == null || active.cancelled) return false;
+        int at = Math.max(active.step, 0);
+        return at + 1 < active.steps.size() || !WALKS.contains(active.steps.get(at).type());
+    }
     public boolean cancel(long id) { return cancel(id, true, false); }
     void pauseBuild(long id) { cancel(id, false, false, true); }
     private boolean cancel(long id, boolean byPlayer, boolean urgent) { return cancel(id, byPlayer, urgent, false); }

@@ -59,7 +59,7 @@ public final class CompanionCourse {
     /** The same order given this near where wide water stopped him is «плывём»: from the shore, not after a way round (some 28 blocks). */
     private static final int SWIM_NEAR = 12;
     /** A player farther behind than this is waited for, at most WAIT_TICKS. */
-    private static final int LAG = 24;
+    static final int LAG = 24;
     private static final int WAIT_TICKS = 20 * 60;
     /** A player still behind after this is hurried on once more, before the wait runs out. */
     private static final int URGE_AGAIN = 20 * 30;
@@ -237,7 +237,7 @@ public final class CompanionCourse {
             if (ahead != null && !water.rounding && !water.swimming) {
                 int far = (int) Math.round(Math.hypot(ahead.x - w.owner.getX(), ahead.z - w.owner.getZ()));
                 return CompanionActionResult.failed(far <= REMEMBER_NEAR ? "На " + heading.name + " отсюда мы уже упёрлись: " + ahead.what + "."
-                        : "На " + heading.name + " мы уже ходили: в " + far + " " + blocksWord(far) + " отсюда " + ahead.what + ".");
+                        : "На " + heading.name + " мы уже ходили: в " + CompanionCourseEye.within(far) + " отсюда " + ahead.what + ".");
             }
         }
         closedWays.remove(told);
@@ -332,7 +332,7 @@ public final class CompanionCourse {
         if (thrown >= 2 && far > OVER) {
             // Come off the line by a way round: the rest from here, a few times at most (the place may be in a lake, on a rock).
             aim(now);
-            if (++aims > AIMS) w.finish(false, "Крепость в " + far + " " + blocksWord(far) + " на " + heading.name + ", но ближе подойти не смог.");
+            if (++aims > AIMS) w.finish(false, "Крепость в " + CompanionCourseEye.within(far) + " на " + heading.name + ", но ближе подойти не смог.");
             return true;
         }
         if (!eye || memory.sunk(level, goal)) {
@@ -348,7 +348,7 @@ public final class CompanionCourse {
         else {
             aim(now); memory.found(level, goal, false);
             say("Бросил второе око Края и по двум броскам понял, где крепость: ещё " + far + " " + blocksWord(far) + " на " + heading.name
-                    + ". Веду товарища туда.", "Крепость в " + far + " " + blocksWord(far) + " на " + heading.name + ".");
+                    + ". Веду товарища туда.", "Крепость в " + CompanionCourseEye.within(far) + " на " + heading.name + ".");
         }
         return true;
     }
@@ -359,7 +359,7 @@ public final class CompanionCourse {
         // He leads the player: with the player in another world he would walk on alone for twenty minutes, loading chunks.
         if (CompanionAway.playerElsewhere(owner)) {
             if (sites.wentThrough()) w.finish(true, "Ты прошёл первым.");
-            else w.finish(false, "Мы в разных местах. Остановился.");
+            else w.finish(false, CompanionTravelText.APART);
             return;
         }
         if (under.active()) { under.tick(level); return; }
@@ -391,7 +391,7 @@ public final class CompanionCourse {
                 w.route.stop(); w.finish(true, "Нашли " + (animal != null ? animal.many : TARGETS.get(target)) + ", вон там."); return;
             }
         }
-        if (crossing.driven(level) || owner.fighting()) { lastAdvance = now; return; }
+        if (crossing.driven(level) || owner.social.fightHolds()) { lastAdvance = now; return; }
         var player = owner.getOwnerPlayer();
         if (sites.beside() && sites.holds(level)) { lastAdvance = now; return; }
         if (!sites.beside() && player != null && player.level() == level && !crossing.digs() && lags(player.getX(), player.getZ(), along)) {
@@ -399,13 +399,13 @@ public final class CompanionCourse {
             if (waitingSince < 0) {
                 waitingSince = now; urged = 1; w.route.stop(); owner.travel().reset(); point = null;
                 lagLine.say(this, now, "Веду товарища на " + heading.name + ", а он отстал на " + behind + " " + blocksWord(behind)
-                        + ". Я остановился и жду: подгони его, пусть догоняет.", "Не отставай, жду тебя.");
+                        + ". Я остановился и жду: подгони его, пусть догоняет.", CompanionTravelText.KEEP_UP);
             } else if (urged == 1 && now - waitingSince >= URGE_AGAIN) {
                 urged = 2;
                 owner.workStatus("Всё ещё жду. Ещё полминуты, и дальше без тебя не пойду.");
             }
             owner.getLookControl().setLookAt(player, 30, 30);
-            if (now - waitingSince > WAIT_TICKS) { w.finish(false, "Ты отстал, дальше без тебя не пойду. Стою тут." + sites.whereItIs()); return; }
+            if (now - waitingSince > WAIT_TICKS) { w.finish(false, CompanionTravelText.LEFT_BEHIND + sites.whereItIs()); return; }
             lastAdvance = now;
             return;
         }
@@ -462,7 +462,7 @@ public final class CompanionCourse {
     }
 
     /** The player is far and not ahead of him: he waits. */
-    private boolean lags(double x, double z, double along) {
+    boolean lags(double x, double z, double along) {
         if (Math.hypot(x - w.owner.getX(), z - w.owner.getZ()) <= LAG) return false;
         // On the way aside he is led along the shore, not along the course.
         return round.sideways ? (lateral(x, z) - lateral(w.owner.getX(), w.owner.getZ())) * Integer.signum(round.side) < 0 : along(x, z) < along;
@@ -614,7 +614,7 @@ public final class CompanionCourse {
             see(level, along);
             // The way round answers «обходим» even where the question does not name it (the second water).
             if (seenRound != 0) offered = shift + seenRound - (int) Math.round(lateral(w.owner.getX(), w.owner.getZ()));
-            reason = "большая вода, " + (seenWidth > 0 ? "около " + seenWidth + " " + blocksWord(seenWidth) : "другого берега не видать") + ".";
+            reason = "большая вода, " + (seenWidth > 0 ? CompanionCourseEye.about(seenWidth) : "другого берега не видать") + ".";
         }
         // No blocks for the bridge is no way closed for good: with more of them the same order goes over.
         if (!water && crossing.why() != null) reason = "лава, обхода нет, " + crossing.why();

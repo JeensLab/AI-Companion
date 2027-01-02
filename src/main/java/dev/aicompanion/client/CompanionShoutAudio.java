@@ -22,6 +22,7 @@ public final class CompanionShoutAudio {
         }
     }
     private final Map<String, CompletableFuture<byte[]>> audio = new HashMap<>();
+    private final Map<String, Long> orderedAt = new HashMap<>();
     private final LongSupplier clock;
     private long failedAt = -RETRY_MS;
     private CompletableFuture<Void> sounding;
@@ -44,17 +45,27 @@ public final class CompanionShoutAudio {
     }
 
     /** The audio under this key, ordered when there is none; null while ordering is off after a failure. */
-    public synchronized CompletableFuture<byte[]> get(String key, Supplier<CompletableFuture<byte[]>> synthesize) {
+    public CompletableFuture<byte[]> get(String key, Supplier<CompletableFuture<byte[]>> synthesize) {
+        return get(key, synthesize, Long.MAX_VALUE);
+    }
+
+    /** {@code joinMs}: an order still unanswered after this long is not joined, the line is asked anew (a warning cannot wait). */
+    public synchronized CompletableFuture<byte[]> get(String key, Supplier<CompletableFuture<byte[]>> synthesize, long joinMs) {
         var made = audio.get(key);
-        if (made != null) return made;
+        if (made != null && (made.isDone() || clock.getAsLong() - orderedAt.get(key) < joinMs)) return made;
+        audio.remove(key);
         if (clock.getAsLong() - failedAt < RETRY_MS) return null;
         CompletableFuture<byte[]> ordered;
         try { ordered = synthesize.get(); }
         catch (RuntimeException error) { failedAt = clock.getAsLong(); return null; }
         audio.put(key, ordered);
+        orderedAt.put(key, clock.getAsLong());
         ordered.whenComplete((wav, error) -> {
             if (error != null) synchronized (this) { if (audio.remove(key, ordered)) failedAt = clock.getAsLong(); }
         });
         return ordered;
     }
+
+    /** Lets the made audio go: after a change of voice the lines of the former one are only held for nothing. */
+    public synchronized void clear() { audio.clear(); }
 }

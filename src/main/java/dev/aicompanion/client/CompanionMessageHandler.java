@@ -212,7 +212,9 @@ final class CompanionMessageHandler {
 
     /** «Продолжай»: the server says first whether anything waits for the word; if not, and he is at work, he answers and the plans in the queue stay. */
     private static boolean answerGoOn(String action, String text, String trace, long recording) {
-        if (!"companion goal resume".equals(action)) return false;
+        // «Дальше к дракону» names its goal, yet said to him at it, it is answered as the bare word is.
+        boolean onward = "companion goal resume long".equals(action) && CompanionLocalCommands.onwardToDragon(text, companionName());
+        if (!onward && !"companion goal resume".equals(action)) return false;
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
         if (server == null || client.player == null || client.level == null) return false;
@@ -222,7 +224,8 @@ final class CompanionMessageHandler {
         var asked = CompanionActionExecutor.goOnMark();
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
-            String answer = player == null ? null : dev.aicompanion.entity.CompanionGoOn.answer(player, queued);
+            String answer = player == null ? null : onward ? dev.aicompanion.entity.CompanionGoOn.onward(player, queued)
+                    : dev.aicompanion.entity.CompanionGoOn.answer(player, queued);
             client.execute(() -> {
                 if (client.level != world) return;
                 asked.answered(CompanionActionExecutor.goOnMark(), trace, answer, said -> {
@@ -254,6 +257,7 @@ final class CompanionMessageHandler {
     private static boolean answerAbilities(String action, String text, String trace) {
         CompanionAbilities.leadsToBuildings(OpenRouterConfig.LEAD_TO_BUILDINGS.get());
         CompanionAbilities.swordAtDragon(OpenRouterConfig.DRAGON_BLADE.get());
+        CompanionAbilities.crystals(OpenRouterConfig.CRYSTAL_CAGES.get(), OpenRouterConfig.CRYSTAL_BY_HAND.get());
         CompanionAbilities.dreams(OpenRouterConfig.DREAMS.get());
         CompanionAbilities.findsBuildings(OpenRouterConfig.FIND_BUILDINGS.get());
         String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(),

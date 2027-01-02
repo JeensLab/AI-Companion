@@ -1,0 +1,29 @@
+{
+  "parent": "aicompanion:dreams/root",
+  "display": {
+    "icon": {
+      "id": "aicompanion:sky_heart"
+    },
+    "title": {
+      "translate": "advancements.aicompanion.dreams.architect.title"
+    },
+    "description": {
+      "translate": "advancements.aicompanion.dreams.architect.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "wish": {
+      "trigger": "minecraft:impossible"
+    },
+    "fulfilled": {
+      "trigger": "minecraft:impossible"
+    },
+    "gift": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

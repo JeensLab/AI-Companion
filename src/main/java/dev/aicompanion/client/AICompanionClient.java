@@ -1,6 +1,5 @@
 package dev.aicompanion.client;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.settings.CompanionSettingsScreen;
@@ -26,50 +25,23 @@ import net.minecraft.server.packs.repository.PackSource;
 import java.util.Optional;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
-import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import org.lwjgl.glfw.GLFW;
 
 @Mod(value = AICompanionMod.MOD_ID, dist = Dist.CLIENT)
 public final class AICompanionClient {
-    private static final KeyMapping OPEN_INTERFACE = new KeyMapping(
-            "key.aicompanion.open_interface", KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_J, "key.categories.aicompanion");
+    private static final KeyMapping OPEN_INTERFACE = new CompanionKey("key.aicompanion.open_interface", GLFW.GLFW_KEY_J);
     static boolean interfaceKeyMatches(int key, int scan) { return OPEN_INTERFACE.matches(key, scan); }
-    private static final KeyMapping OPEN_CHAT = new KeyMapping(
-            "key.aicompanion.open_chat",
-            KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_C,
-            "key.categories.aicompanion"
-    );
+    private static final KeyMapping OPEN_CHAT = new CompanionKey("key.aicompanion.open_chat", GLFW.GLFW_KEY_C);
     public static Component chatKeyName() { return OPEN_CHAT.getTranslatedKeyMessage(); }
     public static boolean hasChatKey() { return !OPEN_CHAT.isUnbound(); }
 
-    private static final KeyMapping PUSH_TO_TALK = new KeyMapping(
-            "key.aicompanion.push_to_talk",
-            KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_V,
-            "key.categories.aicompanion"
-    );
+    private static final KeyMapping PUSH_TO_TALK = new CompanionKey("key.aicompanion.push_to_talk", GLFW.GLFW_KEY_V);
     public static Component microphoneKeyName() { return PUSH_TO_TALK.getTranslatedKeyMessage(); }
 
-    private static final KeyMapping TOGGLE_MARKER = new KeyMapping(
-            "key.aicompanion.toggle_marker",
-            KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_G,
-            "key.categories.aicompanion"
-    );
-    private static final KeyMapping TOGGLE_MOOD = new KeyMapping(
-            "key.aicompanion.toggle_mood",
-            KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_N,
-            "key.categories.aicompanion"
-    );
+    private static final KeyMapping TOGGLE_MARKER = new CompanionKey("key.aicompanion.toggle_marker", GLFW.GLFW_KEY_G);
+    private static final KeyMapping TOGGLE_MOOD = new CompanionKey("key.aicompanion.toggle_mood", GLFW.GLFW_KEY_N);
     private static final Component RECORDING = Component.literal("Запись... отпусти клавишу микрофона, чтобы отправить");
     private boolean wasPushToTalkDown;
     private SpeechListener recordingListener;
@@ -89,9 +61,15 @@ public final class AICompanionClient {
         modEventBus.addListener(this::registerGuiLayers);
         modEventBus.addListener(this::addPackFinders);
         CompanionMarker.init();
-        NeoForge.EVENT_BUS.addListener(CompanionRenderer::renderHealthBar);
+        NeoForge.EVENT_BUS.addListener(CompanionHealthPlate::place);
+        NeoForge.EVENT_BUS.addListener(CompanionHealthPlate::draw);
+        NeoForge.EVENT_BUS.addListener(CompanionDreamHearts::render);
         // The dragon's bar is the only one of the game's with the fog, and hangs from its fight to its death.
         CompanionWorkCommands.dragonFight = () -> Minecraft.getInstance().gui.getBossOverlay().shouldCreateWorldFog();
+        CompanionWorkCommands.dragonGoal = () -> {
+            var player = Minecraft.getInstance().player;
+            return player != null && dev.aicompanion.entity.CompanionAgenda.dragonGoal(player.getUUID());
+        };
         CompanionWorkCommands.giftOpen = () -> {
             var player = Minecraft.getInstance().player;
             return player != null && dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get() && dev.aicompanion.entity.CompanionToolGift.open(player.getUUID());
@@ -109,6 +87,10 @@ public final class AICompanionClient {
         CompanionWorkCommands.guardingNear = () -> {
             Minecraft client = Minecraft.getInstance();
             return client.level != null && client.player != null && CompanionWorkCommands.guards(client.level, client.player.position());
+        };
+        CompanionGestureCommands.playerInBoat = () -> {
+            var player = Minecraft.getInstance().player;
+            return player != null && player.getVehicle() instanceof net.minecraft.world.entity.vehicle.Boat;
         };
         CompanionWorkCommands.portalNear = () -> {
             Minecraft client = Minecraft.getInstance();

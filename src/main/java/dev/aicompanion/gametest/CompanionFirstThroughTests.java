@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionWorkCommands;
+import dev.aicompanion.entity.CompanionChunks;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -202,9 +203,31 @@ public final class CompanionFirstThroughTests {
     public static void withNoWorkFarAwayHeDoesNotGoFirst(GameTestHelper h) {
         Scene s = scene(h, 6, 16);
         netherPortal(h);
-        s.owner.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", false);
+        s.owner.getPersistentData().putBoolean(CompanionChunks.CHUNK_LOADING_ENABLED, false);
         var answer = CompanionEvents.executeAction(s.owner, "enter_portal", "", 1);
         h.succeedIf(() -> h.assertTrue(!answer.success() && answer.message().contains("«Работа вдали от игрока» выключена"), "Answered " + answer.message()));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void goingInTogetherNeedsAnActualPortalOrItsName(GameTestHelper h) {
+        var before = CompanionWorkCommands.portalNear;
+        try {
+            for (boolean near : new boolean[]{false, true}) {
+                CompanionWorkCommands.portalNear = () -> near;
+                for (String phrase : new String[] {"заходим", "Олег, заходим!", "Давай, заходим."}) {
+                    String order = CompanionLocalCommands.route(phrase, "Олег");
+                    h.assertTrue(near ? "companion enter_portal".equals(order) : order == null || !order.startsWith("companion enter_portal"),
+                            "Wrong portal decision for " + phrase + ", near=" + near);
+                }
+                for (String phrase : new String[] {"не заходим", "заходим?", "заходим, Олег?", "заходим в дом", "он сказал заходим в портал",
+                        "заходим в край деревни", "заходим в портал и копаем", "когда заходим в портал?", "заходим в портал Края?"})
+                    h.assertTrue(!String.valueOf(CompanionLocalCommands.route(phrase, "Олег")).startsWith("companion enter_portal"),
+                            "Entered on " + phrase);
+                h.assertValueEqual(CompanionLocalCommands.route("Олег, заходим в портал Края", "Олег"), "companion enter_portal end", "End");
+                h.assertValueEqual(CompanionLocalCommands.route("заходим в Незер", "Олег"), "companion enter_portal nether", "Nether");
+            }
+        } finally { CompanionWorkCommands.portalNear = before; }
+        h.succeed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 20)

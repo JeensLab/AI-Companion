@@ -773,13 +773,15 @@ public final class CompanionChatScreen extends Screen {
 
     /** A local order that replaces the plans drops them here, unless he refuses it from another dimension: then that is said. */
     static boolean refusedAway(String text, String command, String trace, long recording) {
-        if (!CompanionLocalCommands.cancelsPlans(command) && !CompanionHeadingCommands.leavesTheRound(command, CompanionVoiceAudio.speaker())) return false;
+        if (!CompanionLocalCommands.cancelsPlans(command) && !CompanionHeadingCommands.leavesTheRound(command, CompanionVoiceAudio.speaker(), CompanionActionExecutor.lineWaits())) return false;
         return said(CompanionActionExecutor.interrupt(CompanionLocalCommands.actions(command), trace, CompanionLocalCommands.cancelReason(text, command), recording), trace);
     }
 
     /** The same for the model's plan that starts with a priority order; {@code sent}: when the message was (CompanionPlanGenerations). */
     private static boolean refusedAway(List<PlannedAction> actions, long sent, String trace) {
-        if (!CompanionLocalCommands.priorityOrder(actions)) return false;
+        var speaker = CompanionVoiceAudio.speaker(); // a walk in place of the one he leads, as a phrase of the player's own does
+        if (!CompanionLocalCommands.priorityOrder(actions) && !(!actions.isEmpty() && "walk_heading".equals(actions.getFirst().type())
+                && speaker != null && dev.aicompanion.entity.CompanionSites.leading(speaker) && !CompanionActionExecutor.lineWaits())) return false;
         return said(CompanionActionExecutor.interruptByModel(actions, sent, trace), trace);
     }
 
@@ -820,8 +822,8 @@ public final class CompanionChatScreen extends Screen {
             CompanionSpeechBubble.said(text);
             return;
         }
-        String spoken = "model".equals(source) ? CompanionDialogue.spokenModelReply(text) : text;
-        var voice = "joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace);
+        String spoken = "model".equals(source) ? CompanionDialogue.spokenModelReply(text) : CompanionDialogue.spokenGoal(text);
+        var voice = "joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace, source);
         CompanionSpeechBubble.said(text, spoken, trace, voice);
         voice.exceptionally(speechError -> {
             dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
@@ -835,7 +837,7 @@ public final class CompanionChatScreen extends Screen {
     }
 
     static void jokeReply(String story, String trace) {
-        String text = "Внимание, анекдот. " + story;
+        String text = CompanionSpeech.JOKE_INTRO + story;
         OpenRouterClient.recordSpokenLine(text);
         addVoiceReply(text, trace, "joke", true);
     }

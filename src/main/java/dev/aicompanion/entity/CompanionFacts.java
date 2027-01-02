@@ -58,9 +58,7 @@ public final class CompanionFacts {
         Map<EquipmentSlot, Item> worn = new EnumMap<>(EquipmentSlot.class);
         for (EquipmentSlot slot : ARMOR) if (usable(c.getItemBySlot(slot))) worn.put(slot, c.getItemBySlot(slot).getItem());
         if (usable(c.getOffhandItem())) worn.put(EquipmentSlot.OFFHAND, c.getOffhandItem().getItem());
-        var end = c.getServer() == null ? null : c.getServer().getLevel(Level.END);
-        // Dead now, not once: a dragon summoned again is alive, though one was killed before it.
-        boolean dragonDead = end != null && end.getDragonFight() != null && end.getDragonFight().saveData().dragonKilled();
+        boolean dragonDead = dragonDead(c.getServer());
         // The record of the mine keeps no dimension, and a mine is dug in the Overworld only.
         boolean belowMine = c.level().dimension() == Level.OVERWORLD && c.mineSite().exists() && !CompanionExpeditionRecord.underSky(c.level(), c.blockPosition().above())
                 && (c.getY() < c.mineSite().entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH || c.mineSite().buried())
@@ -78,8 +76,10 @@ public final class CompanionFacts {
     private static BooleanSupplier inSight(CompanionEntity c, CompanionOre.Kind kind, int radius, boolean dry) {
         Boolean[] seen = {null};
         return () -> {
+            // The facts of a goal look no farther than a player's eyes: the setting's sixty-four blocks are the mine's, not this look's.
+            int sight = Math.min(radius, CompanionOre.SIGHT);
             if (seen[0] == null) seen[0] = c.level() instanceof ServerLevel level
-                    && new CompanionOre.Search(level, c.blockPosition(), c, radius, kind).anyInSight(level, dry);
+                    && new CompanionOre.Search(level, c.blockPosition(), c, sight, kind).anyInSight(level, dry);
             return seen[0];
         };
     }
@@ -102,6 +102,8 @@ public final class CompanionFacts {
 
     /** One that drops the item is about him now ({@link CompanionMobDrops}). */
     boolean prey(Item item) { return c.level() instanceof ServerLevel level && CompanionMobDrops.near(c, level, item); }
+
+    CompanionEntity companion() { return c; }
 
     /** In the world where the gear, the food and the portal are made. */
     boolean home() { return c.level().dimension() == Level.OVERWORLD; }
@@ -127,6 +129,13 @@ public final class CompanionFacts {
     /** He stands down in his mine, say after a reload: what is made on the surface waits for the next time he is up. */
     public boolean belowMine() { return belowMine; }
 
+    /** The player is under the ground too, lower than the entrance of the mine. */
+    boolean playerBelow() {
+        var player = c.getOwnerPlayer();
+        return player != null && player.level() == c.level() && c.mineSite().exists() && player.getY() < c.mineSite().entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH
+                && !CompanionExpeditionRecord.underSky(c.level(), player.blockPosition().above());
+    }
+
     /** Below the entrance and within a few blocks of his own stairs, way up or tunnels (not in a pit he fell into farther off): the surface kit really waits for the next time he is up. */
     public boolean inMine() { return onOwnWay; }
 
@@ -143,6 +152,11 @@ public final class CompanionFacts {
     public Item worn(EquipmentSlot slot) { return worn.get(slot); }
 
     public boolean dragonDead() { return dragonDead; }
+    /** Dead now, not once: a dragon summoned again is alive, though one was killed before it. */
+    static boolean dragonDead(net.minecraft.server.MinecraftServer server) {
+        var end = server == null ? null : server.getLevel(Level.END);
+        return end != null && end.getDragonFight() != null && end.getDragonFight().saveData().dragonKilled();
+    }
 
     /** Cells his diamond mine has opened since it began (stairs and tunnels, none counted twice for a cut-back): what a step of the expedition leaves behind even without a diamond. */
     public int mineOpened() { return mineOpened; }

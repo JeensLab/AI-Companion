@@ -65,9 +65,13 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.swearing")
             .define("swearing", true);
     public static final ModConfigSpec.BooleanValue DREAMS = BUILDER
-            .comment("Let Oleg answer questions about his dream. Turning this off keeps the saved dream.")
+            .comment("Keep track of Oleg's dreams. Switching off pauses progress and keeps earned hearts.")
             .translation("config.aicompanion.dreams")
             .define("dreams", true);
+    public static final ModConfigSpec.IntValue DREAM_INTERVAL = BUILDER
+            .comment("Seconds between attempts to start or resume a dream while working independently.")
+            .translation("config.aicompanion.dream_interval")
+            .defineInRange("dreamInterval", 60, 10, 600);
     public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER
             .comment("Let Oleg suggest available work and start it after the player agrees.")
             .translation("config.aicompanion.activity_offers")
@@ -101,6 +105,10 @@ public final class OpenRouterConfig {
             .comment("A free Oleg turns his head to the sound of a monster or an explosion, looks where you have been looking and crouches when you crouch beside him. Off: none of the three.")
             .translation("config.aicompanion.lively_habits")
             .define("livelyHabits", true);
+    public static final ModConfigSpec.BooleanValue GESTURES = BUILDER
+            .comment("Oleg waves, bows, dances, jumps and sits down when asked («помаши», «станцуй», «сядь»), without the model. Off: such words go to the model.")
+            .translation("config.aicompanion.gestures")
+            .define("gestures", true);
     public static final ModConfigSpec.BooleanValue PET_CAT = BUILDER.define("petCat", true);
     public static final ModConfigSpec.BooleanValue PET_DOG = BUILDER.define("petDog", true);
     public static final ModConfigSpec.BooleanValue PET_PARROT = BUILDER.define("petParrot", true);
@@ -169,6 +177,10 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue DAMAGE_NUMBERS = BUILDER
             .comment("Show above the companion, to his owner, the health he lost or regained and «блок» when his shield stopped a hit.")
             .define("damageNumbers", true);
+    /** The owner's pick of 30.12: the bar with numbers, or hearts and chestplates like the player's own. */
+    public static final ModConfigSpec.BooleanValue HEALTH_HEARTS = BUILDER
+            .comment("Show the companion's health and armor over his head as hearts and chestplates, like the player's own; off: a bar with numbers.")
+            .define("healthHearts", false);
     /** Whether his words also show in a bubble beside his head. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue SPEECH_BUBBLE = BUILDER
             .comment("Show the companion's words in a bubble beside his head while his voice sounds, or for 2 to 8 seconds without one; the chat is as before.")
@@ -305,9 +317,14 @@ public final class OpenRouterConfig {
             .comment("«Carry the loot home»: store it into the chests of the home, keeping his own gear and a stock, and come back. Off: the phrase goes to the model.")
             .translation("config.aicompanion.carry_home")
             .define("carryHome", true);
+    /** Whether «перенеси всё из этого сундука на дачу» is taken here: there and back until done. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue MOVE_THINGS = BUILDER
+            .comment("«Move everything from this chest to the dacha»: carry it trip by trip until the source is empty or the target full. Off: the phrase goes to the model.")
+            .translation("config.aicompanion.move_things")
+            .define("moveThings", true);
     /** Whether, putting things away on his own, he also uses a chest of the player that already keeps the same group (#268). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PLAYERS_CHESTS = BUILDER
-            .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it, a village chest is never used. Off: only his own chests, and a new one when they are full.")
+            .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it on his own, a village chest is never used. A craft he is asked for takes what it lacks from the chests round him and at home. Off: only his own chests, a new one when they are full, and no materials for a craft from chests.")
             .translation("config.aicompanion.players_chests")
             .define("playersChests", true);
     /** Whether an urgent order («иди ко мне», «стой», «защищай») puts a dig aside for later instead of ending it. On unless the player turns it off. */
@@ -413,6 +430,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.brewing")
             .define("brewing", true);
 
+    /** Whether he makes diamond gear netherite at a smithing table on order (issue 365). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue NETHERITE_UPGRADE = BUILDER
+            .comment("He makes diamond gear netherite at a smithing table on order, for an ingot and a template from his bag. Off: he refuses such an order.")
+            .translation("config.aicompanion.netherite_upgrade")
+            .define("netheriteUpgrade", true);
+
     /** Whether a shut wooden fence gate on his route is opened, walked through and shut behind him, as a door. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FENCE_GATES = BUILDER
             .comment("A shut wooden fence gate on his route is opened, walked through and shut behind him, as a door; a gate a redstone signal decides is left alone. Off: a shut gate is a fence to him, as it was, and he goes round it.")
@@ -424,8 +447,11 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.iron_doors")
             .define("ironDoors", true);
     public static final ModConfigSpec.BooleanValue HUNT_FARTHER = BUILDER
-            .comment("A long goal that finds no game or no tree near walks by day up to 128 blocks to look for it and comes back. Off: it looks only as far as the search distance reaches.")
+            .comment("A long goal that finds no game, tree, gravel, water or lava near walks by day up to 128 blocks to look for it and comes back. Off: it looks only as far as the search distance reaches.")
             .define("huntFarther", true);
+    public static final ModConfigSpec.BooleanValue LAVA_BY_EAR = BUILDER
+            .comment("A long goal that wants obsidian and has seen no lava looks for it under the ground: from his mine he listens for its sound (16 blocks, as a player hears it) and digs to it. Off: he looks for lava on the surface only.")
+            .define("lavaByEar", true);
     public static final ModConfigSpec.BooleanValue ROOM_ENTRY = BUILDER
             .comment("Enter the player's room through a wooden door on request and close it after crossing.")
             .translation("config.aicompanion.room_entry")
@@ -463,6 +489,18 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.dragon_arrows")
             .define("dragonArrows", true);
 
+    /** Whether he opens the iron cage round a crystal of the End himself. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CRYSTAL_CAGES = BUILDER
+            .comment("In the fight with the Ender Dragon he raises a column of his own blocks beside a pillar whose crystal stands in iron bars, breaks the bars on that side with his pickaxe, comes down and shoots the crystal. Off: the caged crystals are left to the player.")
+            .translation("config.aicompanion.crystal_cages")
+            .define("crystalCages", true);
+
+    /** Whether he breaks by hand a crystal of the End he cannot shoot. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CRYSTAL_BY_HAND = BUILDER
+            .comment("In the fight with the Ender Dragon, a crystal he cannot shoot (no bow or arrows, or no place to shoot from outside its blast) he breaks with a blow from a column of his own blocks two blocks under it, where its pillar shields him from the blast. High pillars only with a water bucket in his bag for a fall. Off: such crystals are left to the player.")
+            .translation("config.aicompanion.crystal_by_hand")
+            .define("crystalByHand", true);
+
     /** Whether he goes at the End's dragon with his sword once it sits on the portal. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue DRAGON_BLADE = BUILDER
             .comment("In the fight with the Ender Dragon, with no crystal left standing, he hits the dragon sitting on the portal with his sword or axe; he may kill it. Off: he does not go to the sitting dragon, the finishing blow there is left to the player.")
@@ -474,6 +512,14 @@ public final class OpenRouterConfig {
             .comment("«Let's go to the village»: he looks for the nearest building of that kind on the game's own map of its structures and leads the player there on foot; «where is the nearest village» answers the direction and distance. The same for a kind of biome («let's go to the desert»). Off: he does neither.")
             .translation("config.aicompanion.lead_to_buildings")
             .define("leadToBuildings", true);
+    public static final ModConfigSpec.BooleanValue PEN_COMFORT = BUILDER
+            .comment("Building a pen he also sinks a water source into its floor, puts a torch or lantern in when it is dark and clears flowers and bushes off the ring where there is no clean site. Off: fences and gate only.")
+            .translation("config.aicompanion.pen_comfort")
+            .define("penComfort", true);
+    public static final ModConfigSpec.BooleanValue PEN_HERDING = BUILDER
+            .comment("Animals outside a pen of his are led in with their food in his hand; the food is not spent. Off: a pen is only put up round the animals where they stand.")
+            .translation("config.aicompanion.pen_herding")
+            .define("penHerding", true);
 
     /** Whether he finds a building of the world by the game's map of them and leads there. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FIND_BUILDINGS = BUILDER

@@ -13,6 +13,9 @@ public final class CompanionWorkCommands {
     /** Whether the player is in the fight with the End's dragon: the client goes by the dragon's bar; tests set their own. */
     public static volatile java.util.function.BooleanSupplier dragonFight = () -> false;
 
+    /** Whether the long goal under way, or else the one put aside, is the dragon's; set the same way. */
+    public static volatile java.util.function.BooleanSupplier dragonGoal = () -> false;
+
     /** Whether a companion near the player stands guard, set the same way: a bare «хватит» ends a guard and nothing else. */
     public static volatile java.util.function.BooleanSupplier guardingNear = () -> false;
     /** The look itself, the client's supplier and a GameTest alike. */
@@ -224,6 +227,138 @@ public final class CompanionWorkCommands {
         int count = said.rest().equals(value) ? ((" " + value + " ").contains(" блок ") ? 1 : OBSIDIAN) : said.count();
         if (!OBSIDIAN_ORDER.matcher(said.rest()).matches() || count < 1 || count > MAX_OBSIDIAN) return null;
         return "companion work obtain_item " + count + " minecraft:obsidian";
+    }
+
+    /**
+     * The verbs of an order for a thing by name: «добудь тыкву», «сорви блок тыквы», «принеси мне 2 тыквы», «достань бочку»,
+     * «раздобудь забор», «сломай калитку» — and the verbs of making: «сделай забор», «скрафти калитку», «смастери доски».
+     * The thing is one or two words — «блок тыквы», «золотой блок» — and the words after it are the ones that only say where
+     * to look. Anything else in the phrase («и вернись», «потом домой») is no plain order of one thing: the model's.
+     */
+    private static final Pattern ANY_ORDER = Pattern.compile("^(?:(?<verb>(?:до|да)будь(?:ка)?|раздобудь(?:ка)?|сломай(?:ка)?|разбей|ломай|выломай"
+            + "|накопай|выкопай|сорви|нарви|принеси|притащи|дай"
+            + "|сделай|скрафти|смастери|создай|изготовь))"
+            + "(?: мне| нам| себе)?\\s+(?:(?<measure>блоков|блока|блок|штук|штуки|шт)\\s+)?(?<thing>\\p{L}+(?: (?!рядом\\b|поблизости\\b|с земли\\b|с дерева\\b|тут\\b|здесь\\b)\\p{L}+)?)"
+            + "(?:\\s+(?:рядом|поблизости|с земли|с дерева|тут|здесь))?$", Pattern.UNICODE_CHARACTER_CLASS);
+
+    /** «Принеси», «дай»: the thing is for the player, not only for his bag. */
+    private static final java.util.Set<String> GIVING = java.util.Set.of("принеси", "дай", "притащи");
+    /** «Сделай», «скрафти», «смастери»: the thing is made, not taken from the world. */
+    private static final java.util.Set<String> MAKING = java.util.Set.of("сделай", "скрафти", "смастери", "создай", "изготовь");
+
+    /**
+     * «Добудь тыкву», «сорви блок тыквы», «принеси мне 2 тыквы», «сломай вишнёвый забор» (owner, 24.11, 26.11): the thing by
+     * the name the game shows, whatever it is — the registry answers ({@link dev.aicompanion.entity.CompanionItemLookup}),
+     * never a list here, so a mod's own thing answers to its own name too. The order is the same obtain path obsidian and the
+     * ore take (obtain_item), never a sentence of the model that leaves nothing done.
+     *
+     * The order is answered by the world first, whatever it names: a fence, a stair, a slab, wool or glass that stands about
+     * him is broken and picked up, and only a thing that is nowhere in the search box is crafted (CompanionObtain). The word
+     * «блок» is no part of that rule — it only asks for the block OF a thing («блок лазурита» is the lapis block, not the
+     * lapis) — and a bare kind («забор») names the whole group by the game's own tag, so any member of it that stands answers
+     * the order. «Сломай» and «раздобудь» are mining orders like «добудь»: only «принеси» and «дай» add the hand-over after it.
+     *
+     * «Сделай», «скрафти», «смастери» are the making, as the owner asked (27.11): the thing is crafted, never taken from the
+     * world, and a bare kind is made as the member of it the chain can make of what he carries (CompanionEvents).
+     *
+     * Null when the verb is none of these or the registry cannot name the thing («кура», «тухлое мясо»): then the model
+     * decides, as for every name it knows better.
+     */
+    public static String itemOrder(String text, String name, java.util.function.Function<net.minecraft.world.item.Item, String> names) {
+        String value = plain(text, name).replace("-ка", "ка").replaceAll("\\s+", " ").trim();
+        // «Все/всю» is no plain order of one item: the model decides how many and what lies about the player's build.
+        if (value.matches("(?sU).*\\b(все|всё|всю)\\b.*")) return null;
+        var said = CompanionNumbers.parse(value);
+        if (said.count() == CompanionNumbers.UNCLEAR) return null;
+        var order = ANY_ORDER.matcher(said.rest());
+        if (!order.matches()) return null;
+        String measure = order.group("measure");
+        String thing = order.group("thing");
+        String id;
+        // «Блок лазурита» is the lapis block, not the lapis its own break gives: the measure word asks for the block of the
+        // thing, and only when no block answers the name is the thing itself the answer («блок тыквы» is the pumpkin).
+        if (measure != null && measure.startsWith("блок")) {
+            id = dev.aicompanion.entity.CompanionItemLookup.blockFor(thing, names);
+            if (id == null) id = named(thing, names);
+        } else id = named(thing, names);
+        if (id == null) return null;
+        // One when no number is said, a stack for «сколько сможешь», a few for «побольше»; more than a stack is the model's,
+        // which splits it into steps of a stack each.
+        int count = amount(said.count(), 1, 64, 8);
+        if (count < 1 || count > 64) return null;
+        boolean making = MAKING.contains(order.group("verb"));
+        // «Сделай доски» is still the model's: only the two clear making kinds name a group on a make order.
+        if (making && id.startsWith("#") && !java.util.Set.of("#minecraft:fences", "#minecraft:fence_gates").contains(id)) return null;
+        // «Сделай седло» names a thing the game has no recipe of: the model decides it, not a craft step that cannot run.
+        if (making && !id.startsWith("#") && !dev.aicompanion.entity.CompanionCraftCosts.supportsCraft(id, count)) return null;
+        lastItem = id;
+        // «Сломай доски»: the planks that stand, a build's too; «добудь доски» leaves the builds (CompanionBag.available).
+        if (ALL_VERBS.contains(order.group("verb")) && planks(id)) return "companion work obtain_item " + count + " " + id + " near_player " + PlannedAction.STANDING;
+        return "companion work " + (making ? "craft_item" : "obtain_item") + " " + count + " " + id
+                + (!making && GIVING.contains(order.group("verb")) ? " give" : "");
+    }
+
+    static boolean planks(String id) {
+        if (id.startsWith("#")) return id.equals("#minecraft:planks");
+        return new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(id))).is(net.minecraft.tags.ItemTags.PLANKS);
+    }
+
+    /** The thing by its name: a group («забор» — every fence) when the game's own tag names exactly that group, else one item. */
+    private static String named(String thing, java.util.function.Function<net.minecraft.world.item.Item, String> names) {
+        String group = dev.aicompanion.entity.CompanionItemLookup.groupFor(thing, names);
+        if (group != null) return group;
+        // «Дубовую калитку»: a kind word the game's names do not answer, and the member of it the species word names.
+        String member = dev.aicompanion.entity.CompanionItemLookup.memberFor(thing, names);
+        if (member != null) return member;
+        // A bare material word is the block of it: no item is named «аметист», and what a player means by the word is the
+        // amethyst block that stands in the world — never the budding amethyst, which gives nothing when broken, nor a shard
+        // (the owner, 02.12: «добудь аметист» answered «С этим пока не справился» over the block that stood there).
+        String block = dev.aicompanion.entity.CompanionItemLookup.blockOfWord(thing, names);
+        if (block != null) return block;
+        // Only the exact name the game shows (or its word forms): no approximate guess («дерево» is no
+        // «Деревянный меч», «корова» no spawn egg, «портал» no End portal frame). The model decides the rest.
+        if (dev.aicompanion.entity.CompanionItemLookup.exactly(thing, names).isEmpty()) return null;
+        return dev.aicompanion.entity.CompanionItemLookup.itemFor(thing, names);
+    }
+
+    /** The verbs of an order for every block of a kind, and the words that only fill the phrase. */
+    private static final java.util.Set<String> ALL_VERBS = java.util.Set.of("сломай", "сломайка", "разбей", "ломай", "выломай");
+    private static final java.util.Set<String> ALL_WORDS = java.util.Set.of("все", "всё", "такие", "такой", "такая", "такое",
+            "эти", "этот", "это", "что", "видишь", "найдешь", "мне", "нам", "себе", "рядом", "поблизости", "тут", "здесь", "и", "же");
+    private static final java.util.Set<String> ALL_MEASURES = java.util.Set.of("блоков", "блока", "блок", "блоки", "штук", "штуки", "шт");
+    /** The thing the last item order named: «все такие блоки» names no thing of its own. */
+    private static String lastItem;
+
+    /**
+     * «Все такие блоки добудь что видишь», «все заборы сломай», «добудь все заборы» (owner, 26.11): every block of the kind
+     * the phrase names — or of the last item order, when the words only say «такие» — that stands in his search box, as one
+     * order. The count is {@link dev.aicompanion.entity.CompanionWork#ALL_VISIBLE}, which the server resolves against the
+     * world, so no number is guessed here and none is invented. Null for anything else, which is the model's.
+     */
+    public static String allItems(String text, String name, java.util.function.Function<net.minecraft.world.item.Item, String> names) {
+        String value = plain(text, name).replace("-ка", "ка").replaceAll("\\s+", " ").trim();
+        if (value.matches("(?sU).*\\b(не|нельзя|нет)\\b.*")) return null;
+        java.util.List<String> tokens = java.util.List.of(value.split(" "));
+        if (!tokens.contains("все") && !tokens.contains("всё")) return null;
+        var said = CompanionNumbers.parse(value);
+        if (said.count() == CompanionNumbers.UNCLEAR) return null;
+        String verb = null;
+        StringBuilder thing = new StringBuilder();
+        for (String word : said.rest().split(" ")) {
+            if (ALL_VERBS.contains(word)) { if (verb != null) return null; verb = word; }
+            else if (ALL_WORDS.contains(word) || ALL_MEASURES.contains(word)) continue;
+            else thing.append(thing.isEmpty() ? "" : " ").append(word);
+        }
+        String words = thing.toString();
+        if (verb == null || words.split(" ").length > 2) return null;
+        // «Собери всё» is no «все такие блоки»: the demonstrative word is required for the last item order.
+        boolean demonstrative = tokens.contains("такие");
+        if (words.isEmpty() && !demonstrative) return null;
+        String id = words.isEmpty() ? lastItem : named(words, names);
+        if (words.isEmpty()) lastItem = null;
+        if (id == null) return null;
+        if (!words.isEmpty()) lastItem = id;
+        return "companion work obtain_item " + dev.aicompanion.entity.CompanionWork.ALL_VISIBLE + " " + id;
     }
 
     /** Lower case, ё as е, without his name in front and the full stop or «!» at the end. */
@@ -549,22 +684,6 @@ public final class CompanionWorkCommands {
         return null;
     }
 
-    private static PlannedAction horse(String text) {
-        String animal = "(?:лошадь|лошадку|коня)";
-        if (text.matches("(?:приручи|найди и приручи|найди|поищи|заведи|давай заведем) (?:свою |своего |себе )?" + animal
-                + "|(?:пойдем|пошли) искать " + animal))
-            return new PlannedAction("tame_horse", 0, 1);
-        if (text.matches("(?:садись|сядь|запрыгни) (?:на (?:свою )?" + animal + "|верхом)"
-                + "|(?:поезжай|езжай|прокатись|поехали) (?:за мной )?(?:на лошади|на коне|верхом)(?: за мной)?"))
-            return new PlannedAction("ride_horse", 0, 1);
-        if (text.matches("(?:слезь|слезай|спешься)(?: с (?:лошади|коня))?"))
-            return new PlannedAction("dismount_horse", 0, 1);
-        if (text.matches("где (?:(?:твоя|наша|ваша) )?(?:лошадь|лошадка)|где (?:(?:твой|наш) )?конь"
-                + "|у тебя есть (?:своя )?лошадь"))
-            return new PlannedAction("pet_location", 0, 1, "horse");
-        return null;
-    }
-
     public static PlannedAction parse(String text, String name) {
         String value = plain(text, name);
         String petRequest = plain(value.replaceFirst("^(?:привет|здорово|здравствуй)[,.! ]+", "")
@@ -572,7 +691,7 @@ public final class CompanionWorkCommands {
                 .replaceAll("[?!]+$", "").replaceAll(", *", " ").strip();
         if (petRequest.matches("где (?:(?:наш|мой|твой) )?питомец|где (?:(?:наши|мои|твои) )?питомцы"))
             return new PlannedAction("pet_location", 0, 1, "all");
-        var horseOrder = horse(petRequest);
+        var horseOrder = CompanionMountCommands.parse(petRequest, value.endsWith("?"));
         if (horseOrder != null) return horseOrder;
         for (var kind : CompanionPet.values()) {
             var order = pet(petRequest, kind);
@@ -620,7 +739,8 @@ public final class CompanionWorkCommands {
                 + "(?:кристалл(?:ы|ам?)?|дракон[ау])(?: (?:края|энда))?(?: (?:на|с) (?:колонн|столб|баш)\\p{L}+)?(?: из лука)?$") && dragonFight.getAsBoolean())
             return new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon");
         // The long goals he tells the player to ask for («Скажи «победи дракона», и займусь»): the bare order, with anything more it is the model's.
-        if (value.matches("^(?:давай[ ,]+)?(?:победи|убей|одолей) (?:эндер[ -]?)?дракона(?: (?:края|энда))?$"))
+        // One that stands is taken up again by it («продолжай, победи дракона» went to the model, and that to hunting what was near).
+        if (value.matches("^(?:(?:(?:давай|продолжай|теперь)[ ,]+)?(?:победи|убей|одолей|победим|убьем|одолеем)|(?:пошли|пойдем|идем|погнали|продолжай|давай)[ ,]+(?:побеждать|убивать)) (?:эндер[ -]?)?дракона(?: (?:края|энда))?$"))
             return new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon");
         if (value.matches("^(?:давай[ ,]+)?подготовься к (?:незеру|аду|нижнему миру|походу в (?:незер|ад|нижний мир))$"))
             return new PlannedAction("pursue_goal", 0, 1, "prepare_nether");
@@ -692,10 +812,13 @@ public final class CompanionWorkCommands {
             return count >= 1 && count <= dev.aicompanion.entity.CompanionWork.MAX_LEAVES
                     ? new PlannedAction("obtain_item", 0, count, dev.aicompanion.entity.CompanionLeaves.FAMILY) : null;
         }
-        // «Сруби дерево», «наруби дров»: the trunk, any species — the wood order the model used to plan, now without it.
-        var wood = Pattern.compile("^(?:сруби|наруби|поруби|наколи)(?: мне| нам| себе)?\\s+(дерево|дерева|деревце|дров|дрова|дровец|бревна|бревен)"
+        // «Сруби дерево», «наруби дров», «добудь древесины»: the trunk, any species — the wood order the model used to plan, now without it.
+        var wood = Pattern.compile("^(?:(?:сруби|наруби|поруби|наколи)(?: мне| нам| себе)?\\s+(?:дерево|дерева|деревце|дров|дрова|дровец|бревна|бревен|древесину|древесины)"
+                + "|((?:до|да)будь(?:ка)?)(?: мне| нам| себе)?\\s+(?:дерево|дерева|древесину|древесины))"
                 + "(?:\\s+(?:рядом|поблизости))?$").matcher(bare);
         if (wood.matches()) {
+            // «Добудь всё дерево», «добудь много дерева»: how much that is, the model says.
+            if (wood.group(1) != null && (said.count() == CompanionNumbers.AS_MANY || said.count() == CompanionNumbers.MORE)) return null;
             int count = said.trees(value) ? Math.min(CompanionPlanCodec.WOOD_STEP, said.count() * CompanionNumbers.LOGS_A_TREE) : amount(said.count(), 8, 16, 16);
             return count >= 1 && count <= 16 ? new PlannedAction("gather_wood", 0, count, "") : null;
         }
@@ -712,14 +835,26 @@ public final class CompanionWorkCommands {
             return count >= 1 && count <= max ? new PlannedAction("mine_ore", 0, count, "minecraft:" + kind + "_ore") : null;
         }
         // «Сделай загон для коров», «загони овец», «разведи свиней»: the kind in any case, none for any kind.
-        String animals = "(?:\\s+(коров|корову|коровы|овец|овцу|овцы|свиней|свинью|свиньи|куриц|курицу|курицы|кур))?";
-        var pen = Pattern.compile("^(?:(?:сделай|построй)(?: мне| нам| себе)? загон(?: для)?|загони)" + animals + "$").matcher(bare);
+        String animals = "(?:\\s+(коров|корову|коровы|коровок|овец|овцу|овцы|овечек|свиней|свинью|свиньи|свинок|куриц|курицу|курицы|курочек|курей|кур|кроликов|кролика|кролей))?";
+        // «Построй ещё один загон»: one more, though a finished one stands.
+        var another = Pattern.compile("^(?:сделай|построй)(?: мне| нам| себе)? (?:еще(?: один)?|новый|второй|другой) загон(?: для)?" + animals.replace("))?", "|животных))?") + "$").matcher(value);
+        if (another.matches()) return new PlannedAction("build_pen", 0, 4, dev.aicompanion.entity.CompanionPenHerding.ANOTHER + penKind(another.group(1)));
+        var pen = Pattern.compile("^(?:сделай|построй)(?: мне| нам| себе)? загон(?: для)?" + animals + "$").matcher(bare);
         var breed = Pattern.compile("^разведи" + animals + "$").matcher(bare);
         if (pen.matches() || breed.matches() && said.count() == 0) {
             String word = pen.matches() ? pen.group(1) : breed.group(1);
-            String kind = word == null ? "any" : "minecraft:" + (word.startsWith("коров") ? "cow" : word.startsWith("ов") ? "sheep" : word.startsWith("свин") ? "pig" : "chicken");
+            String kind = penKind(word);
             return pen.matches() ? new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), kind) : new PlannedAction("breed_animals", 0, 1, kind);
         }
+        // «Загони коров в загон», «замани кур в загон»: the same step, which brings them into a pen that stands, his or the player's, as many as it holds. «Заведи» and «замани» only
+        // with the pen named.
+        String whom = "(?: всех)?" + animals.replace("))?", "|животных))") + "(?: обратно)?";
+        var lure = Pattern.compile("^(?:загони" + whom + "(?: в загон)?|(?:заведи|замани)" + whom + " в загон|загони(?:(?: всех)?(?: обратно)? в загон)?)$").matcher(bare);
+        if (lure.matches()) {
+            String word = lure.group(1) != null ? lure.group(1) : lure.group(2);
+            return new PlannedAction("build_pen", 0, amount(said.count(), 8, 8, 8), dev.aicompanion.entity.CompanionPenHerding.INTO + penKind(word));
+        }
+        if (bare.matches("^(?:сделай|построй)(?: мне| нам| себе)? загон для (?:животных|скота|скотины|зверей)$")) return new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), "any");
         var smelt = Pattern.compile("^(?:переплавь|расплавь|переплави|пережги)(?: мне| нам| себе)?(?:\\s+(?:всю|весь))?\\s+(железо|железа|золото|золота|медь|меди|песок|песка|булыжник|булыжника)(?:\\s+(?:в печи|в печке))?$").matcher(bare);
         if (smelt.matches()) {
             String raw = switch (smelt.group(1)) {
@@ -798,5 +933,11 @@ public final class CompanionWorkCommands {
 
     private static int amount(int said, int none, int asMany, int more) {
         return said > 0 ? said : said == CompanionNumbers.AS_MANY ? asMany : said == CompanionNumbers.MORE ? more : none;
+    }
+
+    /** The animal named in a pen or breeding phrase. */
+    private static String penKind(String word) {
+        return word == null || word.equals("животных") ? "any" : "minecraft:" + (word.startsWith("коров") ? "cow" : word.startsWith("ов") ? "sheep"
+                : word.startsWith("свин") ? "pig" : word.startsWith("крол") ? "rabbit" : "chicken");
     }
 }

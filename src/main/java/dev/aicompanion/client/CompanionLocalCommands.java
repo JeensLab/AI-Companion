@@ -13,6 +13,9 @@ import java.util.List;
 public final class CompanionLocalCommands {
     private static final java.util.regex.Pattern GO_ON = java.util.regex.Pattern.compile("(?sU)(?<!\\bне\\s{1,3})\\b(?:(?:продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)"
             + "|(?:продолжай|продолжи)[\\s,]+(?:то[\\s,]+)?что\\s+(?:ты\\s+)?(?:там\\s+)?(?:делал|начал))\\b");
+    /** «Дальше к дракону» with the dragon's goal begun is «продолжай цель» (game 30.12: the model called him to the player). The whole phrase only. */
+    private static final java.util.regex.Pattern ONWARD_TO_DRAGON = java.util.regex.Pattern.compile("(?U)(?:(?:ну|давай)[\\s,]+)*"
+            + "(?:(?:(?:идем|пошли|пойдем)[\\s,]+)?дальше|(?:продолжай|продолжаем|продолжим)\\s+(?:поход|путь))\\s+к\\s+дракону[\\s.!…]*");
     private static final java.util.regex.Pattern RESUME_PAIR = java.util.regex.Pattern.compile("(companion goal resume(?: long)?) (then|after) (companion .+)");
     /** A throw-out told beside «продолжай»: two orders, so the model's, or the first would be dropped in silence. «Не выбрасывай» is none. */
     private static final java.util.regex.Pattern THROW_TOO = java.util.regex.Pattern.compile(
@@ -83,11 +86,13 @@ public final class CompanionLocalCommands {
                 || MUSIC_ASKED.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).find() ? command : null;
     }
 
+    /** The same, with the death places the chat screen was offered: a «где я умирал» answer and a route to one of them. */
     public static String route(String text, String companionName, List<GlobalPos> shownDeaths) {
         String death = deathCommand(text, companionName, shownDeaths);
         return death == null ? route(text, companionName) : death;
     }
 
+    /** «Да, веди» after his offer to lead to a death place: the route, the refusal, or null when the phrase is about something else. */
     public static String deathGuideAnswer(String text, String companionName, GlobalPos offered) {
         return CompanionDeathCommands.answer(withoutAddress(text.toLowerCase(java.util.Locale.ROOT), companionName), offered);
     }
@@ -169,19 +174,28 @@ public final class CompanionLocalCommands {
         // «Куда идёшь?»: the walk is read from the server, without the model.
         if (whereGoing(normalized, companionName)) return "companion where_going";
         if (whereAreYou(normalized, companionName)) return "companion where_going here";
+        String gesture = CompanionGestureCommands.route(text, companionName);
+        if (gesture != null) return gesture;
         String road = CompanionRoadSpeech.parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName));
         if (road != null) return road;
         if (dev.aicompanion.entity.CompanionBreathBet.asked(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)))
             return CompanionBreathBetClient.COMMAND;
         if (sleepCommand(normalized, companionName)) return "companion sleep";
+        if (wakeCommand(normalized, companionName)) return "companion follow";
         if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
         // «Сколько до рассвета?», «какая луна?»: the world's clock is read on the server, without the model.
         String clock = CompanionClockCommands.route(normalized, companionName, markersEnabled ? markers : List.of());
         if (clock != null) return clock;
-        // «Заходи первым», «ты первый» with a portal by the player: the same order as «зайди в портал» below, which says nothing of which.
-        if (withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)
-                .matches("(?U)(?:давай[\\s,]+)?(?:ты\\s+)?(?:(?:зайди|заходи|войди|входи|иди|проходи|прыгай|прыгни)\\s+(?:туда\\s+)?первым|(?<=ты\\s)первы[йм])(?:[\\s,]+пожалуйста)?[\\s.!]*")
-                && CompanionWorkCommands.portalNear.getAsBoolean()) return "companion enter_portal";
+        // «Заходим» alone, like «ты первый», needs a portal nearby. A named destination stands on its own.
+        if (!normalized.contains("?")) {
+            String entry = withoutTrailingAddress(withoutAddress(normalized, companionName), companionName);
+            if (entry.matches("(?U)(?:давай[\\s,]+)?заходим\\s+(?:в|через)\\s+"
+                    + "(?:портал(?:\\s+(?:в\\s+)?(?:края|край|энда?|незера?))?|край|энд|незер)[\\s.!]*"))
+                return portalDestination(entry);
+            if (entry.matches("(?U)(?:давай[\\s,]+)?(?:заходим|(?:ты\\s+)?(?:(?:зайди|заходи|войди|входи|иди|проходи|прыгай|прыгни)"
+                    + "\\s+(?:туда\\s+)?первым|(?<=ты\\s)первы[йм]))(?:[\\s,]+пожалуйста)?[\\s.!]*")
+                    && CompanionWorkCommands.portalNear.getAsBoolean()) return "companion enter_portal";
+        }
         String drink = CompanionDrinkCommands.route(normalized, companionName);
         if (drink != null) return drink;
         // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
@@ -249,6 +263,8 @@ public final class CompanionLocalCommands {
         // What goes on is the word after the verb: «продолжай работу, а не цель» is about the work.
         var goOn = GO_ON.matcher(normalized);
         if (goOn.find()) return resumeOrder(goOn, normalized, companionName, names, markers, markersEnabled);
+        // The goal is named, so neither the rest of a plan put aside nor a broken off walk is meant.
+        if (onwardToDragon(text, companionName) && CompanionWorkCommands.dragonGoal.getAsBoolean()) return "companion goal resume long";
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
         // The whole line is the order: «забери своё железо из сундука» is a chest's, the model's.
         var collect = java.util.regex.Pattern.compile("(?sU)\\s*(?:" + java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'))
@@ -275,6 +291,8 @@ public final class CompanionLocalCommands {
         if (campfire != null) return campfire;
         String haul = CompanionHaulCommands.route(text, companionName, CompanionHaulCommands.on());
         if (haul != null) return haul;
+        String move = CompanionMoveCommands.route(text, companionName, markersEnabled ? markers : List.of(), CompanionMoveCommands.on());
+        if (move != null) return move;
         // «Подбери» takes what lies on the ground here; «принеси» is the work orders below, where the thing may be far.
         // «Ещё» right after a pickup takes the rest of that same thing, not whatever the model guesses.
         PlannedAction more = CompanionPickUpCommands.more(text, companionName);
@@ -300,12 +318,18 @@ public final class CompanionLocalCommands {
         // Before the equipment: «сними чары с меча» is the grindstone, not «сними меч».
         String grind = CompanionWorkCommands.grind(text, companionName);
         if (grind != null) return grind;
+        String smith = CompanionSmithOrder.route(text, companionName);
+        if (smith != null) return smith;
         String brew = CompanionBrewCommands.on() ? CompanionBrewCommands.route(text, companionName) : null;
         if (brew != null) return brew;
         String compost = CompanionWorkCommands.compost(text, companionName);
         if (compost != null) return compost;
         if (CompanionWorkCommands.breakTarget(text, companionName)) return CompanionBlockOrder.COMMAND;
-        // «Сломай печку и отдай мне»: after the work grammar, so «разбей огород» and «убери вещи в сундук» stay what they were.
+        // «Все такие блоки добудь что видишь», «все заборы сломай»: every block of the kind in his search box, a count the
+        // server resolves against the world — before the single order, which would read «все заборы» as one thing named.
+        String all = CompanionWorkCommands.allItems(text, companionName, names);
+        if (all != null) return all;
+        // «Сломай печку и отдай мне»: a single block by its exact name, before the item order that would read it as an obtain.
         String broken = CompanionWorkCommands.breakBlock(text, companionName, names);
         if (broken != null) return broken;
         // «Создай ведро», «скрафти 3 факела»: after every other «сделай» of the grammars above.
@@ -320,6 +344,11 @@ public final class CompanionLocalCommands {
         // «Это тебе», «оставь себе» about a tool just thrown to him (CompanionToolGift). The whole phrase only, and only with such a tool.
         if (KEEP_GIFT.matcher(CompanionWorkCommands.plain(text, companionName)).matches() && CompanionWorkCommands.giftOpen.getAsBoolean())
             return KEEP_GIFT_COMMAND;
+        // «Добудь тыкву», «сорви блок тыквы», «принеси 2 тыквы», «сломай вишнёвый забор»: any thing the game's own registry names, by the same obtain
+        // path the ore and obsidian take. After the orders above, so «добудь обсидиан» keeps its ten and «принеси воды» its
+        // hand-over; before the places, so «принеси мне тыкву» is no walk to a marker.
+        String item = CompanionWorkCommands.itemOrder(text, companionName, names);
+        if (item != null) return item;
         // «Запомни это место, это дом» names a marker: after the work grammar, so «запомни это место как дом» stays the
         // home it always was.
         CompanionPlaceSpeech.Result remembered = CompanionPlaceSpeech.remember(text, companionName, markersEnabled);
@@ -380,17 +409,27 @@ public final class CompanionLocalCommands {
             return "companion unguard";
         }
         if (normalized.matches("(?sU).*\\b(?:по|про)?следуй(?:те)?\\b.*") || normalized.contains("иди за мной")
-                || normalized.contains("пойдем со мной") || normalized.contains("пошли со мной")) {
+                || normalized.contains("пойдем со мной") || normalized.contains("пошли со мной") || wholeCall(normalized, told, "(?:пошли|пойдем|идем)\\s+за\\s+мной")) {
             return "companion follow";
         }
         if (normalized.contains("приди ко мне") || normalized.contains("телепортируйся ко мне")
                 || normalized.contains("появись рядом") || normalized.contains("иди ко мне")
-                || normalized.contains("подойди ко мне") || normalized.contains("вернись ко мне")) {
+                || normalized.contains("подойди ко мне") || normalized.contains("вернись ко мне") || wholeCall(normalized, told, "ко\\s+мне")) {
             return "companion summon";
         }
         if (normalized.contains("погуляй") || normalized.contains("прогуляйся")) return "companion roam";
         if (normalized.matches("(?s).*\\d.*")) return null;
         return CompanionEquipmentCommands.parse(normalized, companionName);
+    }
+
+    /** «Ко мне», «пошли за мной»: the whole message only, as «пошли за мной волка» and «ко мне идет крипер» say something else. */
+    private static boolean wholeCall(String message, String told, String words) {
+        // A «?» after his name goes with the name, so the question is looked for in the whole message.
+        return !message.contains("?") && told.matches("(?U)(?:(?:ну|а|давай)[\\s,]+)*" + words + "(?:[\\s,]+пожалуйста)?[\\s.!]*");
+    }
+
+    private static String portalDestination(String told) {
+        return "companion enter_portal" + (told.matches("(?sU).*\\bнезера?\\b.*") ? " nether" : told.matches("(?sU).*\\b(края|край|энда?)\\b.*") ? " end" : "");
     }
 
     private static final String GO_IN = "(зайди|заходи|войди|входи|шагни|прыгни|прыгай|пройди|проходи|иди)";
@@ -407,7 +446,7 @@ public final class CompanionLocalCommands {
         if (told.contains("?")) return null;
         boolean whole = java.util.Arrays.stream(told.split("[,.!;—]+")).map(String::strip).allMatch(part -> part.isEmpty() || part.matches("(?U)" + PORTAL_PART));
         // Which one, when it is said: the way into the End is not taken for the Nether's, nor the other way round.
-        if (whole) return "companion enter_portal" + (told.matches("(?sU).*\\bнезера?\\b.*") ? " nether" : told.matches("(?sU).*\\b(края|край|энда?)\\b.*") ? " end" : "");
+        if (whole) return portalDestination(told);
         return told.matches("(?sU).*(\\b(в|через)\\s+(край|энд)\\b|\\bпортал\\s+(в\\s+)?(края|край|энда?)\\b).*") ? null : "companion enter_portal nether";
     }
 
@@ -439,7 +478,7 @@ public final class CompanionLocalCommands {
         if (rest.matches("(?U)" + lead + "(?:" + cover + "|" + close + ")" + from + tail)) return "companion guard shield";
         if (rest.matches("(?U)" + lead + "(?:хватит|перестань|прекрати|можешь\\s+не)\\s+(?:меня\\s+)?(?:прикрывать|прикрывай)(?:\\s+меня)?" + tail)
                 || rest.matches("(?U)" + lead + "хватит" + tail) && CompanionWorkCommands.guardingNear.getAsBoolean()) return "companion unguard";
-        if (rest.matches("(?U)" + lead + "за\\s+мной" + tail) && CompanionWorkCommands.guardingNear.getAsBoolean()) return "companion follow";
+        if (rest.matches("(?U)" + lead + "за\\s+мной" + tail)) return "companion follow";
         return null;
     }
 
@@ -459,6 +498,19 @@ public final class CompanionLocalCommands {
         return text.matches("(?U)\\s*(?:" + name + "[\\s,]+)?(?:пожалуйста[\\s,]+)?"
                 + "(?:иди(?:\\s+ложись)?|ложись|отправляйся|пора|давай)\\s+(?:уже\\s+)?(?:спать|в\\s+кровать)"
                 + "(?:[\\s,]+пожалуйста)?[\\s.!]*");
+    }
+
+    /** Game 30.12: «вставай» went to the model, which said «уже поднимаюсь» and left him asleep. Up and to the player, as «иди ко мне». */
+    private static boolean wakeCommand(String text, String companionName) {
+        return withoutTrailingAddress(withoutAddress(text, companionName), companionName).matches("(?U)\\s*(?:(?:давай|ну|так|все|эй)[\\s,]+)*"
+                + "(?:вставай|проснись|просыпайся|подъем|хватит\\s+(?:спать|дрыхнуть|валяться))(?:[\\s,]+(?:давай|уже|пожалуйста|соня|утро|пора))*[\\s.!]*");
+    }
+
+    /** The words «дальше к дракону» and their like, whole; whether there is such a goal is not asked here. */
+    static boolean onwardToDragon(String text, String companionName) {
+        String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        // A «?» after his name would go with the name, so the question is looked for in the whole message.
+        return !normalized.contains("?") && ONWARD_TO_DRAGON.matcher(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)).matches();
     }
 
     /** A resume is local. Only a separate order can add a step: «копай дальше» describes the same job. */
@@ -600,6 +652,7 @@ public final class CompanionLocalCommands {
         if ("companion flee".equals(command)) return java.util.List.of(new PlannedAction("stop_protect", 0, 1), new PlannedAction("follow", 0, 1));
         if (command.startsWith("companion place carry "))
             return java.util.List.of(action(command), new PlannedAction("store_items", 0, 1, "resources"));
+        if (command.startsWith(CompanionMoveCommands.COMMAND)) return CompanionMoveCommands.plan(command);
         // " give" is not a container: the step is parsed without it, or it would be read as the place to store into.
         boolean give = command.endsWith(" give") && !command.startsWith("companion work row_boat 1 ride:marker:")
                 && !markedStore(command);
@@ -772,7 +825,7 @@ public final class CompanionLocalCommands {
     public static boolean cancelsPlans(String command) {
         if (GUITAR_MOOD_HELP.equals(command)) return false;
         // Refused on the server while he is at work (CompanionNewYear), so no plan of the player's is dropped for it.
-        if (command.startsWith(CompanionNewYearCommands.PREFIX)) return false;
+        if (command.startsWith(CompanionNewYearCommands.PREFIX) || command.startsWith(CompanionGestureCommands.PREFIX)) return false;
         if (command.equals("companion fishing_ask") || command.equals("companion fishing_decline")) return false;
         if (command.startsWith(CompanionBreathBetClient.COMMAND)) return false;
         if (command.startsWith("companion pet_reply ")) return false;

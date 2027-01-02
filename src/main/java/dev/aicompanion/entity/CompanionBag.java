@@ -237,16 +237,14 @@ final class CompanionBag {
      * is no answer for the gold block still standing on his staircase).
      */
     private final java.util.Map<String, Integer> obtainBaselines = new java.util.HashMap<>();
+    /** The order being planned said the breaking («сломай 5 досок»): the planks that stand are taken, and only those. Set anew with every plan. */
+    boolean breaksPlanks;
 
     /**
      * A new order for this item begins — obtain_item, an ore order, any chain of them: the bag as it is now is that item's
      * starting point, never its result. One baseline per item, so a mine inside an obtain order counts the ore by its own
      * baseline and the ordered item by its own.
      */
-    public void beginObtain(String item) { beginObtain(item, true, false); }
-
-    public void beginObtain(String item, boolean newOnly) { beginObtain(item, newOnly, false); }
-
     public void beginObtain(String item, boolean newOnly, boolean keepBaseline) {
         String id = item == null ? "" : item;
         if (!newOnly) { obtainBaselines.remove(id); return; }
@@ -255,7 +253,7 @@ final class CompanionBag {
     }
 
     /** The obtain order for this item is over: its starting count is no longer kept. */
-    public void endObtain(String item) { obtainBaselines.remove(item == null ? "" : item.trim()); }
+    public void endObtain(String item) { breaksPlanks = false; obtainBaselines.remove(item == null ? "" : item.trim()); }
 
     /**
      * What the running order for this item itself brought: the bag now, less what it held when the order began. A member of a
@@ -275,11 +273,6 @@ final class CompanionBag {
         return carriedCount(id);
     }
 
-    /** What the bag held of this item when its obtain order began; 0 when no order for it is running. */
-    public int obtainBaseline(String item) {
-        return obtainBaselines.getOrDefault(item == null ? "" : item.trim(), 0);
-    }
-
     /** Whether an order for this item has a starting count recorded. */
     public boolean hasObtainBaseline(String item) {
         return obtainBaselines.containsKey(item == null ? "" : item.trim());
@@ -294,13 +287,6 @@ final class CompanionBag {
 
     /** obtain_item: the chain of his own skills that gets the item, planned from what he carries now (CompanionObtain). */
     public CompanionObtain.Plan obtainPlan(String item, int count) { return obtainPlan(item, count, false, true, java.util.Set.of()); }
-
-    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly) { return obtainPlan(item, count, newOnly, true, java.util.Set.of()); }
-
-    /** An order that looked for these mine_ore items in vain: what is made another way is made that way. */
-    public CompanionObtain.Plan obtainPlan(String item, int count, java.util.Set<String> barren) { return obtainPlan(item, count, false, true, barren); }
-
-    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds) { return obtainPlan(item, count, newOnly, allowOwnBuilds, java.util.Set.of()); }
 
     /**
      * The plan for an order. {@code allowOwnBuilds}: only a direct player's order may take the player's own blocks of the
@@ -329,7 +315,18 @@ final class CompanionBag {
         java.util.function.Predicate<net.minecraft.world.item.Item> roams = wanted -> CompanionMobDrops.near(c, serverLevel, wanted);
         CompanionObtain.Trip trip = new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null,
                 c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel));
+        boolean planks = wanted0 != null && new ItemStack(wanted0).is(net.minecraft.tags.ItemTags.PLANKS);
+        if (planks && breaksPlanks) {
+            // None stands any more: no tree is sawed for a breaking, the count at the end says how many there were.
+            var stands = available(serverLevel, wanted0, true);
+            return stands == null || !stands.some() && !stands.pending() ? new CompanionObtain.Plan(List.of(), null)
+                    : planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, true, barren);
+        }
         var natural = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, false, barren);
+        // Planks that stand only in builds, and no tree to saw new ones of: said so, not as a missing tree alone (432).
+        if (planks && natural.steps().stream().anyMatch(step -> "gather_wood".equals(step.type()) && !woodAvailable(serverLevel, step.item()))
+                && !CompanionGroupLookup.visibleCounts(c, "#minecraft:planks").isEmpty())
+            return new CompanionObtain.Plan(List.of(), "Доски рядом есть только в постройках — ради заказа их не ломаю, а подходящего дерева для новых не вижу.");
         if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows))) return c.places.withLava(natural);
         var fallback = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, true, barren);
         return c.places.withLava(fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback);
@@ -351,7 +348,8 @@ final class CompanionBag {
                 stack -> !c.carriedForPlayer(stack),
                 wanted -> standing.test(wanted) ? available(serverLevel, wanted, targetOwn.test(wanted)) : new CompanionReach.Available(0, 0),
                 wanted -> whyNot(serverLevel, wanted, targetOwn.test(wanted)),
-                wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted),
+                wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel)
+                        : new ItemStack(wanted).is(net.minecraft.tags.ItemTags.PLANKS) ? breaksPlanks || !c.pickUpNearby() ? CompanionObsidian.Loose.NONE : CompanionPickUp.only(c, serverLevel, wanted) : CompanionObsidian.loose(c, serverLevel, wanted),
                 newOnly, barren);
     }
 
@@ -489,23 +487,14 @@ final class CompanionBag {
         return own;
     }
 
-    /**
-     * What the world about him really gives of the item by the one search and the one reach answer (CompanionWaySearch,
-     * CompanionReach): any block about him that is the item or gives it — hanging in the air as much as lying on the ground —
-     * walked to, taken from under his feet, up a column of his soil or across a floor, and the soil a column still asks. Null
-     * where the answer is not about blocks (a recipe's or an animal's item), and for leaves, whose own chain sizes their column
-     * (CompanionLeaves).
-     */
-    CompanionReach.Available available(ServerLevel level, net.minecraft.world.item.Item wanted) {
-        return available(level, wanted, true);
-    }
-
     /** The same, {@code own} false for an item the chain only passes through: the player's own build keeps its blocks. */
     CompanionReach.Available available(ServerLevel level, net.minecraft.world.item.Item wanted, boolean own) {
         if (CompanionLeaves.isLeaf(BuiltInRegistries.ITEM.getKey(wanted).toString())) {
             CompanionWaySearch.skipped(c.diagnosticTrace(), wanted, "листва — своё дело листвы (CompanionLeaves)");
             return null;
         }
+        // A standing plank block is somebody's build, the player's or a village's: only an order that says the breaking does (432).
+        if (!breaksPlanks && new ItemStack(wanted).is(net.minecraft.tags.ItemTags.PLANKS)) return new CompanionReach.Available(0, 0);
         return CompanionWaySearch.available(c, level, wanted, CompanionPickingSearch.requested(c, level, wanted, own));
     }
 
@@ -569,39 +558,10 @@ final class CompanionBag {
         return have;
     }
 
-    /**
-     * How many of the item he really holds: the item itself, and every block that makes it counted for what it gives — a redstone
-     * block is nine redstone, a lapis block nine lapis. What an order met by the bag answers with (the owner, 26.11: a redstone
-     * block in the bag is no «0 из 4»).
-     */
-    int carriedOfDrop(ServerLevel level, net.minecraft.world.item.Item wanted) {
-        int have = 0;
-        List<CompanionPickable.Source> storage = null;
-        for (ItemStack stack : carriedForPlan()) {
-            if (stack.isEmpty()) continue;
-            if (stack.is(wanted)) { have += stack.getCount(); continue; }
-            if (storage == null) storage = CompanionPickable.storage(level, wanted);
-            for (CompanionPickable.Source source : storage)
-                if (stack.is(source.block().asItem())) { have += stack.getCount() * source.yield(); break; }
-        }
-        return have;
-    }
     List<ItemStack> carriedForPlan() {
         List<ItemStack> carried = new java.util.ArrayList<>();
         for (int slot = 0; slot < c.getContainerSize(); slot++) carried.add(c.getItem(slot));
         carried.add(c.getMainHandItem()); carried.add(c.getOffhandItem());
         return carried;
-    }
-    CompanionReach.Available availableFor(CompanionEntity c, String item) {
-        if (!(c.level() instanceof ServerLevel level)) return null;
-        var id = net.minecraft.resources.ResourceLocation.tryParse(item == null ? "" : item);
-        var wanted = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-        return wanted == null ? null : available(level, wanted);
-    }
-    int carriedOfDropOf(CompanionEntity c, String item) {
-        if (!(c.level() instanceof ServerLevel level)) return 0;
-        var id = net.minecraft.resources.ResourceLocation.tryParse(item == null ? "" : item);
-        var wanted = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-        return wanted == null ? 0 : carriedOfDrop(level, wanted);
     }
 }

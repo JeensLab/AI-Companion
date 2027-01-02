@@ -17,7 +17,6 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayDeque;
@@ -120,6 +119,7 @@ public final class CompanionLift {
     private void stopHands() {
         if (breaking != null) { c.dirtBreaking.reset(); c.putToolAway(); breaking = null; }
         if (quarry != null) { quarry.stop(); quarry = null; }
+        c.travel().reset();
         c.getNavigation().stop();
     }
 
@@ -198,10 +198,10 @@ public final class CompanionLift {
         }
         // From a top with no way down to the foot of the stairs, they are laid from above.
         if (!asked && c.onGround()) {
-            Path path = c.getNavigation().createPath(plan.approach(), 0);
-            if (path != CompanionNavigation.BUSY) {
+            CompanionRoute.Reach way = c.work.route.cells(Set.of(plan.approach()), 0);
+            if (!way.busy() && !CompanionRoute.NOT_SEARCHED.equals(way.reason())) {
                 asked = true;
-                down = c.getY() >= plan.floor().getY() + 2 && (path == null || !path.canReach()) && cost(level, plan).attached();
+                down = c.getY() >= plan.floor().getY() + 2 && !way.found() && cost(level, plan).attached();
             }
         }
         if (!asked) return;
@@ -251,9 +251,7 @@ public final class CompanionLift {
         if (dx * dx + dz * dz < 2.3 && Math.abs(to.getY() - c.getY()) <= 1.2) {
             c.getNavigation().stop();
             c.getMoveControl().setWantedPosition(to.getX() + .5, to.getY(), to.getZ() + .5, 1);
-        } else if (c.getNavigation().isDone() || c.tickCount % 20 == 0) {
-            c.getNavigation().moveTo(c.getNavigation().createPath(to, 0), 1.2);
-        }
+        } else c.travel().toward(to, 1);
     }
 
     /** True once the bag holds all the blocks left to place; until then he digs them by the player, or says how many are missing. */

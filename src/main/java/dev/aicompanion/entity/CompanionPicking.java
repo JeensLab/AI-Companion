@@ -30,19 +30,9 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * gather_block: an item a block gives when broken (CompanionPickable), gathered like a player does it. The nearest such block
- * within his search radius is walked to, broken with the tool it wants and its drop picked up, until the bag holds as many as
- * ordered. Sugar cane, cactus and bamboo are cut at the block above the root: all that stands over the cut comes down with it and
- * the root is left to grow; cocoa is taken ripe; what only shears take (leaves, a vine, a cobweb) is cut with his shears, and a leaf
- * block someone set down (it does not fade) is left; nothing is taken where the player builds (his flower bed, his cane by the house),
- * but for a pumpkin or a melon at its stem there, his harvest (the stem stays to bear again), nor outside
- * the overworld, but for the Nether's own stone there (netherrack, basalt; never beside lava); the End is later work. Granite, tuff
- * and the other stone dug by name are taken where a face of them shows, not out of the ground. What grows on the bed of the water (kelp, seagrass, a sea pickle, a coral
- * block) he swims over and dives for, as for a foe under water (CompanionSwimming): under open water no deeper than his breath
- * takes him, never under a roof; clay on the bed is dug standing there (CompanionDiveDig). A crown above every
- * stand cell is no block out of reach: he builds up to it on his own soil (CompanionPillar) and cuts it from the top.
- * What a stand serves is cut from the stand first — the stair a player built is walked up, not built over — and a leaf no
- * stand he can walk to serves is climbed for, the soil dug first when the stair cannot be climbed (the owner, 18.11).
+ * gather_block: an item a block gives when broken (CompanionPickable), gathered like a player does it — the nearest such block
+ * in his search radius is walked to, broken with the tool it wants and its drop picked up, until the bag holds as many as ordered.
+ * Special cases (crops, water, builds, dimensions) are handled by the helpers in this class.
  */
 public final class CompanionPicking {
     static final String FULL_BAG = "Сумка забита — некуда класть.";
@@ -370,8 +360,9 @@ public final class CompanionPicking {
     static BlockPos find(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, Predicate<BlockPos> site,
                                  Set<BlockPos> passed, Set<BlockPos> lava, boolean dugSoil, boolean naturalOnly, boolean standOnly) {
         int depth = c.buildWay() && !sources.stream().allMatch(source -> CompanionPickable.stone(source.block())) ? Math.max(DEPTH, c.temporaryPillar.waySpan()) : DEPTH;
+        Predicate<BlockPos> timber = CompanionBuildings.timber(level, c);
         return CompanionObsidian.nearest(c, level, depth, state -> gives(sources, state) > 0, pos -> {
-            if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !c.work.dive.allows(level, pos) || !atHand(c, level, pos, dugSoil, standOnly)
+            if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !c.work.dive.allows(level, pos) || timber.test(pos) || !atHand(c, level, pos, dugSoil, standOnly)
                     || naturalOnly && setDown(level.getBlockState(pos)) || !grounded(c, level, pos)) return false;
             if (!lavaBeside(level, pos)) return true;
             lava.add(pos.immutable());
@@ -662,20 +653,25 @@ public final class CompanionPicking {
             if (down()) return;
             // What he broke and has not picked up yet is picked up before he says how far he got.
             if (due > got) { collect(level, got); return; }
-            String rest = passed.isEmpty() ? "больше рядом нет" : "до остального не добрался";
+            String built = passed.isEmpty() && lavaKept.isEmpty() && CompanionBuildings.refusedTimber(level, c) ? CompanionBuildings.BUILT_LEFT : "";
+            String rest = !built.isEmpty() ? built : passed.isEmpty() ? "больше рядом нет" : "до остального не добрался";
             String lava = (lavaKept.isEmpty() ? "" : " Рядом с лавой " + CompanionWorkItems.blocks(lavaKept.size()) + " — не трогал.") + w.dive.refusal();
             // Some gathered: obtain_item plans the rest again (red dye goes on with the tulips once the poppies are out). None: it ends here.
             if (got > 0) { release(); w.finish(CompanionActionResult.failed("Собрал «" + name() + "»: " + got + " из " + wanted + ", " + rest + "." + lava)); return; }
             // The stone's ask in one line short enough to be spoken whole with the longest name (CompanionDialogue).
-            if (stone) end(false, (!passed.isEmpty() ? "«" + name() + "» вижу, но подойти не смог" : !lavaKept.isEmpty() ? "«" + name() + "» вижу только у лавы, не трогал"
-                    : "Рядом не нашёл, где взять «" + name() + "»") + ": отведи меня к склону или в пещеру.");
-            else {
-                String why = (passed.isEmpty() ? "Рядом не нашёл, где взять «" + name() + "»." : "Вижу, где взять «" + name() + "», но подойти не смог.") + lava;
+            if (stone) {
+                BlockPos nearest = passed.stream().min(java.util.Comparator.comparingDouble(pos -> pos.distSqr(c.blockPosition()))).orElse(null);
+                String seen = nearest == null ? "" : " (" + CompanionReach.distance(c, nearest) + ")";
+                end(false, CompanionLookAround.told(c, BuiltInRegistries.ITEM.getKey(item).toString(), (!passed.isEmpty() ? "«" + name() + "» вижу, но подойти не смог" + seen : !lavaKept.isEmpty() ? "«" + name() + "» вижу только у лавы, не трогал"
+                        : "Рядом не нашёл, где взять «" + name() + "»") + ": отведи меня к склону или в пещеру."));
+            } else {
+                String why = (passed.isEmpty() ? "Рядом не нашёл, где взять «" + name() + "»" + (built.isEmpty() ? "." : ": " + built + ".")
+                        : "Вижу, где взять «" + name() + "», но подойти не смог.") + lava;
                 // Leaves he saw but could not come at, with the soil for a column lying about him: the chain is planned again and
                 // digs that soil first (the plan made from where he stood could not see the way to the stair). A blocked end would
                 // give the order up on the spot (the stair he cannot climb, 18.11).
                 if (!passed.isEmpty() && soilAbout(level)) { release(); w.finish(CompanionActionResult.failed(why)); return; }
-                end(false, why);
+                end(false, CompanionLookAround.told(c, BuiltInRegistries.ITEM.getKey(item).toString(), why));
             }
             return;
         }
@@ -753,7 +749,7 @@ public final class CompanionPicking {
             var drops = CompanionTools.drops(broken, level, pos, null, c, tool);
             if (!level.destroyBlock(pos, false, c, 512)) { passed.add(pos); continue; }
             // A cut leaf can land on a leaf or trunk top out of reach: drop it at his feet, picked on the spot (review, 408).
-            c.dropHarvest(leafOrder ? c.blockPosition() : pos, drops);
+            c.dropHarvest(leafOrder ? c.blockPosition() : pos, drops); dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "block_taken", "entity", c.getUUID(), "pos", pos.toShortString(), "block", net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(broken.getBlock()), "for", name());
             for (ItemStack drop : drops) if (leafOrder ? drop.is(ItemTags.LEAVES) : drop.is(item)) due += drop.getCount();
         }
         CompanionTools.wearOnBreak(tool, level, state, target, c);

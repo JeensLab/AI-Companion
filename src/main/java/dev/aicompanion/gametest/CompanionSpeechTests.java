@@ -51,6 +51,20 @@ public final class CompanionSpeechTests {
     }
 
     @GameTest(template = "empty")
+    public static void gatheringWoodDoesNotAlwaysPromiseTools(GameTestHelper h) {
+        var wood = new PlannedAction("gather_wood", 0, 2);
+        var chest = new PlannedAction("craft_item", 0, 1, "minecraft:chest");
+        var planks = new PlannedAction("craft_item", 0, 8, "minecraft:oak_planks");
+        String order = CompanionDialogue.acknowledge(List.of(wood, planks, chest));
+        h.assertTrue(order.contains("дерев") && order.contains(CompanionDialogue.itemName(chest.item()))
+                && !order.contains("инструмент"), "Wrong craft promised: " + order);
+        h.assertTrue(CompanionDialogue.acknowledge(List.of(chest, wood)).equals(CompanionDialogue.acknowledge(List.of(chest))),
+                "A later wood step displaced the accepted craft");
+        h.assertTrue(CompanionDialogue.acknowledge(List.of(wood)).contains("дерев"), "Wood alone lost its acknowledgement");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void spokenAmountsAreWhatHeDigs(GameTestHelper h) {
         h.assertTrue(CompanionNumbers.parse("добудь пять руды").count() == 5, "«пять»");
         h.assertTrue(CompanionNumbers.parse("Хорошо. Теперь дабудь 20 камня.").count() == 20, "«20»");
@@ -130,7 +144,10 @@ public final class CompanionSpeechTests {
         amount(h, "наруби 100 бревен", 100, new PlannedAction("gather_wood", 0, 16));
         amount(h, "добудь 64 угля, и чтобы через 10 минут был тут", 64, coal, coal, coal, coal);
         // More than the steps of one plan hold: he digs what they hold and says so.
-        var all = java.util.Collections.nCopies(CompanionPlanCodec.MAX_STEPS, coal);
+        // Every part after the first continues the same order and shares its ore stock.
+        var next = new PlannedAction("mine_ore", 0, 16, "minecraft:coal_ore", "auto", "near_player", false, true);
+        var all = java.util.stream.Stream.concat(java.util.stream.Stream.of(coal),
+                java.util.Collections.nCopies(CompanionPlanCodec.MAX_STEPS - 1, next).stream()).toList();
         for (var model : List.of(List.of(coal), all)) {
             var most = CompanionPlanRequirements.apply("добудь 500 угля", new CompanionReply("Иду.", model));
             h.assertTrue(most.actions().equals(all) && most.text().contains("192"), "Shortened without a word: " + most);
@@ -264,6 +281,10 @@ public final class CompanionSpeechTests {
         h.assertTrue(!CompanionDialogue.summarize(house, "Строю дом.").contains("Дом готов"), "Progress became success");
         h.assertTrue(CompanionDialogue.summarize(house, "Построил: бревенчатый дом. Место: 4, 5, 6.").contains("Дом готов"),
                 "Lost completion of a real template");
+        // Game 30.12: «Дом готов» of a watchtower.
+        java.util.Map.of("бревенчатый дом", "Дом готов,", "сторожевая башня", "Башня готова,", "стена 12", "Стена готова,", "кузница равнин 2", "Кузница готова,", "сарай", "Сарай готов,")
+                .forEach((name, said) -> h.assertTrue(CompanionDialogue.summarize(house, "Построил: " + name + ". Место: 4, 5, 6.").startsWith(said),
+                        "«" + name + "» was called: " + CompanionDialogue.summarize(house, "Построил: " + name + ". Место: 4, 5, 6.")));
         h.succeed();
     }
 }

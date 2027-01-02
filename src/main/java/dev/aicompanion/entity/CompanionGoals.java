@@ -73,10 +73,10 @@ public final class CompanionGoals {
     boolean waitsForResume() { return (state == State.PAUSED_PLAYER || state == State.BLOCKED) && attempts < MAX_ATTEMPTS && failures < MAX_FAILURES; }
 
     public CompanionActionResult resume() {
-        if (state == null) return CompanionActionResult.failed("У меня нет сохранённой цели. Попроси сделать нам каменные кирки.");
+        if (state == null) return CompanionActionResult.failed("Продолжать нечего: ни прерванного дела, ни цели у меня нет. Скажи, что сделать.");
         if (state == State.COMPLETED || state == State.CANCELLED || state == State.UNSUPPORTED) return CompanionActionResult.ok(status());
         if (attempts >= MAX_ATTEMPTS || failures >= MAX_FAILURES) return CompanionActionResult.blocked("Лимит попыток исчерпан. " + reason + wayOut());
-        if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
+        if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked(CompanionActionResult.BUSY);
         state = State.ACTIVE; reason = ""; step = "reconcile"; workId = 0; safeTicks = 0; pickupWait = 0;
         return CompanionActionResult.accepted("Продолжу наш заказ по тому, что уже сделано.");
     }
@@ -208,9 +208,14 @@ public final class CompanionGoals {
         return owner.getTarget() != null && owner.getTarget().isAlive() || owner.isOnFire() || owner.isInLava()
                 || owner.getHealth() <= 6 || playerHurtNear(owner, player);
     }
-    /** A hit the player takes stops a goal only near him: from farther off, or from another dimension, he neither helps nor is in danger himself. */
+    /**
+     * A hit the player takes stops a goal only near him: from farther off, or from another dimension, he neither helps nor is in danger himself.
+     * Nor does he where nobody has dealt it: over a fall, hunger or a cactus his work goes on.
+     */
     static boolean playerHurtNear(CompanionEntity c, ServerPlayer player) {
-        return player.hurtTime > 0 && player.level() == c.level() && c.closerThan(player, PLAYER_HURT_RADIUS);
+        if (player.hurtTime <= 0 || player.level() != c.level() || !c.closerThan(player, PLAYER_HURT_RADIUS)) return false;
+        var source = player.getLastDamageSource();
+        return source == null || source.getEntity() != null;
     }
     static boolean usable(ItemStack stack) { return stack.is(Items.STONE_PICKAXE) && stack.getDamageValue() < stack.getMaxDamage(); }
     public int countPicks() {

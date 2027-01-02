@@ -320,7 +320,7 @@ public final class OpenRouterClient {
         // A remark needs the character, not the list of actions: a short prompt, cheaper and faster (review 22.10).
         messages.add(message("system", personaPrompt() + ambientDirections(urgent, canAskQuestion, OpenRouterConfig.SHORT_MURMURS.get())));
         synchronized (HISTORY) { ambientHistory(HISTORY).forEach(messages::add); }
-        messages.add(message("user", "Наблюдение игры (данные): " + observation + "\nОбстановка (данные): " + snapshot));
+        messages.add(message("user", CompanionOwnLines.ask(requestGeneration, observation, snapshot)));
         // Reasoning tokens count against max_tokens: at 150 a reasoning model ended with finish_reason "length" and no text.
         // The visible length is held by the prompt and acceptReply, not by this limit. With thinking on the budget goes to
         // hidden reasoning, so it is ~2048 then: 600 was read as silence and the remarks stopped.
@@ -333,7 +333,7 @@ public final class OpenRouterClient {
             else try {
                 // Nothing to say is silence, not an error (game log 22.10: five «пустой ответ» errors for remarks).
                 var decoded = CompanionPlanCodec.decode(choice.getAsJsonObject("message"));
-                if (decoded.actions().isEmpty()) text = decoded.text(); else silence = "plan";
+                if (decoded.actions().isEmpty()) CompanionOwnLines.said(requestGeneration, text = decoded.text()); else silence = "plan";
             } catch (IllegalStateException empty) { silence = "empty"; }
             CompanionDiagnostics.event(trace, "ambient_reply", "finishReason", scalar(choice, "finish_reason"),
                     "reasoningTokens", usage(response, "completion_tokens_details", "reasoning_tokens"), "silence", silence);
@@ -491,7 +491,8 @@ public final class OpenRouterClient {
     /** The quiet retry goes only after a quick first answer: two full answers would wait past the 90 s the player is promised. */
     private static final java.time.Duration PROMISE_RETRY_WITHIN = java.time.Duration.ofSeconds(30);
     /** He says he goes or does it now: first person, not after «не». Present tense of work («рублю») is a report, not a promise. */
-    static final java.util.regex.Pattern PROMISE = java.util.regex.Pattern.compile("(?<![а-я])(?<!не\\s)(?:иду|идем|пойду|пошел|пошли|бегу|побегу|"
+    static final java.util.regex.Pattern PROMISE = java.util.regex.Pattern.compile("(?<![а-я])(?<!не\\s)(?:иду|идем|пойду|пойдем|пошел|пошли|бегу|побегу|"
+            + "поведу|проведу|захожу|зайду|подкреплюсь|перекушу|"
             + "схожу|сбегаю|отхожу|отойду|отошел|подойду|отдам|принесу|притащу|заберу|возьму|достану|сделаю|сделаем|доделаю|скрафчу|создам|построю|дострою|"
             + "поставлю|добуду|накопаю|нарублю|срублю|наберу|соберу|сложу|положу|разложу|выполняю|выполню|займусь|берусь|приступаю|сыграю|переплавлю|"
             + "пожарю|убью|надену|отведу|будет сделано)(?![а-я])");
@@ -514,7 +515,12 @@ public final class OpenRouterClient {
         if (CompanionDoneClaim.without(userText, reply.text(), name)) return true;
         if (userText.contains("?") || reply.text().contains("?")) return false;
         String said = reply.text().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        return !CompanionDoneClaim.takenBack(userText, name) && !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();
+        if (CompanionDoneClaim.takenBack(userText, name) || said.matches(PUT_OFF_PROMISE)) return false;
+        if (PROMISE.matcher(said).find()) return true;
+        // «Я прикрою» can be tactical advice. Only retry it in response to a call for help.
+        return said.matches("(?sU).*(?<!\\bне\\s)\\b(?:прикрою|защищу|спасу)\\b.*")
+                && CompanionWorkCommands.plain(userText, name).matches("(?sU)(?:(?:срочно|скорее|быстрее|давай)[\\s,]+)?"
+                + "(?:помоги|помогай|прикрой|прикрывай|защити|защищай|спаси|спасай|на помощь)\\b.*");
     }
 
     private static String scalar(JsonObject object, String key) {
@@ -548,6 +554,12 @@ public final class OpenRouterClient {
                 + "[ \t,]+(?:(?!объясн|расска[жз]|скаж|сказ|как(?![а-я])|" + PUT_OFF + ")[а-я]+[ \t,]+){0,3}(?:разложить|разложим|отсортировать|отсортируем)" + SORT_NOW + ".*");
         // Fields and harvest: «посади» or «собери» alone say little and a crop alone says nothing, but together they are an order.
         if (normalized.matches("(?s).*(посади(ть)?|засади(ть)?|засей|посей|высади(ть)?|вскопай|вскопать|вспаши|вспахать|разбей|разбить|сделай|сделать|создай|создать|собери|собрать|убери|убрать|сними|снять).*(огород|грядк|ферм|урожа|пшениц|морков|картош|картоф|свекл|тыкв|арбуз|посев).*")) return true;
+        // Any thing the game's own registry names after an order verb is an order too (owner, 24.11: «добудь тыкву» was no
+        // action for the list below, so the model was free to answer «Ага сейчас сорву» with no step at all). The list is no
+        // list of the world's items: a mod's own thing, «тыкву», «мак» are orders the same way «камень» is. The names are the
+        // player's own language ones ({@link CompanionClientNames}), so an en_us client still knows the Russian word.
+        if (request && dev.aicompanion.entity.CompanionItemLookup.itemFor(text, CompanionClientNames.names()) != null
+                && normalized.matches("(?sU).*\\b((?:до|да)будь|накопай|выкопай|сорви|нарви|принеси|набери|достань|собери|скрафти|сделай|поставь|возьми)\\b.*")) return true;
         return request
                 && normalized.matches("(?s).*(дом|стройку|верстак|меч|кирк|топор|лопат|мотыг|палк|доск|бревн|дерев|земл|инструмент|сундук|факел|щит|брон|шлем|нагрудник|понож|ботин|камень|камня|камен|булыж|моб|монстр|руд|желез|угол|угл|медь|меди|золот|алмаз|изумруд|лазурит|редстоун|дракон|незер|снаряж|загон|коров|овец|овц|свин|куриц).*");
     }
@@ -755,7 +767,7 @@ public final class OpenRouterClient {
                 + "take_items — подойти к сундуку до 32 блоков, а если рядом нужного нет — к запомненному сундуку или домой не дальше 128 блоков, и забрать вещи в свою сумку: item=all для всего доступного, logs для брёвен, stone для каменных материалов, resources для ресурсов, food для любой еды (сырой и готовой: содержимое сундуков тебе не видно, не угадывай ID еды) либо точный ID предмета. count=1–64 для заданного количества; all заполняет свободное место сумки. Открывает и закрывает сундук, содержимое не дублируется. Не обещай наличие неизвестных вещей. Сундуки и бочки в радиусе поиска перечислены в обстановке («сундуки рядом»): не говори, что сундука нет, если он там есть; их содержимое тебе не видно — take_items проверит сам. Можно затем использовать забранные материалы в крафте. "
                 + "Метка или дом в Незере, когда компаньон в верхнем мире (и наоборот), — не отказ: go_to_place зови, он пройдёт знакомым порталом, а не зная его, скажет сам (если дальше в плане идёт то, для чего нужен игрок, порталом не пойдёт). "
 + "sort_chests — разложить содержимое обычных сундуков рядом с игроком (в радиусе 6 блоков, до 9 штук) по группам: камень и земля, дерево, руда и металлы, еда, инструменты, оружие и броня, добыча с мобов, остальное. Ты ходишь между сундуками и переносишь вещи через свою сумку по-настоящему. Без item, count=1, location только near_player. Просьбу разложить, отсортировать или навести порядок в сундуках выполняй через sort_chests, не store_items: store_items складывает в сундук вещи из твоей сумки. "
-                + "build_pen — построить небольшой загон для животных: item — вид (minecraft:cow, minecraft:sheep, minecraft:pig, minecraft:chicken или any — какого вида рядом больше), count — сколько животных держать, 1–8 (без числа — 4). Ограда 6×6, внутри 4×4, из заборов и одной калитки, которые ты сам делаешь из досок и палок (при нехватке дерева сам рубишь его и ставишь верстак). Ставишь ограду кольцом вокруг ближайшей группы этого вида там, где животные стоят, по одному блоку; животных не заманиваешь, не гонишь и не телепортируешь — сколько оказалось внутри, скажешь по факту. Если таких животных рядом нет, ставишь пустой загон возле игрока. Повторный build_pen достраивает начатый загон. "
+                + "build_pen — построить небольшой загон для животных: item — вид (minecraft:cow, minecraft:sheep, minecraft:pig, minecraft:chicken или any — какого вида рядом больше), count — сколько животных держать, 1–8 (без числа — 4). Ограда 6×6, внутри 4×4, из заборов и одной калитки, которые ты сам делаешь из досок и палок (при нехватке дерева сам рубишь его и ставишь верстак). Ставишь ограду кольцом вокруг ближайшей группы этого вида там, где животные стоят, по одному блоку; а оставшихся снаружи заводишь внутрь, как игрок: берёшь их корм в руку (он не тратится), они идут за тобой, открываешь и закрываешь калитку; не гонишь и не телепортируешь — сколько оказалось внутри, скажешь по факту, без корма скажешь, какой нужен. Если таких животных рядом нет, ставишь пустой загон возле игрока. Повторный build_pen достраивает начатый загон, а если готовый свой загон для этого вида стоит не дальше 48 блоков — новый не строит, а заводит животных в него: так же выполняй «загони / заведи / замани коров в загон» (без числа — count 8). "
                 + "breed_animals — развести животных: item — вид (minecraft:cow, minecraft:sheep, minecraft:pig, minecraft:chicken или any), count — сколько пар, 1–8 (без числа — 1). Подходишь к двум взрослым готовым животным этого вида (в загоне или рядом) и кормишь каждое кормом из своей сумки, он реально тратится: пшеница — коров и овец, морковь, картофель или свёкла — свиней, семена — кур; на пару нужно два корма. Дальше телята рождаются сами. Корм сам не добываешь и не крафтишь: если его нет, или нет второго взрослого, или животные на паузе после недавнего размножения (5 минут) и детёныши — честно скажи, чего не хватило. Загон для разведения не обязателен; просьбу «сделай загон и разведи» ставь двумя шагами: build_pen, потом breed_animals. "
                 + "scout_traders — сходить и узнать, что продают торговцы рядом (жители с профессией и странствующий торговец в 64 блоках, без item и count): подходишь к каждому, читаешь его настоящие сделки и запоминаешь, спящих не расспрашиваешь, в конце коротко рассказываешь, не дольше трёх минут. О торговцах и сделках отвечай по списку «торговцы» в обстановке, без нового похода; scout_traders ставь, когда этого списка нет или спрашивают о том, чего в нём нет. Ставь только когда игрок просит узнать про торговцев и сделки («сходи узнай, что у торговцев», «что продают жители»); если жителей рядом нет, честно скажешь и предложишь поискать деревню по стороне света. "
                 + "trade_items — обменяться с торговцем (торговцы в 64 блоках; если такой сделки рядом нет, а в списке есть торговец с ней не дальше 500 блоков в этом мире — компаньон сам идёт к нему и меняет на месте, а потом возвращается к игроку; купленное остаётся в сумке, и если игрок сказал «принеси/дай», ставь после trade_items шаг передачи; дальше 500 блоков — «Далеко, отведи меня»): item — что получить, полным ID (minecraft:arrow); для книги minecraft:enchanted_book, а зачарование в поле enchantment (полным ID, например minecraft:mending) и его уровень в level; pay — чем платить, полным ID, по желанию; profession — профессия торговца (например fletcher), по желанию; consent — true только когда игрок уже сказал «да» на обмен с жителем «ещё не торговал»; count — сколько штук, 1–640, и только если игрок назвал число, иначе count не пиши. С числом это штуки получаемого («купи 10 стрел»), а при продаже (item — изумруды, pay — что отдаёшь) штуки отдаваемого («продай 40 пшеницы»); сделка повторяется, пока не наберётся, последняя целиком; кончился лимит у торговца — идёшь к следующему с той же сделкой. Без числа покупка — одна сделка, а продажа — всё отдаваемое из сумки, пока у торговцев есть лимит. В конце честно скажешь, сколько вышло и почему остановился. В списке торговцев ID записаны без minecraft:, а в шаге пиши их полностью, с minecraft:. Платит из своей сумки по настоящей цене сделки: изумруды в сундуке — сначала take_items. Сделка есть в списке торговцев — сразу ставь шаг и назови цену в ответе («Лучник даёт 4 стрелы за изумруд, иду»). Такой сделки нет ни у кого из известных — скажи сразу «такого обмена тут нет», без шага; список пуст или сделка не в нём — сначала scout_traders, потом назови курс и жди «да». У жителя «ещё не торговал» первая сделка закрепит за ним товар: предупреди игрока («после обмена товар у него закрепится») и ставь consent только после его «да»; закреплённого с той же сделкой компаньон выберет сам. "
@@ -781,7 +793,7 @@ public final class OpenRouterClient {
                 + "Для вопроса о наличии кота используй cat_status, для поиска своего — find_cat, чтобы оставить сидеть — sit_cat (item home для дома), чтобы позвать за собой — follow_cat. У каждого действия count 1, остальные item пустые. Об успехе можно говорить после сообщения игры. "
                 + "На вопрос, где свой кот, пёс, попугай, лошадь или питомцы, передавай pet_location: item cat, dog, parrot, horse или all, count 1. Последнее место и измерение сообщает игра. "
                 + "На просьбу завести попугая передай tame_parrot. Для совместного поиска передай tame_parrot с item jungle. Игра предложит искать джунгли и дождётся согласия игрока перед выходом. Не добавляй walk_heading. Если нет семян, спроси игрока и дождись разрешения поискать их на земле и в своих сундуках. Прирученная птица сама перелетает на плечо Олега и танцует под играющую пластинку поблизости или под музыку Олега у костра. Для вопроса о попугае используй parrot_status, для поиска своего — find_parrot, чтобы оставить сидеть — sit_parrot (item home для дома), чтобы позвать на плечо — follow_parrot. "
-                + "tame_horse — найти взрослую дикую лошадь рядом и приручить верхом. ride_horse — сесть на свою лошадь и ехать за игроком, если есть настоящее седло. dismount_horse — спешиться. Для этих трёх действий count 1 и item пуст. О выполнении сообщай по результату игры. "
+                + "tame_horse — найти взрослое ничейное животное рядом и взять себе верхом: item пуст для лошади, donkey, mule, llama или camel (верблюду нужно только седло). ride_horse — сесть на своё животное и ехать за игроком, если есть настоящее седло; с item camel берёт и свободного верблюда; ламой управлять нельзя, её он ведёт на поводке. dismount_horse — спешиться или отпустить ламу. Животное у него одно. Зомби-лошадь и лошадь-скелет не бери. Для этих трёх действий count 1, у dismount_horse item пуст. О выполнении сообщай по результату игры. "
                 + "tame_dog по явной просьбе завести собаку ищет и приручает дикого волка. Игра проверит, есть ли уже своя собака. Если костей в сумке нет, Олег спросит игрока. После разрешения проверит свои сундуки и сможет подобрать выпавшие кости поблизости. Для вопроса о собаке используй dog_status, для поиска своей — find_dog, чтобы оставить сидеть — sit_dog (item home для дома), чтобы позвать за собой — follow_dog. У каждого действия count 1, остальные item пустые. Об успехе можно говорить после сообщения игры. "
                 + "build_portal — построить портал в Незер рядом с игроком: рамку без углов из 10 обсидиана, нижние блоки врезаешь в землю и сразу зажигаешь огнивом; count=1, item не нужен. Не хватит обсидиана или огнива — добудешь их сам, отдельные шаги не нужны. Горящий портал рядом уже есть — новый не строишь; знаешь портал подальше (до 150 блоков) — ведёшь игрока к нему. item \"new\" — игрок просит именно новый портал («построй новый», «не хочу идти, построй»), item \"here\" — построить здесь, а не идти к знакомому («построй здесь», «возле меня»), item \"light\" — только зажечь уже стоящую рамку («зажги портал»). В Энде портал не зажечь. Сам в портал не заходишь: для этого enter_portal. "
                 + "open_end_portal — вставить свои очи Края в пустые рамки портала Края рядом (до 32 блоков пешком); count=1, item не нужен. Очей мало — вставишь сколько есть и скажешь, сколько ещё надо. В сам портал не идёшь. "
@@ -811,6 +823,8 @@ public final class OpenRouterClient {
                 + "item — точный ID (minecraft:iron_pickaxe) или вид без материала: pickaxe, axe, sword, shovel, hoe, helmet, chestplate, leggings, boots. "
                 + "disenchant_item — «сними чары»: снять чары на точиле рядом (или на своём, сделанном из сумки), опыт выпадает у точила; item — как у repair_item и как назвал игрок: без материала — вид, материал сам не выбирай; "
                 + "count — сколько вещей (1 — названную; «со всех» — 64); подходят разные — тебе вернётся вопрос, какую. Проклятия точило не снимает. Обе — только со своими вещами; вещь игрока («мой меч») — попроси положить тебе в сумку. "
+                + "upgrade_gear — «улучши броню до незерита»: на кузнечном столе рядом (или на своём, сделанном из сумки) делает из алмазных вещей незеритовые, чары и износ остаются; item — armor (броня), all (всё снаряжение), вид без материала, как у repair_item, или точный ID; "
+                + "на каждую вещь нужны незеритовый слиток и шаблон улучшения в сумке — чего не хватает, скажет сам. Одна незеритовая вещь через craft_item — то же самое. Вещь игрока — попроси положить тебе в сумку. "
                 + "brew_potions — «свари зелье»: сварить на зельеварке; item — healing (лечения), fire_resistance (огнестойкости) или strength (силы), другое зелье назови по-английски — он скажет, что пока не умеет; count — сколько зелий, за заказ не больше 3. Стойку, воду, склянки, нарост, вещь зелья и огненный порошок берёт и крафтит сам из сумки и домашних сундуков; отдельные шаги для этого не нужны. Отдать зелье — give_items с item=potion:healing, potion:fire_resistance или potion:strength, не minecraft:potion. "
                 + "compost_items — костная мука в компостере рядом (или в своём, сделанном из сумки): кладёт растения из своей сумки по одному, готовую муку забирает себе. "
                 + "item — scrap (растительный хлам: саженцы, семена, листва, трава, цветы; еду и урожай не трогает, по 4 саженца и 16 семян каждого вида бережёт), saplings, seeds, leaves или точный ID того, что назвал игрок (названное кладёт как сказано, без запаса, хоть еду; группы saplings, seeds, leaves тоже без запаса: на «лишние саженцы» укажи saplings и count = сколько их в сумке минус 4). "
@@ -892,10 +906,15 @@ public final class OpenRouterClient {
         return postAdapted(endpoint, body, withTools, trace);
     }
 
+    /** OpenRouter slugs, see {@link #openRouterRouting}. */
+    public static final List<String> COUNT_DROPPERS = List.of("wafer", "relace", "alibaba", "coreweave", "inference-net", "modal", "siliconflow",
+            "anyscale", "confidential-ai", "particle-ai", "sail-research");
+
     /**
-     * Where OpenRouter may send a plan request. Wafer and Relace serve DeepSeek cheapest, so they get it often, and drop the count of
-     * every step that names an item: 0 of 18 and 0 of 12 kept it on this prompt and schema, DeepInfra 20 of 20 (16.12.2026). With no count
-     * «скрафти 128 досок» is one plank. Measured on DeepSeek only, so the other models keep all their providers.
+     * Where OpenRouter may send a plan request. Some vendors of DeepSeek drop the count of a step that names an item, and with no count
+     * «скрафти 128 досок» is one plank. Measured on this prompt and schema: Wafer kept 0 of 18 and Relace 0 of 12, DeepInfra 20 of 20
+     * (16.12.2026); on 31.12.2026 the next five lost all 4 of 4 on the default model, the last four on its 1214 release (2 to 6 asked
+     * each). Measured on DeepSeek only, so the other models keep all their providers.
      * Public so that a GameTest can check the fields without a request.
      */
     public static JsonObject openRouterRouting(String model) {
@@ -904,8 +923,7 @@ public final class OpenRouterClient {
         provider.addProperty("allow_fallbacks", true);
         if (model.toLowerCase(Locale.ROOT).matches("~?deepseek/.*")) { // «~deepseek/…-latest» is an alias of theirs
             JsonArray ignore = new JsonArray();
-            ignore.add("wafer");
-            ignore.add("relace");
+            for (String vendor : COUNT_DROPPERS) ignore.add(vendor);
             provider.add("ignore", ignore);
         }
         return provider;

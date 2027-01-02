@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionAgenda;
+import dev.aicompanion.entity.CompanionAgendaData;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFarRange;
@@ -75,7 +76,7 @@ public final class CompanionWoodFartherTests {
         });
     }
 
-    /** «За едой и деревом уходит дальше» off: the goal stops where it stands, as before. */
+    /** «За нужным для цели уходит дальше» off: the goal stops where it stands, as before. */
     @GameTest(template = "large_search", batch = "wood_none", skyAccess = true, timeoutTicks = 2400)
     public static void switchedOffHeDoesNotLookFarther(GameTestHelper h) {
         CompanionEntity c = meadow(h);
@@ -259,6 +260,81 @@ public final class CompanionWoodFartherTests {
             day[0] = true;
         });
         h.succeedWhen(() -> h.assertTrue(day[0] && walked(c, start) > 45, "Not gone by day: " + report(h, p, c)));
+    }
+
+    @AfterBatch(batch = "wood_bow") public static void bowOver(ServerLevel level) { level.setDayTime(1000); CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    /** The bow put off, string given at night and no tree about: he waits for the morning and makes the bow, not leaves for the Nether without one. */
+    @GameTest(template = "large_search", batch = "wood_bow", skyAccess = true, timeoutTicks = 4800)
+    public static void atNightTheBowWithStringGivenWaitsForWood(GameTestHelper h) {
+        h.getLevel().setDayTime(1000);
+        CompanionEntity c = meadow(h);
+        dragonKit(h, c);
+        c.setItem(7, new ItemStack(Items.ARROW, 96));
+        ServerPlayer p = dragon(h, c);
+        // The one more go before the portal is behind him: what brings the bow back is the string.
+        var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+        field(goal, "bowPutOff", true);
+        marks(goal, "bowTried").add("trip:nether");
+        h.runAtTickTime(100, () -> {
+            h.getLevel().setDayTime(18000);
+            c.setItem(8, new ItemStack(Items.STRING, 3));
+        });
+        boolean[] day = {false};
+        h.runAtTickTime(1500, () -> {
+            h.getLevel().setDayTime(1000);
+            tree(h, START + 8, START);
+            day[0] = true;
+        });
+        h.succeedWhen(() -> h.assertTrue(day[0] && java.util.stream.IntStream.range(0, c.getContainerSize()).anyMatch(slot -> c.getItem(slot).is(Items.BOW)), "No bow: " + report(h, p, c)));
+    }
+
+    @AfterBatch(batch = "wood_arrows") public static void arrowsOver(ServerLevel level) { level.setDayTime(1000); CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    /** Night falls while he looks for gravel for the arrows short: with a bow in the bag the road does not wait for the morning. */
+    @GameTest(template = "large_search", batch = "wood_arrows", skyAccess = true, timeoutTicks = 4800)
+    public static void duskOverTheArrowsDoesNotHoldTheRoad(GameTestHelper h) {
+        h.getLevel().setDayTime(1000);
+        CompanionEntity c = meadow(h);
+        dragonKit(h, c);
+        c.setItem(7, new ItemStack(Items.BOW)); c.setItem(8, new ItemStack(Items.ARROW, 16)); c.setItem(9, new ItemStack(Items.STICK, 8));
+        c.setItem(10, new ItemStack(Items.FEATHER, 8)); c.setItem(11, new ItemStack(Items.STONE_SHOVEL));
+        ServerPlayer p = dragon(h, c);
+        var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+        marks(goal, "reached").addAll(java.util.List.of("set_out", "trip:nether", "trip:fortress", "eyes"));
+        h.runAtTickTime(60, () -> h.getLevel().setDayTime(18000));
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 60 && goal.state() == CompanionAgenda.State.TOGETHER, "Not on the road: " + report(h, p, c)));
+    }
+
+    /** The meadow's kit made up to everything of the dragon goal before the bow and after it. */
+    private static void dragonKit(GameTestHelper h, CompanionEntity c) {
+        c.setItem(1, new ItemStack(Items.DIAMOND_SWORD)); c.setItem(3, new ItemStack(Items.COBBLESTONE, 64)); c.setItem(4, new ItemStack(Items.FLINT_AND_STEEL));
+        c.setItem(5, new ItemStack(Items.WATER_BUCKET)); c.setItem(6, new ItemStack(Items.OBSIDIAN, 10)); c.setItem(12, new ItemStack(Items.COOKED_BEEF, 16));
+        h.setBlock(new BlockPos(START + 3, 1, START), Blocks.CRAFTING_TABLE);
+        CompanionPortalBuildTests.litPortal(h, START - 4, 1, START + 4);
+    }
+
+    private static ServerPlayer dragon(GameTestHelper h, CompanionEntity c) {
+        ServerPlayer p = owner(h, c);
+        h.assertTrue(CompanionEvents.executeAction(p, "pursue_goal", "defeat_ender_dragon", 1).success(), "Goal not accepted");
+        return p;
+    }
+
+    private static void field(CompanionAgendaData.Goal goal, String name, Object value) {
+        try {
+            var field = CompanionAgendaData.Goal.class.getDeclaredField(name);
+            field.setAccessible(true);
+            field.set(goal, value);
+        } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static java.util.Set<String> marks(CompanionAgendaData.Goal goal, String name) {
+        try {
+            var field = CompanionAgendaData.Goal.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return (java.util.Set<String>) field.get(goal);
+        } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
     }
 
     private static double[] farthest(GameTestHelper h, CompanionEntity c) {

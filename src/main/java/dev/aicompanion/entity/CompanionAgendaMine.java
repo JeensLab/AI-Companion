@@ -40,13 +40,15 @@ final class CompanionAgendaMine {
 
     /**
      * The mine that brings what this goal lacks under the ground: its diamonds, with the iron that lies down the same stairs; once they are in,
-     * a trip for the iron of the stages still ahead. Null when neither is wanted or he does not go down.
+     * a trip for the iron of the stages still ahead. While the diamonds wait for their iron pickaxe, the trip is for its iron alone. Null when
+     * neither is wanted or he does not go down.
      */
     static Milestone trip(Goal goal, CompanionEntity c, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
         Set<String> held = CompanionAgendaDetour.held(goal, facts);
+        boolean pickaxeFirst = c.diamondMine() && c.level().dimension() == Level.OVERWORLD && pickaxeAwaited(goal, facts) != null;
         for (Milestone milestone : all) {
-            if (held.contains(milestone.key())) continue;
+            if (pickaxeFirst || held.contains(milestone.key())) continue;
             Milestone form = form(goal, c, milestone, facts);
             if (form.kind() == Kind.EXPEDITION && form.supported() && !form.satisfied(facts, goal.fallback, all)) return form;
         }
@@ -55,8 +57,20 @@ final class CompanionAgendaMine {
         return new Milestone("expedition:iron", Kind.EXPEDITION, null, null, Items.RAW_IRON, raw, "добыть железо: " + raw, true);
     }
 
-    /** Iron ingots the unmet milestones of the goal are still to be made of. */
+    /** The iron pickaxe still to be made while diamonds are still to be dug: no pickaxe he has takes them. Null otherwise, and when put aside. */
+    private static Milestone pickaxeAwaited(Goal goal, CompanionFacts facts) {
+        List<Milestone> all = goal.book().milestones();
+        Set<String> held = CompanionAgendaDetour.held(goal, facts);
+        if (all.stream().noneMatch(milestone -> (milestone.kind() == Kind.EXPEDITION || milestone.concernsDiamonds(goal.fallback))
+                && !milestone.satisfied(facts, goal.fallback, all))) return null;
+        return all.stream().filter(milestone -> milestone.key().equals("piece:iron:pickaxe") && !held.contains(milestone.key())
+                && !milestone.satisfied(facts, goal.fallback, all)).findFirst().orElse(null);
+    }
+
+    /** Iron ingots the unmet milestones of the goal are still to be made of; while the diamonds wait for their pickaxe, the pickaxe's alone. */
     private static int iron(Goal goal, CompanionFacts facts) {
+        Milestone pickaxe = pickaxeAwaited(goal, facts);
+        if (pickaxe != null) return pickaxe.iron(facts, goal.fallback);
         List<Milestone> all = goal.book().milestones();
         Set<String> held = CompanionAgendaDetour.held(goal, facts);
         int pieces = 0, material = 0, rest = 0;
@@ -80,8 +94,8 @@ final class CompanionAgendaMine {
 
     /** The dig step of a goal's mine told how much iron to bring up with it ({@link CompanionExpeditionOre#IRON}); a shield wants an ingot too. */
     static List<PlannedAction> withIron(Goal goal, Milestone milestone, CompanionFacts facts, List<PlannedAction> plan) {
-        // «Добудь N алмазов» is an order for diamonds: nothing else is taken on the way.
-        if (milestone.kind() != Kind.EXPEDITION || goal.playbook().equals("find_diamonds")) return plan;
+        // «Добудь N алмазов» is an order for diamonds: nothing else is taken on the way to them. A trip for their pickaxe's iron is told as any other.
+        if (milestone.kind() != Kind.EXPEDITION || goal.playbook().equals("find_diamonds") && !ironTrip(milestone)) return plan;
         boolean shield = facts.carried(Items.SHIELD) == 0 && facts.worn(EquipmentSlot.OFFHAND) != Items.SHIELD;
         int iron = iron(goal, facts) + (shield && !ironTrip(milestone) ? 1 : 0);
         String item = (ironTrip(milestone) ? CompanionExpeditionOre.IRON_ONLY : CompanionExpeditionOre.IRON) + iron;
@@ -102,19 +116,32 @@ final class CompanionAgendaMine {
         // The third number of a mine step's progress is the cells the mine had opened as it began (Milestone.progress).
         if (ironTrip(milestone)) goal.ironDug = before != null && c.mineSite().openedTotal() > before.get(2);
         if (!gained(milestone, before, facts)) return;
-        goal.counter(CompanionAgenda.MINE_STEPS)[0] = 0;
+        anew(goal);
         if (ironTrip(milestone))
             for (Milestone stage : goal.book().milestones()) if (stage.iron(facts, goal.fallback) > 0) goal.counter(stage.key())[0] = 0;
+    }
+
+    /** Both counts of empty mine trips start over. */
+    static void anew(Goal goal) {
+        goal.counter(CompanionAgenda.MINE_STEPS)[0] = 0;
+        goal.counter(CompanionAgenda.MINE_IRON)[0] = 0;
     }
 
     /**
      * Counts a mine step that left the milestone unmet; true once there were too many. For gear and iron it is the trips in a row that brought
      * none that count: twenty-nine diamonds take more steps than one. The diamond goal keeps counting every step, as before.
+     * A trip for iron that ended at the top, short of its kit, is not one: he is not to say that he went down.
      */
-    static boolean capped(Goal goal, Milestone milestone, List<Integer> before, CompanionFacts facts) {
-        int[] steps = goal.counter(CompanionAgenda.MINE_STEPS);
+    static boolean capped(Goal goal, Milestone milestone, List<Integer> before, CompanionFacts facts, CompanionPlanRunner.Outcome outcome) {
+        if (ironTrip(milestone) && stayedUp(outcome)) return false;
+        int[] steps = goal.counter(ironTrip(milestone) ? CompanionAgenda.MINE_IRON : CompanionAgenda.MINE_STEPS);
         if (!gained(milestone, before, facts)) steps[0]++;
         return steps[0] >= (ironTrip(milestone) ? IRON_TRIPS : CompanionAgenda.MAX_MINE_STEPS);
+    }
+
+    /** The plan stopped before its dig. */
+    private static boolean stayedUp(CompanionPlanRunner.Outcome outcome) {
+        return outcome != null && outcome.skipped().stream().anyMatch(step -> "dig_for_diamonds".equals(step.type()));
     }
 
     /** Why the goal stops once {@link #capped}. */
@@ -130,7 +157,7 @@ final class CompanionAgendaMine {
      */
     static void giveUp(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Milestone milestone, CompanionPlanRunner.Outcome outcome, String why) {
         boolean spent = c.mineSite().stopFinal() || goal.counter(CompanionAgenda.MINE_STEPS)[0] >= CompanionAgenda.MAX_MINE_STEPS;
-        if (!gear(milestone) || !spent || outcome == null || outcome.skipped().stream().anyMatch(step -> "dig_for_diamonds".equals(step.type()))) {
+        if (!gear(milestone) || !spent || outcome == null || stayedUp(outcome)) {
             // The label is said by the detour itself.
             // A mine that gave up for good with him still down there stops the goal: he is stuck, and that is said at once.
             if (milestone.kind() == Kind.EXPEDITION && c.mineSite().stopFinal() && CompanionFacts.of(c).belowMine()
@@ -142,13 +169,28 @@ final class CompanionAgendaMine {
         goal.fallback = true;
         goal.counter(milestone.key())[1] = 0;
         // The trips spent on diamonds are not counted against the iron.
-        goal.counter(CompanionAgenda.MINE_STEPS)[0] = 0;
+        anew(goal);
         // The refusal of this mine is spent on the diamonds: the iron looked for next is not stopped by it.
         c.mineSite().stopForgotten();
         // Iron is looked for by sight, and nothing is in sight from a tunnel: up his own stairs first (nothing to do on the surface).
         goal.ascendForWood = true;
         data.setDirty();
         c.autonomySay("Алмазов добыть не вышло: " + goal.reason + " Сделаю снаряжение из железа.");
+    }
+
+    /**
+     * A cooked batch waits while he is down in his mine and the next step digs on there without it: fetching it is the whole way up and a new way
+     * down (ticket 393). Reads only; false leaves the collection where it was, ahead of every other step, the end of the goal included.
+     */
+    static boolean batchWaits(Goal goal, CompanionEntity c, net.minecraft.server.level.ServerLevel level) {
+        CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
+        if (!facts.belowMine() || goal.ascendForWood || goal.handOverShort) return false;
+        Milestone pick = CompanionAgenda.pick(goal, facts, c);
+        if (pick == null || pick.doneAbove(facts, goal.fallback)) return false;
+        Milestone trip = goal.descendForOre ? trip(goal, c, facts) : null, dig = trip != null ? trip : form(goal, c, pick, facts);
+        if (dig.kind() != Kind.EXPEDITION) return false;
+        return c.batches().readyOutputs(level).stream().noneMatch(output -> pick.dependsOn(output, facts, goal.fallback)
+                || dig.dependsOn(output, facts, goal.fallback) || dig.torchesOut(output, facts) || ironTrip(dig) && output == Items.IRON_INGOT);
     }
 
     /**

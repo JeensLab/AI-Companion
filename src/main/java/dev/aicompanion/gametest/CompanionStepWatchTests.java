@@ -46,6 +46,56 @@ public final class CompanionStepWatchTests {
         h.succeedWhen(() -> h.assertTrue(c.blockPosition().equals(goal), "Not in the house, at " + c.position().subtract(h.absoluteVec(Vec3.ZERO))));
     }
 
+    /**
+     * A flooded passage one wide (live game 31.12): the current comes down it at him and turns off beside the corner he goes round. It pressed
+     * him out of the middle of his cell, his side met the corner's block, and he pushed into it for sixteen minutes. Both sides, four ways.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void goesUpAFloodedPassageNorth(GameTestHelper h) { passage(h, Direction.NORTH, false); }
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void goesUpAFloodedPassageEast(GameTestHelper h) { passage(h, Direction.EAST, false); }
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void goesUpAFloodedPassageSouth(GameTestHelper h) { passage(h, Direction.SOUTH, false); }
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void goesUpAFloodedPassageWest(GameTestHelper h) { passage(h, Direction.WEST, false); }
+
+    /** The current runs straight across the passage, the way on begins between two corners. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void crossesACurrentIntoAPassageNorth(GameTestHelper h) { passage(h, Direction.NORTH, true); }
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void crossesACurrentIntoAPassageEast(GameTestHelper h) { passage(h, Direction.EAST, true); }
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void crossesACurrentIntoAPassageSouth(GameTestHelper h) { passage(h, Direction.SOUTH, true); }
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void crossesACurrentIntoAPassageWest(GameTestHelper h) { passage(h, Direction.WEST, true); }
+
+    /** Two of them side by side, one the mirror of the other. Cells are counted along the way and to the side the current runs off to; 0, 0 is the one before the corner. */
+    private static void passage(GameTestHelper h, Direction way, boolean across) {
+        box(h, 0, 0, 0, 31, FEET + 4, 31, Blocks.BEDROCK);
+        int[][] cells = across ? new int[][]{{-3, 0}, {-2, 0}, {-1, 0}, {0, -2}, {0, -1}, {0, 0}, {0, 1}, {0, 2}, {0, 3}, {1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}}
+                : new int[][]{{-2, 1}, {-1, -1}, {-1, 0}, {-1, 1}, {-1, 2}, {0, 0}, {0, 1}, {1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}, {6, 0}, {7, 0}};
+        int[] source = across ? new int[]{0, -2} : new int[]{4, 0}, from = across ? new int[]{-3, 0} : new int[]{-1, 2}, to = {across ? 5 : 7, 0};
+        List<CompanionEntity> walkers = new ArrayList<>();
+        List<BlockPos> goals = new ArrayList<>();
+        for (int side : new int[]{1, -1}) {
+            Direction off = side > 0 ? way.getClockWise() : way.getCounterClockWise();
+            java.util.function.Function<int[], BlockPos> at = cell -> new BlockPos(MIDDLE, FEET, MIDDLE).relative(off, 8 + cell[1]).relative(way, cell[0] - 2);
+            for (int[] cell : cells) for (int up = 0; up < 2; up++) h.setBlock(at.apply(cell).above(up), Blocks.AIR);
+            h.setBlock(at.apply(source), Blocks.WATER);
+            CompanionEntity walker = spawn(h, at.apply(from).getBottomCenter());
+            // At work he does not follow: following, the one there first walks back to the owner at the start before the other has come.
+            walker.setFollowing(false);
+            walkers.add(walker);
+            goals.add(h.absolutePos(at.apply(to)));
+        }
+        h.onEachTick(() -> {
+            // The water has run its way by then.
+            if (h.getTick() >= 80) for (int i = 0; i < 2; i++) walk(walkers.get(i), goals.get(i));
+        });
+        h.succeedWhen(() -> { for (int i = 0; i < 2; i++) h.assertTrue(walkers.get(i).blockPosition().equals(goals.get(i)),
+                (i == 0 ? "Right" : "Left") + " one not there, at " + at(h, walkers.get(i))); });
+    }
+
     /** Put behind a wall in the middle of a walk, as by a blow: the next node is straight through it. He still gets there. */
     @GameTest(template = "tall_tree", timeoutTicks = 500)
     public static void getsThereFromBehindAWall(GameTestHelper h) {

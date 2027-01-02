@@ -1,12 +1,14 @@
 package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -17,7 +19,8 @@ import java.util.function.ToDoubleFunction;
  * The way out of lava, ahead of every other goal: nothing else takes him out of it. The float lifts him but does not walk him, a work step
  * may stop caring for the ground once it has ended in a rest, and a fight holds the turn; in a minute of that he is dead. This goal runs at
  * priority -1 with the move flag only (the float goes on lifting him), walks him to the nearest cell he can stand on and then a few ticks
- * on, so that he is not stopped at the edge with the lava at his heel.
+ * on, so that he is not stopped at the edge with the lava at his heel. Where every bank is over his head he sets a block into the lava by it,
+ * as a player does, and climbs out onto that.
  */
 final class CompanionLavaExit extends Goal {
     private static final int STEP_DOWN = 2, REPLAN_EVERY = 5, OUT_TICKS = 30, EDGE_PENALTY = 9;
@@ -27,10 +30,14 @@ final class CompanionLavaExit extends Goal {
     private static final double[] BODY = {.1, .9, 1.7};
     static final int RADIUS = 6, STEP_UP = 1, JUMP_EVERY = 10;
     private static final double SPEED = 1.3, REACHED = .36;
+    /** One block of the step in this many ticks, and the lowest block over the lava it can hang from: a bridge of his own lies one or two up. */
+    private static final int BLOCK_EVERY = 4, HANG = 3;
+    /** What a cell his own body is in costs as the step, against the squared distance: he draws off it first. */
+    private static final int BODY_PENALTY = 4;
 
     private final CompanionEntity c;
-    private BlockPos target;
-    private long nextPlan;
+    private BlockPos target, step;
+    private long nextPlan, nextBlock;
     private int outTicks;
 
     CompanionLavaExit(CompanionEntity c) {
@@ -46,9 +53,9 @@ final class CompanionLavaExit extends Goal {
         return false;
     }
 
-    @Override public boolean canUse() { return c.isAlive() && c.isInLava() && (target = nearestOut()) != null; }
+    @Override public boolean canUse() { return c.isAlive() && c.isInLava() && plan(); }
 
-    @Override public boolean canContinueToUse() { return c.isAlive() && target != null && (c.isInLava() || outTicks < OUT_TICKS && !arrived()); }
+    @Override public boolean canContinueToUse() { return c.isAlive() && (target != null || step != null) && (c.isInLava() || outTicks < OUT_TICKS && !arrived()); }
 
     @Override public boolean requiresUpdateEveryTick() { return true; }
 
@@ -58,7 +65,14 @@ final class CompanionLavaExit extends Goal {
         c.getNavigation().stop();
     }
 
-    @Override public void stop() { target = null; }
+    @Override public void stop() { target = null; step = null; }
+
+    /** The bank he wades to or, with none he can climb, the cell for a block of his own. */
+    private boolean plan() {
+        target = nearestOut();
+        step = target == null ? stepCell() : null;
+        return target != null || step != null;
+    }
 
     @Override public void tick() {
         if (c.isInLava()) {
@@ -66,9 +80,10 @@ final class CompanionLavaExit extends Goal {
             if (c.level().getGameTime() >= nextPlan) {
                 nextPlan = c.level().getGameTime() + REPLAN_EVERY;
                 // No bank any more (it turned to lava): drop the old target rather than wade to it.
-                target = nearestOut();
+                plan();
             }
         } else outTicks++;
+        if (target == null && step != null) { layStep(); return; }
         if (target == null) return;
         // The code outside the goals (the climb out of water, the death trip) steers him with the navigation: not during the exit.
         c.getNavigation().stop();
@@ -79,7 +94,7 @@ final class CompanionLavaExit extends Goal {
     }
 
     private boolean arrived() {
-        return Math.hypot(c.getX() - (target.getX() + .5), c.getZ() - (target.getZ() + .5)) < REACHED && Math.abs(c.getY() - target.getY()) < 1;
+        return target != null && Math.hypot(c.getX() - (target.getX() + .5), c.getZ() - (target.getZ() + .5)) < REACHED && Math.abs(c.getY() - target.getY()) < 1;
     }
 
     /**
@@ -92,6 +107,77 @@ final class CompanionLavaExit extends Goal {
         ServerLevel level = (ServerLevel) c.level();
         BlockPos from = c.blockPosition();
         return nearest(c, STEP_DOWN, true, pos -> (beside(level, pos) ? EDGE_PENALTY : 0) + CROSS_PENALTY * crossed(level, from, pos));
+    }
+
+    /**
+     * Game 30.12: a ghast knocked him off his own bridge, laid a block over the lava as a bridge is, and he burned two cells from it for
+     * twenty seconds with a bag of cobblestone: the bridge was two blocks up. The nearest cell on top of the lava that a block holds in (it has
+     * a solid side or floor, or hangs from the block over a cell beside it) and that he can stand on then. One his body is in is taken too, a little
+     * dearer: off the very end of his bridge it is the only one, and he draws back half a step to set it (game 30.12: a minute in the lava, and dead).
+     */
+    BlockPos stepCell() {
+        if (CompanionSeal.available(c) == 0) return null;
+        ServerLevel level = (ServerLevel) c.level();
+        BlockPos from = c.blockPosition(), best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (BlockPos at : BlockPos.betweenClosed(from.offset(-RADIUS, 0, -RADIUS), from.offset(RADIUS, 1, RADIUS))) {
+            double score = at.distSqr(from) + (inside(at) ? BODY_PENALTY : 0);
+            if (score >= bestScore || !level.hasChunkAt(at) || !level.getFluidState(at).is(FluidTags.LAVA)
+                    || !clear(level, at.above()) || !clear(level, at.above(2))) continue;
+            BlockPos cell = at.immutable(), first = firstBlock(level, cell);
+            if (first != null && open(c, from, cell.above())) { best = cell; bestScore = score; }
+        }
+        return best;
+    }
+
+    private boolean inside(BlockPos cell) { return c.getBoundingBox().intersects(new AABB(cell)); }
+
+    /** Off the cell the step goes into, to the side he is on or, that one shut, to any open one: a block is not set where he floats. */
+    private void drawOff(ServerLevel level) {
+        Vec3 off = c.position().subtract(Vec3.atBottomCenterOf(step));
+        BlockPos to = null;
+        double best = -Double.MAX_VALUE;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            double along = off.x * side.getStepX() + off.z * side.getStepZ();
+            BlockPos cell = step.relative(side);
+            if (along > best && !solid(level, cell) && !solid(level, cell.above())) { best = along; to = cell; }
+        }
+        if (to != null) c.getMoveControl().setWantedPosition(to.getX() + .5, c.getY(), to.getZ() + .5, 1 / c.getAttributeValue(Attributes.MOVEMENT_SPEED));
+    }
+
+    private static boolean clear(ServerLevel level, BlockPos cell) {
+        return level.getFluidState(cell).isEmpty() && level.getBlockState(cell).getCollisionShape(level, cell).isEmpty();
+    }
+
+    /** What to set first for a block in this cell: the cell itself when something solid holds it, else the top free cell under a block over a side of it; null when nothing does. */
+    private static BlockPos firstBlock(ServerLevel level, BlockPos cell) {
+        for (Direction side : Direction.values()) if (side != Direction.UP && solid(level, cell.relative(side))) return cell;
+        for (Direction side : Direction.Plane.HORIZONTAL) for (int up = 1; up <= HANG; up++) {
+            BlockPos over = cell.relative(side).above(up);
+            if (solid(level, over)) return over.below();
+        }
+        return null;
+    }
+
+    private static boolean solid(ServerLevel level, BlockPos cell) {
+        return level.hasChunkAt(cell) && !level.getBlockState(cell).getCollisionShape(level, cell).isEmpty();
+    }
+
+    /** Wades into reach of the step and sets its blocks one by one, standing still for it: a stride on and he floats in its cell himself. */
+    private void layStep() {
+        ServerLevel level = (ServerLevel) c.level();
+        c.getNavigation().stop();
+        BlockPos next = firstBlock(level, step);
+        if (next == null) { step = null; return; }
+        if (inside(step)) { drawOff(level); return; }
+        if (c.getEyePosition().distanceTo(next.getCenter()) > CompanionSeal.REACH) {
+            c.getMoveControl().setWantedPosition(step.getX() + .5, step.getY() + 1, step.getZ() + .5, 1 / c.getAttributeValue(Attributes.MOVEMENT_SPEED));
+            return;
+        }
+        if (level.getGameTime() < nextBlock) return;
+        nextBlock = level.getGameTime() + BLOCK_EVERY;
+        boolean set = (next.equals(step) ? CompanionSeal.place(c, next) : CompanionSeal.hang(c, next)).placed();
+        if (set && next.equals(step)) plan();
     }
 
     /** The cells of lava a straight wade from {@code from} to {@code to} goes through at his feet, his own cell apart. */

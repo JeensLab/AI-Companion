@@ -51,7 +51,7 @@ final class CompanionLandmarkGuide {
         CompanionEntity c = work.owner;
         var player = c.getOwnerPlayer();
         if (player == null || player.level() != level || !dimension.equals(level.dimension().location().toString())) {
-            work.finish(false, "Мы в разных местах. Остановился.");
+            work.finish(false, CompanionTravelText.APART);
             return;
         }
         if (death != null && !player.isAlive()) {
@@ -62,7 +62,7 @@ final class CompanionLandmarkGuide {
             work.finish(CompanionActionResult.blocked(CompanionPlayerDeaths.DISABLED));
             return;
         }
-        if (c.fighting()) { divingSince = -1; return; }
+        if (c.social.fightHolds()) { divingSince = -1; return; }
         boolean underwater = death != null && level.hasChunkAt(viewpoint) && level.getFluidState(viewpoint).is(FluidTags.WATER)
                 && level.getFluidState(viewpoint.above()).is(FluidTags.WATER);
         double reach = underwater ? .9 : 1.6;

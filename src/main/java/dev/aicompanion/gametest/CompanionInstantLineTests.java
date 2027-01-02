@@ -251,6 +251,36 @@ public final class CompanionInstantLineTests {
         });
     }
 
+    /** Game 31.12: «Сзади!» every few seconds as one enderman after another turned on the player. */
+    @GameTest(template = "tall_tree", batch = "instant_kind", timeoutTicks = 300)
+    public static void anotherMonsterOfTheSameKindBehindIsNotCalledAtOnceAndAnotherKindIs(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion(); var p = rig.player();
+        var first = zombieAfter(h, rig, 0, -4);
+        first.setInvulnerable(true);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.socialSequence() == 1, "No first call: " + c.socialSequence());
+            first.discard();
+            var second = h.spawn(EntityType.ZOMBIE, 17, 1, 16);
+            second.setNoAi(true); second.setInvulnerable(true);
+            second.moveTo(p.getX() + 1, p.getY(), p.getZ() - 4);
+            second.setTarget(p);
+            // Past the five seconds of any call behind, inside the pause for the same kind.
+            h.runAfterDelay(150, () -> {
+                second.discard();
+                h.assertTrue(c.socialSequence() == 1, "The same threat called again: " + c.socialObservation());
+                var other = h.spawn(EntityType.HUSK, 17, 1, 16);
+                other.setNoAi(true); other.setInvulnerable(true);
+                other.moveTo(p.getX() + 1, p.getY(), p.getZ() - 4);
+                other.setTarget(p);
+                h.runAfterDelay(45, () -> {
+                    other.discard();
+                    h.assertTrue(c.socialSequence() == 2, "Another kind got no call: " + c.socialSequence());
+                    h.succeed();
+                });
+            });
+        });
+    }
+
     @GameTest(template = "tall_tree", batch = "instant_gap", timeoutTicks = 200)
     public static void aCallBehindWaitsForACreeperWarningToBeHeardThrough(GameTestHelper h) {
         var rig = rig(h); var c = rig.companion();

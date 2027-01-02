@@ -65,7 +65,7 @@ public final class CompanionGoalDetourTests {
     @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 4000)
     public static void whenNothingElseIsLeftTheGoalNamesWhatItLacks(GameTestHelper h) {
         var f = scene(h);
-        f.c.setItem(8, new ItemStack(Items.BOW)); f.c.setItem(9, new ItemStack(Items.ARROW, 64));
+        f.c.setItem(8, new ItemStack(Items.BOW)); f.c.setItem(9, new ItemStack(Items.ARROW, 64)); f.c.setItem(20, new ItemStack(Items.ARROW, 32));
         f.start("defeat_ender_dragon", 0);
         h.succeedWhen(() -> {
             var goal = f.goal();
@@ -83,7 +83,7 @@ public final class CompanionGoalDetourTests {
     @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 2000)
     public static void thePortalIsNotBegunWithoutTheFlintAndSteel(GameTestHelper h) {
         var f = scene(h);
-        f.c.setItem(8, new ItemStack(Items.BOW)); f.c.setItem(9, new ItemStack(Items.ARROW, 64));
+        f.c.setItem(8, new ItemStack(Items.BOW)); f.c.setItem(9, new ItemStack(Items.ARROW, 64)); f.c.setItem(20, new ItemStack(Items.ARROW, 32));
         f.c.setItem(10, new ItemStack(Items.WATER_BUCKET)); f.c.setItem(11, new ItemStack(Items.OBSIDIAN, 10));
         f.start("defeat_ender_dragon", 0);
         h.succeedWhen(() -> {
@@ -114,7 +114,7 @@ public final class CompanionGoalDetourTests {
         for (int x = 4; x <= 7; x++) for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(x, y, 4), x == 4 || x == 7 || y == 1 || y == 5 ? Blocks.OBSIDIAN : Blocks.AIR);
         h.setBlock(new BlockPos(5, 2, 4), Blocks.FIRE);
         f.c.setItem(2, ItemStack.EMPTY);
-        f.c.setItem(8, new ItemStack(Items.BOW)); f.c.setItem(9, new ItemStack(Items.ARROW, 64));
+        f.c.setItem(8, new ItemStack(Items.BOW)); f.c.setItem(9, new ItemStack(Items.ARROW, 64)); f.c.setItem(20, new ItemStack(Items.ARROW, 32));
         f.c.setItem(10, new ItemStack(Items.WATER_BUCKET)); f.c.setItem(11, new ItemStack(Items.OBSIDIAN, 10)); f.c.setItem(13, new ItemStack(Items.FLINT_AND_STEEL));
         f.start("defeat_ender_dragon", 0);
         f.goal().counter("food")[1] = CompanionAgenda.MAX_FAILURES - 1;
@@ -425,6 +425,71 @@ public final class CompanionGoalDetourTests {
         for (int x = 11; x <= 14; x++) for (int z = 11; z <= 14; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.WATER);
     }
 
+    /**
+     * Game 31.12: the 64 cobblestone of the dragon goal were topped up again after every single one spent, by 1–9 stones, with «Дальше: 64
+     * булыжника» aloud each time. Once he has them, the stage stands until a quarter is gone.
+     */
+    @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 200)
+    public static void aFewCobblestoneSpentAreNotFetchedAtOnce(GameTestHelper h) {
+        var f = scene(h);
+        f.start("defeat_ender_dragon", 0);
+        h.runAtTickTime(45, () -> {
+            f.c.setItem(12, ItemStack.EMPTY);
+            f.c.setItem(3, new ItemStack(Items.COBBLESTONE, 55));
+            h.assertTrue(!"stock:cobblestone".equals(f.next()), "Off for nine cobblestone: " + f.state());
+            f.c.setItem(3, new ItemStack(Items.COBBLESTONE, 40));
+            // The goal looks at the facts again between two steps.
+            CompanionAgenda.cancelRun(f.p.getUUID(), f.c);
+        });
+        h.runAtTickTime(90, () -> {
+            h.assertTrue("stock:cobblestone".equals(f.next()), "A short stock is not topped up: " + f.next() + " " + f.state());
+            h.succeed();
+        });
+    }
+
+    /** Game 31.12: «Дальше: …» for the same step was said every time the step was taken up again. */
+    @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 600)
+    public static void aStepTakenUpAgainIsNotAnnouncedAgain(GameTestHelper h) {
+        var f = scene(h);
+        f.c.setItem(12, ItemStack.EMPTY);
+        f.c.setItem(3, ItemStack.EMPTY);
+        f.start("defeat_ender_dragon", 0);
+        // Cobblestone, food, cobblestone, food, cobblestone: the food stands before the cobblestone in the list.
+        for (int turn = 1; turn <= 4; turn++) {
+            boolean fed = turn % 2 == 0;
+            h.runAtTickTime(turn * 45L, () -> {
+                f.c.setItem(2, fed ? new ItemStack(Items.COOKED_BEEF, 16) : ItemStack.EMPTY);
+                CompanionAgenda.cancelRun(f.p.getUUID(), f.c);
+            });
+        }
+        h.runAtTickTime(230, () -> {
+            h.assertTrue(f.said("Дальше: запас") == 1 && f.said("Дальше: 64 булыжника") <= 1, "Announced: " + f.lines);
+            h.assertTrue(CompanionAgendaData.Goal.load(f.goal().save()).heard.equals(f.goal().heard), "Said again after a reload: " + f.goal().heard);
+            h.succeed();
+        });
+    }
+
+    /** Game 31.12: «продолжай» and «что делаешь» named the first unmet step of the list, not the one under way. */
+    @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 200)
+    public static void theStepSaidIsTheStepUnderWay(GameTestHelper h) {
+        var f = scene(h);
+        f.c.setItem(12, ItemStack.EMPTY);
+        f.c.setItem(3, ItemStack.EMPTY);
+        for (int x = 4; x < 12; x++) for (int z = 4; z < 28; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+        f.start("defeat_ender_dragon", 0);
+        h.runAtTickTime(45, () -> {
+            h.assertTrue(CompanionAgenda.running(f.p.getUUID()), "No step under way: " + f.state());
+            f.c.setItem(2, ItemStack.EMPTY);
+            var resumed = CompanionEvents.executeAction(f.p, "goal_resume", "", 1);
+            h.assertTrue(resumed.message().contains("Сейчас: 64 булыжника") && !resumed.message().contains("Сделано"), "«Продолжай»: " + resumed.message());
+            String told = CompanionAgenda.status(f.p, f.c).message();
+            h.assertTrue(told.contains("Сейчас: 64 булыжника") && told.contains("запас готовой еды") && told.contains("огниво"), "Status: " + told);
+            String urged = CompanionGoOn.answer(f.p, false);
+            h.assertTrue(urged == null || urged.startsWith("Я и не бросал.") && !urged.contains("Сделано"), "Urged on: " + urged);
+            h.succeed();
+        });
+    }
+
     private static Scene scene(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE);
@@ -456,6 +521,7 @@ public final class CompanionGoalDetourTests {
         void listen() {
             if (c.autonomyLineSerial() != serial[0]) { serial[0] = c.autonomyLineSerial(); lines.add(c.autonomyLine()); }
         }
+        String next() { return CompanionAgenda.next(goal(), CompanionFacts.of(c)).key(); }
         long said(String words) { return lines.stream().filter(line -> line.contains(words)).count(); }
         String state() { return goal().state() + " " + goal().reason() + " / " + c.getStoredItemsSummary() + " / " + lines; }
         int count(Item item) {

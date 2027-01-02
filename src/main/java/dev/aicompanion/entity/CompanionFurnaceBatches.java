@@ -309,6 +309,17 @@ public final class CompanionFurnaceBatches {
         return -1;
     }
 
+    /** What every batch {@link #readyOrphan} would send him for holds: whether the trip can wait is asked of all of them. */
+    List<Item> readyOutputs(ServerLevel level) {
+        List<Item> outputs = new ArrayList<>();
+        for (Batch batch : List.copyOf(batches.values())) {
+            if (!batch.orphan || batch.dimension != level.dimension() || batch.failures >= MAX_COLLECT_FAILURES) continue;
+            refresh(batch, level);
+            if (batch.status == Status.READY && fetchable(batch)) outputs.add(batch.recipe.result().getItem());
+        }
+        return outputs;
+    }
+
     /**
      * An orphan here, cooked first, then still cooking, that the player may send him for («продолжай», «забери своё железо»); {@code output}
      * the product he named («minecraft:iron_ingot»), empty for any. -1 when there is none.
@@ -456,6 +467,9 @@ public final class CompanionFurnaceBatches {
         release(id);
     }
 
+    /** Set while a deed of his is dropped for monsters or a fight: the collection it cuts short counts no failure. */
+    boolean cutByDanger;
+
     /**
      * The collecting work ends with product still in the furnaces. His own collection goes back as an orphan with a failure counted, finished
      * or interrupted; under a long goal an interruption (a fight, the player's request) is no failure, the goal comes back for the batch after it.
@@ -469,7 +483,7 @@ public final class CompanionFurnaceBatches {
         if (batch == null || batch.lots.stream().noneMatch(CompanionWork.Lot::open)) return;
         if (batch.ownCollect) {
             batch.orphan = true;
-            if (finished || !CompanionAgenda.suppressesDeeds(owner)) batch.failures++;
+            if (finished || !cutByDanger && !CompanionAgenda.suppressesDeeds(owner)) batch.failures++;
         } else if (finished && round == null) {
             CompanionDiagnostics.event(owner.diagnosticTrace(), "furnace_batch_released", "entity", owner.getUUID(), "batch", batch.id, "reason", "collection_finished");
             return;

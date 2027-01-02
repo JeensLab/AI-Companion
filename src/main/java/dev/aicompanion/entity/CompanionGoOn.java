@@ -19,13 +19,32 @@ public final class CompanionGoOn {
     /** His answer, or null when he is idle or something was put aside. {@code queued}: a plan is in the client's queue: running (maybe between two steps), at its furnace or next. */
     public static String answer(ServerPlayer player, boolean queued) {
         CompanionEntity c = CompanionEvents.getOwnedCompanion(player);
-        if (c == null || waits(player, c)) return null;
+        return c == null || waits(player, c) ? null : atWork(player, c, queued);
+    }
+
+    /**
+     * The same for words that name the dragon («дальше к дракону»): what is put aside beside the goal is not asked about. Null unless the
+     * dragon's goal is under way; the command then takes it up, or tells how it stands.
+     */
+    public static String onward(ServerPlayer player, boolean queued) {
+        CompanionEntity c = CompanionEvents.getOwnedCompanion(player);
+        if (c == null || c.autonomy().halted() || c.goals().outstanding()) return null;
+        CompanionAgendaData.Goal goal = CompanionAgendaData.get(player.server).active(player.getUUID());
+        boolean under = goal != null && "defeat_ender_dragon".equals(goal.playbook())
+                && (goal.state() == CompanionAgenda.State.ACTIVE || goal.state() == CompanionAgenda.State.PAUSED_DANGER);
+        return under ? atWork(player, c, queued) : null;
+    }
+
+    private static String atWork(ServerPlayer player, CompanionEntity c, boolean queued) {
         // The player's order, not a deed of his own or his walk to bed.
         if (!c.busyForOrders()) return queued ? NEVER_STOPPED : null;
         // An interrupted long goal would be named instead of the order he does now.
         CompanionAgendaData.Goal goal = CompanionAgendaData.get(player.server).active(player.getUUID());
         boolean named = c.level() == player.level() && (c.work.isActive() || c.isGatheringTask()) && (goal == null || goal.state() != CompanionAgenda.State.INTERRUPTED);
-        return named ? NEVER_STOPPED + " " + CompanionWhereGoing.now(c, player) : NEVER_STOPPED;
+        if (!named) return NEVER_STOPPED;
+        // At the long goal's step: the step alone, not the whole list of «что делаешь».
+        return NEVER_STOPPED + " " + (goal != null && goal.state().suppressesDeeds()
+                ? "Сейчас: " + CompanionAgendaSaid.current(player.getUUID(), goal, CompanionFacts.of(c)) + "." : CompanionWhereGoing.now(c, player));
     }
 
     /** Server thread: whether «продолжай» would take up a long goal on hold; the pickaxe order comes before it. */

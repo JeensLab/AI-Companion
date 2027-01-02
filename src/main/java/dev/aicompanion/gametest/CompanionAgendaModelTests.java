@@ -104,6 +104,9 @@ public final class CompanionAgendaModelTests {
                 h.assertTrue(spoken.contains(milestone.label(false)), "The spoken summary lost «" + milestone.label(false) + "»: " + spoken);
             }
             h.assertTrue(missing > 0, "The dragon goal has nothing to do together");
+            String voiced = CompanionDialogue.spokenGoal(spoken);
+            h.assertTrue(voiced.equals("Дело долгое: " + book.title() + ". Весь список в чате. Начинаю."), "He reads the list aloud: " + voiced);
+            h.assertTrue(CompanionDialogue.spokenGoal(voiced).equals(voiced), "A short answer changed: " + CompanionDialogue.spokenGoal(voiced));
             var goal = CompanionAgenda.goal(server, owner);
             h.assertTrue(goal != null && goal.playbook().equals("defeat_ender_dragon") && goal.state().outstanding(), "The agenda does not hold the goal: " + goal);
             h.assertTrue(CompanionEvents.executeAction(p, "goal_cancel", "", 1).success(), "The goal was not cancelled at the end");
@@ -123,6 +126,32 @@ public final class CompanionAgendaModelTests {
         h.assertTrue(said.status() != CompanionActionResult.Status.ACCEPTED && said.message().contains("уже побеждён"), "He takes on a dragon already beaten: " + said.status() + " " + said.message());
         h.assertTrue(CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID()) == null, "The goal is kept");
         h.succeed();
+    }
+
+    /** The fight led by the player's own word puts the goal aside: with the dragon dead it is done, and does not wait for «продолжай». */
+    @GameTest(template = "tall_tree", batch = "agenda_model_won", timeoutTicks = 200)
+    public static void aGoalPutAsideIsDoneOnceTheDragonIsDead(GameTestHelper h) {
+        ServerPlayer p = owner(h);
+        ServerLevel end = h.getLevel().getServer().getLevel(Level.END);
+        var fight = end.getDragonFight();
+        CompanionEvents.executeAction(p, "pursue_goal", "defeat_ender_dragon", 1);
+        CompanionEvents.executeAction(p, "follow", "", 1);
+        var held = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+        h.assertTrue(held != null && held.state() == CompanionAgenda.State.HELD, "Not put aside: " + (held == null ? null : held.state()));
+        // The goal looks at the facts once a second: one with the dragon alive is left alone.
+        h.runAfterDelay(50, () -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+            h.assertTrue(goal != null && goal.state() == CompanionAgenda.State.HELD, "Not left aside: " + (goal == null ? null : goal.state()));
+            end.setDragonFight(beatenOnce(end, true));
+        });
+        h.runAfterDelay(100, () -> {
+            end.setDragonFight(fight);
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+            h.assertTrue(goal == null || !goal.state().outstanding(), "Still waits for a dead dragon: " + (goal == null ? null : goal.state()));
+            var c = CompanionEvents.getOwnedCompanion(p);
+            h.assertTrue(c.autonomyLine().startsWith("Готово: победа над драконом"), "Not told: " + c.autonomyLine());
+            h.succeed();
+        });
     }
 
     /** One dragon was killed and another is summoned and alive: the goal is taken and is not called done over the old one. */

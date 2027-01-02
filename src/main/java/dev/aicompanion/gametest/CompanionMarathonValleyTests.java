@@ -28,7 +28,7 @@ public final class CompanionMarathonValleyTests {
         var a = new MarathonArena(h, X, Y, Z, 73, 59, 75, 58, 40);
         var watch = a.watch;
         a.script
-                .ask("Олег, добудь дерева", "[{\"action\":\"gather_wood\",\"count\":8}]", 20 * 240)
+                .ask("Олег, добудь 8 дерева", null, 20 * 240)
                 .check("wood in the bag", () -> {
                     a.expect(a.countTag(ItemTags.LOGS) >= 8, "Wood not in the bag: " + a.oleg.getStoredItemsSummary() + " || " + a.chat.history());
                     watch.assertNothingLeft();
@@ -106,7 +106,7 @@ public final class CompanionMarathonValleyTests {
                     watch.assertNothingLeft();
                 })
                 .order("Прекрати защищать")
-                .ask("Олег, добудь дерева", "[{\"action\":\"gather_wood\",\"count\":6}]", 20 * 240)
+                .ask("Олег, добудь 6 дерева", null, 20 * 240)
                 .check("wood despite the zombie", () -> {
                     a.expect(a.countTag(ItemTags.LOGS) >= 6, "Wood not in the bag: " + a.oleg.getStoredItemsSummary() + " || " + a.chat.history());
                     watch.assertAlive();
@@ -115,7 +115,7 @@ public final class CompanionMarathonValleyTests {
                 })
                 .waitUntil("back with the player", () -> a.toPlayer() < 8, 20 * 60)
                 .then("the next wood order, «стоп» after two logs", () -> {
-                    a.chat.say("Олег, добудь дерева", "[{\"action\":\"gather_wood\",\"count\":10}]");
+                    a.chat.say("Олег, добудь 10 дерева");
                     logsAtStop[0] = a.countTag(ItemTags.LOGS);
                 }, () -> a.countTag(ItemTags.LOGS) >= logsAtStop[0] + 2, 20 * 120)
                 .then("«стоп»", () -> { a.chat.say("Стоп"); logsAtStop[0] = a.countTag(ItemTags.LOGS); }, () -> !a.oleg.isWorking() && (!a.oleg.isGatheringLogs() || a.oleg.isRecoveringSupports() || a.oleg.isCollectingDrops()), 20 * 5)
@@ -214,14 +214,14 @@ public final class CompanionMarathonValleyTests {
     public static void aFullBagIsSaidAtOnce(GameTestHelper h) {
         valley(h);
         var a = new MarathonArena(h, X, Y, Z, 73, 59, 75, 58, 40);
-        var junk = new net.minecraft.world.item.Item[]{Items.COBBLESTONE, Items.FLINT, Items.STRING, Items.FEATHER, Items.WHEAT_SEEDS, Items.CLAY_BALL,
-                Items.COAL, Items.GUNPOWDER, Items.LEATHER, Items.PAPER, Items.BRICK, Items.WHEAT, Items.INK_SAC};
+        var junk = new net.minecraft.world.item.Item[]{Items.COBBLESTONE, Items.FLINT, Items.STRING, Items.FEATHER, Items.SUGAR, Items.SLIME_BALL,
+                Items.COAL, Items.GLOWSTONE_DUST, Items.LEATHER, Items.PAPER, Items.BRICK, Items.WHEAT, Items.INK_SAC};
         for (int slot = 0; slot < a.oleg.getContainerSize(); slot++) a.oleg.setItem(slot, new net.minecraft.world.item.ItemStack(junk[slot % junk.length], 64));
         int before = 0; for (int slot = 0; slot < a.oleg.getContainerSize(); slot++) before += a.oleg.getItem(slot).getCount();
         int carried = before;
         var watch = a.watch;
         a.script
-                .ask("Олег, добудь дерева", "[{\"action\":\"gather_wood\",\"count\":8}]", 20 * 60)
+                .ask("Олег, добудь 8 дерева", null, 20 * 60)
                 .check("said, nothing thrown away", () -> {
                     int now = 0; for (int slot = 0; slot < a.oleg.getContainerSize(); slot++) now += a.oleg.getItem(slot).getCount();
                     a.expect(now == carried, "The bag changed: " + carried + " -> " + now);
@@ -264,7 +264,7 @@ public final class CompanionMarathonValleyTests {
         int[] logs = {0};
         java.util.UUID id = a.oleg.getUUID();
         a.script
-                .then("wood until three logs are in", () -> a.chat.say("Олег, добудь дерева", "[{\"action\":\"gather_wood\",\"count\":12}]"),
+                .then("wood until three logs are in", () -> a.chat.say("Олег, добудь 12 дерева"),
                         () -> a.countTag(ItemTags.LOGS) >= 3, 20 * 200)
                 .then("leave and come back", () -> { logs[0] = a.countTag(ItemTags.LOGS); a.reload(() -> { }); }, () -> a.oleg.getUUID().equals(id) && !a.oleg.isRemoved() && a.oleg.tickCount > 5, 20 * 5)
                 .check("the same Oleg with the logs", () -> {

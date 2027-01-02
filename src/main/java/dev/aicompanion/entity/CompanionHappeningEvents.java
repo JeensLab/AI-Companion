@@ -149,7 +149,25 @@ public final class CompanionHappeningEvents {
         // The player asked for nothing: a long goal or the pickaxe order he is on goes on. As an order the walk would hold it until «продолжай».
         CompanionGoals.State picks = companion.goals().state();
         if (CompanionAgenda.working(player) || picks == CompanionGoals.State.ACTIVE || picks == CompanionGoals.State.PAUSED_COMBAT) return;
+        // Nor does an order that cannot be put aside: «come» would end the building, the hunt or the craft for good.
+        if (companion.busyForOrders() && !walksWithPlayer(companion.work) && !companion.parked.canPark()) {
+            String line = "Доделаю начатое. Если нужен сейчас — скажи «иди ко мне».";
+            // Out of earshot his line never reaches the client: it goes to the chat, as the news of his death does.
+            if (companion.distanceToSqr(player) <= voiceBlocks() * voiceBlocks()) companion.autonomySay(line);
+            else player.sendSystemMessage(net.minecraft.network.chat.Component.literal(companion.getName().getString() + ": " + line));
+            return;
+        }
         CompanionEvents.executeAction(player, "come", "", 1);
+    }
+
+    /** A job that is a walk with the player or to a place for him: it ends with his death as before. */
+    private static boolean walksWithPlayer(CompanionWork work) {
+        if (!work.isActive()) return false;
+        return switch (work.job) {
+            case COME, COURSE, GUIDE, ROW, CAVE_EXIT -> true;
+            case STONE, ORE, WOOD, DIRT, CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, FOUNDATION, HUNT, GIVE, SMELT, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM,
+                    EXPEDITION, SURVEY, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, SMITH, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, BREW, BREAK, SLEEP -> false;
+        };
     }
 
     public static void onAdvancement(AdvancementEvent.AdvancementEarnEvent event) {
@@ -160,7 +178,14 @@ public final class CompanionHappeningEvents {
         String id = holder.id().toString();
         boolean big = display.get().getType() == AdvancementType.CHALLENGE || BIG_ADVANCEMENTS.contains(id);
         String text = "Товарищ получил достижение «" + display.get().getTitle().getString() + "».";
-        tell(player, "advancement:" + id, text, text, big ? Importance.HIGH : Importance.NORMAL);
+        // «Освободите Энд» and «Конец?» say nothing of the dragon dead or of where they are: he answered that he was still shooting at it (game 30.12).
+        // Said within earshot only, so he is there.
+        String now = switch (id) {
+            case "minecraft:end/kill_dragon" -> "Дракон Края мёртв, бой окончен: мы с товарищем только что его победили.";
+            case "minecraft:story/enter_the_end" -> "Товарищ вошёл в Край, мы тут вместе; впереди остров, дракон Края и кристаллы на столбах.";
+            default -> text;
+        };
+        tell(player, "advancement:" + id, text, now, big ? Importance.HIGH : Importance.NORMAL);
     }
 
     public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {

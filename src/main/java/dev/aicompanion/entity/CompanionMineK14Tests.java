@@ -63,12 +63,7 @@ public final class CompanionMineK14Tests {
         h.succeed();
     }
 
-    /**
-     * Series t120g 20261031 mobs (bea0031b): in a cave of six creepers each run from a fuse dropped him a ledge lower, off his stairs and
-     * deeper into it, until five fuses burned round him at once: dead at full health. He stands at the foot of his stairs where a corridor
-     * meets them; a pit opens a drop of two off the corridor, out of the fuse's sight and farther than his stairs reach. The run goes up his
-     * stairs, not down into the pit.
-     */
+    /** At the foot of his stairs with a corridor beside a pit, he flees up his stairs, not down into the pit. */
     @GameTest(template = "marathon_cave", timeoutTicks = 100)
     public static void fuseEscapeDoesNotDropOffHisWayDeeper(GameTestHelper h) { notDeeper(h, 10.5); }
 
@@ -111,7 +106,7 @@ public final class CompanionMineK14Tests {
         h.succeed();
     }
 
-    /** On the edge over the last ledge of a spit, a pit past it: the rush would carry him over, so he does not step down on to it (run void-5 of seed 20261031). */
+    /** On the last ledge of a spit with a pit past it, he does not step down onto that ledge. */
     @GameTest(template = "marathon_cave", timeoutTicks = 100)
     public static void fuseEscapeDoesNotStepDownOnToALedgeOverAPit(GameTestHelper h) {
         rock(h, 10);
@@ -162,10 +157,7 @@ public final class CompanionMineK14Tests {
         return wayFrom(h, new net.minecraft.world.phys.Vec3(at, 3, 10.5), creeperAt, way);
     }
 
-    /**
-     * A step down onto a half block under a plug, with a plug over the head of the step: the upper one is the one in sight and comes out
-     * first. The geometry is made up for the probe; the bridge in the mine that showed it laid two plugs one over the other.
-     */
+    /** On a step down between an upper and a lower plug, the upper one in sight is the one taken out first. */
     @GameTest(template = "marathon_cave", timeoutTicks = 100)
     public static void thePlugOfTheHeadLevelComesOutFirstOnAStepDown(GameTestHelper h) {
         for (int x = 0; x <= 12; x++) for (int z = 0; z <= 12; z++) for (int y = 0; y <= 8; y++) {
@@ -294,6 +286,30 @@ public final class CompanionMineK14Tests {
     }
 
     /** Bedrock floor and walls, stone, dirt, grass: a mountain with no ore. */
+    /**
+     * The full run of 30.12: the stairs that end at the end of a tunnel turn off to the side from it. A tunnel is two high, a landing three: the third cell
+     * of the landing shows him its lower face alone, and he stood four times two seconds at every bend of his tunnels and turned off at none.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = 400)
+    public static void theStairsTurnOffFromATunnelTwoHigh(GameTestHelper h) {
+        mountain(h);
+        for (int x = CENTER - 4; x <= CENTER; x++) for (int y = 6; y <= 7; y++) h.setBlock(new BlockPos(x, y, CENTER), Blocks.AIR);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), CENTER, 6, CENTER);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        c.setItem(1, new ItemStack(Items.STONE_PICKAXE));
+        c.setItem(2, new ItemStack(Items.COBBLESTONE, 32));
+        BlockPos stand = h.absolutePos(new BlockPos(CENTER, 6, CENTER));
+        var turn = CompanionExpeditionStep.landing(c.work, new CompanionExpeditionDig(c.work), stand, Direction.EAST);
+        boolean[] done = {false};
+        h.onEachTick(() -> {
+            if (done[0]) return;
+            var ticked = turn.tick(h.getLevel());
+            h.assertTrue(ticked == CompanionExpeditionStep.Result.WORKING || ticked == CompanionExpeditionStep.Result.DONE, "The turn off the tunnel: " + ticked + " «" + turn.why + "»");
+            done[0] = ticked == CompanionExpeditionStep.Result.DONE;
+        });
+        h.succeedWhen(() -> h.assertTrue(done[0], "He has not turned off the tunnel yet, he is at " + h.relativePos(c.blockPosition())));
+    }
+
     private static void mountain(GameTestHelper h) {
         for (int x = 0; x < SIZE; x++) for (int z = 0; z < SIZE; z++) for (int y = 0; y <= GROUND; y++) {
             boolean edge = x == 0 || z == 0 || x == SIZE - 1 || z == SIZE - 1;
