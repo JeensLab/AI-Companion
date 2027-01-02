@@ -100,7 +100,12 @@ final class CompanionAgendaWaits {
             if (handsOverShort(data, goal, c)) return;
             int at = why.indexOf(CLIMB_FAILED);
             why = "еды мало, а наверх на охоту не выбраться: " + (at < 0 ? why : why.substring(at + CLIMB_FAILED.length())) + bringFood(CompanionAgenda.next(goal, CompanionFacts.of(c)), CompanionFacts.of(c));
-        } else why = "не выбраться наверх: " + why;
+        } else {
+            why = "не выбраться наверх: " + why;
+            // A way up for the bow gone for once more, or for arrows only: they wait and the goal goes on.
+            Milestone next = CompanionAgenda.next(goal, CompanionFacts.of(c));
+            if (next != null && CompanionAgendaTogether.arrowsWait(goal, next, c, why)) return;
+        }
         CompanionAgenda.block(data, owner, goal, c, why);
     }
 
@@ -233,7 +238,7 @@ final class CompanionAgendaWaits {
         return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains(CompanionOreMining.NO_MORE) || report.contains("не нашёл безопасного хода"));
     }
 
-    static boolean fullBag(String reason) { return reason.matches("(?isu).*(?:сумка (?:полна|заполнена)|в сумке нет места).*"); }
+    static boolean fullBag(String reason) { return reason.matches("(?isu).*(?:сумка (?:полна|заполнена|забита)|в сумке нет места).*"); }
 
     /**
      * The player had him throw things out (#271): a goal that stood for a full bag goes on once a cell is free; what is added to
