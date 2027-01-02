@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionAgenda;
+import dev.aicompanion.entity.CompanionDanger;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -12,6 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.item.ItemStack;
@@ -20,7 +22,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** With the goal of the dragon unfinished and no arrows to spare, what walks gets the sword; the bow stays for what the sword cannot well meet. */
+import java.util.List;
+
+/** With the goal of the dragon unfinished and no arrows to spare, a plain foe on foot met safely gets the sword; anything else the bow, as ever. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionArrowSavingTests {
@@ -143,6 +147,98 @@ public final class CompanionArrowSavingTests {
         c.setTarget((Mob) h.getLevel().getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(16), mob -> mob.getType() == EntityType.ZOMBIE).getFirst());
     }
 
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "arrow_saving")
+    public static void withSixtyFourArrowsAZombieGetsTheSword(GameTestHelper h) { swordOnly(h, still(h, EntityType.HUSK, 16, 1, 18), 64); }
+
+    /** The danger weighed and too much for him: he shoots at it with a full enough quiver, as ever, and does not run with it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void aHoglinAndPiglinsInDangerAreShot(GameTestHelper h) { weighed(h, 3); }
+
+    /** Two foes only, and they outweigh him: the danger alone is enough for the bow. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void aHoglinAndAPiglinThatOutweighHimAreShot(GameTestHelper h) {
+        CompanionEntity c = weighed(h, 1);
+        for (EquipmentSlot slot : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) c.setItemSlot(slot, ItemStack.EMPTY);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void threeZombiesAreShot(GameTestHelper h) {
+        Mob zombie = still(h, EntityType.HUSK, 16, 1, 20);
+        for (int x : new int[] {13, 19}) quiet(h.spawn(EntityType.HUSK, x, GROUND + 1, 20));
+        shot(h, zombie, 32);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void onANarrowBridgeOverLavaAZombieIsShot(GameTestHelper h) { bridge(h, 0); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void onABridgeThreeWideOverLavaAZombieIsShot(GameTestHelper h) { bridge(h, 1); }
+
+    /** «Отложи цель»: nothing is kept. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void withTheGoalDeferredAZombieIsShot(GameTestHelper h) {
+        CompanionEntity c = shot(h, still(h, EntityType.HUSK, 16, 1, 20), 32);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var target = c.getTarget();
+        h.assertTrue(CompanionAgenda.defer(owner, c).success(), "The goal was not deferred");
+        c.setTarget(target);
+    }
+
+    /** On a mine trip the bow stays as ever, the dragon's arrows or not: a zombie down under his step is shot. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = CompanionMineArena.TIMEOUT)
+    public static void aZombieFarUnderHisStepIsShotWithTheDragonGoalOpen(GameTestHelper h) {
+        CompanionMineArena.mountain(h);
+        CompanionEntity c = CompanionMineFightTests.armed(h);
+        c.setItem(7, new ItemStack(Items.BOW));
+        c.setItem(8, new ItemStack(Items.ARROW, 16));
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1).success(), "Goal not taken");
+        CompanionEvents.executeAction(owner, "wait", "", 1);
+        List<BlockPos> stairs = CompanionMineArena.carveMine(h, c, 0);
+        BlockPos top = stairs.get(4);
+        CompanionMineFightTests.cavernUnderTheBridge(h, c, stairs);
+        // A floor five under his step, its far end past the bow's start range.
+        for (int dx = 1; dx < 5; dx++) for (int dz = 0; dz <= 1; dz++) h.getLevel().setBlock(top.offset(-dx, -6, dz), Blocks.STONE.defaultBlockState(), 2 | 16);
+        var zombie = CompanionMineFightTests.still(CompanionMineFightTests.zombie(h, top.offset(-4, -5, 0)));
+        CompanionMineArena.start(h, c, 1);
+        h.onEachTick(() -> {
+            zombie.setTarget(c);
+            if (c.getTarget() == null && zombie.isAlive() && c.distanceTo(zombie) < 12) c.setTarget(zombie);
+            if (count(c, Items.ARROW) < 16) h.succeed();
+        });
+    }
+
+    private static CompanionEntity weighed(GameTestHelper h, int piglins) {
+        Hoglin hoglin = still(h, EntityType.HOGLIN, 16, 1, 20);
+        hoglin.setImmuneToZombification(true);
+        List<Piglin> pack = new java.util.ArrayList<>();
+        for (int i = 0; i < piglins; i++) {
+            Piglin piglin = quiet(h.spawn(EntityType.PIGLIN, 13 + 3 * i, GROUND + 1, 22));
+            piglin.setImmuneToZombification(true);
+            piglin.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.GOLDEN_SWORD));
+            pack.add(piglin);
+        }
+        CompanionEntity c = shot(h, hoglin, 32);
+        CompanionDanger.configure(c, true);
+        // Set on him, as a piglin is by its memory: one that goes for nobody is no foe of his and weighs nothing.
+        for (Piglin piglin : pack) piglin.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, c);
+        h.onEachTick(() -> {
+            if (c.getTarget() == null) c.setTarget(hoglin);
+        });
+        return c;
+    }
+
+    /** A bridge of {@code half} blocks either side of the middle, lava five below it. */
+    private static void bridge(GameTestHelper h, int half) {
+        ground(h);
+        for (int x = 1; x <= 30; x++) for (int z = 1; z <= 30; z++) h.setBlock(new BlockPos(x, GROUND, z), Blocks.LAVA);
+        for (int x = 16 - half; x <= 16 + half; x++) for (int z = 3; z <= 24; z++) h.setBlock(new BlockPos(x, GROUND + 5, z), Blocks.BEDROCK);
+        Mob zombie = quiet(h.spawn(EntityType.HUSK, 16, GROUND + 6, 20));
+        CompanionEntity c = saving(h, new BlockPos(16, GROUND + 6, 8), new BlockPos(16, GROUND + 6, 5), 32);
+        c.setTarget(zombie);
+        h.succeedWhen(() -> h.assertTrue(count(c, Items.ARROW) < 32, "No arrow left the bag; in hand " + c.getMainHandItem()));
+    }
+
     private static void swordOnly(GameTestHelper h, Mob foe, int arrows) {
         CompanionEntity c = saving(h, 16, 8, arrows);
         c.setTarget(foe);
@@ -163,7 +259,10 @@ public final class CompanionArrowSavingTests {
     /** A mob standing still on the ground of the arena, which is laid before it. */
     private static <T extends Mob> T still(GameTestHelper h, EntityType<T> kind, int x, int up, int z) {
         ground(h);
-        T mob = h.spawn(kind, x, GROUND + up, z);
+        return quiet(h.spawn(kind, x, GROUND + up, z));
+    }
+
+    private static <T extends Mob> T quiet(T mob) {
         mob.setNoAi(true);
         mob.setNoGravity(true);
         return mob;
@@ -178,9 +277,13 @@ public final class CompanionArrowSavingTests {
 
     /** He with bow, sword, armour and arrows, his player beside him, the goal of the dragon taken and held by «жди»: unfinished, and taking no step. */
     private static CompanionEntity saving(GameTestHelper h, int x, int z, int arrows) {
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), x, GROUND + 1, z);
+        return saving(h, new BlockPos(x, GROUND + 1, z), new BlockPos(x - 3, GROUND + 1, z), arrows);
+    }
+
+    private static CompanionEntity saving(GameTestHelper h, BlockPos at, BlockPos player, int arrows) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), at.getX(), at.getY(), at.getZ());
         var owner = h.makeMockServerPlayerInLevel();
-        BlockPos stand = h.absolutePos(new BlockPos(x - 3, GROUND + 1, z));
+        BlockPos stand = h.absolutePos(player);
         owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
         c.setOwnerId(owner.getUUID());
         owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
