@@ -9,6 +9,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -20,7 +21,11 @@ import java.util.Set;
  */
 public final class CompanionRoute {
     /** What is wanted of the cells a block is worked from (see CompanionMiningNavigation.standCells). */
-    record Need(double reach, boolean chopLogs, boolean avoidStandingOnTarget, boolean forTheDrop) { }
+    record Need(double reach, boolean chopLogs, boolean avoidStandingOnTarget, boolean forTheDrop, boolean walkToDrop) {
+        Need(double reach, boolean chopLogs, boolean avoidStandingOnTarget, boolean forTheDrop) {
+            this(reach, chopLogs, avoidStandingOnTarget, forTheDrop, false);
+        }
+    }
 
     /** WALK: a whole route by one search. FAR: none within one search, but one a wider search finds (walked on, searched again). NONE: no way. */
     enum Kind { WALK, FAR, NONE }
@@ -83,15 +88,25 @@ public final class CompanionRoute {
         Set<BlockPos> asked = Set.copyOf(blocks);
         boolean same = stands != null && now - stands.at() < 20 && stands.changes() == changes && stands.need().equals(need) && stands.blocks().equals(asked);
         Map<BlockPos, BlockPos> blockAt = new HashMap<>();
-        if (!same) for (BlockPos block : blocks) for (BlockPos stand : CompanionMiningNavigation.standCells(owner, block, need.reach(), need.chopLogs(), need.avoidStandingOnTarget())) {
-            // A drop resting above him is no obstacle: a player swings at what the hand reaches and jumps for the drop afterwards
-            // (the owner, 1.12). A drop below him still decides the cell, so a hole he cannot enter keeps the block.
-            if (need.forTheDrop() && !CompanionMiningNavigation.dropCollectable(owner.level(), block, stand)) continue;
-            BlockPos other = blockAt.get(stand);
-            if (other == null || stand.distSqr(block) < stand.distSqr(other)) blockAt.put(stand, block.immutable());
+        if (!same) for (BlockPos block : blocks) {
+            // A stand the drop cannot be walked to is no answer for the next stand of the same block: one walk per block, not per stand.
+            Set<BlockPos> dead = need.walkToDrop() ? new HashSet<>() : null;
+            for (BlockPos stand : CompanionMiningNavigation.standCells(owner, block, need.reach(), need.chopLogs(), need.avoidStandingOnTarget())) {
+                // A drop resting above him is no obstacle: a player swings at what the hand reaches and jumps for the drop afterwards
+                // (the owner, 1.12). A drop below him still decides the cell, so a hole he cannot enter keeps the block.
+                if (need.forTheDrop() && !(need.walkToDrop() ? CompanionMiningNavigation.dropTakenForOre(owner, block, stand, dead)
+                        : CompanionMiningNavigation.dropCollectable(owner.level(), block, stand))) continue;
+                BlockPos other = blockAt.get(stand);
+                if (other == null || stand.distSqr(block) < stand.distSqr(other)) blockAt.put(stand, block.immutable());
+            }
         }
-        if (!same && blockAt.isEmpty()) return failed(blocks, "no stand cell");
-        if (!same) stands = new Stands(asked, need, unoccupied(owner, blockAt), now, changes);
+        // A group of blocks with no stand for the drop either is remembered for the moment too: while a bridge is laid this is no
+        // whole search every tick.
+        if (!same) {
+            stands = new Stands(asked, need, blockAt.isEmpty() ? Map.of() : unoccupied(owner, blockAt), now, changes);
+            if (blockAt.isEmpty()) return failed(blocks, "no stand cell");
+        }
+        if (stands.cells().isEmpty()) return failed(blocks, "no stand cell");
         Reach found = find(stands.cells().keySet(), 0, stands.cells()::get);
         if (found.busy()) return found;
         stands = null;
@@ -288,6 +303,7 @@ public final class CompanionRoute {
      * drop, where it can be picked up), 0 walking, -1 no way or no progress. A walk that needed a wider search counts walking as
      * progress; the others, coming closer to the block.
      */
+    int approachOre(ServerLevel level, BlockPos block) { return approach(level, block, new Need(CompanionReach.WORK_REACH, false, true, true, true)); }
     int approach(ServerLevel level, BlockPos block, boolean forTheDrop) { return approach(level, block, new Need(3.5, false, true, forTheDrop)); }
 
     /** The same for a block worked from other cells than ore is (the stairs down: standing on the dug cell is allowed). */
@@ -307,8 +323,12 @@ public final class CompanionRoute {
         // he moves and as the blocks about him go, and a reach that flips every other tick reset the swing he had begun (the
         // owner's portal corners, 30.11: «бьёт по блоку прерываясь»). The drop is walked to or jumped for afterwards.
         boolean inReach = CompanionMiningNavigation.swingReach(eye, w.owner.position(), block);
-        boolean dropHere = !forTheDrop || CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition());
-        if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block) && dropHere) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
+        // The hand's reach first: the drop is asked about only with the block already in the hand, not on every step of a far walk.
+        if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block)
+                && (!forTheDrop || (need.walkToDrop() ? CompanionMiningNavigation.dropTakenForOre(w.owner, block, w.owner.blockPosition())
+                        : CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition())))) {
+            w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1;
+        }
         // The way's own column stands where the block is in a swing: the swing goes on from it even where the drop lies below —
         // the walk to the drop comes after the block is broken, never between two swings (PATH7, #105: an ore in the air was
         // swung at one tick and reset the next, until the watchdog).
@@ -382,6 +402,8 @@ public final class CompanionRoute {
         // stood within a step of it).
         CompanionReach.How how = CompanionReach.how(owner, (ServerLevel) owner.level(), block, 3.5D, true, false, owner.temporaryPillar.waySpan());
         CompanionReach.decision(owner, block, how);
+        // An ore's way answered WAIT: the order keeps choosing, and the wait belongs to the ore's own count.
+        if (how.way() == CompanionReach.Way.WAIT && w.job == CompanionWork.Job.ORE) w.oreWaitAnswers++;
         if (how.bridge()) return tickBridge(block);
         if (how.up()) return tickWay(pillar, block);
         if (how.way() == CompanionReach.Way.WALK || how.way() == CompanionReach.Way.ACROSS) {
@@ -413,7 +435,7 @@ public final class CompanionRoute {
     }
 
     private int tickWay(CompanionPillar pillar, BlockPos block) {
-        CompanionPillar.Outcome outcome = pillar.tickToward(block, false, pillar.waySpan());
+        CompanionPillar.Outcome outcome = pillar.tickTowardWay(block, pillar.waySpan());
         if (outcome == CompanionPillar.Outcome.FAILED) {
             String why = pillar.failureReason();
             // A column that stood but cannot serve this block comes down (its foot was planned for another block): the block is
