@@ -121,8 +121,7 @@ public final class CompanionReach {
                 // owner's staircase, 25.11: the block was taken from the step, never built up to beside it).
                 // The drop is taken where it lies beside the stand, or walked to where it rests after the block is broken: a
                 // player does not refuse a block four blocks away for the drop being a step farther (the owner, 28.11).
-                if (forTheDrop) stands.removeIf(stand -> !CompanionMiningNavigation.dropCollectable(level, block, stand)
-                        && !CompanionMiningNavigation.dropWalkable(level, block));
+                if (forTheDrop) stands.removeIf(stand -> !CompanionMiningNavigation.dropTaken(c, block, stand));
             } else {
                 for (int dy = -2; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
                     BlockPos cell = block.offset(dx, dy, dz);
@@ -144,8 +143,7 @@ public final class CompanionReach {
                 // The drop is taken where the walk really comes to, not from a cell beside the block he never reaches: a pumpkin
                 // over a shaft of four has stands at its rim and no way to the drop at its bottom (the review, 409). A block in
                 // water is no such question: its drop floats up to the swimmer (the drop rules are the dry land's).
-                if (forTheDrop && !wet && !CompanionMiningNavigation.dropCollectable(level, block, stand)
-                        && !CompanionMiningNavigation.dropWalkable(c, block, stand)) { stands.remove(stand); continue; }
+                if (forTheDrop && !wet && !CompanionMiningNavigation.dropTaken(c, block, stand)) { stands.remove(stand); continue; }
                 // A block farther than his own search is a walk in legs, not a lost one (CompanionTravel).
                 return new How(block.distSqr(feet) > (double) c.getSearchRadius() * c.getSearchRadius() ? Way.ACROSS : Way.WALK, 0);
             }
@@ -237,12 +235,9 @@ public final class CompanionReach {
             // Its drop is taken from the top where it rests near, from the foot he comes back down to, or at a cell on the way
             // down that very column: a pumpkin high over his own ground is no drop into a shaft (the review, 408), and a
             // pumpkin over a shaft of four is still refused.
-            boolean footDrop = CompanionMiningNavigation.dropCollectable(level, block, foot)
-                    || CompanionMiningNavigation.dropWalkable(c, block, foot) || dropAtFoot(level, block, foot);
             if (steps > 0 && CompanionMiningNavigation.visible(c, Vec3.atBottomCenterOf(top).add(0, c.getEyeHeight(), 0), block)
-                    && (!forTheDrop || CompanionMiningNavigation.dropCollectable(level, block, top)
-                        || CompanionMiningNavigation.dropWalkable(c, block, top)
-                        || footDrop))
+                    && (!forTheDrop || CompanionMiningNavigation.dropTaken(c, block, top)
+                        || dropAtFoot(level, block, foot)))
                 return new How(Way.UP, steps);
             candidates.remove(foot);
         }
