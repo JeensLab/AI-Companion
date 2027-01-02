@@ -908,6 +908,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (autonomy.buildingDream() || campfirePose() != CompanionCampfire.STANDING) return null;
         // On a portal walk the way that may be blocked is the one to the portal (a pit his own tunnels dug), whoever he follows.
         if (portals.walking()) return portals.entryCell();
+        if (endCrystals.hand.wayOutTo() != null) return endCrystals.hand.wayOutTo(); // down a hole on the way to a crystal
         var player = getOwnerPlayer();
         // The player in the dragon's breath: its edge, not the player, or the breath's walls would look like a trap.
         if (!autonomy.staysAtWork() && !work.obsidian.seen.ear.stays() && (following || protecting) && player != null && (distanceToSqr(player) > 16 || player.getY() - getY() > 1.25)) return dragonBreath.meetingPoint(player, false);

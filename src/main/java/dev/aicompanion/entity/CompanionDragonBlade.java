@@ -149,7 +149,7 @@ public final class CompanionDragonBlade {
         else if (yieldedAt >= 0 && (yieldedAt <= c.dragonBreath.ram.offSeatAt() || !playerNear())) yieldedAt = -1;
         String why = !on ? "switched off" : dragon == null ? "not sitting" : c.dragonBreath.ram.flames() >= LEAVES_AT_FLAME ? "flames"
                 : yieldedAt >= 0 ? "yield"
-                : holdsBack(level, nextBlow(level)) ? "enough" : c.tickCount < coolUntil ? "cooling" : !gear() ? "no weapon or hurt"
+                : holdsBack(nextBlow(level)) ? "enough" : c.tickCount < coolUntil ? "cooling" : !gear() ? "no weapon or hurt"
                 : playerFar(level) ? "player far" : engaged && bites(c.getBoundingBox(), TOO_NEAR) ? "head turns" : !aim() ? "no stand" : null;
         if ("head turns".equals(why)) coolUntil = c.tickCount + COOL;
         // Out of this landing for good (the third breath, the dragon's count, the blow left to the player): not left to the ring's goal to find a way, the wings of the take-off to come, but walked straight out.
@@ -494,13 +494,13 @@ public final class CompanionDragonBlade {
     }
 
     /**
-     * Whether a blow taking {@code blow} off is not to be dealt: it would send the dragon off, not kill it, and this landing filled the count. The game
-     * keeps the count across take-off and landing (it is zeroed only as it passes the quarter), so a landing may begin with no room even
-     * for the least of his blows: waiting that out, he would not strike again all fight. Then he strikes, it takes off as at the player's
-     * own blow, and the count starts anew.
+     * Whether a blow taking {@code blow} off is not to be dealt: it would send the dragon off, not kill it, and this landing began with room
+     * for it. The game keeps the count across take-off and landing (it is zeroed only as it passes the quarter), so a landing may begin with
+     * no room for the very blow he is to deal (at the head, say, with room at the neck still): waiting that out, he would not strike again all
+     * fight. Then he strikes, it takes off as at the player's own blow, and the count starts anew.
      */
-    private boolean holdsBack(ServerLevel level, float blow) {
-        return blow < dragon.getHealth() && sendsOff(blow) && c.dragonBreath.ram.carried() + taken(neck(), blowDamage(level, neck())) <= room();
+    private boolean holdsBack(float blow) {
+        return blow < dragon.getHealth() && sendsOff(blow) && c.dragonBreath.ram.carried() + blow <= room();
     }
 
     /** What the count may come to by a blow of his. */
@@ -520,7 +520,7 @@ public final class CompanionDragonBlade {
         if (!c.combat.swingReady() || !(c.level() instanceof ServerLevel level)) return;
         float damage = blowDamage(level, part);
         float off = taken(part, damage);
-        if (holdsBack(level, off)) return;
+        if (holdsBack(off)) return;
         // Left to the player: no blow before the next look at him walks him out either (that look is not every tick).
         if (yieldedAt >= 0) return;
         if (!offered && off >= dragon.getHealth() && playerNear()) {

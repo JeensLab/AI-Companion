@@ -94,6 +94,7 @@ public final class CompanionEndCrystals {
     /** The most of them he has seen standing in this fight. */
     private int most;
     private static final String LATER = "К остальным кристаллам пока не подобраться — пробую дальше. С луком и стрелами было бы быстрее.";
+    private static final String NO_WAY = "Не могу пройти к столбу у кристалла — пробую дальше. С луком и стрелами было бы быстрее.";
     /** What he said he lacks with no arrow to shoot, the numbers left out: each said once, wherever he walks, till «продолжай». */
     private final Set<String> toldNoBow = new HashSet<>();
     /** Crystals no arrow of his got to from any stand, or that cost too much: the player's now. */
@@ -149,13 +150,13 @@ public final class CompanionEndCrystals {
      * can try stands. Not following the player (told to stay or to guard), only while an arrow gets to it from where he is.
      */
     boolean wanted() {
-        if (!hisFight()) { cage.release(); hand.release(); return false; }
+        if (!hisFight()) { cage.release(); hand.drop(); return false; }
         ServerLevel level = (ServerLevel) c.level();
         // The crystals are looked over with the flight, not every tick: the box is some four hundred chunks wide, and a flight that
         // fails flies all its pitches. So also with no crystal at hand (guarding a walking player, none to be hit from here).
         // Begun by hand, he sees it through: from up his column the arrows' look at it would differ every step.
         if (hand.working() && hand.allowed() && !(hand.forWantOfArrows() && c.archery.armed())) return true;
-        hand.release();
+        hand.drop();
         if (c.tickCount - scannedAt < FLIGHT_EVERY) return cage.working() || crystal != null && crystal.isAlive() && (c.following || flight != null) && c.archery.armed();
         scannedAt = c.tickCount;
         if (crystal != null && !crystal.isAlive()) { if (spent > 0) broke++; crystal = null; }
@@ -236,9 +237,9 @@ public final class CompanionEndCrystals {
         if (open.isEmpty()) return;
         // The dragon keeps him off them for long: he has not given them up, and does not say he has.
         boolean later = hand.hopes(level, open);
-        String wants = later ? "" : hand.wants(level, open), key = later ? LATER : wants.replaceAll("\\d+", "");
+        String wants = later ? "" : hand.wants(level, open), key = later ? hand.shutOut() ? NO_WAY : LATER : wants.replaceAll("\\d+", "");
         if (!toldNoBow.add(key)) return;
-        if (later) { say(LATER); return; }
+        if (later) { say(key); return; }
         say(broke == 0 ? "Нечем сбивать кристаллы: нужны лук и стрелы." : (open.size() == 1 ? "Последний кристалл" : "Остальные кристаллы") + " без лука не достану: дай лук и стрелы или бей сам.");
         if (!wants.isEmpty()) say(wants);
     }
