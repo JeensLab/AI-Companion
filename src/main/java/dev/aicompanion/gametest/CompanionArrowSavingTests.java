@@ -178,6 +178,33 @@ public final class CompanionArrowSavingTests {
     @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
     public static void onABridgeThreeWideOverLavaAZombieIsShot(GameTestHelper h) { bridge(h, 1); }
 
+    /** A ledge eight blocks up: a blow knocks him or the hoglin off it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void onALedgeEightUpAHoglinIsShot(GameTestHelper h) {
+        ground(h);
+        for (int x = 1; x <= 30; x++) for (int z = 1; z <= 22; z++) h.setBlock(new BlockPos(x, GROUND + 8, z), Blocks.BEDROCK);
+        Hoglin hoglin = quiet(h.spawn(EntityType.HOGLIN, 16, GROUND + 9, 20));
+        hoglin.setImmuneToZombification(true);
+        CompanionEntity c = saving(h, new BlockPos(16, GROUND + 9, 8), new BlockPos(13, GROUND + 9, 8), 32);
+        c.setTarget(hoglin);
+        h.succeedWhen(() -> h.assertTrue(count(c, Items.ARROW) < 32, "No arrow left the bag; in hand " + c.getMainHandItem()));
+    }
+
+    /** A creeper in sight off to the side: the bow for the husk too. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void withACreeperAboutAZombieIsShot(GameTestHelper h) {
+        Mob zombie = still(h, EntityType.HUSK, 16, 1, 20);
+        quiet(h.spawn(EntityType.CREEPER, 6, GROUND + 1, 20));
+        CompanionEntity c = saving(h, 16, 8, 32);
+        c.setTarget(zombie);
+        boolean[] shot = {false};
+        h.onEachTick(() -> {
+            if (zombie.isAlive() && c.getTarget() != zombie) c.setTarget(zombie);
+            shot[0] |= zombie.getLastDamageSource() != null && zombie.getLastDamageSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.AbstractArrow;
+        });
+        h.succeedWhen(() -> h.assertTrue(shot[0], "No arrow in the husk; in hand " + c.getMainHandItem()));
+    }
+
     /** «Отложи цель»: nothing is kept. */
     @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
     public static void withTheGoalDeferredAZombieIsShot(GameTestHelper h) {

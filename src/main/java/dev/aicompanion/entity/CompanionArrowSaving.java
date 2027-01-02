@@ -21,19 +21,21 @@ import java.util.WeakHashMap;
 /**
  * Arrows kept for the End. The bow stays his as ever (CompanionArchery) but in the one case known to be safe: the goal of the dragon is
  * unfinished (a deferred one is not), he is not in the End and has no more arrows than the goal gets him before it goes on
- * (CompanionMilestones.ARROWS_ENOUGH), and the foe is a plain one on foot that he can walk to, one of two at the most, with no danger
- * to weigh, no edge or lava by either, and he above half his health. Anything else, or not known, is the bow.
+ * (CompanionMilestones.ARROWS_ENOUGH), and the foe is a plain one on foot that he can walk to, one of two at the most and no other
+ * kind of foe in sight, with no danger to weigh, no edge or lava by either, and he above half his health. Anything else, or not known, is the bow.
  */
 final class CompanionArrowSaving {
     private static final Set<EntityType<?>> PLAIN = Set.of(EntityType.ZOMBIE, EntityType.HUSK, EntityType.ZOMBIE_VILLAGER, EntityType.DROWNED,
             EntityType.PIGLIN, EntityType.ZOMBIFIED_PIGLIN, EntityType.SPIDER, EntityType.HOGLIN);
-    /** Foes about him: more than two, and the bow. Looked for as far as CompanionDanger looks. */
+    /** Foes about him: more than two, or one that is not plain, and the bow. Looked for as far as CompanionDanger looks. */
     private static final int FEW = 2;
     private static final double ABOUT = 16;
     /** What he found of the foes about and of the ground is remembered so long; the bow once taken for a foe is kept so long, not to break off a draw. */
     private static final int LOOK_EVERY = 20, BOW_HELD = 60;
     /** Lava this near him or the foe: a blow knocks into it. A hoglin met with the blade two blocks from it had him in it 16 fights of 64, with the bow 3. */
     private static final int LAVA_NEAR = 4;
+    /** A fall of four blocks or more hurts: the edge here. Footwork's own, for what kills, is far deeper. */
+    private static final int DEEP = 4;
 
     private final CompanionEntity c;
     private final Map<LivingEntity, Look> looks = new WeakHashMap<>();
@@ -49,8 +51,8 @@ final class CompanionArrowSaving {
         Look look = looks.get(foe);
         if (look != null && look.bow && c.tickCount < look.until) return false;
         ServerLevel level = (ServerLevel) c.level();
-        boolean safe = plain(foe) && c.getHealth() > c.getMaxHealth() / 2 && !c.combat.standsGround(foe) && reaches(level, foe)
-                && !c.combat.danger.outweighed() && !crowded(level);
+        boolean safe = plain(foe) && c.getHealth() > c.getMaxHealth() / 2 && !c.combat.standsGround(foe)
+                && !c.combat.danger.outweighed() && !crowded(level) && reaches(level, foe);
         if (safe && (look == null || look.bow || c.tickCount >= look.until)) {
             safe = !edgeBy(level, c.position()) && !edgeBy(level, foe.position());
             if (safe) looks.put(foe, new Look(c.tickCount + LOOK_EVERY, false));
@@ -76,12 +78,19 @@ final class CompanionArrowSaving {
         return foe.getType() != EntityType.DROWNED || !foe.isInWater() && !(foe.getMainHandItem().getItem() instanceof TridentItem);
     }
 
-    /** More than {@link #FEW} foes he sees about him, flying ones too. */
+    /** More than {@link #FEW} foes he sees about him, flying ones too, or one that shoots, blows up or flies. */
     private boolean crowded(ServerLevel level) {
         if (c.tickCount >= aboutUntil) {
             aboutUntil = c.tickCount + LOOK_EVERY;
-            crowded = level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(ABOUT), mob -> mob.isAlive() && (mob instanceof Enemy || CompanionCombat.hostile(mob))
-                    && c.combat.fairTarget(mob, c.combat.provokes(mob)) && c.hasLineOfSight(mob)).size() > FEW;
+            crowded = false;
+            int seen = 0;
+            for (Mob mob : level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(ABOUT), mob -> mob.isAlive() && (mob instanceof Enemy || CompanionCombat.hostile(mob)))) {
+                if (!c.combat.fairTarget(mob, c.combat.provokes(mob)) || !c.getSensing().hasLineOfSight(mob)) continue;
+                if (!plain(mob) || ++seen > FEW) {
+                    crowded = true;
+                    break;
+                }
+            }
         }
         return crowded;
     }
@@ -110,7 +119,7 @@ final class CompanionArrowSaving {
 
     /** A drop or lava a blow would throw him or it into. */
     private static boolean edgeBy(ServerLevel level, Vec3 at) {
-        if (CompanionFootwork.byTheBrink(level, at)) return true;
+        if (CompanionFootwork.byTheBrink(level, at, DEEP)) return true;
         BlockPos feet = BlockPos.containing(at);
         for (BlockPos near : BlockPos.betweenClosed(feet.offset(-LAVA_NEAR, -2, -LAVA_NEAR), feet.offset(LAVA_NEAR, 1, LAVA_NEAR)))
             if (level.hasChunkAt(near) && level.getFluidState(near).is(FluidTags.LAVA)) return true;
