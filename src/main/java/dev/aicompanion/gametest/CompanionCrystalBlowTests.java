@@ -382,7 +382,7 @@ public final class CompanionCrystalBlowTests {
         EndCrystal crystal = tower(h, 5);
         CompanionEntity c = fighter(h, BLOCKS, false);
         h.runAtTickTime(300, () -> h.succeedIf(() -> h.assertTrue(crystal.isAlive() && count(c, Items.COBBLESTONE) == BLOCKS
-                && CompanionEndCrystals.said(c).contains("Нечем сбивать кристаллы: нужны лук и стрелы."), "Said " + CompanionEndCrystals.said(c))));
+                && CompanionEndCrystals.said(c).equals(java.util.List.of("Нечем сбивать кристаллы: нужны лук и стрелы.", "А дашь алмазную кирку — врежусь в край широкой башни и разобью вплотную.")), "Said " + CompanionEndCrystals.said(c))));
     }
 
     @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "crystal_blow_few")
