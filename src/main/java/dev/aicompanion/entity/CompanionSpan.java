@@ -41,7 +41,7 @@ final class CompanionSpan {
     private static final int LOOKING = 20 * 10;
     /** Ticks a passing thing (a jump) is waited for in the rescue. */
     private static final int HOLD = 20;
-    /** By so much nearer to him or to the start of the bridge than to its far end, the player has come back. */
+    /** By so much nearer to him or to the start of the bridge than to its far end, a player gone from where it leads has come back. */
     private static final int BACK = 4;
 
     private final CompanionEntity c;
@@ -105,12 +105,14 @@ final class CompanionSpan {
         BlockPos feet = c.blockPosition();
         if (onHisBridge()) return true;
         if (Math.max(Math.abs(player.getBlockX() - feet.getX()), Math.abs(player.getBlockZ() - feet.getZ())) <= FAR) return false;
+        // The drop first: what the rescue would dig is asked of cells only where there is one.
         boolean drop = false;
-        for (BlockPos cell : BlockPos.betweenClosed(feet.offset(-ROUND, 0, -ROUND), feet.offset(ROUND, 1, ROUND))) {
+        for (BlockPos cell : BlockPos.betweenClosed(feet.offset(-ROUND, 0, -ROUND), feet.offset(ROUND, 0, ROUND)))
+            if (!CompanionBridge.missing(level, cell.below()) && edge(level, cell)) { drop = true; break; }
+        if (!drop) return false;
+        for (BlockPos cell : BlockPos.betweenClosed(feet.offset(-ROUND, 0, -ROUND), feet.offset(ROUND, 1, ROUND)))
             if (wall(level, feet, cell)) return false;
-            drop |= cell.getY() == feet.getY() && !CompanionBridge.missing(level, cell.below()) && edge(level, cell);
-        }
-        return drop;
+        return true;
     }
 
     /** What the rescue would dig, not a block he set down himself, and floor all the way to it: not across a drop. */
@@ -188,10 +190,10 @@ final class CompanionSpan {
         return waits();
     }
 
-    /** The player come back: nearer to him or to where the bridge was begun than to the bank it goes to. */
+    /** The player come back: gone from where the bridge leads, within a bridge's length of him or of its start, and nearer to that than to the bank. */
     private boolean cameBack(ServerPlayer player) {
         double back = Math.min(player.distanceTo(c), Math.sqrt(player.distanceToSqr(bridgeFrom.getCenter())));
-        return back + BACK < Math.sqrt(player.distanceToSqr(landing.getCenter()));
+        return !player.blockPosition().closerThan(bridged, GONE) && back <= FAR && back + BACK < Math.sqrt(player.distanceToSqr(landing.getCenter()));
     }
 
     /** Told once; steps and digging go on as ever, only no column takes what he has. */

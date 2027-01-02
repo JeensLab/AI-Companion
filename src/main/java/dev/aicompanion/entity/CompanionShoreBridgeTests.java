@@ -170,6 +170,62 @@ public final class CompanionShoreBridgeTests {
                 .thenSucceed();
     }
 
+    /**
+     * The shore round about: a strip north of the platform and down the far side to the player, who stands nearer to where the bridge is begun
+     * than to the bank it goes to. He has not come back: laid through.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void byAShoreRoundAboutHeLaysItThrough(GameTestHelper h) {
+        CompanionEntity c = round(h, new BlockPos(31, FLOOR, 28));
+        h.succeedWhen(() -> {
+            there(h, c);
+            h.assertTrue(count(c) >= ALL - 24, "A longer bridge than the limit: " + count(c));
+        });
+    }
+
+    /** The player walks off along the island, away from the bank and no nearer than a bridge is long: laid through all the same. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void toAPlayerWalkedOffAsideHeLaysItThrough(GameTestHelper h) {
+        CompanionEntity c = round(h, new BlockPos(31, FLOOR, 6));
+        var owner = owner(h, c);
+        int[] left = {0};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(count(c) < ALL, "No bridge yet: " + at(h, c) + " | " + c.getLastTaskResult()))
+                .thenExecute(() -> {
+                    BlockPos to = h.absolutePos(new BlockPos(31, FLOOR, 28));
+                    owner.teleportTo(to.getX() + .5, to.getY(), to.getZ() + .5);
+                    owner.setOnGround(true);
+                    left[0] = count(c);
+                })
+                // Not stopped to wait for the next look: the next blocks follow at once.
+                .thenExecuteAfter(60, () -> h.assertTrue(count(c) <= left[0] - 2, "Stopped: " + count(c) + " of " + left[0] + " at " + at(h, c)))
+                .thenWaitUntil(() -> there(h, c))
+                .thenSucceed();
+    }
+
+    private static CompanionEntity round(GameTestHelper h, BlockPos at) {
+        CompanionEntity c = scene(h, ALL);
+        for (int x = 1; x <= 31; x++) for (int z = 4; z <= 6; z++) h.setBlock(new BlockPos(x, FLOOR - 1, z), Blocks.END_STONE);
+        for (int z = 7; z <= 30; z++) {
+            h.setBlock(new BlockPos(31, FLOOR - 1, z), Blocks.END_STONE);
+            // No bridge straight across to this side: the way to him is the one round.
+            for (int y = FLOOR; y <= FLOOR + 1; y++) h.setBlock(new BlockPos(30, y, z), Blocks.BEDROCK);
+        }
+        player(h, c, at);
+        return c;
+    }
+
+    /** A block set where no search of his looked (a player building high over the gap): the bridge is walked on, not searched as a walk. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aBlockSetFarOverheadLeavesHisBridgeAlone(GameTestHelper h) {
+        CompanionEntity c = platform(h, ALL);
+        int[] left = {0};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(count(c) <= ALL - 3, "No bridge yet: " + at(h, c)))
+                .thenExecute(() -> { h.setBlock(new BlockPos(15, FLOOR + 30, 15), Blocks.STONE); left[0] = count(c); })
+                .thenExecuteAfter(60, () -> h.assertTrue(count(c) <= left[0] - 2, "Stopped: " + count(c) + " of " + left[0] + " at " + at(h, c)))
+                .thenWaitUntil(() -> there(h, c))
+                .thenSucceed();
+    }
+
     private static void noColumn(GameTestHelper h) {
         for (BlockPos pos : BlockPos.betweenClosed(0, FLOOR, 0, 31, FLOOR + 12, 31))
             h.assertTrue(!h.getBlockState(pos).is(Blocks.COBBLESTONE), "A column at " + pos.toShortString());
