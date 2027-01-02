@@ -121,12 +121,12 @@ final class CompanionRecovery {
     /** Down to guard at the foot, the player still up there: no rescue starts, neither here nor a step aside. Counted from the foot, so that a step toward the player does not make the blocks enough. */
     private boolean guardsFoot(BlockPos to) {
         return left != null && outOfReach != null && to != null && owner.protecting && owner.work.job != CompanionWork.Job.COME
-                && feet().atY(0).closerThan(left.atY(0), LEFT) && to.closerThan(outOfReach, LEFT) && shortOfBlocks(left, to);
+                && to.getY() - left.getY() > 1 && feet().atY(0).closerThan(left.atY(0), LEFT) && to.closerThan(outOfReach, LEFT) && shortOfBlocks(left, to);
     }
     /** His blocks do not take him there: a column up to that height and a bridge across from its top. */
     boolean shortOfBlocks(BlockPos to) { return shortOfBlocks(feet(), to); }
     private boolean shortOfBlocks(BlockPos feet, BlockPos to) {
-        return blocksCarried() < Math.max(0, to.getY() - feet.getY()) + Math.max(Math.abs(to.getX() - feet.getX()), Math.abs(to.getZ() - feet.getZ()));
+        return blocksCarried() < Math.max(0, to.getY() - feet.getY()) + Math.max(0, Math.max(Math.abs(to.getX() - feet.getX()), Math.abs(to.getZ() - feet.getZ())) - 1);
     }
     /** A block of a column he raised, still the one he set. */
     boolean raised(BlockPos pos) { return raised.contains(pos.asLong()) && owner.placedByMe(pos); }
@@ -148,6 +148,7 @@ final class CompanionRecovery {
             shutTo = null;
             if (owner.getLastTaskResult().equals(SHUT)) owner.workStatus("");
         }
+        if (!owner.protecting) outOfReach = null;
         if (active) return;
         BlockPos intent = owner.recoveryDestination();
         if (!owner.canRecoverRoute() || intent == null || guardsFoot(intent) || owner.isMiningAnimation() || owner.actionAnimation() != 0) { stalled = 0; observed = owner.position(); return; }
