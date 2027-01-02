@@ -13,10 +13,8 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -75,6 +73,8 @@ public final class CompanionDeathTrip {
     private static final double NEAR = 1.2;
 
     private final CompanionEntity c;
+    /** The stacks under water. */
+    final CompanionDeathDive dive;
     private CompanionDeathSpots.Spot spot;
     /** Every stack the walk set out for, as the manifest stood when it began: the report covers all of them. */
     private List<CompanionDeathSpots.Entry> original = List.of();
@@ -94,6 +94,8 @@ public final class CompanionDeathTrip {
     /** Of a stack the game merged away, what a neighbour's surplus has already covered, by item. */
     private final Map<String, Integer> mergedCredit = new HashMap<>();
     private long giveUpAt;
+    /** No dive puts the end of the walk off past this. */
+    private long latestEnd;
     /** The trip's own ticks: the game's counter advances only for entities the level ticks, a trip is bounded by its own. */
     private int ticks;
     /** How near he has got to the place, and at which of those ticks: a long way is no stuck walk while he comes nearer. */
@@ -119,7 +121,7 @@ public final class CompanionDeathTrip {
     /** The place a long goal sent him to ({@link #beginAt}), null once that walk gave way to an order. Not saved: after a reload the goal sends him again. */
     private BlockPos sent;
 
-    CompanionDeathTrip(CompanionEntity c) { this.c = c; }
+    CompanionDeathTrip(CompanionEntity c) { this.c = c; dive = new CompanionDeathDive(c); }
 
     boolean sentTo(BlockPos place) { return place.equals(sent); }
 
@@ -189,6 +191,7 @@ public final class CompanionDeathTrip {
         heldUntil = 0;
         triedAt.clear();
         noWayFrom.clear();
+        dive.askedAgain();
         if (toldToStay()) c.setFollowing(true);
         answered = true;
         boolean off = begin();
@@ -226,6 +229,7 @@ public final class CompanionDeathTrip {
                 places = data.ranked(c.getOwnerId());
                 continue;
             }
+            if (dive.waitsForHealth(place.id())) { index++; continue; }
             Long tried = triedAt.get(place.pos());
             if (tried != null && level.getGameTime() - tried < RETRY_TICKS) { index++; continue; }
             BlockPos stood = noWayFrom.get(place.pos());
@@ -342,6 +346,7 @@ public final class CompanionDeathTrip {
         setOutFrom = c.blockPosition();
         if (lastDropped >= 0) { say("№" + lastDropped + " — бросил."); lastDropped = -1; }
         original = List.copyOf(live);
+        dive.forget();
         ledger.clear();
         takenAtStart.clear();
         mergedCredit.clear();
@@ -361,6 +366,7 @@ public final class CompanionDeathTrip {
         nearerAt = 0;
         giveUpAt = level.getGameTime() + PATIENCE_TICKS * 2
                 + (long) (Math.sqrt(c.blockPosition().distSqr(place.pos())) * TICKS_PER_BLOCK);
+        latestEnd = giveUpAt + PATIENCE_TICKS * 2;
         // Water is walked like a player walks it: he wades, and he swims where it is deep enough to float.
         c.getNavigation().setCanFloat(true);
     }
@@ -394,6 +400,8 @@ public final class CompanionDeathTrip {
             return true;
         }
         refresh(level);
+        // Down for a stack or on the way back with it: nothing else is chosen till he is at the air again.
+        if (dive.tick(level)) { diveOn(level); return true; }
         CompanionDeathSpots.Entry entry = nextEntry(level);
         if (entry == null) {
             // Nothing left to walk at now, but a stack in a chunk nobody has loaded yet is not gone: walk to the place.
@@ -411,14 +419,14 @@ public final class CompanionDeathTrip {
             c.getNavigation().stop();
             if (entryTicks == 0 && !c.canStoreDrops(List.of(item.getItem().copyWithCount(1)))) makeRoom(level);
             entryTicks++;
-            if (entryTicks > WAIT_IN_REACH) giveUpEntry(entry, item, inReachReason(item));
+            if (entryTicks > WAIT_IN_REACH) giveUpEntry(entry, item, dive.inReachReason(item));
             return true;
         }
         // A step that brings him nearer is progress, whatever the clock says: a long way to a stack is not a stuck walk.
         double distance = c.distanceToSqr(item);
         if (distance + .05 < closest) { closest = distance; approach = 0; }
         else approach++;
-        if (approach > approachPatience(distance)) { giveUpEntry(entry, item, "не дошёл"); return true; }
+        if (approach > approachPatience(distance)) { if (dive.otherAir()) approach = 0; else giveUpEntry(entry, item, "не дошёл"); return true; }
         boolean drifted = routedPos == null || !routedPos.equals(item.blockPosition());
         if (drifted || ticks >= repathAt || c.getNavigation().isDone() || c.getNavigation().isStuck()) {
             repathAt = ticks + REPATH;
@@ -427,8 +435,19 @@ public final class CompanionDeathTrip {
                 giveUpEntry(entry, item, CompanionLava.at(level, routedPos) ? "в лаве" : "рядом течёт лава");
                 return true;
             }
-            Set<BlockPos> cells = standCells(level, item);
-            if (cells.isEmpty()) { giveUpEntry(entry, item, standReason(level, item)); return true; }
+            Set<BlockPos> cells = dive.standCells(level, item);
+            if (cells.isEmpty()) { giveUpEntry(entry, item, CompanionDeathDive.standReason(level, item)); return true; }
+            // Under water it is a dive from the air beside it, not a walk: no walking route goes down, and none counts air.
+            var plan = dive.plan(level, item, cells);
+            if (plan != null) {
+                if (plan.leave() != null) { giveUpEntry(entry, item, plan.leave()); return true; }
+                if (!c.canStoreDrops(List.of(item.getItem().copyWithCount(1)))) {
+                    makeRoom(level);
+                    if (!c.canStoreDrops(List.of(item.getItem().copyWithCount(1)))) { dive.reset(); giveUpEntry(entry, item, "сумка полна"); return true; }
+                }
+                if (plan.busy()) { if (dive.diving()) { underWay(); diveOn(level); } return true; }
+                cells = plan.walkTo();
+            }
             if (!(c.getNavigation() instanceof CompanionNavigation nav)) return true;
             // The way is searched in this tick's share, not whole: whole, a way to a stack he cannot reach took 38-49 ms of one tick
             // (02.12, dark forest). Not done yet: the same search goes on next tick (a few ticks; a leg he walks goes on meanwhile).
@@ -445,7 +464,8 @@ public final class CompanionDeathTrip {
                 if (item.distanceToSqr(c) <= range * range) {
                     dev.aicompanion.AICompanionMod.LOGGER.debug("[death] no route from {} to {} ({} cells)",
                             c.blockPosition(), item.blockPosition(), cells.size());
-                    giveUpEntry(entry, item, "нет пути");
+                    // The air beside it may be a shut pocket: the next one is tried.
+                    if (!dive.otherAir()) giveUpEntry(entry, item, "нет пути");
                     return true;
                 }
                 // A stack farther than one search sees: walk the leg it does see, and search again from there.
@@ -454,6 +474,13 @@ public final class CompanionDeathTrip {
             CompanionMiningNavigation.walk(c, path);
         }
         return true;
+    }
+
+    /** A dive is the walk going on, not a stuck one; each stack has only so many dives. Waiting at the air is not held open for ever. */
+    private void diveOn(ServerLevel level) {
+        nearerAt = ticks;
+        approach = 0;
+        giveUpAt = Math.min(latestEnd, Math.max(giveUpAt, level.getGameTime() + PATIENCE_TICKS));
     }
 
     /** There is a way this time: now he says that he goes. */
@@ -490,7 +517,7 @@ public final class CompanionDeathTrip {
             Verdict now;
             if (credited >= entry.count()) now = new Verdict(Fate.TAKEN, entry.count(), 0, "");
             else if (credited > 0) now = new Verdict(Fate.PARTIAL, credited, 0, "остальное пропало");
-            else now = new Verdict(Fate.GONE, 0, 0, goneReason(level, entry));
+            else now = new Verdict(Fate.GONE, 0, 0, CompanionDeathLoot.goneReason(level, entry));
             ledger.put(entry.id(), now);
             CompanionDeathSpots.get(level.getServer()).pruneEntry(c.getOwnerId(), spot.id(), entry.id());
         }
@@ -574,69 +601,9 @@ public final class CompanionDeathTrip {
         return ". Все его вещи выпали там и не пропадут — их можно забрать.";
     }
 
-    /** Why a stack that is no longer there is gone, in the game's own terms. */
-    private String goneReason(ServerLevel level, CompanionDeathSpots.Entry entry) {
-        if (CompanionLava.at(level, entry.blockPos())) return "сгорело в лаве";
-        var state = level.getBlockState(entry.blockPos());
-        if (state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE)) return "сгорело";
-        // Vanilla merges a stack into a neighbour of the same item within half a block; the survivor is not this entity.
-        for (ItemEntity other : level.getEntitiesOfClass(ItemEntity.class, new AABB(entry.pos().add(-.5, -.5, -.5), entry.pos().add(.5, .5, .5)),
-                found -> found.isAlive() && !found.getItem().isEmpty() && found.getItem().getItem() == itemOf(entry)))
-            return "слилось с соседней стопкой";
-        return "пропало";
-    }
-
-    private static net.minecraft.world.item.Item itemOf(CompanionDeathSpots.Entry entry) {
+    static net.minecraft.world.item.Item itemOf(CompanionDeathSpots.Entry entry) {
         ResourceLocation id = ResourceLocation.tryParse(entry.item());
         return id == null ? null : BuiltInRegistries.ITEM.get(id);
-    }
-
-    /** The cells he can be in and take the stack from: the pickup's own reach decides, the game's own standability the rest. */
-    private Set<BlockPos> standCells(ServerLevel level, ItemEntity item) {
-        Set<BlockPos> cells = new HashSet<>();
-        BlockPos center = item.blockPosition();
-        for (int dy = -2; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
-            BlockPos cell = center.offset(dx, dy, dz);
-            if (!canBeAt(level, cell)) continue;
-            if (!c.loot.touches(Vec3.atBottomCenterOf(cell), item)) continue;
-            cells.add(cell.immutable());
-        }
-        return cells;
-    }
-
-    /**
-     * A cell he can be in: standing on a floor, holding a ladder or vine (nothing under his feet there), or swimming where
-     * the water is deep enough to float him.
-     */
-    private boolean canBeAt(ServerLevel level, BlockPos cell) {
-        if (CompanionMiningNavigation.standable(c, cell)) return true;
-        if (CompanionLava.at(level, cell)) return false;
-        if (level.getBlockState(cell).is(net.minecraft.tags.BlockTags.CLIMBABLE)) return level.noCollision(c, bodyAt(cell));
-        if (!level.getFluidState(cell).is(FluidTags.WATER)) return false;
-        return level.noCollision(c, bodyAt(cell));
-    }
-
-    private AABB bodyAt(BlockPos cell) {
-        return new AABB(cell.getX() + .2, cell.getY(), cell.getZ() + .2,
-                cell.getX() + .8, cell.getY() + c.getBbHeight(), cell.getZ() + .8);
-    }
-
-    /** Why no cell takes the stack: fire, a cactus in the way, or simply nowhere to stand. */
-    private String standReason(ServerLevel level, ItemEntity item) {
-        BlockPos at = item.blockPosition();
-        var state = level.getBlockState(at);
-        if (state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE)) return "в огне";
-        if (at.getY() < level.getMinBuildHeight()) return "в пустоте";
-        return "негде встать";
-    }
-
-    /** Why a stack in reach was not taken: the game's own reasons, not a guess. */
-    private String inReachReason(ItemEntity item) {
-        if (item.hasPickUpDelay()) return "нельзя взять сразу";
-        // The game lets only the stack's target take it, and that is never the companion.
-        if (item.getTarget() != null) return "метит в другого";
-        if (!c.canStoreDrops(List.of(item.getItem().copyWithCount(1)))) return "сумка полна";
-        return "не берётся";
     }
 
     /** Records what became of one stack and moves on to the next: never a long stand at one place. */
@@ -687,31 +654,53 @@ public final class CompanionDeathTrip {
             return;
         }
         boolean noWay = false;
+        // Why the water keeps a stack, and where it lies; null with none.
+        var wet = wetLeft(level);
+        UUID place = spot.id();
         if (anythingLeft) {
             // A walk that turned back only because the bag was full costs no try: the place waits for room, not for a budget.
             // Nor does one that never began, with no way from where he stands: the full run of 30.12, back beside the player far below the fortress he
             // had died in, he spent five tries in three minutes without a step and left a whole diamond set there for good.
-            noWay = taken == 0 && setOutFrom.closerThan(c.blockPosition(), SAME_SPOT) && onlyReason("нет пути");
-            if (noWay) noWayFrom.put(spot.pos(), c.blockPosition()); else noWayFrom.remove(spot.pos());
-            if (noWay || onlyReason("сумка полна")) CompanionDeathSpots.get(level.getServer()).refundAttempt(c.getOwnerId(), spot.id());
+            boolean stood = taken == 0 && setOutFrom.closerThan(c.blockPosition(), SAME_SPOT);
+            noWay = stood && onlyReasons("нет пути");
+            // These cost no try, alone or mixed: no breath reaches, too hurt to dive, a full bag, no way from where he stands. Dives in vain do.
+            boolean free = onlyReasons(CompanionDeathDive.UNDER_WATER, CompanionDeathDive.HURT, "сумка полна", stood ? "нет пути" : "сумка полна");
+            boolean waits = onlyReasons(CompanionDeathDive.DIVED) || free && !onlyReasons("сумка полна") && (wet == null || !CompanionDeathDive.HURT.equals(wet.getKey()));
+            if (waits) noWayFrom.put(spot.pos(), c.blockPosition()); else noWayFrom.remove(spot.pos());
+            if (free) CompanionDeathSpots.get(level.getServer()).refundAttempt(c.getOwnerId(), spot.id());
             // Something of his is still lying there: the place waits, and is tried again in tens of seconds, not minutes.
             triedAt.put(spot.pos(), level.getGameTime());
             stop();
         } else {
             forget(level);
         }
-        if (taken > 0 || !quiet) say(taken > 0 ? "Забрал часть вещей." : noWay ? "К своим вещам отсюда не пройду. Подведи ближе — заберу." : "Не смог забрать вещи.");
+        if (wet != null) {
+            String line = dive.line(place, wet.getKey(), wet.getValue(), taken > 0);
+            if (line != null) say(line); else if (taken > 0) say("Забрал часть вещей.");
+        } else if (taken > 0 || !quiet) say(taken > 0 ? "Забрал часть вещей." : noWay ? "К своим вещам отсюда не пройду. Подведи ближе — заберу." : "Не смог забрать вещи.");
     }
 
-    /** Whether every stack that stayed stayed for this: the bag was full, or there was no way. */
-    private boolean onlyReason(String reason) {
+    /** The water's reason and the place of a stack it keeps; his hurt first, for that one he comes back by himself. */
+    private Map.Entry<String, BlockPos> wetLeft(ServerLevel level) {
+        Map.Entry<String, BlockPos> found = null;
+        for (CompanionDeathSpots.Entry entry : original) {
+            Verdict verdict = ledger.get(entry.id());
+            ItemEntity item = alive(level, entry);
+            if (item == null || verdict == null || !CompanionDeathDive.wet(verdict.reason())) continue;
+            if (found == null || CompanionDeathDive.HURT.equals(verdict.reason())) found = Map.entry(verdict.reason(), item.blockPosition());
+        }
+        return found;
+    }
+
+    /** Whether every stack that stayed stayed for one of these. */
+    private boolean onlyReasons(String... reasons) {
         boolean anyLeft = false;
         for (CompanionDeathSpots.Entry entry : original) {
             Verdict verdict = ledger.get(entry.id());
             if (verdict == null) return false;
             if (verdict.fate() == Fate.TAKEN || verdict.fate() == Fate.GONE) continue;
             anyLeft = true;
-            if (!reason.equals(verdict.reason())) return false;
+            if (!List.of(reasons).contains(verdict.reason())) return false;
         }
         return anyLeft;
     }
@@ -778,6 +767,7 @@ public final class CompanionDeathTrip {
 
     /** Stops the walk but keeps the place: his things are still there. */
     void stop() {
+        dive.reset();
         spot = null;
         original = List.of();
         c.travel().reset();

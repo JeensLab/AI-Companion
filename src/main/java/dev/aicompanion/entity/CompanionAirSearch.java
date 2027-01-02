@@ -93,19 +93,24 @@ final class CompanionAirSearch {
      * surface, its length counted: open water a few cells aside and far up is a way too.
      */
     List<BlockPos> way(BlockPos start, int radius, int down, int up, int visited, Predicate<BlockPos> goal) {
-        long first = start.asLong();
+        return way(List.of(start), radius, down, up, visited, goal);
+    }
+
+    /** As above from any of {@code starts} (the box is round the first of them). */
+    List<BlockPos> way(List<BlockPos> starts, int radius, int down, int up, int visited, Predicate<BlockPos> goal) {
+        if (starts.isEmpty()) return List.of();
+        BlockPos start = starts.getFirst();
         Long2LongOpenHashMap from = new Long2LongOpenHashMap();
-        from.put(first, first);
         LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
-        queue.enqueue(first);
-        long best = first, top = first;
+        for (BlockPos p : starts) { from.put(p.asLong(), p.asLong()); queue.enqueue(p.asLong()); }
+        long best = start.asLong(), top = best;
         int cost = Integer.MAX_VALUE;
         for (int steps = 0; !queue.isEmpty() && steps < cost && from.size() < visited; steps++) {
             for (int left = queue.size(); left > 0; left--) {
                 long p = queue.dequeueLong();
-                if (breathing(p) && goal.test(BlockPos.of(p))) return path(from, first, p, p);
+                if (breathing(p) && goal.test(BlockPos.of(p))) return path(from, p, p);
                 // Mid-air (or over magma) nobody goes on from: he cannot climb the air.
-                if (p != first && !rests(p)) continue;
+                if (from.get(p) != p && !rests(p)) continue;
                 int x = BlockPos.getX(p), y = BlockPos.getY(p), z = BlockPos.getZ(p);
                 if (y == start.getY() + up) {
                     long q = up(p);
@@ -125,14 +130,15 @@ final class CompanionAirSearch {
                 }
             }
         }
-        return cost == Integer.MAX_VALUE ? List.of() : path(from, first, best, top);
+        return cost == Integer.MAX_VALUE ? List.of() : path(from, best, top);
     }
 
-    /** The cells from {@code first} to {@code end}, then up the column to {@code top}. */
-    private static List<BlockPos> path(Long2LongOpenHashMap from, long first, long end, long top) {
+    /** The cells from the start it grew from to {@code end}, then up the column to {@code top}. */
+    private static List<BlockPos> path(Long2LongOpenHashMap from, long end, long top) {
         List<BlockPos> way = new ArrayList<>();
-        for (long step = end; step != first; step = from.get(step)) way.add(BlockPos.of(step));
-        way.add(BlockPos.of(first));
+        long step = end;
+        for (; from.get(step) != step; step = from.get(step)) way.add(BlockPos.of(step));
+        way.add(BlockPos.of(step));
         Collections.reverse(way);
         BlockPos last = BlockPos.of(end);
         for (int y = last.getY() + 1; y <= BlockPos.getY(top); y++) way.add(last.atY(y));

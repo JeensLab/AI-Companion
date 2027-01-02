@@ -38,6 +38,8 @@ final class CompanionSwimming {
             // Going up for air the float has him, no dive: from half his breath to full both pulled, and he hung a block under the
             // surface over a cod 18 down until it was passed over (a test of de-flandres #178/#179).
             if (c.breath.active()) { if (!c.breath.sinks()) super.tick(); return; }
+            // Diving for his things after a death (CompanionDeathDive): held to the cells of the dive, as on the way to air.
+            if (c.deathTrip.dive.diving()) { if (!c.deathTrip.dive.sinks()) super.tick(); return; }
             var target = c.getTarget();
             var hand = c.getMainHandItem();
             boolean dives = target != null && target.isAlive() && c.isInWater() && !c.isInLava() && target.isInWater()
@@ -233,6 +235,8 @@ final class CompanionSwimming {
      */
     private void climbOut() {
         if (c.isInWater()) c.lastInWaterTick = c.tickCount;
+        // Diving from the air beside a bank, the bank is not where he is going (ticket 458: it pulled him off every dive).
+        if (c.deathTrip.dive.holds()) return;
         // In the water, or just lifted out of it at the bank by the water's own push (a few ticks ago).
         if (c.tickCount - c.lastInWaterTick > 3) return;
         var path = c.getNavigation().getPath();
