@@ -48,44 +48,44 @@ public final class CompanionMineAfterRetreatTests {
     private CompanionMineAfterRetreatTests() { }
 
     /** The trip over by a retreat, healthy again, his own drops lying on the stairs far below the plug, no mob about: he does not go down for them. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void afterARetreatHealthyAgainHeDoesNotGoDownTheMineForHisDrops(GameTestHelper h) { afterRetreat(h, Scene.STAIRS_DROPS); }
 
     /** Zombies on the steps right below the plug, no drops: they do not bring him down either. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void afterARetreatHealthyAgainHeDoesNotGoDownTheMineToZombiesOnTheSteps(GameTestHelper h) { afterRetreat(h, Scene.STAIRS_ZOMBIES); }
 
     /** A bow skeleton among the zombies below the plug does not draw him down into the crowd either. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void afterARetreatHealthyAgainHeDoesNotGoDownTheMineToASkeletonAndZombiesOnTheSteps(GameTestHelper h) { afterRetreat(h, Scene.STAIRS_BOW); }
 
     /**
      * A skeleton with its AI on below the plug, in his sight, he with the sword only: the target goals do not give him the skeleton again and again
      * (the hurt-by goal kept it every other tick, ticket 159 review), and he does not walk down to it.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void afterARetreatHealthyAgainHeDoesNotGoDownTheMineToASkeletonThatSeesHim(GameTestHelper h) { afterRetreat(h, Scene.STAIRS_SKELETON); }
 
     /**
      * What the plug does not touch: a drop of his lying below the plug's height but off the mine, in a pit on lower ground (the plug stays in the
      * record until the next trip, wherever he goes), is fetched all the same.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void withARetreatPlugStandingHeStillFetchesHisDropFromAPitAwayFromTheMine(GameTestHelper h) { afterRetreat(h, Scene.PIT_DROP); }
 
     /** And a zombie in that pit that attacks the player is walked down to and struck, as always. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void withARetreatPlugStandingHeStillGoesDownToAZombieInAPitThatAttacksThePlayer(GameTestHelper h) { afterRetreat(h, Scene.PIT_FOE); }
 
     /**
      * Ticket 159, review of #452: a zombie in an open pit next to the entrance, lower than the plug and inside the mine's column, attacks the player
      * standing two or three blocks from it on the pit's ramp: reachable from the surface, not down the closed stairway, so he strikes it.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void withARetreatPlugStandingHeStrikesAZombieInAPitByTheEntranceThatAttacksThePlayerNearby(GameTestHelper h) { afterRetreat(h, Scene.PIT_FOE_BY_THE_MINE); }
 
     /** The control of that scene: the plug broken before the zombie comes. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void withTheRetreatPlugBrokenHeStrikesAZombieInAPitByTheEntranceThatAttacksThePlayerNearby(GameTestHelper h) { afterRetreat(h, Scene.PIT_FOE_BY_THE_MINE_OPEN); }
 
     /** What the second half of the trip leaves below the plug and what lies in the pit (away from the mine, or by its entrance). */

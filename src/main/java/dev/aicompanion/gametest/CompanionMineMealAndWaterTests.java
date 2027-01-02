@@ -34,7 +34,7 @@ public final class CompanionMineMealAndWaterTests {
     private CompanionMineMealAndWaterTests() { }
 
     /** `/damage 14` deep down, no foe: he eats where he stands and digs on, the stairs up are not climbed for a wound a meal mends. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void woundedWithNoFoeAndFoodHeEatsAndDigsOnInsteadOfClimbing(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -56,7 +56,7 @@ public final class CompanionMineMealAndWaterTests {
     }
 
     /** Two springs open into the tunnel he walks out along: he seals them on the way, as before a swing, and does not stand in the water until the step runs out. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void waterThatFlowedIntoHisTunnelIsSealedOnTheWalkAlongIt(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -89,7 +89,7 @@ public final class CompanionMineMealAndWaterTests {
      * Mine-world run 233501 (come): after a resupply he stands in a chamber of his own a few blocks beside the stairs, four under the entrance and under a roof. He did not
      * go for the far foot of the stairs, a search that failed and ended in a new stair from the surface: he goes to the entrance, which is near, and down his own stairs.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void offTheStairsNearTheEntranceHeGoesDownHisOwnStairsFromTheEntrance(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);

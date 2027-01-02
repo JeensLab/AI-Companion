@@ -80,8 +80,11 @@ function Invoke-Stage([string]$name,[string]$dir,[string]$stage,[string]$scenari
     $verdict=if($marks.Count -gt 0){$marks[$marks.Count-1].Groups[1].Value}else{'ERROR'}
     # The restart stage must leave a saved world for the resume stage to load.
     if($hung -and $stage -eq 'prepare' -and $verdict -eq 'PREPARED'){$verdict='ERROR'}
-    $line=if($marks.Count -gt 0){$marks[$marks.Count-1].Value -replace '^MINE_WORLD_[A-Z_]+',"MINE_WORLD_$verdict"}else{"no verdict line, gradle exit $exit, see $log"}
     $detail=if(Test-Path -LiteralPath $json){ConvertFrom-Json ([IO.File]::ReadAllText($json))}else{$null}
+    # A counted PASS (and a PREPARED restart) needs its journal, no deaths and no stopped goal; a PASS also needs a clean exit and a saved world.
+    if($verdict -eq 'PASS' -and (-not $detail -or $detail.deaths -ne 0 -or $detail.goalBlocked -ne 0 -or -not $saved -or $exit -ne 0)){$verdict='ERROR'}
+    if($verdict -eq 'PREPARED' -and (-not $detail -or $detail.deaths -ne 0 -or $detail.goalBlocked -ne 0)){$verdict='ERROR'}
+    $line=if($marks.Count -gt 0){$marks[$marks.Count-1].Value -replace '^MINE_WORLD_[A-Z_]+',"MINE_WORLD_$verdict"}else{"no verdict line, gradle exit $exit, see $log"}
     if($detail){$hazard=if($null -eq $detail.hazardMet){'n/a'}else{"$($detail.hazardMet)".ToLower()}; $line="MINE_WORLD_$verdict scenario=$scenario stage=$stage hazardMet=$hazard climbs=$($detail.climbs) goalBlocked=$($detail.goalBlocked) floorRefusals=$($detail.floorRefusals) stairStops=$($detail.stairStops) day=$($detail.day) newStairs=$($detail.newStairs) deaths=$($detail.deaths) ticks=$($detail.gameTicks) wall=$($detail.wallSeconds)s reason=`"$($detail.reason)`""}
     $line+=$hung
     if($verdict -ne 'SKIPPED' -and -not $saved -and $verdict -ne 'SETUP_FAILED'){$line+=' [world was not saved cleanly]'}

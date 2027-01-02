@@ -52,7 +52,6 @@ public final class CompanionSwearingTests {
         h.succeed();
     }
 
-
     @GameTest(template = "empty")
     public static void aWarningOfOneSentenceIsNeverSilenced(GameTestHelper h) {
         String said = CompanionDecency.clean("Уёбывай, крипер сзади!", false);

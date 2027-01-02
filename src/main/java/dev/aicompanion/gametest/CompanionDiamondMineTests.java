@@ -60,7 +60,7 @@ public final class CompanionDiamondMineTests {
      * shut off by the dirt: more ore than one look's rays, all of it farther than the diamond on the grass and, block by block, met before it.
      * The look takes the nearest first: he takes the diamond on the grass and digs no stairs.
      */
-    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = 1200)
+    @GameTest(template = "marathon_cave", batch = "mine_dig", timeoutTicks = 1200)
     public static void aDiamondNearIsTakenBeforeACrowdUnderTheTurf(GameTestHelper h) {
         CompanionMineArena.mountain(h, false);
         for (int x = CENTER - 11; x <= CENTER - 4; x++) for (int z = CENTER - 8; z <= CENTER + 7; z++) {

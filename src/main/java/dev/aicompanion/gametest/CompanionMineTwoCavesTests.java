@@ -32,14 +32,14 @@ public final class CompanionMineTwoCavesTests {
     private static final BlockPos FEET = new BlockPos(CENTER, GROUND + 1 - STEP, CENTER - STEP);
     private static final BlockPos FIRST = FEET.above().west(), SECOND = FEET.east();
 
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void plugsBothCavesOfOneStepBeforeSayingSo(GameTestHelper h) { twoCaves(h, true); }
 
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void saysTheSecondCaveOfAStepStaysOpenWithNothingToPlugIt(GameTestHelper h) { twoCaves(h, false); }
 
     /** Two caves of one step take five of the six notes of a report: the word of a later breach he cannot plug is told all the same. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void tellsOfALaterBreachLeftOpen(GameTestHelper h) {
         mountain(h, false);
         BlockPos later = FIRST.offset(0, -4, -4);
@@ -57,7 +57,7 @@ public final class CompanionMineTwoCavesTests {
     }
 
     /** Monsters came while he looked over the first cave: on his way up he plugs the second one, and does not go to look it over. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aRetreatLooksOverNoSecondCave(GameTestHelper h) {
         mountain(h, false);
         for (BlockPos cell : new BlockPos[]{FIRST, FIRST.west(), SECOND, SECOND.east()}) h.setBlock(cell, Blocks.AIR);

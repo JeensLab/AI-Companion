@@ -148,19 +148,19 @@ public final class CompanionRouteLimitsTests {
             h.assertTrue(together > alone + 40, "The room does not cost the search to both more than the far cells alone: " + together + " cells against " + alone);
             // The finished searches are kept for two seconds: let them go, so the route searches anew within the lower budget.
             h.runAfterDelay(60, () -> {
-            nav.limitSearch((int)(alone + together) / 2);
-            Object route; java.lang.reflect.Method cells, found;
-            try {
-                route = CompanionSingleRouteTests.field(CompanionSingleRouteTests.field(c, "work"), "route");
-                cells = route.getClass().getDeclaredMethod("cells", java.util.Set.class, int.class); cells.setAccessible(true);
-                found = cells.getReturnType().getDeclaredMethod("found"); found.setAccessible(true);
-                h.assertTrue(!(boolean) found.invoke(cells.invoke(route, both, 0)), "The search to both found the way: the budget is not short of it");
-                h.runAfterDelay(2, () -> {
-                    try { h.assertTrue((boolean) found.invoke(cells.invoke(route, far, 0)), "The far cells are written off with the room's"); }
-                    catch (Exception e) { throw new IllegalStateException(e); }
-                    h.succeed();
-                });
-            } catch (Exception e) { throw new IllegalStateException(e); }
+                nav.limitSearch((int)(alone + together) / 2);
+                Object route; java.lang.reflect.Method cells, found;
+                try {
+                    route = CompanionSingleRouteTests.field(CompanionSingleRouteTests.field(c, "work"), "route");
+                    cells = route.getClass().getDeclaredMethod("cells", java.util.Set.class, int.class); cells.setAccessible(true);
+                    found = cells.getReturnType().getDeclaredMethod("found"); found.setAccessible(true);
+                    h.assertTrue(!(boolean) found.invoke(cells.invoke(route, both, 0)), "The search to both found the way: the budget is not short of it");
+                    h.runAfterDelay(2, () -> {
+                        try { h.assertTrue((boolean) found.invoke(cells.invoke(route, far, 0)), "The far cells are written off with the room's"); }
+                        catch (Exception e) { throw new IllegalStateException(e); }
+                        h.succeed();
+                    });
+                } catch (Exception e) { throw new IllegalStateException(e); }
             });
         });
     }

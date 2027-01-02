@@ -72,7 +72,7 @@ public final class CompanionMineGuardTests {
      * A creeper that stands still (alive, its speed is nil) waits four stairs below him: he shuts the stairs with a block of his own
      * between them; once it is gone he takes the block up again and digs on.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void shutsTheStairsOnACreeperBelowAndTakesTheBlockUp(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -106,7 +106,7 @@ public final class CompanionMineGuardTests {
      * The switch «Стенка от крипера» off: the same creeper four stairs below, and no block of his bag goes onto the stairs, as with the
      * wall of the open ground. Without the check of the switch he shuts the stairs within the first steps.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void switchedOffTheStairsAreNotShutOnACreeper(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -128,7 +128,7 @@ public final class CompanionMineGuardTests {
      * блоком отойдёт» went on until the work gave up. The same stairs, the creeper below never leaves: after a while he opens the block and
      * fights it (his sword), and digs on to the diamond alive.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperThatNeverLeavesHisBlockIsFoughtNotWaitedOut(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = armed(h);
@@ -151,7 +151,7 @@ public final class CompanionMineGuardTests {
      * The mine stands but no expedition is on (he follows the player along his old stairs): a creeper below him does not make him shut the
      * stairs, a block there would cut the player off from the way out.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void shutsNoStairsOnACreeperWhenNoExpeditionIsOn(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -167,7 +167,7 @@ public final class CompanionMineGuardTests {
     }
 
     /** He digs at the foot of the stairs and a creeper comes down them behind him. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperComingDownTheStairsBehindHimLeavesHimAlive(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -178,7 +178,7 @@ public final class CompanionMineGuardTests {
     }
 
     /** He walks down the stairs and a creeper comes up them to meet him. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperComingUpTheStairsToMeetHimLeavesHimAlive(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -188,7 +188,7 @@ public final class CompanionMineGuardTests {
     }
 
     /** No pickaxe is left, so he climbs, and a creeper waits on the stairs above him. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperOnTheStairsDuringTheClimbLeavesHimAlive(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -223,7 +223,7 @@ public final class CompanionMineGuardTests {
     }
 
     /** He is three blocks into a wide open chamber at the foot of the stairs, no order given, and a creeper comes across it from the far wall: he gets to the stairs, shuts them and lives. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperInAnOpenCaveLeavesHimAlive(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = rig(h);
@@ -248,7 +248,7 @@ public final class CompanionMineGuardTests {
      * up to him waits in sight beyond the foot. The block goes into the head of that stand once he has stepped back into his own; before, his own
      * body was in the cell, every try was refused and the guard began again with the same cell for ever.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void onTheEdgeOfHisStandHeStepsBackToShutTheWay(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -272,7 +272,7 @@ public final class CompanionMineGuardTests {
      * A creeper in sight in a pit below the foot of the stairs, four blocks down with no way up (series m and n of PR #195): no block is set
      * against it. Before, the block went in, the walk took it up again with the creeper more than three blocks from it, and the guard set it again.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperInAPitItCannotClimbOutOfIsNoReasonToShutTheWay(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -298,7 +298,7 @@ public final class CompanionMineGuardTests {
      * The creeper in the pit below is the nearer one, and a second comes down the stairs behind him: the one in the pit, which cannot come,
      * does not hide the one that can, and the way up is shut against it.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperInAPitDoesNotHideOneComingDownTheStairs(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -346,7 +346,7 @@ public final class CompanionMineGuardTests {
      * A lit fuse on his east and a creeper with no fuse yet on his west (it stands still): the way out of the lit one does not lead to the other,
      * he is never nearer to it than he was, and the blast leaves him more than half his health.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aRetreatFromALitFuseDoesNotCloseOnAnotherCreeper(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = armed(h);
@@ -378,7 +378,7 @@ public final class CompanionMineGuardTests {
      * The fuse is lit 1.5 blocks off, on the last step of the stairs below him, at the foot of the mine, with blocks for the stairs in his
      * bag: no block is tried first, he is 4 blocks off in 20 ticks (about 10 damage there) and lives.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aLitFuseOnTheStepGetsHimFourBlocksOffInTwentyTicks(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -406,14 +406,14 @@ public final class CompanionMineGuardTests {
      * lit, is shut in the rock three blocks under the stairs, one step up from him: it is neither in sight nor on any way, and it does not
      * take the way up from him. So he has a way out, strikes the lit one first as on any stairs, and the blast leaves him more than half his health.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void anUnlitCreeperShutInTheRockUnderTheStairsDoesNotTakeTheWayUpFromALitOne(GameTestHelper h) { struckFirstWithAnotherBy(h, false); }
 
     /**
      * The same stairs and lit creeper, and the second one, its fuse not lit, stands at the bottom of a pit beside the step above him, open
      * to his stand: he sees it, it cannot climb to him, and it takes no way up from him either.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void anUnlitCreeperInSightInAPitByTheStairsDoesNotTakeTheWayUpFromALitOne(GameTestHelper h) { struckFirstWithAnotherBy(h, true); }
 
     private static void struckFirstWithAnotherBy(GameTestHelper h, boolean seen) {
@@ -456,7 +456,7 @@ public final class CompanionMineGuardTests {
      * creeper is no reason to run, the zombie is struck twice within five seconds. The zombie may land the first blow (a blow from a standstill
      * throws it back only by the hit's own push); twelve less its three stays above the health at which a wound sends him off anyway.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperWithNoFuseDoesNotSendHimRunningFromAZombieOnHim(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -479,7 +479,7 @@ public final class CompanionMineGuardTests {
     }
 
     /** A zombie far from him (eight blocks, standing) does not hold him by an unlit creeper when he may not fight it (twelve health): the guard still sends him off or shuts the way. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieFarFromHimDoesNotHoldHimByAnUnlitCreeper(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -502,7 +502,7 @@ public final class CompanionMineGuardTests {
      * The breach of a cave with mobs in it is being sealed and a creeper in the cave has its fuse lit: nothing is sealed meanwhile, the
      * stone sword stays in his hand (it does not go back and forth with the pickaxe) until the creeper has blown.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aLitFuseNearKeepsTheSwordInHandWhileTheCaveIsBeingSealed(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -543,7 +543,7 @@ public final class CompanionMineGuardTests {
      * the beat, with the fuse lit in the tick it opens. He has no way out of here, so an order that ends counts as well as a dead creeper,
      * once he has struck it.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aFuseThatComesAndGoesWithSightOfHimDoesNotHoldHimForEver(GameTestHelper h) {
         mountain(h, false);
         for (int x = CAVE_LOW_X; x <= CAVE_HIGH_X; x++) for (int z = CAVE_LOW_Z; z <= CAVE_HIGH_Z; z++) for (int y = NICHE_Y; y < NICHE_Y + CAVE_HEIGHT; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);

@@ -60,7 +60,7 @@ public final class CompanionCaveEdgeTests {
      * A dark cave the tunnel opens runs up beside his stairs and touches them twelve blocks higher through a cell with a torch that is not
      * his. The torch stands in the way of a plug there, but he is at the foot of his stairs: it is not broken from where he cannot reach it.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void doesNotBreakATorchOfTheCaveFromOutOfReach(GameTestHelper h) {
         mountain(h, cells(22, 25, 1, 1, 1, 1));
         CompanionEntity c = rig(h, FEW_TORCHES);
@@ -89,7 +89,7 @@ public final class CompanionCaveEdgeTests {
      * The order is stopped the moment the last cell of the breach opens, before the cave has been judged, and given again: the
      * zombie chamber lies open to his tunnel, and he has to notice, close it and never set foot in it.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void judgesAnOpenBreachLeftByAnInterruptedStep(GameTestHelper h) {
         mountain(h, cells(22, 25, 1, 1, 1, 1));
         Set<BlockPos> cave = carve(h, 26, 30, 3, 5, 3, 7);
@@ -123,7 +123,7 @@ public final class CompanionCaveEdgeTests {
      * Two zombies stand in a pocket right ahead of the north tunnel, so the plug goes into the cell the advance has just dug and has
      * to walk through. He turns to the next direction at once instead of standing at the plug until the walk is given up.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void turnsAtACaveStraightAheadWithoutWaitingOutTheWalk(GameTestHelper h) {
         mountain(h, cells(18, 22, 1, 1, 3, 4));
         Set<BlockPos> cave = carve(h, 24, 24, DIAMOND_FEET, DIAMOND_FEET + 1, 1, 2);
@@ -152,7 +152,7 @@ public final class CompanionCaveEdgeTests {
      * Two diamonds one above the other in the wall beside the tunnel: the second is broken next to the hole the first left. That
      * hole is an ore pit, not a cave: nothing is reported, nothing is plugged, he does not go to look.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void anOrePitBesideTheTunnelIsNotACave(GameTestHelper h) {
         Set<BlockPos> pit = cells(23, 23, 2, 3, 3, 3);
         Set<BlockPos> ores = cells(22, 25, 1, 1, 1, 1);
@@ -176,7 +176,7 @@ public final class CompanionCaveEdgeTests {
      * A dark cave (fewer than eight torches: dangerous) with a pig standing in its first cell, right at the breach. The pig is no threat and walks
      * off sooner or later; his own tunnel cell is not plugged for it, and the cave is closed from its side once the pig has gone.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aPassiveMobInADarkCaveDoesNotPlugHisTunnel(GameTestHelper h) {
         mountain(h, cells(22, 25, 1, 1, 1, 1));
         Set<BlockPos> cave = carve(h, 26, 30, DIAMOND_FEET, DIAMOND_FEET + 2, 3, 7);

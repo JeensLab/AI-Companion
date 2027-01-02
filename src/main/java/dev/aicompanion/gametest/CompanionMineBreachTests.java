@@ -49,7 +49,7 @@ public final class CompanionMineBreachTests {
     private static final BlockPos FIRST = FEET.above().west(), SECOND = FEET.east(), HOLE = FEET.west();
     private static final String LEFT = "остался открытым";
 
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aStopAfterTheFirstPlugTellsOfTheSecondCave(GameTestHelper h) {
         mountain(h, false);
         for (BlockPos cell : new BlockPos[]{FIRST, FIRST.west(), SECOND, SECOND.east()}) h.setBlock(cell, Blocks.AIR);
@@ -65,7 +65,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** The way back from the look over a cave is shut: the order ends there, and says the breach is open. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aLostWayBackFromACaveTellsOfTheOpenBreach(GameTestHelper h) {
         mountain(h, false);
         for (int i = 0; i <= 9; i++) for (int y = 0; y < 2; y++) h.setBlock(FIRST.west(i).above(y), Blocks.AIR);
@@ -88,7 +88,7 @@ public final class CompanionMineBreachTests {
      * A chicken keeps the upper cell of the breach from being plugged, and the lower one opens again and again, so the cave holds him
      * until the reserve for it is out: the order ends by time and says the breach is open.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void theTimeReserveOfACaveRunningOutTellsOfTheOpenBreach(GameTestHelper h) {
         mountain(h, false);
         for (BlockPos cell : new BlockPos[]{FIRST, FIRST.below(), FIRST.west()}) h.setBlock(cell, Blocks.AIR);
@@ -118,13 +118,13 @@ public final class CompanionMineBreachTests {
     }
 
     /** The next descent plugs the breach the stopped order left, with a block of his bag and no look into the cave; a hole the player made stays. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void theNextDescentPlugsTheBreachLeftOpen(GameTestHelper h) {
         nextDescent(h, c -> { });
     }
 
     /** The same through a save and a load; a save from before the list loads with none. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aSavedBreachIsPluggedAfterALoad(GameTestHelper h) {
         nextDescent(h, c -> {
             CompoundTag tag = new CompoundTag();
@@ -138,7 +138,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** With an empty bag he takes stone from the wall for it, as for a cave met the first time, and still does not look into it. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void withNoBlockHeCutsStoneForTheBreach(GameTestHelper h) {
         nextDescent(h, c -> {
             for (int slot = 0; slot < c.getContainerSize(); slot++) if (CompanionSeal.seals(c.getItem(slot))) c.setItem(slot, ItemStack.EMPTY);
@@ -146,7 +146,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** The order is stopped while he looks over the cave, and the next one starts with him in it: the plug is not laid between him and his stairs. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void heDoesNotPlugHisWayOutOfTheCave(GameTestHelper h) {
         mountain(h, false);
         for (int i = 0; i <= 9; i++) for (int y = 0; y < 2; y++) h.setBlock(FIRST.west(i).above(y), Blocks.AIR);
@@ -172,7 +172,7 @@ public final class CompanionMineBreachTests {
      * The mine starts again where he stands in the cave, two blocks from the breach: that cell is then the new entrance, and a plug would
      * shut him off from his old stairs. The breach is forgotten and left open.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aMineStartedAgainInTheCaveLeavesTheBreachOpen(GameTestHelper h) {
         mountain(h, false);
         for (int i = 0; i <= 9; i++) for (int y = 0; y < 2; y++) h.setBlock(FIRST.west(i).above(y), Blocks.AIR);
@@ -214,7 +214,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** A remembered cell that has become his stairs or a tunnel since is no breach: it is dropped, not plugged. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCellHisMineTookOverIsNotPlugged(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -236,7 +236,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** A breach left beside a step already dug, and an empty bag: passing it he cuts stone from the wall where he stands and plugs it. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void passingWithAnEmptyBagHeCutsStoneForIt(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -252,7 +252,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** A torch standing in the breach itself is broken and the plug laid, as for a cave met the first time. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aTorchInTheBreachIsTakenOut(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -268,7 +268,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** Three blocks from his stairs is plugged in passing, four is not, though both are in reach and in sight. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void threeBlocksIsNearAndFourIsNot(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -285,7 +285,7 @@ public final class CompanionMineBreachTests {
         });
     }
 
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aBreachBesideATunnelIsPlugged(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -301,7 +301,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** A cell left open that the mine took over since is air of his own: «стоп» tells of no breach there. */
-    @GameTest(batch = "mine_core", template = "marathon_cave")
+    @GameTest(batch = "mine_dig", template = "marathon_cave")
     public static void aCellOfHisOwnMineIsNotToldAsABreach(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -313,7 +313,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** With no block and none to be had the cave sends him up: a cave that drove him up is not come back to (#105, BRCH5). */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCaveThatDroveHimUpBareHandedIsNotComeBackTo(GameTestHelper h) {
         mountain(h, false);
         for (BlockPos cell : new BlockPos[]{HOLE, HOLE.west()}) h.setBlock(cell, Blocks.AIR);
@@ -346,7 +346,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** A cave met badly wounded is very dangerous and sends him up: its breach is not one to come back to. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aDangerousCaveIsNotComeBackTo(GameTestHelper h) {
         mountain(h, false);
         for (BlockPos cell : new BlockPos[]{HOLE, HOLE.west()}) h.setBlock(cell, Blocks.AIR);
@@ -409,12 +409,12 @@ public final class CompanionMineBreachTests {
     }
 
     /** A torch on the step beside a breach he gave up on: it is still open, and the later «стоп» says so. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aLaterStopTellsOfTheBreachWithATorchBesideIt(GameTestHelper h) {
         laterStop(h, () -> h.setBlock(HOLE.east(), Blocks.TORCH), true);
     }
 
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aLaterStopSaysNothingOfABreachPluggedSince(GameTestHelper h) {
         laterStop(h, () -> h.setBlock(HOLE, Blocks.COBBLESTONE), false);
     }
@@ -445,7 +445,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** A wound with the breach not plugged yet (the step is still being dug): he goes up, and the «стоп» on the way says it is open. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void goingUpFromDangerAmidACaveKeepsTheBreachToTell(GameTestHelper h) {
         mountain(h, false);
         for (BlockPos cell : new BlockPos[]{FIRST, FIRST.west()}) h.setBlock(cell, Blocks.AIR);
@@ -468,7 +468,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** The order ends for want of progress in the middle of a cave: the watchdog's ticks are run off at once. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void standingWithoutProgressAmidACaveTellsOfTheOpenBreach(GameTestHelper h) {
         mountain(h, false);
         for (BlockPos cell : new BlockPos[]{HOLE, HOLE.west()}) h.setBlock(cell, Blocks.AIR);
@@ -488,7 +488,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** One breach of any connected shape is told in the singular, two apart in the plural. */
-    @GameTest(batch = "mine_core", template = "tall_tree")
+    @GameTest(batch = "mine_dig", template = "tall_tree")
     public static void aBreachOfAnyShapeIsOne(GameTestHelper h) {
         CompanionEntity c = rig(h, 16, 6, 16);
         c.setNoAi(true);
@@ -501,7 +501,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** The same coordinates in another dimension are no breach of his. */
-    @GameTest(batch = "mine_core", template = "tall_tree")
+    @GameTest(batch = "mine_dig", template = "tall_tree")
     public static void aBreachIsNotToldInAnotherDimension(GameTestHelper h) {
         CompanionEntity here = rig(h, 16, 6, 16);
         here.setNoAi(true);
@@ -552,7 +552,7 @@ public final class CompanionMineBreachTests {
     }
 
     /** Two caves open beside the step when he is stopped: the answer speaks of breaches, not of one. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_dig", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aStopBesideTwoOpenCavesSpeaksOfBoth(GameTestHelper h) {
         mountain(h, false);
         for (BlockPos cell : new BlockPos[]{FIRST, FIRST.west(), SECOND, SECOND.east()}) h.setBlock(cell, Blocks.AIR);

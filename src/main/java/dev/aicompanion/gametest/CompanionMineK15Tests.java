@@ -58,7 +58,7 @@ public final class CompanionMineK15Tests {
      * The bag runs out of blocks on the way down and he cuts a niche in the wall of his stairs for stone, in a mountain with no cave in it:
      * the niche is his own air, not a cave to tell of and plug.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void doesNotTakeTheNicheHeCutForStoneForACave(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -82,7 +82,7 @@ public final class CompanionMineK15Tests {
      * r1e/void-2: a slit one block high shows a chamber from the stairs. The only walk into it is up the stairs, over the surface and down a ramp
      * beyond the cave's reach; he looks at it from where he is and goes on down instead of leaving the mine for it.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void doesNotWalkOverTheSurfaceToACaveOnTheOtherSideOfASlit(GameTestHelper h) {
         mountain(h, false);
         air(h, SLIT_X0, SLIT_X1, SLIT_Y, SLIT_Y, SLIT_Z, SLIT_Z);
@@ -110,7 +110,7 @@ public final class CompanionMineK15Tests {
      * r1b/void-4: after a restart at the entrance the new stairs run down the cells of the old ones, which the record forgot and a save lost
      * with it. The old air is his own: walked down at once, not looked over as a cave on every step.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void doesNotTakeHisOldStairsForACaveAfterARestart(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -139,7 +139,7 @@ public final class CompanionMineK15Tests {
      * r1b/void-2: the last stone pickaxe wears out in the tunnel at the bottom, sticks for another are none. The climb out and back costs more
      * than the wear of the iron one, which is whole: it digs the rock.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void digsOnWithTheIronPickaxeWhenTheStoneOneWearsOutInATunnel(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = rig(h);
@@ -162,7 +162,7 @@ public final class CompanionMineK15Tests {
      * r1b/void-2: the blocks run out on the way down, a cave opens, and the rock here is too thin for a niche. A bag without blocks is no danger in
      * the cave itself: with health to spare he turns off above it instead of leaving the mine, as he does for a cave that is dangerous again.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void turnsOffAboveACaveHeHasNoBlocksToPlug(GameTestHelper h) {
         mountain(h, false);
         air(h, SLIT_X1, SLIT_X1, SLIT_Y, SLIT_Y, SLIT_Z, SLIT_Z);
@@ -183,7 +183,7 @@ public final class CompanionMineK15Tests {
      * Ticket 188 (457on3x6/void-3 of seed 7): porous rock, a pocket of one block behind each wall of the stairs, the bag without a block and a cave
      * beside the next step. He cuts stone out of a wall with a pocket behind it, takes no such pocket for a cave, plugs the cave and goes on down.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void plugsACaveWithStoneCutFromPorousWalls(GameTestHelper h) {
         mountain(h, false);
         for (int step = 1; step <= OLD_STEPS; step++) for (int x : new int[]{CENTER - 2, CENTER + 2}) h.setBlock(new BlockPos(x, stand(step).getY(), stand(step).getZ()), Blocks.AIR);
@@ -210,7 +210,7 @@ public final class CompanionMineK15Tests {
     }
 
     /** The same stop in the same run: no block in the bag, walls too thin to cut before a cave on either side. The stone of the very cell that opened the cave is the plug. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void plugsACaveWithTheStoneOfTheCellThatOpenedIt(GameTestHelper h) {
         mountain(h, false);
         air(h, SLIT_X1, SLIT_X1, SLIT_Y - 1, SLIT_Y - 1, SLIT_Z, SLIT_Z);
@@ -236,13 +236,13 @@ public final class CompanionMineK15Tests {
      * sight behind the wall over it: he stood there till his patience ran out and went on down past the open cave (runs 421mox4-s314159/mobs,
      * n457b-s314159/void-4: a fiftieth of a block off the middle).
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void plugsACaveOpenedAtHisFeet(GameTestHelper h) {
         plugsTheHole(h, new BlockPos(SLIT_X1, SLIT_Y - 2, SLIT_Z), FLOOR_Y - 2, SLIT_Z, SLIT_Z + 2, 0);
     }
 
     /** The same with the highest cell of the step and the floor of the cave over his head, hidden from close to its wall (runs e44on7-s7/restart, mainmobsb7-s20261031/mobs). */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void plugsACaveOpenedOverHisHead(GameTestHelper h) {
         plugsTheHole(h, new BlockPos(SLIT_X1, SLIT_Y, SLIT_Z), SLIT_Y, SLIT_Z - 4, SLIT_Z, .2);
     }
@@ -276,13 +276,13 @@ public final class CompanionMineK15Tests {
      * The hole at the feet of the step he is still digging, its highest block not out yet, with too few torches to look the cave over: the cell he
      * cannot go down to is no place to plug from. He waited there till his patience ran out and left the hole open.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void plugsACaveHalfwayThroughAStepWithFewTorches(GameTestHelper h) {
         plugsHalfwayThroughAStep(h, false);
     }
 
     /** The same with mobs in the cave: he plugs at once and does not finish the step first. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_climb", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void plugsACaveWithZombiesHalfwayThroughAStep(GameTestHelper h) {
         plugsHalfwayThroughAStep(h, true);
     }

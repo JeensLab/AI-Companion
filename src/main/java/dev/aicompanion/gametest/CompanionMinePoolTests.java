@@ -34,7 +34,7 @@ public final class CompanionMinePoolTests {
     private CompanionMinePoolTests() { }
 
     /** Afloat in the pit, he puts a block under his feet, cuts and lays a staircase up to the surface and digs the mine from there to a diamond. */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
     public static void climbsOutOfAWaterFilledPitAndMinesADiamond(GameTestHelper h) {
         mountain(h);
         for (int x = CENTER - PIT_HALF; x <= CENTER + PIT_HALF; x++) for (int z = CENTER - PIT_HALF; z <= CENTER + PIT_HALF; z++) for (int y = PIT_FLOOR; y <= GROUND; y++) {
@@ -55,7 +55,7 @@ public final class CompanionMinePoolTests {
      * (under the sky, a floor, room to stand), and the diamonds came back up to its floor, with no way to the player from there. The floor
      * of a pit is no entrance: the one chosen lies on the surface.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 100)
+    @GameTest(batch = "mine_kit", template = "marathon_cave", timeoutTicks = 100)
     public static void theFloorOfAPitIsNoEntrance(GameTestHelper h) {
         mountain(h);
         int floor = GROUND - 2;

@@ -78,7 +78,7 @@ public final class CompanionMineRetreatFightTests {
      * of his reach, whose arrow hits him as the first zombie (one blow from death) falls: each blow of the second zombie is answered within
      * {@link #ANSWER_TICKS} all the same.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieThatCatchesHimOnTheRetreatIsStruckBackWithASkeletonForHisTarget(GameTestHelper h) {
         mountain(h);
         CompanionEntity c = armed(h);
@@ -149,7 +149,7 @@ public final class CompanionMineRetreatFightTests {
      * so that none catches him: one that does and lands a blow is struck back where he stands, whatever his health (the rule of
      * CompanionExpeditionFight.caught, which stands over this one), and so a blow of his within {@link #ANSWER_TICKS} of one he took is no failure.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void atFourHealthWithZombiesRightBelowHimOnTheStairsHeClimbsAwayAndStrikesNoBlow(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -188,7 +188,7 @@ public final class CompanionMineRetreatFightTests {
      * climb from starting; he neither struck nor left, and two zombies killed him in seven seconds. Wounded with a zombie on him while the cave
      * is being sealed, he either starts up his stairs or strikes it within three seconds.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void woundedWhileTheCaveIsBeingSealedHeLeavesOrStrikesNotNeither(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -225,7 +225,7 @@ public final class CompanionMineRetreatFightTests {
      * zombie dealt it. At twelve health with a zombie with a stone sword (seven a blow) right below him, the climb begins within three seconds
      * (the old rule waited for five health). The sword's blow is the zombie's once it has ticked with it.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieWithASwordIsLeftWhileTwoOfItsBlowsAreStillToBeTaken(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -263,7 +263,7 @@ public final class CompanionMineRetreatFightTests {
      * beside his step) at thirteen health, no bread: he gets out of his stairs alive, climbing while more than one of them reaches him (what
      * he does after the retreat, at the entrance, is not this test's).
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCrowdOnHimOnTheStairsIsLeftUpTheStairsNotFoughtWhereHeStands(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -291,7 +291,7 @@ public final class CompanionMineRetreatFightTests {
      * he does not go down past his first step to them, for {@link #AFTER_TICKS}: a step down is his rule's breach only while none of them has
      * come within his reach of that step (one that has is struck, and a stroke or a shove may take him a step down to it).
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void outOfHisStairsAfterTheRetreatHeDoesNotGoBackDownToTheCrowd(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -346,7 +346,7 @@ public final class CompanionMineRetreatFightTests {
      * still land, unless he has got {@link #NEARER} nearer his stairs in that time (a crowd the climb does leave behind is still not
      * fought; on his column of blocks they no longer reach him). A zombie's blow of one health: the answer is asked here, not who wins.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void twoZombiesOnHimWhereHisRetreatGetsNowhereAreStruckBack(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -406,7 +406,7 @@ public final class CompanionMineRetreatFightTests {
      * the foot of his stairs, the column on, fourteen health (above any wound: the column, not the retreat, comes first), no bread and four slow zombies coming at him: as the column begins he is wounded
      * ({@link #COLUMN_WOUND}, below the cave's very low health with no foe on him), and the retreat begins within {@link #FLEE_TICKS}.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void woundedAsHisColumnBeginsHeLeavesItForTheRetreat(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -458,14 +458,14 @@ public final class CompanionMineRetreatFightTests {
      * cave, nine health and no bread: he walks the way up the record holds to its end at the surface, alive, within {@link #BURIED_TICKS}, and stays up there for
      * {@link #BURIED_STAY} ticks (the zombies keep coming).
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void inAMineBegunAgainInACaveHeRetreatsUpTheWayToTheSurfaceNotToTheEntranceInTheCave(GameTestHelper h) { buriedRetreat(h, 0); }
 
     /**
      * As above, he stands on the first of the new stairs and the zombies are slow: the second stair is plugged behind him as in any mine, and the walk
      * goes on from that stand past the entrance to the surface, not back down to the entrance (the way a plug sent him to it, in a mine begun again).
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void onTheFirstNewStairOfAMineBegunAgainInACaveHeRetreatsUpTheWayToTheSurface(GameTestHelper h) { buriedRetreat(h, 1); }
 
     private static void buriedRetreat(GameTestHelper h, int step) {
@@ -512,7 +512,7 @@ public final class CompanionMineRetreatFightTests {
      * first step is plugged behind him from the stand above it as in any mine, nothing follows him up through it, and the walk goes on past the
      * entrance, by the old stairs, to the surface.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aRetreatFromTheDepthOfAMineBegunAgainInACavePlugsTheFirstStepAndGoesOnToTheSurface(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -551,7 +551,7 @@ public final class CompanionMineRetreatFightTests {
      * the new stairs and the entrance as in a mine begun on the ground: after {@link #FALL_TICKS} ticks he is alive. A gap is the climb's
      * (it cuts its way through, {@link CompanionMineWay#out}). (A per-tick guard that he does not go down the stairs is no use: with two stairs he walks down them himself before the order is prepared, and the test is a coin.)
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void afterAFallIntoACaveWithAGapToTheWayUpHeIsNotWalkedIntoItByTheRetreat(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -583,7 +583,7 @@ public final class CompanionMineRetreatFightTests {
      * in the record (a block of his the climb and the way down take out, not the one slot of the retreat's plug) and no zombie is past it. (The cavern is {@link #SHELTER_FALL} blocks high, not eight and more: the arena is 21 blocks high; the way the roof lies makes no
      * difference to the retreat.)
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void woundedInAMineBegunAgainInACaveWithAGapHeShutsHimselfInHisNewStairsNotInTheCave(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -615,7 +615,7 @@ public final class CompanionMineRetreatFightTests {
      * so that he is alive to be asked) the step over his head is not plugged and the report does not say that he sheltered (the plug of any retreat, on the step below him, may be);
      * a retreat still fighting the one on the stairs when the window is over has not shut him in either.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieOnHisNewStairsBelowHimKeepsHimFromShuttingHimselfInWithIt(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = armed(h);
@@ -660,14 +660,14 @@ public final class CompanionMineRetreatFightTests {
      * cave's very low health with no food, did not run for ~30 ticks, and a skeleton came and killed him. Digging at seven health with no bread,
      * no mob about and a drop of his {@link #DROP_AWAY} blocks off in the hall: the retreat begins within {@link #LOOT_FLEE_TICKS}, and for {@link #LOOT_STAY_TICKS} after the drop does not walk him back to it.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void atSevenHealthADropToPickUpDoesNotHoldTheRetreat(GameTestHelper h) { blastDrop(h, false); }
 
     /**
      * As above with bread in his bag, the wound a mob's blow (the creeper of f130b-5; a meal does not end it): he goes up all the same, eats on the
      * way above the very low health, and the drop still does not walk him back from the retreat.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    @GameTest(batch = "mine_fight", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void struckAtSevenHealthWithBreadTheRetreatMendedOnTheWayDoesNotGoBackForTheDrop(GameTestHelper h) { blastDrop(h, true); }
 
     private static void blastDrop(GameTestHelper h, boolean fed) {
