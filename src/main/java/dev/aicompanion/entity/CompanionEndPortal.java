@@ -115,6 +115,15 @@ public final class CompanionEndPortal {
         return false;
     }
 
+    /** The frames still empty of the ring by the place, 0 with its portal open; -1 with no frame of the End near. */
+    static int emptyNear(ServerLevel level, BlockPos from) {
+        if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD || !frameNear(level, from)) return -1;
+        List<BlockPos> frames = ringNear(level, from);
+        if (frames.stream().anyMatch(frame -> net.minecraft.core.Direction.Plane.HORIZONTAL.stream().anyMatch(side -> level.getBlockState(frame.relative(side)).is(Blocks.END_PORTAL))))
+            return 0;
+        return (int) frames.stream().map(level::getBlockState).filter(state -> state.is(Blocks.END_PORTAL_FRAME) && !state.getValue(EndPortalFrameBlock.HAS_EYE)).count();
+    }
+
     /** The frames of the ring whose frame is nearest to him: those at its height within a ring's width of it. */
     private static List<BlockPos> ringNear(ServerLevel level, BlockPos from) {
         List<BlockPos> frames = new ArrayList<>();

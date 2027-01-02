@@ -102,6 +102,7 @@ final class CompanionAgendaTogether {
 
     /** The answer to the goal just taken: the place they are already at counts, and what is made at home is not promised away from it. */
     static String summary(Goal goal, ServerPlayer player, CompanionEntity c) {
+        atPortal(goal, c);
         CompanionFacts facts = CompanionFacts.of(c);
         if (!facts.home() && CompanionFacts.beside(player, c)) arrived(goal, c, facts);
         return goal.book().summary(facts, false, milestone -> passes(goal, milestone, facts));
@@ -120,10 +121,29 @@ final class CompanionAgendaTogether {
         goal.state = State.TOGETHER;
         // «Стой здесь» and then «продолжай»: he asks to be led, so he comes along (a guard the player set stays).
         if (!c.isFollowing() && !c.isProtecting()) c.setFollowing(true);
-        String words = words(next, facts);
+        String words = (next.kind() == Kind.TRIP ? framesShort(goal, facts) : "") + words(next, facts);
         if (words.contains(ABOVE)) news(goal, c);
         if (!words.equals(goal.said)) c.autonomySay(words);
         goal.said = words;
+    }
+
+    /** Frames counted and not enough eyes for them: said before the road back for more, which the portal's room does not explain. */
+    private static String framesShort(Goal goal, CompanionFacts facts) {
+        for (String key : goal.reached) if (CompanionMilestones.frames(key) > 0)
+            return "Пустых рамок " + CompanionMilestones.frames(key) + ", а очей у нас " + facts.ours(Items.ENDER_EYE) + ". ";
+        return "";
+    }
+
+    /**
+     * By the frames of the End the stronghold is found, however they came: the road there and what is made for it are behind (game 02.01:
+     * the goal taken in the portal room sent him up from the open portal). Looked for when the goal is taken, at «продолжай» and before a way
+     * up, not every tick. True when that is news to the goal.
+     */
+    static boolean atPortal(Goal goal, CompanionEntity c) {
+        if (!goal.playbook().equals("defeat_ender_dragon") || goal.reached.contains(STRONGHOLD) || !(c.level() instanceof ServerLevel level)) return false;
+        int empty = CompanionEndPortal.emptyNear(level, c.blockPosition());
+        if (empty >= 0) framesCounted(c, empty);
+        return empty >= 0;
     }
 
     /**
@@ -265,6 +285,7 @@ final class CompanionAgendaTogether {
     static void again(Goal goal, CompanionEntity c) {
         goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.bowLine = ""; goal.blazesSaid = 0; goal.bowTried.clear();
         if (c.level().dimension() != Level.OVERWORLD) return;
+        atPortal(goal, c);
         // They set out by the player's own word too, with no step of the goal that said so (game 30.12: from the open portal up for cobblestone).
         if (goal.reached.contains(STRONGHOLD)) goal.reached.add(SET_OUT); else goal.reached.remove(SET_OUT);
     }

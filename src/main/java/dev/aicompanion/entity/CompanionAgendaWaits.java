@@ -95,13 +95,19 @@ final class CompanionAgendaWaits {
             if (goal.foodClimb) { goal.foodClimbs++; goal.reason = ""; }
             return;
         }
-        String why = error != null ? CompanionAgenda.MECHANICS_FAILURE : CompanionAgenda.reason(outcome.report());
+        String why = error != null ? CompanionAgenda.MECHANICS_FAILURE : CompanionAgenda.reason(ofTheClimb(outcome.report()));
         if (goal.foodClimb) {
             if (handsOverShort(data, goal, c)) return;
             int at = why.indexOf(CLIMB_FAILED);
             why = "еды мало, а наверх на охоту не выбраться: " + (at < 0 ? why : why.substring(at + CLIMB_FAILED.length())) + bringFood(CompanionAgenda.next(goal, CompanionFacts.of(c)), CompanionFacts.of(c));
         } else why = "не выбраться наверх: " + why;
         CompanionAgenda.block(data, owner, goal, c, why);
+    }
+
+    /** The climb's report opens with the mine's count of diamonds, which nobody asked of a way up: what says why it failed is kept. */
+    private static String ofTheClimb(String report) {
+        int at = report.indexOf(CLIMB_FAILED);
+        return at < 0 ? report : report.substring(at + CLIMB_FAILED.length());
     }
 
     /** The meal for the trip is in his furnace (a fight or a long batch ended the step): it is waited for, not hunted again. */
