@@ -58,6 +58,8 @@ public final class CompanionLighting {
         // A long goal owns his sticks and coal: its smelt and crafts need them.
         // Torches a building under way sets aside are no path lights: crafting more of them for the path would only be crafting again and again.
         if (slot < 0 && freeTicks >= 100 && torches() + 4 > owner.work.buildingNeeds(Items.TORCH) && hasFuel() && hasStickMaterials() && !CompanionAgenda.suppressesDeeds(owner)) {
+            // A cell for the planks and the torches is made as for any craft (ticket 455); the mine's own stock keeps to makeTorches alone.
+            if (bagStamp() != refusedBag) owner.freeCell.forCraft("minecraft:torch", 4, owner.hasCraftingTableNearby());
             if (makeTorches(level)) slot = torchSlot();
             if (slot < 0) nextPlacement = level.getGameTime() + COOLDOWN;
         }

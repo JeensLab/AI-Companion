@@ -29,7 +29,8 @@ import static dev.aicompanion.gametest.CompanionMineArena.rig;
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionClimbToPlayerTests {
-    private static final int PIT_DEPTH = 9, ROOF_HEIGHT = 5, PLAYER_EAST = 11, SHALLOW = 3, DEEP = 3, FOLLOW_RANGE_SHORT = 8, FOLLOW_RANGE_PIT = 6,
+    static final int PIT_DEPTH = 9, PLAYER_EAST = 11;
+    private static final int ROOF_HEIGHT = 5, SHALLOW = 3, DEEP = 3, FOLLOW_RANGE_SHORT = 8, FOLLOW_RANGE_PIT = 6,
             RAVINE_WEST = 12, RAVINE_EAST = 4, RAVINE_DEPTH = 5, PLAYER_FAR = 20, FOLLOW_RANGE_RAVINE = 10, PLATEAU = 4, PLATEAU_HEIGHT = 6, PLAYER_BELOW_EAST = 14, RIM_HOLE = 9;
 
     private CompanionClimbToPlayerTests() { }
@@ -693,7 +694,7 @@ public final class CompanionClimbToPlayerTests {
     }
 
     /** Oleg on the floor of a pit cut into the middle of the mountain, the owner on the surface east of it; the bag of the other mine tests holds the pickaxes and the stone. */
-    private static CompanionEntity pit(GameTestHelper h) {
+    static CompanionEntity pit(GameTestHelper h) {
         mountain(h, false);
         for (int x = CENTER - 3; x <= CENTER + PLAYER_EAST + 1; x++) for (int z = CENTER - 4; z <= CENTER + 4; z++) for (int y = GROUND - PIT_DEPTH; y < GROUND; y++) {
             BlockPos wall = new BlockPos(x, y, z);

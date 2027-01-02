@@ -7,6 +7,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
+
 /** What the expedition makes of its own bag on the spot, so that a missing tool is no reason to climb to the surface. */
 final class CompanionExpeditionSupply {
     private static final int MAX_FAILED_PICKAXES = 2, MAX_SWORDS = 2, SWORD_STONE = 2, PICKAXE_STONE = 3, SWORD_STICKS = 1, PICKAXE_STICKS = 2, STICK_BOARDS = 2, BENCH_PLANKS = 4;
@@ -25,6 +29,8 @@ final class CompanionExpeditionSupply {
     private final CompanionExpeditionDig dig;
     private int failedPickaxes, swords;
     private long nextCraft, nextArm;
+    /** A way dug by hand outside the mine: wood is counted to the board, and slots are freed only till the pickaxe can be made. */
+    boolean away;
 
     CompanionExpeditionSupply(CompanionWork w, CompanionExpeditionDig dig) {
         this.w = w;
@@ -45,7 +51,8 @@ final class CompanionExpeditionSupply {
      */
     boolean craftStonePickaxe() {
         if (failedPickaxes >= MAX_FAILED_PICKAXES) return false;
-        if (canMakePickaxe()) makeSlots();
+        // Away from the mine nothing goes this way out of a bag he is bringing to the player.
+        if (!(away && w.job == CompanionWork.Job.GIVE) && canMakePickaxe()) makeSlots();
         if (cuttingRoom()) return true;
         boolean made = craft("minecraft:stone_pickaxe");
         failedPickaxes = made ? 0 : failedPickaxes + 1;
@@ -87,7 +94,7 @@ final class CompanionExpeditionSupply {
     void forgiveFailedCrafts() { failedPickaxes = 0; }
 
     /** Stone, wood for the sticks and a bench (carried, or made of the wood) are in the bag: a stone pickaxe can be made on the spot. */
-    boolean canMakePickaxe() { return craftable(w) > 0; }
+    boolean canMakePickaxe() { return (away ? craftableAway(w) : craftable(w)) > 0; }
 
     /** How many stone pickaxes the bag's stone, sticks (or wood for them) and bench can still make; wood alone counts as one. */
     static int craftable(CompanionWork w) {
@@ -98,6 +105,31 @@ final class CompanionExpeditionSupply {
         int woodSets = Math.max(sticks / PICKAXE_STICKS, planks >= PICKAXE_STICKS || logs > 0 ? 1 : 0);
         return Math.min(woodSets, CompanionTools.count(owner, ItemTags.STONE_TOOL_MATERIALS) / PICKAXE_STONE);
     }
+
+    /**
+     * The same away from the mine, counted to the board: one log gives four planks, short of a bench and sticks. A bench near serves too.
+     * Only what is free counts: nothing of what he carries for the player or is giving him.
+     */
+    static int craftableAway(CompanionWork w) {
+        CompanionEntity owner = w.owner;
+        int planks = free(w, stack -> stack.is(ItemTags.PLANKS)), logs = free(w, stack -> stack.is(ItemTags.LOGS)), sticks = free(w, stack -> stack.is(Items.STICK));
+        boolean carried = free(w, stack -> stack.is(Items.CRAFTING_TABLE)) > 0;
+        int boards = planks + logs * BENCH_PLANKS - (carried ? 0 : BENCH_PLANKS);
+        // The bench nearby is looked for only when it would make the difference.
+        if (!woodFor(boards, sticks) && (carried || !woodFor(boards + BENCH_PLANKS, sticks) || !owner.hasCraftingTableNearby())) return 0;
+        int woodSets = Math.max(sticks / PICKAXE_STICKS, 1);
+        return Math.min(woodSets, free(w, stack -> stack.is(ItemTags.STONE_TOOL_MATERIALS)) / PICKAXE_STONE);
+    }
+
+    private static int free(CompanionWork w, Predicate<ItemStack> kind) {
+        return w.owner.companionInventory.stream().filter(kind).mapToInt(stack -> free(w, stack)).sum();
+    }
+
+    /** A hand-over keeps a count of a stack, not the whole of it. */
+    private static int free(CompanionWork w, ItemStack stack) { return w.owner.carriedForPlayer(stack) ? 0 : stack.getCount() - w.handOver.reserved(stack); }
+
+    /** With the bench paid for, these boards are not short of it and give the sticks he lacks. */
+    private static boolean woodFor(int boards, int sticks) { return boards >= (sticks >= PICKAXE_STICKS ? 0 : STICK_BOARDS); }
 
     /** The stone pickaxe in hand, and the stone and sticks of a sword and a pickaxe to spare: the sword must never eat what the pickaxe is to be made of. */
     boolean spareForSword() {
@@ -134,7 +166,8 @@ final class CompanionExpeditionSupply {
     /** A full bag fails the whole chain: the rubble he already throws out when a diamond has no slot goes out first, only as many stacks as the chain needs. */
     private void makeSlots() {
         if (!(owner.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
-        while (freeSlots() < CRAFT_SLOTS && CompanionExpeditionDig.tossSpare(owner, level)) { }
+        while (freeSlots() < CRAFT_SLOTS && !(away && CompanionCrafting.plan(level, owner.companionInventory, "minecraft:stone_pickaxe", 1, owner.hasCraftingTableNearby()).success())
+                && CompanionExpeditionDig.tossSpare(owner, level)) { }
     }
 
     private int freeSlots() {
@@ -150,7 +183,7 @@ final class CompanionExpeditionSupply {
         owner.placement.takenUpAtOnce = true;
         boolean made;
         try {
-            made = owner.craftFromBag(item, 1).success();
+            made = (away ? craftOfFree(item) : owner.craftFromBag(item, 1)).success();
         } finally {
             owner.allowNewBench(allowed);
             owner.placement.takenUpAtOnce = false;
@@ -158,6 +191,41 @@ final class CompanionExpeditionSupply {
         BlockPos bench = owner.placement.benchSetDown;
         if (bench != null) w.mine.temporary(bench);
         return made;
+    }
+
+    /**
+     * The craft of what is free alone: it is planned on the bag with the rest taken out, and the rest is put back after. A cell that is all
+     * someone's is held by a thing no recipe takes, so nothing of the craft goes into it.
+     */
+    private CompanionActionResult craftOfFree(String item) {
+        List<ItemStack> free = new ArrayList<>(), held = new ArrayList<>();
+        boolean any = false;
+        for (ItemStack stack : owner.companionInventory) {
+            int own = stack.isEmpty() ? 0 : free(w, stack), keep = stack.getCount() - own;
+            any |= keep > 0;
+            held.add(keep > 0 ? stack.copyWithCount(keep) : ItemStack.EMPTY);
+            free.add(keep == 0 ? stack.copy() : own > 0 ? stack.copyWithCount(own) : new ItemStack(Items.DEBUG_STICK));
+        }
+        if (!any) return owner.craftFromBag(item, 1);
+        var plan = CompanionCrafting.plan((ServerLevel) owner.level(), free, item, 1, owner.hasCraftingTableNearby(), false);
+        if (!plan.success()) return owner.recordActionResult(CompanionActionResult.failed(plan.message()));
+        var bag = plan.inventory();
+        // The held cells first: the others may need an empty one.
+        for (int slot = 0; slot < held.size(); slot++) if (bag.get(slot).is(Items.DEBUG_STICK)) { bag.set(slot, held.get(slot)); held.set(slot, ItemStack.EMPTY); }
+        for (ItemStack rest : held) if (!rest.isEmpty() && !putBack(bag, rest))
+            return owner.recordActionResult(CompanionActionResult.failed("В сумке нет места для крафта."));
+        return owner.placement.craftFromBag(item, 1, false, new CompanionCrafting.Plan(true, plan.message(), bag, plan.placeTable(), false, false, null, plan.needsBench()));
+    }
+
+    private static boolean putBack(List<ItemStack> bag, ItemStack rest) {
+        for (ItemStack stack : bag) if (ItemStack.isSameItemSameComponents(stack, rest) && stack.getCount() < stack.getMaxStackSize()) {
+            int moved = Math.min(rest.getCount(), stack.getMaxStackSize() - stack.getCount());
+            stack.grow(moved);
+            rest.shrink(moved);
+            if (rest.isEmpty()) return true;
+        }
+        for (int slot = 0; slot < bag.size(); slot++) if (bag.get(slot).isEmpty()) { bag.set(slot, rest); return true; }
+        return false;
     }
 
     /** Torches are laid by the lighting as he works; here the stock the step started with is kept up from coal and sticks. */

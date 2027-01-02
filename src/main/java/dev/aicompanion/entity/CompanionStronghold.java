@@ -214,7 +214,7 @@ final class CompanionStronghold {
                 stairs = new CompanionStairsDown(w, level, entrance, way, goal, boxes(rooms), boxes(rooms.stream().filter(room -> !room.stairs).toList()));
                 stage(level, Stage.DIG);
             }
-            case DIG -> { if (!awaits(level, goal)) dig(level); }
+            case DIG -> { if (!stairs.taking(level) && !awaits(level, goal)) dig(level); }
             case WALK -> walk(level);
         }
     }
@@ -250,7 +250,7 @@ final class CompanionStronghold {
                 if (rooms.stream().noneMatch(Room::portal)) { w.finish(true, "Спустились: мы в крепости."); return; }
                 course.say("Прокопал ступени, мы внутри крепости Края. Веду товарища к комнате портала.", "Мы в крепости. Веду к порталу.");
             }
-            case NO_TOOL -> w.finish(false, "Кирка кончилась. Дай каменную и скажи «веди к крепости» — докопаю.");
+            case NO_TOOL -> w.finish(false, stairs.noTool().isEmpty() ? "Кирка кончилась. Дай каменную и скажи «веди к крепости» — докопаю." : stairs.noTool());
             case STUCK -> {
                 String why = stairs.why;
                 stairs = null;

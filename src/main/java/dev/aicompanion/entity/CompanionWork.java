@@ -766,7 +766,7 @@ public final class CompanionWork {
         if (roomEntry != null) { owner.getNavigation().stop(); roomEntry = null; }
         if (sample != null) { sample.releaseDrop(); owner.sampleCraftQuestion(0); sample = null; }
         if (rowing != null) { rowing.cancel(); rowing = null; }
-        lots.clear(); heading = null; chests.resetTarget(); owner.placement.niche.cancel();
+        lots.clear(); heading = null; chests.resetTarget(); owner.placement.niche.cancel(); handOver.climb.stop();
         // A tool taken for a swing is the work's too: the hand it replaced comes back before the work ends, never into the next one.
         owner.putToolAway();
         items.putHeldStackBack();
@@ -1101,8 +1101,8 @@ public final class CompanionWork {
         boolean sleeping = job == Job.SLEEP && owner.isSleeping();
         boolean waitingForHabitat = activePet != null && activePet.waitingForHabitat();
         // A travelling bench is not left behind: pick it up first, then report the original result.
-        if (sample == null && !sleeping && !terrainOrder && !waitingForHabitat && phase != Phase.PACK && job != null && job != Job.SORT && job != Job.COME && job != Job.COURSE && job != Job.HUNT && job != Job.PLACE && job != Job.HORSE) {
-            BlockPos bench = owner.takeFieldBenchNear(16);
+        if (sample == null && !sleeping && !terrainOrder && !waitingForHabitat && phase != Phase.PACK && job != null && job != Job.SORT && job != Job.HUNT && job != Job.PLACE && job != Job.HORSE) {
+            BlockPos bench = owner.takeFieldBenchNear(job == Job.COME || job == Job.COURSE ? 4 : 16); // not walked back for on a way to the player
             if (bench != null) { packTarget = bench; packedBenchBefore = items.countCarried(Items.CRAFTING_TABLE); packedBenchFrom = null; orderProgressPosition = null; packResult = result; phase = Phase.PACK; resetTarget(); return; }
         }
         boolean success = result.success(); String message = result.message();

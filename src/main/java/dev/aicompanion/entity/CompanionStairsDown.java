@@ -32,6 +32,7 @@ final class CompanionStairsDown {
 
     private final CompanionWork w;
     private final CompanionExpeditionDig dig;
+    private final CompanionSpotPickaxe pickaxe;
     private final List<BoundingBox> rooms, ends;
     private final Predicate<BlockPos> theirs;
     private final CompanionMineSite site = new CompanionMineSite();
@@ -55,18 +56,22 @@ final class CompanionStairsDown {
         this.w = w; this.goal = goal.immutable(); this.way = way; this.rooms = rooms; this.ends = ends;
         dig = new CompanionExpeditionDig(w);
         dig.ironForRock(CompanionExpeditionDig.SPARE_DURABILITY);
+        pickaxe = new CompanionSpotPickaxe(w, dig);
         var builds = CompanionPlayerBuilds.get(level.getServer());
         theirs = builds.anyonesPlaced(level).or(builds.anyonesSites(level));
         site.start(from, way);
         stands.add(from.immutable());
     }
 
-    /** He has something to dig rock with: a stone, diamond or netherite pickaxe, or an iron one with wear to spare. */
+    /** He has something to dig rock with (a stone, diamond or netherite pickaxe, or an iron one with wear to spare), or a stone one to be made of what he carries. */
     static boolean canDig(CompanionWork w) {
         var hands = new CompanionExpeditionDig(w);
         hands.ironForRock(CompanionExpeditionDig.SPARE_DURABILITY);
-        return hands.hasTool(Blocks.STONE.defaultBlockState());
+        return hands.hasTool(Blocks.STONE.defaultBlockState()) || CompanionExpeditionSupply.craftableAway(w) > 0;
     }
+
+    /** What to tell the player after NO_TOOL; empty when there is only nothing to dig with. */
+    String noTool() { return pickaxe.why; }
 
     BlockPos foot() { return stands.getLast(); }
 
@@ -82,9 +87,11 @@ final class CompanionStairsDown {
     boolean stillBy() { return w.owner.blockPosition().distSqr(foot()) <= CompanionMineSite.NEAR_STAND; }
 
     /** Stopped for now: the pick is let go, the stairs stay as they are. */
-    void pause() { step = null; clearing = null; dig.flush(); dig.reset(); dig.ironForRock(CompanionExpeditionDig.SPARE_DURABILITY); }
+    void pause() { step = null; clearing = null; pickaxe.pause(); dig.flush(); dig.reset(); dig.ironForRock(CompanionExpeditionDig.SPARE_DURABILITY); }
 
     Result tick(ServerLevel level) {
+        if (pickaxe.busy(level)) return Result.WORKING;
+        if (!pickaxe.why.isEmpty()) return Result.NO_TOOL;
         if (step == null) {
             if (level.getGameTime() < settle || !level.getEntitiesOfClass(FallingBlockEntity.class, w.owner.getBoundingBox().inflate(4, 8, 4)).isEmpty()) return Result.WORKING;
             BlockPos at = foot();
@@ -103,7 +110,7 @@ final class CompanionStairsDown {
         switch (step.tick(level)) {
             case WORKING -> { }
             case DONE -> { stands.add(step.to); site.reached(step.to); way = step.turn; steps++; settle(level, step.to); step = null; }
-            case NO_TOOL -> { step = null; dig.flush(); return Result.NO_TOOL; }
+            case NO_TOOL -> { step = null; dig.flush(); return lacking(); }
             case FULL -> { why = "сумка полна"; refuse(step.from, step.to); step = null; }
             case BLOCKED -> {
                 why = step.why;
@@ -130,11 +137,16 @@ final class CompanionStairsDown {
         switch (dig.dig(level, clearing)) {
             case WORKING -> { }
             case DONE, FULL -> { settle(level, clearing); clearing = null; }
-            case NO_TOOL -> { clearing = null; return Result.NO_TOOL; }
+            case NO_TOOL -> { clearing = null; return lacking(); }
             case NO_HAND, STUCK -> { why = "над ходом песок, а убрать его не вышло"; refused.add(cleared); clearing = null; }
         }
         return Result.WORKING;
     }
+
+    private Result lacking() { return pickaxe.begin() ? Result.WORKING : Result.NO_TOOL; }
+
+    /** A bench of his still standing is taken up before anything else, a wait for the player too. */
+    boolean taking(ServerLevel level) { return pickaxe.taking(level); }
 
     /** Gravel begins to fall two ticks after what held it is gone. */
     private void settle(ServerLevel level, BlockPos about) {
@@ -155,6 +167,7 @@ final class CompanionStairsDown {
 
     /** The next step: down as long as the place is lower, the side it goes to chosen by {@link #cost}; a level one where no stair is fit or he is as low already. */
     private CompanionExpeditionStep next(ServerLevel level, BlockPos at) {
+        site.benches = CompanionSpotPickaxe.benches(w);
         var avoid = site.avoid();
         for (boolean down : at.getY() > goal.getY() ? new boolean[]{true, false} : new boolean[]{false}) {
             List<Direction> sides = new ArrayList<>(Direction.Plane.HORIZONTAL.stream().toList());
@@ -189,11 +202,11 @@ final class CompanionStairsDown {
         for (BlockPos cell : cells) {
             if (rooms.stream().noneMatch(box -> box.inflatedBy(1).isInside(cell)) || !level.hasChunkAt(cell)) continue;
             var state = level.getBlockState(cell);
-            if (!wall(level, cell) && (CompanionShaftPlan.built(level, cell) || !CompanionShaftPlan.open(level, cell) && !CompanionOre.tunnelable(state))) continue;
+            if (!wall(level, cell) && (built(level, cell) || !CompanionShaftPlan.open(level, cell) && !CompanionOre.tunnelable(state))) continue;
             boolean apart = true;
             for (Direction side : Direction.values()) {
                 BlockPos beside = cell.relative(side);
-                apart &= level.hasChunkAt(beside) && (!CompanionShaftPlan.built(level, beside) || wall(level, beside));
+                apart &= level.hasChunkAt(beside) && (!built(level, beside) || wall(level, beside));
             }
             if (apart) site.sealed(cell);
         }
@@ -204,10 +217,13 @@ final class CompanionStairsDown {
         for (BlockPos cell : cells) {
             if (!level.hasChunkAt(cell) || !CompanionDescentGround.soft(level.getBlockState(cell)) || theirs.test(cell)) continue;
             boolean apart = true;
-            for (Direction side : Direction.values()) apart &= !CompanionShaftPlan.built(level, cell.relative(side));
+            for (Direction side : Direction.values()) apart &= !built(level, cell.relative(side));
             if (apart) site.sealed(cell);
         }
     }
+
+    /** A block of a player's making; a bench of his own is none. */
+    private boolean built(ServerLevel level, BlockPos pos) { return CompanionShaftPlan.built(level, pos) && !site.benches.contains(pos); }
 
     private boolean wall(ServerLevel level, BlockPos pos) {
         return MASONRY.contains(level.getBlockState(pos).getBlock()) && rooms.stream().anyMatch(box -> box.isInside(pos)) && !theirs.test(pos);

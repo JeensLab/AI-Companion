@@ -41,6 +41,7 @@ final class CompanionClimbToPlayer {
 
     private final CompanionWork w;
     private CompanionExpeditionStairsUp stairs;
+    private CompanionSpotPickaxe pickaxe;
     /** The order the climb was begun for: one per order, running or over. */
     private long task = -1;
     private boolean running;
@@ -63,6 +64,9 @@ final class CompanionClimbToPlayer {
 
     private boolean higher(Player player) { return player.getBlockY() >= w.owner.getBlockY() + ABOVE; }
 
+    /** The order is over or called off: the stairs are let go, a bench still standing is left as a travelling one. */
+    void stop() { if (running) over(); }
+
     /** What to add to the order's ending: the honest reason the stairs were not cut (no floor blocks, a full bag, nothing to dig with), for this order only. */
     String whyText() { return task == w.taskId && !why.isEmpty() ? " Ступени наверх не вышли: " + why + "." : ""; }
 
@@ -78,6 +82,7 @@ final class CompanionClimbToPlayer {
         // This climb is the way out itself: only the wear for ore is kept, none for a staircase out of a pit.
         dig.ironForRock(CompanionExpeditionDig.SPARE_DURABILITY);
         stairs = new CompanionExpeditionStairsUp(w, dig, false, STATUS);
+        pickaxe = new CompanionSpotPickaxe(w, dig);
         if (w.owner.isSelfRescuing()) w.owner.recovery.cancel();
         task = w.taskId;
         running = true;
@@ -117,7 +122,7 @@ final class CompanionClimbToPlayer {
     }
 
     /** At the bottom of a pit under the sky: no way out of it but up, not even a drop of any depth (a ledge, a mesa or a roof is none). */
-    private boolean inPit() { return rim((ServerLevel) w.owner.level(), w.owner.blockPosition(), true, false, false) >= 0; }
+    private boolean inPit() { return rim((ServerLevel) w.owner.level(), w.owner.blockPosition(), true, false, false, Set.of()) >= 0; }
 
     /**
      * No way out of here but up, and nothing of a player's making about: a hole, a ravine, a cave, his own diggings, not a room of the player's. For the
@@ -125,8 +130,8 @@ final class CompanionClimbToPlayer {
      */
     static boolean wild(ServerLevel level, BlockPos feet, BlockPos goal) {
         BlockPos at = level.getFluidState(feet).isEmpty() ? feet : feet.above();
-        if (!CompanionExpeditionRecord.underSky(level, at)) return rim(level, at, false, true, true) >= 0;
-        return rim(level, at, true, true, false) >= 0 || goal.getY() - at.getY() >= RAVINE && rim(level, at, false, true, true) >= 0;
+        if (!CompanionExpeditionRecord.underSky(level, at)) return rim(level, at, false, true, true, Set.of()) >= 0;
+        return rim(level, at, true, true, false, Set.of()) >= 0 || goal.getY() - at.getY() >= RAVINE && rim(level, at, false, true, true, Set.of()) >= 0;
     }
 
     /**
@@ -139,9 +144,11 @@ final class CompanionClimbToPlayer {
     private boolean realPit(Player player, boolean noWay) {
         var level = (ServerLevel) w.owner.level();
         BlockPos at = w.owner.blockPosition();
-        int open = rim(level, at, true, true, false);
+        // A bench of his own, set down for a pickaxe, is no player's making.
+        var his = CompanionSpotPickaxe.benches(w);
+        int open = rim(level, at, true, true, false, his);
         if (open >= 0 && (open >= ABOVE || higher(player))) return true;
-        return higher(player) && rim(level, at, false, true, noWay && !CompanionExpeditionRecord.underSky(level, at)) >= 0;
+        return higher(player) && rim(level, at, false, true, noWay && !CompanionExpeditionRecord.underSky(level, at), his) >= 0;
     }
 
     /**
@@ -152,7 +159,7 @@ final class CompanionClimbToPlayer {
      * there, and a block of a player's making counts only within {@link #RIM} of him (far off in caves that big it is a dungeon's chest or a
      * mineshaft's fence, not his house); in a closed place of fewer cells it counts anywhere, as without.
      */
-    private static int rim(ServerLevel level, BlockPos at, boolean sky, boolean strict, boolean caves) {
+    private static int rim(ServerLevel level, BlockPos at, boolean sky, boolean strict, boolean caves, Set<BlockPos> his) {
         // The sky over a column is looked at once for the whole walk: the cells of one column are asked for in turn.
         Map<Long, Integer> ceilings = new HashMap<>();
         if (sky && !CompanionExpeditionRecord.underSky(level, at, ceilings)) return -1;
@@ -162,7 +169,7 @@ final class CompanionClimbToPlayer {
         boolean builtFar = false;
         while (!next.isEmpty()) {
             BlockPos cell = next.poll();
-            if (strict && CompanionShaftPlan.builtAround(level, cell)) {
+            if (strict && CompanionShaftPlan.builtAround(level, cell, his)) {
                 if (!caves || Math.abs(cell.getX() - at.getX()) <= RIM && Math.abs(cell.getZ() - at.getZ()) <= RIM) return -1;
                 builtFar = true;
             }
@@ -218,6 +225,8 @@ final class CompanionClimbToPlayer {
     /** One tick of the cut: true while it holds the tick; false once it is over (arrived, a walk is possible, or stuck), and the caller starts its walk again. */
     boolean tick(ServerLevel level, Player player) {
         w.orderProgressPosition = null;
+        // His bench is taken up before anything else, a way to the player that has opened too.
+        if (pickaxe.busy(level)) return true;
         // In the air the search is skipped and says «no way» to nobody: asked on the ground only.
         if (level.getGameTime() >= nextCheck && w.owner.onGround()) {
             nextCheck = level.getGameTime() + RECHECK_TICKS;
@@ -229,11 +238,14 @@ final class CompanionClimbToPlayer {
         // Out is under the sky where the walk leads on: a step of his stairs under the rock of the pit's wall is still in it (run water of seed 7, 21.11).
         if (w.owner.onGround() && !w.owner.blockPosition().equals(lastCheck)) {
             lastCheck = w.owner.blockPosition();
-            if (CompanionExpeditionRecord.underSky(level, lastCheck) && rim(level, lastCheck, true, false, false) < 0) return over();
+            if (CompanionExpeditionRecord.underSky(level, lastCheck) && rim(level, lastCheck, true, false, false, Set.of()) < 0) return over();
         }
         stairs.aim(goal(player));
         stairs.keep(support(level, player));
-        if (stairs.tick(level) != CompanionExpeditionStairsUp.Result.WORKING) return over();
+        stairs.benches = CompanionSpotPickaxe.benches(w);
+        var result = stairs.tick(level);
+        if (result == CompanionExpeditionStairsUp.Result.NO_TOOL && pickaxe.begin()) { stairs.goOn(); return true; }
+        if (result != CompanionExpeditionStairsUp.Result.WORKING) return over();
         if (stairs.steps() >= MAX_STEPS) { over(); why = "лестница наверх вышла слишком длинной"; return false; }
         return true;
     }
@@ -256,7 +268,10 @@ final class CompanionClimbToPlayer {
 
     private boolean over() {
         if (!stairs.why().isEmpty()) why = stairs.why();
+        // The pickaxe's reason says more than «нечем копать»; whyText puts the full stop.
+        if (!pickaxe.why.isEmpty()) why = pickaxe.why.replaceFirst("\\.$", "");
         running = false;
+        pickaxe.pause();
         stairs.reset();
         w.owner.getNavigation().stop();
         return false;
