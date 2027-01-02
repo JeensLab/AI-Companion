@@ -1042,6 +1042,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean hasObtainBaseline(String item) { return bag.hasObtainBaseline(item); }
     /** What the running obtain order itself brought, never what the bag held before it. */
     public int obtainGathered(String item) { return bag.obtainGathered(item); }
+    public int orePromise(String item, int count) { return work.orePromise(item, count); }
     public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds, java.util.Set<String> barren) { return bag.obtainPlan(item, count, newOnly, allowOwnBuilds, barren); }
     public CompanionActionResult alreadyMade(String itemId) {
         var id = ResourceLocation.tryParse(itemId);
@@ -1155,8 +1156,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     }
 
     void putAt(AABB target) {
-        teleportTo(target.minX + getBbWidth() / 2.0D, target.minY, target.minZ + getBbWidth() / 2.0D);
-        stuckTicks = 0;
+        teleportTo(target.minX + getBbWidth() / 2.0D, target.minY, target.minZ + getBbWidth() / 2.0D); stuckTicks = 0;
     }
 
     /** Solid ground under the spot, so he stays there instead of falling back into the block. */
