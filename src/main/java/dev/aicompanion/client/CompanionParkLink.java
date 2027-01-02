@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.CompanionFailures;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.client.CompanionParkHold.Parked;
@@ -29,6 +30,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -43,7 +45,6 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     private record Binding(MinecraftServer server, UUID playerId) { }
     /** How long a companion who is not in the world keeps his batches held and his collection waiting: five minutes of server ticks. */
     public static final int MISSING_COMPANION_TICKS = 20 * 60 * 5;
-    private static final Set<CompanionParkLink> LINKS = ConcurrentHashMap.newKeySet();
     /** Said for the moment: alone in line, such an order gives way to the newer one and is not kept for «продолжай» («дай кирку» said again after a «стой» would give two). */
     private static final Set<String> GOAL_ORDERS = Set.of("pursue_goal", "goal_cancel", "goal_defer", "goal_resume");
     private static final Set<String> FOR_NOW = Set.of("come", "enter_room", "wait", "follow", "protect", "stop_protect", "stop", "goal_resume", "give_items");
@@ -62,7 +63,12 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     /** How long a «стой» that did not cancel the request keeps its collection waiting. */
     private volatile int haltedCapTicks = MISSING_COMPANION_TICKS;
 
-    public CompanionParkLink() { LINKS.add(this); }
+    private static final BiConsumer<List<PlannedAction>, Integer> NO_PROGRESS = (plan, index) -> { };
+
+    private CompanionServerPlanPort port(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
+                                         BiConsumer<List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task, Offer offer) {
+        return new CompanionServerPlanPort(server, playerId, trace, cancelled, progress, task, this, offer);
+    }
 
     /** A hand-over asked for alone, and whether he has promised it aloud. */
     private record Promise(CompanionTaskQueue.Task task, PlannedAction give, AtomicBoolean said) { }
@@ -81,7 +87,12 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public void setSettleDelayTicks(int ticks) { settleDelayTicks = ticks; }
 
     /** Where the requests run; called with every new request. Either part may be null when no world is open. */
-    public void bind(MinecraftServer server, UUID playerId) { binding = new Binding(server, playerId); }
+    public void bind(MinecraftServer server, UUID playerId) {
+        MinecraftServer previous = binding.server();
+        binding = new Binding(server, playerId);
+        if (previous != null && previous != server) ParkLinkRegistry.of(previous).unregister(this);
+        if (server != null) ParkLinkRegistry.of(server).register(this);
+    }
 
     /** Where he is as of the last server tick; read by the thread that asks. */
     private volatile CompanionAway.Reach reach = CompanionAway.Reach.NEAR;
@@ -103,13 +114,11 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     }
 
     /** Every server tick: a portal must not leave the gate deciding by the world of a second ago. */
-    public static void watchAll(MinecraftServer current) {
-        for (CompanionParkLink link : LINKS) {
-            Binding bound = link.binding;
-            if (bound.server() != current) continue;
-            var player = current.getPlayerList().getPlayer(bound.playerId());
-            link.reach = player == null ? CompanionAway.Reach.NEAR : CompanionAway.reach(player);
-        }
+    void watch(MinecraftServer current) {
+        Binding bound = binding;
+        if (bound.server() != current) return;
+        var player = current.getPlayerList().getPlayer(bound.playerId());
+        reach = player == null ? CompanionAway.Reach.NEAR : CompanionAway.reach(player);
     }
 
     /**
@@ -177,16 +186,16 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "eat_food".equals(action.type()))) return meal(actions, trace, stale);
         // Naming the home or a place is a word, not an order: saved at once, while the player still stands there, whatever runs.
         if (!actions.isEmpty() && actions.stream().allMatch(action -> CompanionServerPlanPort.HERE.contains(action.type())) && binding.server() != null && binding.playerId() != null)
-            return CompanionPlanRunner.run(CompanionServerPlanPort.askedAt(actions, asked), new CompanionServerPlanPort(binding.server(), binding.playerId(), trace, stale))
+            return CompanionPlanRunner.run(CompanionServerPlanPort.askedAt(actions, asked), port(binding.server(), binding.playerId(), trace, stale, NO_PROGRESS, null, null))
                     .thenApply(CompanionPlanRunner.Outcome::report);
         // Throwing a thing out is done at once, beside whatever runs, like a meal (#271).
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "drop_items".equals(action.type())) && binding.server() != null && binding.playerId() != null)
-            return CompanionPlanRunner.run(actions, new CompanionServerPlanPort(binding.server(), binding.playerId(), trace, stale)).thenApply(CompanionPlanRunner.Outcome::report);
+            return CompanionPlanRunner.run(actions, port(binding.server(), binding.playerId(), trace, stale, NO_PROGRESS, null, null)).thenApply(CompanionPlanRunner.Outcome::report);
         // «Как там цель?» is a question, not an order: answered at once, not behind the very work it is asked during.
         // While an order about the goal is still in line, the question stands behind it: the saved goal does not know of it yet.
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "goal_status".equals(action.type())) && binding.server() != null && binding.playerId() != null
                 && queue.snapshot().stream().noneMatch(view -> view.open() && view.steps().stream().anyMatch(step -> GOAL_ORDERS.contains(step.type()))))
-            return CompanionPlanRunner.run(actions, new CompanionServerPlanPort(binding.server(), binding.playerId(), trace, stale)).thenApply(CompanionPlanRunner.Outcome::report);
+            return CompanionPlanRunner.run(actions, port(binding.server(), binding.playerId(), trace, stale, NO_PROGRESS, null, null)).thenApply(CompanionPlanRunner.Outcome::report);
         // Asked for a thing while at something else: it comes after, and he says so at once — once, whether the wait is in this queue
         // or at the companion, whose own work (a dig taken up by «продолжай») the queue does not hold.
         var said = new AtomicBoolean();
@@ -235,10 +244,10 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         var queued = queue.submit(actions, task -> {
             Binding bound = binding;
             if (bound.server() == null || bound.playerId() == null)
-                return CompletableFuture.failedFuture(new IllegalStateException("Для действий компаньона нужен открытый одиночный мир."));
+                return CompletableFuture.failedFuture(new IllegalStateException(CompanionFailures.NEEDS_SINGLEPLAYER_WORLD));
             long started = System.nanoTime();
-            CompanionServerPlanPort port = new CompanionServerPlanPort(bound.server(), bound.playerId(), trace,
-                    () -> task.cancelled() || stale.getAsBoolean(), task::progress, task, this, offer).askedAt(asked);
+            CompanionServerPlanPort port = port(bound.server(), bound.playerId(), trace,
+                    () -> task.cancelled() || stale.getAsBoolean(), task::progress, task, offer).askedAt(asked);
             port.onHandOverWaits(handOverWaits);
             port.acknowledges(words);
             task.onCancel(port::cancelWork);
@@ -293,7 +302,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     private synchronized CompletableFuture<String> meal(List<PlannedAction> actions, String trace, BooleanSupplier stale) {
         Binding bound = binding;
         if (bound.server() == null || bound.playerId() == null)
-            return CompletableFuture.failedFuture(new IllegalStateException("Для действий компаньона нужен открытый одиночный мир."));
+            return CompletableFuture.failedFuture(new IllegalStateException(CompanionFailures.NEEDS_SINGLEPLAYER_WORLD));
         if (mealRun != null && !mealRun.isDone()) {
             CompanionDiagnostics.event(trace, "duplicate_plan_rejected", "actions", actions, "reason", "meal_in_flight");
             // The same words again are the same order; another one is told it has to wait.
@@ -302,7 +311,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         }
         mealAsked = actions;
         long started = System.nanoTime();
-        mealRun = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(bound.server(), bound.playerId(), trace, stale)).thenApply(outcome -> {
+        mealRun = CompanionPlanRunner.run(actions, port(bound.server(), bound.playerId(), trace, stale, NO_PROGRESS, null, null)).thenApply(outcome -> {
             CompanionDiagnostics.event(trace, "plan_outcome", "partial", outcome.partial(), "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
             return outcome.report();
         }).whenComplete((report, error) -> {
@@ -372,30 +381,27 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         }
     }
 
-    /** Once a second on the server thread: refresh every link of this server, then let its queue resume what is ready. */
-    public static void tickAll(MinecraftServer current) {
-        for (CompanionParkLink link : LINKS) {
-            if (link.binding.server() != current) continue;
-            try { link.publish(current); link.queue.tick(); }
-            catch (RuntimeException error) { AICompanionMod.LOGGER.warn("Plan queue tick failed: {}", error.getMessage()); }
-        }
+    /** Once a second on the server thread: refresh this link of the server, then let its queue resume what is ready. */
+    void tickQueue(MinecraftServer current) {
+        if (binding.server() != current) return;
+        try { publish(current); queue.tick(); }
+        catch (RuntimeException error) { AICompanionMod.LOGGER.warn("Plan queue tick failed: {}", error.getMessage()); }
     }
 
     /** The world is closing: the next one must not hold requests for batches of this one. */
-    public static void stop(MinecraftServer stopping) {
-        for (CompanionParkLink link : LINKS) {
-            if (link.binding.server() != stopping) continue;
-            link.parked = List.of();
-            link.reach = CompanionAway.Reach.NEAR;
-            link.notes.clear();
-            link.recipes = null;
-            link.binding = new Binding(null, null);
-        }
+    void resetAfterStop(MinecraftServer stopping) {
+        if (binding.server() != stopping) return;
+        parked = List.of();
+        reach = CompanionAway.Reach.NEAR;
+        notes.clear();
+        recipes = null;
+        binding = new Binding(null, null);
     }
 
     /** For GameTests: leaves the tick list and gives up whatever the queue still holds. */
     public void close() {
-        LINKS.remove(this);
+        MinecraftServer server = binding.server();
+        if (server != null) ParkLinkRegistry.of(server).unregister(this);
         queue.cancelAll(false);
     }
 

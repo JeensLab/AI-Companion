@@ -27,6 +27,12 @@ public final class CompanionMemoryFlow {
         CompletableFuture<String> complete(JsonArray messages, int maxTokens, String trace);
     }
 
+    /** Saves the world after forgetting; tests replace it to observe the call without touching the disk. */
+    @FunctionalInterface
+    public interface ServerSaver {
+        void save(MinecraftServer server);
+    }
+
     private static final int PLAYER_LINES_PER_BATCH = 12;
     // Reasoning tokens count against max_tokens, and a full reply (five memories of 160 characters, likes, dislikes, five topics
     // of 120 and the character) in Russian is several hundred tokens by itself.
@@ -49,12 +55,19 @@ public final class CompanionMemoryFlow {
     private static volatile Completer completer = OpenRouterClient::complete;
     // Pushed from the client settings by CompanionPreferences: the server side must not read the client config itself.
     private static volatile boolean shortMurmurs = true;
+    private static final ServerSaver DEFAULT_SAVER = server -> server.saveEverything(true, false, false);
+    private static volatile ServerSaver saver = DEFAULT_SAVER;
 
     private CompanionMemoryFlow() { }
 
     public static void shortMurmurs(boolean on) { shortMurmurs = on; }
 
     public static void useCompleter(Completer replacement) { completer = replacement == null ? OpenRouterClient::complete : replacement; }
+
+    /** For GameTests: observes the save of a forget without waiting for the disk. */
+    public static void useSaver(ServerSaver replacement) {
+        saver = replacement == null ? DEFAULT_SAVER : replacement;
+    }
 
     public static void bind(MinecraftServer server, UUID owner, boolean enabled) {
         world = server == null ? null : new Target(server, owner);
@@ -108,8 +121,10 @@ public final class CompanionMemoryFlow {
         Target t = target;
         if (t == null || text == null || text.isBlank()) return false;
         long gen = OpenRouterClient.generation();
+        long batchEpoch;
+        synchronized (LOCK) { batchEpoch = epoch; }
         t.server().execute(() -> {
-            if (!t.server().isRunning() || gen != OpenRouterClient.generation()) return;
+            if (!t.server().isRunning() || isStale(t, gen, batchEpoch)) return;
             CompanionBonds.get(t.server()).recordTalk(t.owner(), fromPlayer, text);
             // A line of his own turns his eyes to the player while he says it (CompanionGaze, owner 29.10).
             if (!fromPlayer) {
@@ -216,14 +231,20 @@ public final class CompanionMemoryFlow {
         CompanionMemoryView.forgetMemory();
         Target t = world;
         if (t == null) return;
-        t.server().execute(() -> {
-            // After a crash `running` can stay true, and execute() on a stopped server runs the task in the calling client thread, beside stopServer().
-            if (!t.server().isRunning() || t.server().isStopped()) return;
-            CompanionBonds.get(t.server()).forget(t.owner());
-            // The autosave may be minutes away, and a crash before it would bring the forgotten talk back at the next login.
-            // The autosave's own call, not the data storage alone: that writes the overworld SavedData without chunks and players, which can then disagree
-            // after a crash (a memorial naming a companion the chunks still hold alive); this call keeps them consistent and honours /save-off.
-            t.server().saveEverything(true, false, false);
-        });
+        t.server().execute(() -> forgetOnServer(t, saver));
+    }
+
+    /**
+     * Server side of «Забудь всё»: the bonds are forgotten first, then the world is saved once through the autosave call.
+     * A stopped or stopping server runs no task beside stopServer(); a crash before the autosave would bring the talk back.
+     */
+    private static void forgetOnServer(Target t, ServerSaver save) {
+        MinecraftServer server = t.server();
+        // After a crash `running` can stay true, and execute() on a stopped server runs the task in the calling client thread, beside stopServer().
+        if (!server.isRunning() || server.isStopped()) return;
+        CompanionBonds.get(server).forget(t.owner());
+        // The autosave's own call, not the data storage alone: that writes the overworld SavedData without chunks and players, which can then disagree
+        // after a crash (a memorial naming a companion the chunks still hold alive); this call keeps them consistent and honours /save-off.
+        save.save(server);
     }
 }

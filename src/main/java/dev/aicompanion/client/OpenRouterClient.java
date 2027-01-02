@@ -1,5 +1,7 @@
 package dev.aicompanion.client;
 
+import static dev.aicompanion.client.ChatMessages.message;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -1385,13 +1387,6 @@ public final class OpenRouterClient {
         tool.addProperty("type", "function");
         tool.add("function", function);
         return tool;
-    }
-
-    private static JsonObject message(String role, String content) {
-        JsonObject message = new JsonObject();
-        message.addProperty("role", role);
-        message.addProperty("content", content);
-        return message;
     }
 
     private static void addHistory(JsonObject message) {

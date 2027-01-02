@@ -23,6 +23,7 @@ public final class CompanionPreferences {
         });
     }
     public static void sync() {
+        dev.aicompanion.CompanionDiagnostics.configureFromSettings();
         Minecraft client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
         if (server == null || client.player == null) { CompanionMarkerView.clear(); return; }

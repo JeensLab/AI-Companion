@@ -45,6 +45,7 @@ final class CompanionSettingTextScreen extends CompanionMenuPage {
             option.setting().set(option.setting() == COMPANION_NAME ? CompanionIdentity.cleanName(draft) : draft.trim());
             option.setting().save();
             if (option.setting() == COMPANION_NAME) CompanionPreferences.sync();
+            else dev.aicompanion.CompanionDiagnostics.configureFromSettings();
             onClose();
         });
     }

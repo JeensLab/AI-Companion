@@ -491,7 +491,7 @@ public final class CompanionWork {
     public CompanionActionResult start(String action, String item, int count, String location, String cell) {
         cancel();
         results.clearWarning();
-        if (!(owner.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для работы нужен загруженный мир.");
+        if (!(owner.level() instanceof ServerLevel level)) return CompanionActionResult.failed(dev.aicompanion.CompanionFailures.WORK_NEEDS_WORLD);
         if ("find_cave_exit".equals(action)) return CompanionCaveExit.start(this, level, item, count, location);
         if (CompanionBoatCrossing.ACTION.equals(action)) return CompanionBoatCrossing.start(this, level, item, count, location, cell);
         CompanionActionResult switchedOff = CompanionChests.switchedOff(owner, action, location);

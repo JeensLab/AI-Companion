@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailures;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -60,7 +61,7 @@ public final class CompanionAway {
             // The plan's own steps of the errand reach him there; any other order is answered by the errand.
             return c.errand.runs(action) ? null : c.errand.orderAway(action);
         }
-        String why = c == null ? CompanionMemorial.get(player.getServer()).whyAway(player, "Компаньон не загружен рядом с тобой.")
+        String why = c == null ? CompanionMemorial.get(player.getServer()).whyAway(player, CompanionFailures.COMPANION_NOT_LOADED)
                 : refusalFor(new Reach(true, false, c.level() instanceof ServerLevel level && CompanionErrand.holdsChunks(c, level)), action);
         if (why == null) return null;
         dev.aicompanion.CompanionDiagnostics.event(trace, "server_rejected", "reason", c == null ? "companion_unloaded" : "other_dimension");

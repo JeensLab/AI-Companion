@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionFailures;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -142,7 +143,7 @@ public final class CompanionSmithing {
         this.action = action; this.kind = kind; table = null; ownTried = false;
         this.count = ARMOR.equals(kind) || ALL.equals(kind) ? Integer.MAX_VALUE : Math.max(1, count);
         forPlayer = CRAFT.equals(action) && c.forPlayer.ordered(kind);
-        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Не могу без загруженного мира.");
+        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed(CompanionFailures.NEEDS_LOADED_WORLD);
         if (!on) return CompanionActionResult.failed(OFF);
         Plan plan = plan(level);
         if (plan.now.isEmpty()) return CompanionActionResult.failed(plan.rest.isEmpty() ? nothing(level) : lacks(plan.lacking));
