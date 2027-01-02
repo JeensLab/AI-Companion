@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.effect.MobEffectUtil;
@@ -9,6 +10,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -35,8 +37,8 @@ final class CompanionDeathDive {
     private static final int STALL = 40;
     /** Dives at one stack that came back without it before it is left. */
     private static final int TRIES = 3;
-    /** Airs tried for one stack when no way leads to the nearest one. */
-    private static final int AIRS = 3;
+    /** Airs tried for one stack when no way leads to the nearest one, and the most cells of one pocket of air. */
+    private static final int AIRS = 3, POCKET = 256;
     /** A stack no breath reaches is not looked for again this long, unless the player asks: his hole may be broken by then. */
     private static final int REFUSED_TICKS = 20 * 60;
     /** Between the looks of two stacks: one search a while, never one a tick down the whole list. */
@@ -66,7 +68,9 @@ final class CompanionDeathDive {
     private final Map<BlockPos, Long> refused = new HashMap<>();
     /** Airs no way leads to, and the ones he is being sent to now. */
     private final Set<BlockPos> noWayAir = new HashSet<>(), heading = new HashSet<>();
-    private int otherAirs;
+    private final Map<UUID, Integer> otherAirs = new HashMap<>();
+    /** The stack {@link #plan} was last asked about. */
+    private UUID asked;
     /** Places waiting for his health, and what was already said of a place, so it is not said again. */
     private final Set<UUID> hurt = new HashSet<>();
     private final Set<String> said = new HashSet<>();
@@ -88,7 +92,7 @@ final class CompanionDeathDive {
 
     void reset() { way = List.of(); stack = null; }
 
-    void forget() { reset(); tries.clear(); noWayAir.clear(); heading.clear(); otherAirs = 0; looked = null; }
+    void forget() { reset(); tries.clear(); noWayAir.clear(); heading.clear(); otherAirs.clear(); looked = null; }
 
     /** The player asks for his things: every stack is looked at again, and he may say again why one stays. */
     void askedAgain() { refused.clear(); hurt.clear(); said.clear(); }
@@ -102,11 +106,23 @@ final class CompanionDeathDive {
         return hurt.contains(place);
     }
 
-    /** No way to the air he was sent to: true while another air may be tried for the stack. */
+    /** No way to the air he was sent to: true while another air may be tried for the stack. The whole pocket of that air is out. */
     boolean otherAir() {
-        if (heading.isEmpty() || otherAirs >= AIRS) return false;
-        otherAirs++;
+        if (heading.isEmpty() || otherAirs.getOrDefault(asked, 0) >= AIRS || !(c.level() instanceof ServerLevel level)) return false;
+        otherAirs.merge(asked, 1, Integer::sum);
+        var look = new CompanionAirSearch(level);
+        var queue = new ArrayDeque<>(heading);
         noWayAir.addAll(heading);
+        // The water breathed over beside it is the same pocket; dry floor is not followed, it may lead anywhere.
+        for (int seen = 0; !queue.isEmpty() && seen < POCKET; ) {
+            BlockPos cell = queue.poll();
+            for (Direction side : Direction.values()) {
+                BlockPos next = cell.relative(side);
+                if (!level.getFluidState(next).is(FluidTags.WATER) || !look.breathing(next) || !noWayAir.add(next)) continue;
+                queue.add(next);
+                seen++;
+            }
+        }
         heading.clear();
         looked = null;
         return true;
@@ -134,6 +150,7 @@ final class CompanionDeathDive {
      */
     Plan plan(ServerLevel level, ItemEntity item, Set<BlockPos> cells) {
         heading.clear();
+        asked = item.getUUID();
         if (!level.getFluidState(item.blockPosition()).is(FluidTags.WATER)) return null;
         var look = new CompanionAirSearch(level);
         // A cell with his head out takes it: a walk, unless no way led there.
@@ -157,6 +174,8 @@ final class CompanionDeathDive {
             }
         }
         if (found.isEmpty() || found.size() - 1 > reach()) {
+            // With an air already given up as out of his way (a walled puddle, a shut pocket), it is the way that fails, not his breath.
+            if (otherAirs.containsKey(asked)) return new Plan(null, "нет пути");
             refused.put(item.blockPosition(), now + REFUSED_TICKS);
             return new Plan(null, UNDER_WATER);
         }

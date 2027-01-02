@@ -293,4 +293,68 @@ public final class CompanionDeathDiveTests {
             h.succeed();
         });
     }
+
+    /** One stack walled off on dry land, one under water out of any breath: two reasons, and neither alone nor together costs a try. */
+    @GameTest(template = "large_search", timeoutTicks = 3600)
+    public static void noWayAndTooDeepTogetherCostNoTry(GameTestHelper h) {
+        box(h, 4, 1, 11, 41, 9, 21, Blocks.STONE);
+        box(h, 5, 2, 12, 14, 5, 20, Blocks.AIR);
+        box(h, 12, 2, 15, 14, 4, 17, Blocks.STONE);
+        box(h, 13, 2, 16, 13, 3, 16, Blocks.AIR);
+        box(h, 25, 2, 12, 40, 5, 20, Blocks.WATER);
+        CompanionEntity c = oleg(h);
+        BlockPos outside = h.absolutePos(new BlockPos(8, 2, 16));
+        c.teleportTo(outside.getX() + .5, outside.getY(), outside.getZ() + .5);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        owner.teleportTo(outside.getX() - 1.5, outside.getY(), outside.getZ() + .5);
+        var near = drop(h, 13, 2, 16, Items.ENDER_EYE, 12);
+        var far = drop(h, 33, 4, 16, Items.DIAMOND, 5);
+        var spot = place(h, c, h.absolutePos(new BlockPos(13, 2, 16)), 40, near, far);
+        var watch = new Watch(h, c);
+        h.runAfterDelay(3200, () -> {
+            var kept = CompanionDeathSpots.get(h.getLevel().getServer()).byId(c.getOwnerId(), spot);
+            h.assertTrue(kept != null && kept.attempts() == 0, "Tries spent: " + kept + ", " + watch.state(h, c));
+            h.assertTrue(watch.said.size() == 2, "Not said once: " + watch.state(h, c));
+            h.succeed();
+        });
+    }
+
+    /** A shut pocket three blocks wide near the stack is one air, not nine: the hole beyond it is the next one tried. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void aWideShutPocketIsPassedOverWhole(GameTestHelper h) {
+        cave(h);
+        CompanionEntity c = oleg(h);
+        box(h, 15, 8, 17, 17, 8, 19, Blocks.AIR);
+        // He comes from the roof, not already in the hole: else the air he is at is taken and the pocket never asked about.
+        box(h, 9, 9, 15, 12, 10, 17, Blocks.AIR);
+        BlockPos roof = h.absolutePos(new BlockPos(9, 9, 16));
+        c.teleportTo(roof.getX() + .5, roof.getY(), roof.getZ() + .5);
+        var eyes = drop(h, 16, 6, 14, Items.ENDER_EYE, 12);
+        place(h, c, h.absolutePos(new BlockPos(16, 5, 14)), 40, eyes);
+        var watch = new Watch(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(watch.said.contains("Забрал свои вещи."), "Not fetched: " + watch.state(h, c));
+            h.assertTrue(watch.health >= c.getMaxHealth() && watch.air >= 100, "He cut it too fine: " + watch.state(h, c));
+        });
+    }
+
+    /** A puddle one block deep walled off is no dive: what keeps him from it is the way, and he says so. */
+    @GameTest(template = "large_search", timeoutTicks = 800)
+    public static void aWalledPuddleIsNoWayNotADive(GameTestHelper h) {
+        box(h, 4, 1, 11, 24, 1, 21, Blocks.STONE);
+        box(h, 4, 2, 11, 24, 5, 21, Blocks.AIR);
+        box(h, 15, 2, 15, 17, 3, 17, Blocks.STONE);
+        box(h, 16, 2, 16, 16, 3, 16, Blocks.AIR);
+        box(h, 16, 2, 16, 16, 2, 16, Blocks.WATER);
+        box(h, 16, 4, 16, 16, 4, 16, Blocks.STONE);
+        CompanionEntity c = oleg(h);
+        BlockPos outside = h.absolutePos(new BlockPos(11, 2, 16));
+        c.teleportTo(outside.getX() + .5, outside.getY(), outside.getZ() + .5);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        owner.teleportTo(outside.getX() - 3.5, outside.getY(), outside.getZ() + .5);
+        var eyes = drop(h, 16, 2, 16, Items.ENDER_EYE, 12);
+        place(h, c, h.absolutePos(new BlockPos(16, 2, 16)), 40, eyes);
+        var watch = new Watch(h, c);
+        h.succeedWhen(() -> h.assertTrue(watch.said.contains("К своим вещам отсюда не пройду. Подведи ближе — заберу."), "Said otherwise: " + watch.state(h, c)));
+    }
 }

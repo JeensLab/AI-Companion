@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.AABB;
 
@@ -102,6 +103,18 @@ final class CompanionDeathLoot {
             CompoundTag tag = at(player, i);
             if (!tag.getString("Text").isEmpty()) gone(player, tag, places.get(i));
         }
+    }
+
+    /** Why a stack that is no longer there is gone, in the game's own terms. */
+    static String goneReason(ServerLevel level, CompanionDeathSpots.Entry entry) {
+        if (CompanionLava.at(level, entry.blockPos())) return "сгорело в лаве";
+        var state = level.getBlockState(entry.blockPos());
+        if (state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE)) return "сгорело";
+        // Vanilla merges a stack into a neighbour of the same item within half a block; the survivor is not this entity.
+        for (ItemEntity other : level.getEntitiesOfClass(ItemEntity.class, new AABB(entry.pos().add(-.5, -.5, -.5), entry.pos().add(.5, .5, .5)),
+                found -> found.isAlive() && !found.getItem().isEmpty() && found.getItem().getItem() == CompanionDeathTrip.itemOf(entry)))
+            return "слилось с соседней стопкой";
+        return "пропало";
     }
 
     /** What he may honestly say of the place; empty for a death recorded before the loot was. */

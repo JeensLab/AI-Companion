@@ -13,7 +13,6 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 
@@ -518,7 +517,7 @@ public final class CompanionDeathTrip {
             Verdict now;
             if (credited >= entry.count()) now = new Verdict(Fate.TAKEN, entry.count(), 0, "");
             else if (credited > 0) now = new Verdict(Fate.PARTIAL, credited, 0, "остальное пропало");
-            else now = new Verdict(Fate.GONE, 0, 0, goneReason(level, entry));
+            else now = new Verdict(Fate.GONE, 0, 0, CompanionDeathLoot.goneReason(level, entry));
             ledger.put(entry.id(), now);
             CompanionDeathSpots.get(level.getServer()).pruneEntry(c.getOwnerId(), spot.id(), entry.id());
         }
@@ -602,19 +601,7 @@ public final class CompanionDeathTrip {
         return ". Все его вещи выпали там и не пропадут — их можно забрать.";
     }
 
-    /** Why a stack that is no longer there is gone, in the game's own terms. */
-    private String goneReason(ServerLevel level, CompanionDeathSpots.Entry entry) {
-        if (CompanionLava.at(level, entry.blockPos())) return "сгорело в лаве";
-        var state = level.getBlockState(entry.blockPos());
-        if (state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE)) return "сгорело";
-        // Vanilla merges a stack into a neighbour of the same item within half a block; the survivor is not this entity.
-        for (ItemEntity other : level.getEntitiesOfClass(ItemEntity.class, new AABB(entry.pos().add(-.5, -.5, -.5), entry.pos().add(.5, .5, .5)),
-                found -> found.isAlive() && !found.getItem().isEmpty() && found.getItem().getItem() == itemOf(entry)))
-            return "слилось с соседней стопкой";
-        return "пропало";
-    }
-
-    private static net.minecraft.world.item.Item itemOf(CompanionDeathSpots.Entry entry) {
+    static net.minecraft.world.item.Item itemOf(CompanionDeathSpots.Entry entry) {
         ResourceLocation id = ResourceLocation.tryParse(entry.item());
         return id == null ? null : BuiltInRegistries.ITEM.get(id);
     }
@@ -674,11 +661,13 @@ public final class CompanionDeathTrip {
             // A walk that turned back only because the bag was full costs no try: the place waits for room, not for a budget.
             // Nor does one that never began, with no way from where he stands: the full run of 30.12, back beside the player far below the fortress he
             // had died in, he spent five tries in three minutes without a step and left a whole diamond set there for good.
-            noWay = taken == 0 && setOutFrom.closerThan(c.blockPosition(), SAME_SPOT) && onlyReason("нет пути");
-            // Too far or too hurt for a dive costs no try; dives in vain do, or the walk would be tried without end.
-            boolean deep = onlyReason(CompanionDeathDive.UNDER_WATER), tooHurt = wet != null && CompanionDeathDive.HURT.equals(wet.getKey());
-            if (noWay || deep || onlyReason(CompanionDeathDive.DIVED)) noWayFrom.put(spot.pos(), c.blockPosition()); else noWayFrom.remove(spot.pos());
-            if (noWay || deep || tooHurt || onlyReason("сумка полна")) CompanionDeathSpots.get(level.getServer()).refundAttempt(c.getOwnerId(), spot.id());
+            boolean stood = taken == 0 && setOutFrom.closerThan(c.blockPosition(), SAME_SPOT);
+            noWay = stood && onlyReasons("нет пути");
+            // These cost no try, alone or mixed: no breath reaches, too hurt to dive, a full bag, no way from where he stands. Dives in vain do.
+            boolean free = onlyReasons(CompanionDeathDive.UNDER_WATER, CompanionDeathDive.HURT, "сумка полна", stood ? "нет пути" : "сумка полна");
+            boolean waits = onlyReasons(CompanionDeathDive.DIVED) || free && !onlyReasons("сумка полна") && (wet == null || !CompanionDeathDive.HURT.equals(wet.getKey()));
+            if (waits) noWayFrom.put(spot.pos(), c.blockPosition()); else noWayFrom.remove(spot.pos());
+            if (free) CompanionDeathSpots.get(level.getServer()).refundAttempt(c.getOwnerId(), spot.id());
             // Something of his is still lying there: the place waits, and is tried again in tens of seconds, not minutes.
             triedAt.put(spot.pos(), level.getGameTime());
             stop();
@@ -703,15 +692,15 @@ public final class CompanionDeathTrip {
         return found;
     }
 
-    /** Whether every stack that stayed stayed for this: the bag was full, or there was no way. */
-    private boolean onlyReason(String reason) {
+    /** Whether every stack that stayed stayed for one of these. */
+    private boolean onlyReasons(String... reasons) {
         boolean anyLeft = false;
         for (CompanionDeathSpots.Entry entry : original) {
             Verdict verdict = ledger.get(entry.id());
             if (verdict == null) return false;
             if (verdict.fate() == Fate.TAKEN || verdict.fate() == Fate.GONE) continue;
             anyLeft = true;
-            if (!reason.equals(verdict.reason())) return false;
+            if (!List.of(reasons).contains(verdict.reason())) return false;
         }
         return anyLeft;
     }
