@@ -7,6 +7,7 @@ import dev.aicompanion.client.CompanionBlockOrder;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -254,7 +255,7 @@ public final class CompanionBreakBlockTests {
 
     private static CompletableFuture<CompanionPlanRunner.Outcome> runAimed(GameTestHelper h, CompanionEntity companion, PlannedAction order) {
         return CompanionPlanRunner.run(List.of(order),
-                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-break-target", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-break-target", () -> false));
     }
 
     private static CompanionActionResult dispatchAimed(ServerPlayer player, PlannedAction order) {
@@ -385,7 +386,7 @@ public final class CompanionBreakBlockTests {
         for (int slot = 0; slot < stacksInside; slot++) inside.setItem(slot, new ItemStack(Items.DIAMOND, slot + 1));
         int diamonds = stacksInside * (stacksInside + 1) / 2;
         var plan = CompanionPlanRunner.run(CompanionLocalCommands.actions("companion work break_block 1 minecraft:shulker_box"),
-                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-break-shulker-" + stacksInside, () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-break-shulker-" + stacksInside, () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running: " + companion.getLastTaskResult());
             int held = 0;
@@ -668,7 +669,7 @@ public final class CompanionBreakBlockTests {
         String command = CompanionLocalCommands.route(phrase, "Олег", RU);
         h.assertTrue(command != null, "«" + phrase + "» is left to the model");
         return CompanionPlanRunner.run(CompanionLocalCommands.actions(command),
-                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-" + trace, () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-" + trace, () -> false));
     }
 
     /** What lies at the player: in his hands' reach on the ground, or already in his inventory. */

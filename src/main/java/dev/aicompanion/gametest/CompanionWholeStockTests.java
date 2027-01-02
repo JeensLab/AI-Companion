@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.CompanionWholeStockQuestion;
@@ -730,7 +731,7 @@ public final class CompanionWholeStockTests {
     }
 
     private static CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity companion, List<PlannedAction> steps, String trace) {
-        return CompanionPlanRunner.run(steps, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-wholestock-" + trace, () -> false));
+        return CompanionPlanRunner.run(steps, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-wholestock-" + trace, () -> false));
     }
 
     /** What reached the player: in his inventory or lying by him as a gift. */

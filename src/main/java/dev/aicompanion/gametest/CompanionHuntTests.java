@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.CompanionTaskQueue;
@@ -141,7 +142,7 @@ public final class CompanionHuntTests {
         CompanionEntity companion = spawn(h, 12, 16);
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(
                 "[{\"action\":\"hunt_animals\",\"item\":\"any\",\"count\":3},{\"action\":\"smelt_items\",\"item\":\"minecraft:meat\"}]"));
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-empty-hunt", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-empty-hunt", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             var outcome = future.join();
@@ -466,7 +467,7 @@ public final class CompanionHuntTests {
         companion.setSearchRadius(32);
         var plan = CompanionPlanRequirements.apply("добудь мяса из двух коров и пожарь", new CompanionReply("", CompanionPlanCodec.parsePlan(
                 JsonParser.parseString("[{\"action\":\"hunt_animals\",\"item\":\"minecraft:cow\",\"count\":2}]")))).actions();
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-hunt-plan", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-hunt-plan", () -> false));
         java.util.List<String> seen = new java.util.ArrayList<>();
         h.onEachTick(() -> { String now = companion.getLastTaskResult(); if (seen.isEmpty() || !seen.getLast().endsWith(now)) seen.add(h.getTick() + "@" + companion.blockPosition().toShortString() + ":" + now); });
         h.succeedWhen(() -> {

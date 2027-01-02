@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
@@ -56,7 +57,7 @@ final class MarathonChat {
 
     private Said run(String text, List<PlannedAction> plan) {
         long mine = generation.get();
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), oleg.getOwnerId(), "marathon-" + said.size(), () -> mine != generation.get());
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), oleg.getOwnerId(), "marathon-" + said.size(), () -> mine != generation.get());
         CompletableFuture<CompanionPlanRunner.Outcome> outcome = queue.handle((unused, error) -> null).thenCompose(unused -> CompanionPlanRunner.run(plan, port));
         queue = outcome.handle((unused, error) -> null);
         Said entry = new Said(text, plan, outcome);
@@ -64,7 +65,7 @@ final class MarathonChat {
         return entry;
     }
 
-    /** The world closed: every plan of it stops, as CompanionServerPlanPort.stop and a new generation do in the game. */
+    /** The world closed: every plan of it stops, as CompanionPlanScheduler.stop and a new generation do in the game. */
     void worldClosed() { generation.incrementAndGet(); }
     void watch(CompanionEntity reloaded) { oleg = reloaded; }
 

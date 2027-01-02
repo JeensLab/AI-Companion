@@ -17,15 +17,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -40,7 +37,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             "build_house", "craft_item", "place_block", "come", "enter_room", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "brew_potions", "upgrade_gear", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "dig_for_diamonds", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
             "tame_cat", "find_cat", "sit_cat", "tame_dog", "find_dog", "sit_dog", "tame_parrot", "find_parrot", "sit_parrot", "tame_horse", "ride_horse");
     private static final Set<String> PARKABLE_WORK = Set.of("smelt_items", "collect_smelt");
-    private static final Queue<Sleeper> SLEEPERS = new ConcurrentLinkedQueue<>();
+    /** The pauses of this port belong to the scheduler given by its composition root; no queue is shared with other worlds. */
+    private final CompanionPlanScheduler scheduler;
     private final MinecraftServer server;
     private final UUID playerId;
     private final String trace;
@@ -76,31 +74,31 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** Where the player stood when he asked (taken on the client thread by the caller), or null. Fixed before the first step. */
     private volatile CompanionAskedPoint asked;
 
-    public CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled) {
-        this(server, playerId, trace, cancelled, (plan, index) -> { });
+    public CompanionServerPlanPort(CompanionPlanScheduler scheduler, UUID playerId, String trace, BooleanSupplier cancelled) {
+        this(scheduler, playerId, trace, cancelled, (plan, index) -> { });
     }
 
-    public CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
+    public CompanionServerPlanPort(CompanionPlanScheduler scheduler, UUID playerId, String trace, BooleanSupplier cancelled,
             java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress) {
-        this(server, playerId, trace, cancelled, progress, null, null);
+        this(scheduler, playerId, trace, cancelled, progress, null, null);
     }
 
     /** With a queue task the plan's long smelt parks: it gives the slot to other requests and takes it back when the batch is ready. */
-    public CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
+    public CompanionServerPlanPort(CompanionPlanScheduler scheduler, UUID playerId, String trace, BooleanSupplier cancelled,
             java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task, CompanionParkLink link) {
-        this(server, playerId, trace, cancelled, progress, task, link, null);
+        this(scheduler, playerId, trace, cancelled, progress, task, link, null);
     }
 
-    CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
+    CompanionServerPlanPort(CompanionPlanScheduler scheduler, UUID playerId, String trace, BooleanSupplier cancelled,
             java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task,
             CompanionParkLink link, Offer offer) {
-        this(server, playerId, trace, cancelled, progress, task, link, false, offer);
+        this(scheduler, playerId, trace, cancelled, progress, task, link, false, offer);
     }
 
-    private CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
+    private CompanionServerPlanPort(CompanionPlanScheduler scheduler, UUID playerId, String trace, BooleanSupplier cancelled,
             java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task, CompanionParkLink link,
             boolean goal, Offer offer) {
-        this.server = server; this.playerId = playerId; this.trace = trace; this.cancelled = cancelled;
+        this.scheduler = scheduler; this.server = scheduler.server(); this.playerId = playerId; this.trace = trace; this.cancelled = cancelled;
         this.progress = progress; this.task = task; this.link = link; this.goal = goal; this.offer = offer;
     }
 
@@ -112,9 +110,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     public void holdDigUntil(java.util.function.Predicate<CompanionEntity> fed) { fedForDig = fed; }
 
-    /** The port of a long goal's run: called on the server thread by CompanionAgenda, which owns the cancel. */
-    public static CompanionServerPlanPort forGoal(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled) {
-        return new CompanionServerPlanPort(server, playerId, trace, cancelled, (plan, index) -> { }, null, null, true, null);
+    /** The port of a long goal's run: called on the server thread by CompanionAgenda, which owns the scheduler and the cancel. */
+    public static CompanionServerPlanPort forGoal(CompanionPlanScheduler scheduler, UUID playerId, String trace, BooleanSupplier cancelled) {
+        return new CompanionServerPlanPort(scheduler, playerId, trace, cancelled, (plan, index) -> { }, null, null, true, null);
     }
 
     /** The work this port started last; the goal stops it on an interrupt only while it is still the active one. */
@@ -484,73 +482,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Компаньон выгружен из мира.");
-            companion.breaksPlanks(PlannedAction.STANDING.equals(action.slot()));
-            // The bag that meets the order is the answer whatever tree stands by: sixteen oak leaves beside a spruce are not cut
-            // from the spruce (the owner, 17.11). «Листва» is no item of its own: else the leaf block of a tree he can really
-            // gather from, whatever species grows here (CompanionLeaves).
-            net.minecraft.server.level.ServerLevel level = (net.minecraft.server.level.ServerLevel) companion.level();
-            if ("obtain_item".equals(action.type()) && action.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE) {
-                var counts = dev.aicompanion.entity.CompanionGroupLookup.visibleCounts(companion, action.item());
-                counts.entrySet().removeIf(entry -> entry.getValue() <= 0);
-                if (counts.isEmpty()) return new CompanionPlanRunner.Expansion(java.util.List.of(), dev.aicompanion.entity.CompanionGroupLookup.noneVisible(companion));
-                // «Все такие блоки»: only the blocks that stand, of every member of the kind, with no craft ahead of them.
-                java.util.List<PlannedAction> all = new java.util.ArrayList<>();
-                for (var entry : counts.entrySet()) {
-                    // A step gathers at most a stack: more that stands is taken in several.
-                    for (int left = entry.getValue(); left > 0; left -= 64)
-                        all.add(new PlannedAction("gather_block", 0, Math.min(64, left), entry.getKey()));
-                    all.add(new PlannedAction("verify_item", 0, entry.getValue(), entry.getKey()));
-                }
-                return new CompanionPlanRunner.Expansion(java.util.List.copyOf(all), null);
-            }
-            int asked = action.count();
-            boolean family = dev.aicompanion.entity.CompanionLeaves.isFamily(action.item());
-            // A leaf order is leaves of any kind, whatever species the order named: the bag that meets it answers, else the
-            // species named when its leaves can be come at, else the leaves of any other tree or hedge about (any #minecraft:leaves).
-            boolean leafOrder = family || dev.aicompanion.entity.CompanionLeaves.isLeaf(action.item());
-            boolean newOnlyOrder = newOnly && !leafOrder && !"minecraft:obsidian".equals(action.item());
-            String item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.inBag(companion, asked) : action.item();
-            boolean byTheBag = item != null;
-            if (item == null) item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.leafTarget(companion, level, action.item(), Math.max(1, asked - dev.aicompanion.entity.CompanionLeaves.carried(companion)))
-                    : dev.aicompanion.entity.CompanionLeaves.resolve(companion, level, action.item());
-            // A species the order named that no other tree or hedge about answers is left to the chain: it says what it sees
-            // («Рядом не вижу …»), as it did before the leaves of any kind were tried.
-            if (item == null) item = dev.aicompanion.entity.CompanionLeaves.resolve(companion, level, action.item());
-            // Nothing to take and not enough carried: the reason and the count he holds — never a flat refusal that hides the part he did bring.
-            if (item == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), dev.aicompanion.entity.CompanionLeaves.refusal(companion, level, asked));
-            // «Кровать» of no colour is the bed the bag makes or holds, rather than a sheep sought for white wool (BEDCR).
-            item = dev.aicompanion.entity.CompanionBeds.forBag(companion, item, asked);
-            if (item != null && item.startsWith("#")) {
-                String member = dev.aicompanion.entity.CompanionGroupLookup.memberOf(companion, item, Math.max(1, asked));
-                if (member == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Не понял, какой предмет нужен.");
-                item = member;
-            }
-            // A bag of several kinds meets the leaf order as one count: the check counts them all, and no tree is cut for it.
-            if (byTheBag && dev.aicompanion.entity.CompanionLeaves.isFamily(item))
-                return new CompanionPlanRunner.Expansion(java.util.List.of(
-                        new PlannedAction("verify_item", 0, asked, dev.aicompanion.entity.CompanionLeaves.FAMILY)), null);
-            // A leaf order short of its count takes only the part the bag lacks — the leaves of every kind he carries count
-            // toward it — and is checked as one count of leaves, not as the species of the tree he came at.
-            String check = item;
-            int need = asked;
-            if (leafOrder && !byTheBag) {
-                need = asked - dev.aicompanion.entity.CompanionLeaves.carried(companion) + companion.carriedCount(item);
-                check = dev.aicompanion.entity.CompanionLeaves.FAMILY;
-            }
-            var plan = companion.obtainPlan(item, need, newOnlyOrder, ownBuilds && !goal, barren);
-            if (plan.refused()) return new CompanionPlanRunner.Expansion(java.util.List.of(), dev.aicompanion.entity.CompanionLookAround.told(companion, item, plan.refusal()));
-            java.util.List<PlannedAction> steps = new java.util.ArrayList<>();
-            // A crown above every stand cell is climbed on soil he digs himself: the dirt for the column comes first, and
-            // «дай земли» is left for a world with no soil about him (the owner, 18.11: «до листвы не достану — дай земли»
-            // over dirt he could dig). Sized for the leaves the order will come at, not only the first: a stair that serves part
-            // of a crown still needs the soil for the far leaves (19.11).
-            int soil = dev.aicompanion.entity.CompanionLeaves.isLeaf(item)
-                    ? dev.aicompanion.entity.CompanionLeaves.soilToDig(companion, level, item, Math.max(1, asked - dev.aicompanion.entity.CompanionLeaves.carried(companion))) : 0;
-            // No gather left in the chain (the bag meets the order): the soil for a column is not dug for nothing.
-            if (soil > 0 && !plan.steps().isEmpty()) steps.add(new PlannedAction("gather_dirt", 0, soil, ""));
-            for (var step : plan.steps()) steps.add(new PlannedAction(step.type(), 0, step.count(), step.item()));
-            steps.add(new PlannedAction("verify_item", 0, asked, check));
-            return new CompanionPlanRunner.Expansion(java.util.List.copyOf(steps), null);
+            return CompanionObtainExpander.expand(companion, action, newOnly, ownBuilds && !goal, barren);
         });
     }
 
@@ -595,34 +527,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** Pauses count server ticks: they stop while singleplayer is paused and follow the GameTest tick rate. */
     @Override public CompletableFuture<Void> pause(int seconds) {
         lease();
-        CompletableFuture<Void> wake = new CompletableFuture<>();
-        if (!server.isRunning()) wake.completeExceptionally(new IllegalStateException("Мир закрыт, поручение остановлено."));
-        else SLEEPERS.add(new Sleeper(server, server.getTickCount() + seconds * 20, wake));
-        return wake;
-    }
-
-    public static void tick(ServerTickEvent.Post event) {
-        MinecraftServer current = event.getServer();
-        CompanionParkLink.watchAll(current);
-        if (current.getTickCount() % 20 == 0) CompanionParkLink.tickAll(current);
-        for (var iterator = SLEEPERS.iterator(); iterator.hasNext(); ) {
-            Sleeper sleeper = iterator.next();
-            if (sleeper.server() == current ? current.getTickCount() < sleeper.wakeTick() : sleeper.server().isRunning()) continue;
-            iterator.remove();
-            if (sleeper.server() == current) sleeper.wake().complete(null);
-            else sleeper.wake().completeExceptionally(new IllegalStateException("Мир закрыт, поручение остановлено."));
-        }
-    }
-
-    /** A plan waiting on a closed world must fail, or it would block the plan queue of the next world. */
-    public static void stop(MinecraftServer stopping) {
-        CompanionParkLink.stop(stopping);
-        for (var iterator = SLEEPERS.iterator(); iterator.hasNext(); ) {
-            Sleeper sleeper = iterator.next();
-            if (sleeper.server() != stopping) continue;
-            iterator.remove();
-            sleeper.wake().completeExceptionally(new IllegalStateException("Мир закрыт, поручение остановлено."));
-        }
+        return scheduler.pause(seconds);
     }
 
     /** A walk through a portal («веди») waits for the player up to three minutes on each side, and that is no time of the walk. */
@@ -833,7 +738,6 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 .thenApplyAsync(answer -> answer, server).orTimeout(120, TimeUnit.SECONDS);
     }
 
-    private record Sleeper(MinecraftServer server, int wakeTick, CompletableFuture<Void> wake) { }
     private record GuideWait(ServerPlayer player, ServerLevel level, int since) { }
     private record Dispatch(CompanionActionResult result, long workId, long tick, GuideWait guideWait, boolean portal) {
         Dispatch(CompanionActionResult result, long workId, long tick) { this(result, workId, tick, null, false); }

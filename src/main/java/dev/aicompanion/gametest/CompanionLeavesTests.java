@@ -5,6 +5,7 @@ import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionNumbers;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
@@ -94,7 +95,7 @@ public final class CompanionLeavesTests {
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
         h.assertTrue(plan.getLast().type().equals("equip_item") && "minecraft:shears".equals(plan.getLast().item()),
                 "The order does not end with the shears: " + plan);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -180,7 +181,7 @@ public final class CompanionLeavesTests {
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
         h.assertTrue("minecraft:oak_leaves".equals(CompanionLeaves.resolve(c, h.getLevel(), CompanionLeaves.FAMILY)),
                 "The tall spruce's unreachable leaves were named: " + CompanionLeaves.resolve(c, h.getLevel(), CompanionLeaves.FAMILY));
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-tall", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-tall", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -219,7 +220,7 @@ public final class CompanionLeavesTests {
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
         h.assertTrue("minecraft:spruce_leaves".equals(CompanionLeaves.resolve(c, h.getLevel(), CompanionLeaves.FAMILY)),
                 "The crown above every stand was not named: " + CompanionLeaves.resolve(c, h.getLevel(), CompanionLeaves.FAMILY));
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-crown", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-crown", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -254,7 +255,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь листву", "Олег");
         h.assertTrue(command != null, "«добудь листву» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-crown-none", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-crown-none", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -282,7 +283,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь листву", "Олег");
         h.assertTrue(command != null, "«добудь листву» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-crown-wear", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-crown-wear", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -328,7 +329,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь листву", "Олег");
         h.assertTrue(command != null, "«добудь листву» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-none", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-none", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -357,7 +358,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь листву", "Олег");
         h.assertTrue(command != null, "«добудь листву» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-bag", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-bag", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -383,7 +384,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь листву", "Олег");
         h.assertTrue(command != null, "«добудь листву» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-bag-open", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-bag-open", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -414,7 +415,7 @@ public final class CompanionLeavesTests {
         h.assertTrue(command != null, "«добудь 16 листвы» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
         h.assertTrue(plan.getFirst().count() == 16 && CompanionLeaves.isFamily(plan.getFirst().item()), "Not a sixteen-leaf order: " + plan);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-partial", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-partial", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -438,7 +439,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь 16 листвы", "Олег");
         h.assertTrue(command != null, "«добудь 16 листвы» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-short", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-short", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -466,7 +467,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь листву", "Олег");
         h.assertTrue(command != null, "«добудь листву» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-other-species", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-other-species", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -498,7 +499,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь листву", "Олег");
         h.assertTrue(command != null, "«добудь листву» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-too-high", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-too-high", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -595,7 +596,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь 16 листвы", "Олег");
         h.assertTrue(command != null, "«добудь 16 листвы» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-mixed", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-mixed", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -626,7 +627,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь 16 листвы", "Олег");
         h.assertTrue(command != null, "«добудь 16 листвы» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-short-spruce", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-short-spruce", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -678,7 +679,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь листву", "Олег");
         h.assertTrue(command != null, "«добудь листву» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-dig", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-dig", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -844,7 +845,7 @@ public final class CompanionLeavesTests {
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
         h.assertTrue("minecraft:oak_leaves".equals(CompanionLeaves.resolve(c, h.getLevel(), CompanionLeaves.FAMILY)),
                 "The crown six blocks up was not named: " + CompanionLeaves.resolve(c, h.getLevel(), CompanionLeaves.FAMILY));
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-six-up", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-six-up", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -1411,7 +1412,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь 16 листвы", "Олег");
         h.assertTrue(command != null, "«добудь 16 листвы» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-far", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-far", () -> false);
         // The soil for the leaves the stair cannot serve is sized before the gather, not only for the leaf it comes at first.
         var expansion = port.expand(plan.getFirst()).join();
         h.assertTrue(expansion.steps().getFirst().type().equals("gather_dirt"),
@@ -1497,7 +1498,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь 128 листвы", "Олег");
         h.assertTrue(command != null, "«добудь 128 листвы» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-128", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-128", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -1530,7 +1531,7 @@ public final class CompanionLeavesTests {
         String command = CompanionLocalCommands.route("добудь 384 листвы", "Олег");
         h.assertTrue(command != null, "«добудь 384 листвы» went to the model");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves-384", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves-384", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -1586,7 +1587,7 @@ public final class CompanionLeavesTests {
 
     private static CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity c, String json) {
         var plan = CompanionPlanCodec.parsePlan(com.google.gson.JsonParser.parseString(json));
-        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-leaves", () -> false));
+        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-leaves", () -> false));
     }
 
     private static CompanionEntity spawn(GameTestHelper h, int x, int z) {

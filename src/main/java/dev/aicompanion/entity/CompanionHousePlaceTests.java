@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionBuildPlacement.Site;
@@ -214,7 +215,7 @@ public final class CompanionHousePlaceTests {
         long before = blocks(h);
         var plan = List.of(new PlannedAction("build_house", 0, 1), new PlannedAction("wait", 1, 1));
         var run = new AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>>();
-        h.runAfterDelay(5, () -> run.set(CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), oleg.getOwnerId(), "second-house", () -> false))));
+        h.runAfterDelay(5, () -> run.set(CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), oleg.getOwnerId(), "second-house", () -> false))));
         h.succeedWhen(() -> {
             h.assertTrue(run.get() != null && run.get().isDone(), "Not answered yet: " + oleg.getLastTaskResult());
             var outcome = run.get().join();

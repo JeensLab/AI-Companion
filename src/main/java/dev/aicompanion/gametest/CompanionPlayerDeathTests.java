@@ -6,6 +6,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEvents;
@@ -117,7 +118,7 @@ public final class CompanionPlayerDeathTests {
         h.assertTrue(recall.success() && recall.message().contains("Какой раз") && companion.activeWorkId() == workId,
                 "Reading death history interrupted the return to the player");
         var confirmed = CompanionLocalCommands.action(CompanionLocalCommands.deathGuideAnswer("да", "Олег", destination));
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), player.getUUID(), "respawn-guide-qa", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), player.getUUID(), "respawn-guide-qa", () -> false);
         var guide = port.run(confirmed);
         h.assertTrue(!guide.isDone(), "The confirmed guide was discarded while Oleg was busy returning");
         // The nearest he came to the death place after his return to the player (he stood on it before): once there he follows the

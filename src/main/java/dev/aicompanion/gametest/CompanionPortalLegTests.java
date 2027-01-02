@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionChunks;
@@ -96,7 +97,7 @@ public final class CompanionPortalLegTests {
             s.keep.run();
             h.assertTrue(h.getTick() > 3, "Not yet");
             h.assertTrue(s.there() == null, "Left through the portal on " + plans.get(at[0]) + ": " + s.said());
-            if (run.get() == null) run.set(CompanionPlanRunner.run(plans.get(at[0]), new CompanionServerPlanPort(h.getLevel().getServer(),
+            if (run.get() == null) run.set(CompanionPlanRunner.run(plans.get(at[0]), new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()),
                     s.owner.getUUID(), "gametest-leg-two-" + at[0], () -> false)));
             h.assertTrue(run.get().isDone(), "Running " + plans.get(at[0]) + ": " + s.said());
             String report = run.get().join().report();
@@ -603,7 +604,7 @@ public final class CompanionPortalLegTests {
                 h.assertTrue(!sent.success() && sent.message().contains("«Дорога через портал»") && !s.here().busyForOrders(), "Road off, " + slot + ": " + sent.message());
             }
             run.set(CompanionPlanRunner.run(CompanionLocalCommands.actions("companion place lead дача"),
-                    new CompanionServerPlanPort(h.getLevel().getServer(), s.owner.getUUID(), "gametest-leg-off", () -> false)));
+                    new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), s.owner.getUUID(), "gametest-leg-off", () -> false)));
         });
         boolean[] near = {false};
         h.succeedWhen(() -> {

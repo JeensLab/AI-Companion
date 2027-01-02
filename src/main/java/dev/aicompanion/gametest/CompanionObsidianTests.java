@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -522,7 +523,7 @@ public final class CompanionObsidianTests {
         String route = CompanionLocalCommands.route("Олег, добудь 2 обсидиана", "Олег");
         var plan = CompanionLocalCommands.actions(route);
         h.assertTrue(plan != null && plan.size() == 1, "The phrase is not one step: " + route + " -> " + plan);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-buckets", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-obsidian-buckets", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -606,7 +607,7 @@ public final class CompanionObsidianTests {
         c.setItem(2, new ItemStack(Items.LAVA_BUCKET));
         var future = CompanionPlanRunner.run(CompanionPlanCodec.parsePlan(JsonParser.parseString(
                         "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":1}]")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-takeback", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-obsidian-takeback", () -> false));
         BlockPos[] hole = new BlockPos[1];
         long[] pouredAt = {-1};
         boolean[] restored = {false};
@@ -692,7 +693,7 @@ public final class CompanionObsidianTests {
         String route = CompanionLocalCommands.route("Олег, добудь 2 обсидиана", "Олег");
         var plan = CompanionLocalCommands.actions(route);
         h.assertTrue(plan != null && plan.size() == 1, "The phrase is not one step: " + route + " -> " + plan);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-buckets", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-obsidian-buckets", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -757,7 +758,7 @@ public final class CompanionObsidianTests {
         String route = CompanionLocalCommands.route("Олег, добудь 2 обсидиана", "Олег");
         var plan = CompanionLocalCommands.actions(route);
         h.assertTrue(plan != null && plan.size() == 1, "The phrase is not one step: " + route + " -> " + plan);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-beside", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-obsidian-beside", () -> false));
         h.succeedWhen(() -> {
             BlockPos at = c.blockPosition();
             h.assertTrue(!h.getLevel().getFluidState(at).is(FluidTags.LAVA),
@@ -807,7 +808,7 @@ public final class CompanionObsidianTests {
         String route = CompanionLocalCommands.route("Олег, добудь 2 обсидиана", "Олег");
         var plan = CompanionLocalCommands.actions(route);
         h.assertTrue(plan != null && plan.size() == 1, "The phrase is not one step: " + route + " -> " + plan);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-fetch", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-obsidian-fetch", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -1029,7 +1030,7 @@ public final class CompanionObsidianTests {
         String route = CompanionLocalCommands.route("Олег, сделай 2 обсидиана", "Олег");
         var plan = CompanionLocalCommands.actions(route);
         h.assertTrue(plan != null && plan.size() == 1, "«сделай 2 обсидиана» is not one step: " + route + " -> " + plan);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-one-lava", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-obsidian-one-lava", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -1061,7 +1062,7 @@ public final class CompanionObsidianTests {
         String route = CompanionLocalCommands.route("Олег, сделай 2 обсидиана", "Олег");
         var plan = CompanionLocalCommands.actions(route);
         h.assertTrue(plan != null && plan.size() == 1, "«сделай 2 обсидиана» is not one step: " + route + " -> " + plan);
-        var first = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-one-lava", () -> false));
+        var first = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-obsidian-one-lava", () -> false));
         var second = new java.util.concurrent.atomic.AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>>();
         h.succeedWhen(() -> {
             h.assertTrue(first.isDone() && !first.isCompletedExceptionally(), "First plan still running: " + c.getLastTaskResult());
@@ -1070,7 +1071,7 @@ public final class CompanionObsidianTests {
                         + count(c, Items.OBSIDIAN) + ", " + first.join().report());
                 lying(h, feet.offset(-1, 0, 0), Items.LAVA_BUCKET, 1);
                 second.set(CompanionPlanRunner.run(CompanionLocalCommands.actions(route),
-                        new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-second-lava", () -> false)));
+                        new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-obsidian-second-lava", () -> false)));
             }
             h.assertTrue(second.get().isDone() && !second.get().isCompletedExceptionally(), "Second plan still running: " + c.getLastTaskResult());
             String report = second.get().join().report();
@@ -1303,7 +1304,7 @@ public final class CompanionObsidianTests {
 
     private static CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity c, String json) {
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
-        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian", () -> false));
+        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-obsidian", () -> false));
     }
 
     private static int count(CompanionEntity c, Item item) {

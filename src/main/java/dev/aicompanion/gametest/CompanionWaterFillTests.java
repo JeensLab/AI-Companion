@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -129,7 +130,7 @@ public final class CompanionWaterFillTests {
         c.setItem(0, new ItemStack(Items.BUCKET));
         var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         var plan = CompanionLocalCommands.actions(CompanionLocalCommands.route("Олег, принеси воды", "Олег"));
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-water-fetch", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-water-fetch", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.WATER_BUCKET) == 0 && count(c, Items.BUCKET) == 0, "His bucket is still his: " + c.getStoredItemsSummary() + " · " + future.join().report());
@@ -455,7 +456,7 @@ public final class CompanionWaterFillTests {
 
     private static CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity c, String json) {
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
-        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-water-fill", () -> false));
+        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-water-fill", () -> false));
     }
 
     private static void ground(GameTestHelper h) {

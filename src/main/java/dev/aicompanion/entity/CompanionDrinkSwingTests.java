@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -45,7 +46,7 @@ public final class CompanionDrinkSwingTests {
         CompanionEvents.getOwnedCompanion(owner);
         c.setItem(0, PotionContents.createItemStack(Items.POTION, Potions.STRENGTH));
         var plan = CompanionPlanRunner.run(CompanionLocalCommands.actions("companion drink potion:strength"),
-                new CompanionServerPlanPort(h.getLevel().getServer(), owner.getUUID(), "gametest-drink-late", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), owner.getUUID(), "gametest-drink-late", () -> false));
         h.onEachTick(() -> { if (c.meals.drinking.active()) c.eatTicks = 30; });
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone(), "The plan is still waiting");

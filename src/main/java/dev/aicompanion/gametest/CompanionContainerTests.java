@@ -10,6 +10,7 @@ import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.OpenRouterClient;
@@ -279,7 +280,7 @@ public final class CompanionContainerTests {
                  "steps":[{"action":"store_items","item":"stone","count":5,"location":"minecraft:barrel"}]}}}]}
                 """).getAsJsonObject());
         var plan = reply.actions();
-        var port = new CompanionServerPlanPort(helper.getLevel().getServer(), companion.getOwnerId(), "gametest-barrel-reply", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(helper.getLevel().getServer()), companion.getOwnerId(), "gametest-barrel-reply", () -> false);
         var outcome = CompanionPlanRunner.run(plan, port);
         helper.succeedWhen(() -> {
             helper.assertTrue(outcome.isDone(), "Waiting for the barrel refusal");

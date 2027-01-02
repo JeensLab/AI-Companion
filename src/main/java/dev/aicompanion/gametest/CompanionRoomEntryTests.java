@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionLocalAnswers;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -224,7 +225,7 @@ public final class CompanionRoomEntryTests {
     private static CompletableFuture<CompanionPlanRunner.Outcome> say(GameTestHelper h, CompanionEntity companion, String text) {
         String command = CompanionLocalCommands.route(text, "Олег", List.of("дом"), true);
         h.assertTrue("companion enter_room".equals(command), "Wrong local command for " + text + ": " + command);
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-room-entry", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-room-entry", () -> false);
         return CompanionPlanRunner.run(CompanionLocalCommands.actions(command), port);
     }
 

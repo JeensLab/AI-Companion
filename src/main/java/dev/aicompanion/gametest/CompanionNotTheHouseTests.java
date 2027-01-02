@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRequirements;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
@@ -174,7 +175,7 @@ public final class CompanionNotTheHouseTests {
         CompanionEntity c = spawn(h);
         List<BlockPos> house = home ? home(h, c) : house(h, c);
         var stop = new java.util.concurrent.atomic.AtomicBoolean();
-        var first = CompanionPlanRunner.run(steps, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-not-the-house", stop::get));
+        var first = CompanionPlanRunner.run(steps, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-not-the-house", stop::get));
         List<CompletableFuture<CompanionPlanRunner.Outcome>> then = new ArrayList<>();
         h.onEachTick(() -> {
             if (!stop.get() && count(c, Items.OAK_PLANKS) >= 3) { stop.set(true); c.stopGathering(); }
@@ -261,7 +262,7 @@ public final class CompanionNotTheHouseTests {
 
     private static CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity c, List<PlannedAction> steps) {
         return CompanionPlanRunner.run(steps,
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-not-the-house", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-not-the-house", () -> false));
     }
 
     private static CompanionEntity spawn(GameTestHelper h) {

@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -263,7 +264,7 @@ public final class CompanionSmithingTests {
     private static List<PlannedAction> said(String words) { return CompanionLocalCommands.actions(route(words)); }
 
     private static CompanionServerPlanPort port(GameTestHelper h, CompanionEntity companion) {
-        return new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-smith-off", () -> false);
+        return new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-smith-off", () -> false);
     }
 
     /** The orders are read without the model, a question, a «не» and another thing are not; the model's step is checked. */

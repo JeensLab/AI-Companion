@@ -1,5 +1,6 @@
 package dev.aicompanion.gametest;
 
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.entity.CompanionInstantLines;
 import dev.aicompanion.client.CompanionMemoryFlow;
 import dev.aicompanion.AICompanionMod;
@@ -216,7 +217,7 @@ public final class CompanionThrowOutTests {
         var actions = CompanionLocalCommands.actions(route("выброси меч"));
         String trace = "gametest-throw-out";
         var told = CompanionDangerAnswer.whenHeard(trace, CompanionPlanRunner.run(actions,
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), trace, () -> false)).thenApply(CompanionPlanRunner.Outcome::report));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), trace, () -> false)).thenApply(CompanionPlanRunner.Outcome::report));
         boolean[] answered = {false};
         h.succeedWhen(() -> {
             h.assertTrue(told.isDone() && !told.isCompletedExceptionally(), "Plan still running or broken: " + told);

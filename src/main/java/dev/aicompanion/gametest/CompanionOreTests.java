@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.PlannedAction;
@@ -369,7 +370,7 @@ public final class CompanionOreTests {
         companion.setItem(0, new ItemStack(Items.COAL, 1));
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(
                 "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":2},{\"action\":\"smelt_items\",\"item\":\"minecraft:raw_iron\"}]"));
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-ore-plan", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-ore-plan", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             var outcome = future.join();
@@ -1005,7 +1006,7 @@ public final class CompanionOreTests {
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
         var actions = List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:redstone_ore"),
                 new PlannedAction("give_items", 0, 4, "minecraft:redstone"));
-        var future = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-ore-handover", () -> false));
+        var future = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-ore-handover", () -> false));
         var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
@@ -1029,7 +1030,7 @@ public final class CompanionOreTests {
         companion.setItem(1, new ItemStack(Items.COAL, 4));
         var actions = List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"),
                 new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron"));
-        var future = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-ore-smelt-bag", () -> false));
+        var future = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-ore-smelt-bag", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
             String report = future.join().report();
@@ -1639,7 +1640,7 @@ public final class CompanionOreTests {
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 3));
         var actions = List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"),
                 new PlannedAction("give_items", 0, 4, "minecraft:raw_iron"));
-        var future = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-ore-stock", () -> false));
+        var future = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-ore-stock", () -> false));
         var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
@@ -1878,7 +1879,7 @@ public final class CompanionOreTests {
     /** The words of the phrase above, through the player's own router, run by the plan runner. */
     private static CompletableFuture<CompanionPlanRunner.Outcome> say(GameTestHelper h, CompanionEntity companion, List<PlannedAction> actions) {
         return CompanionPlanRunner.run(actions,
-                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-ore", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-ore", () -> false));
     }
 
     private static CompanionEntity flat(GameTestHelper h) {

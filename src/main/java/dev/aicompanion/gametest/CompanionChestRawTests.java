@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
@@ -215,7 +216,7 @@ public final class CompanionChestRawTests {
         var plan = CompanionPlanRequirements.apply(words, CompanionPlanCodec.decode(JsonParser.parseString(
                 "{\"content\":\"Окей.\",\"tool_calls\":[{\"function\":{\"name\":\"queue_companion_plan\",\"arguments\":{\"steps\":["
                         + steps + "]}}}]}").getAsJsonObject())).actions();
-        var result = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-raw", () -> false));
+        var result = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-raw", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(result.isDone(), "Waiting for the plan");
             check.of(c, CompanionDialogue.summarize(plan, result.join().report()), result.join());

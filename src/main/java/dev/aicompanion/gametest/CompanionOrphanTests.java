@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.CompanionTaskQueue;
 import dev.aicompanion.client.PlannedAction;
@@ -411,7 +412,7 @@ public final class CompanionOrphanTests {
         List<PlannedAction> plan = List.of(new PlannedAction("smelt_items", 0, 4, "minecraft:beef"));
         CompanionServerPlanPort[] port = {null};
         queue.submit(plan, task -> {
-            port[0] = new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-multitask-plan-collect-failed", task::cancelled, task::progress, task, link);
+            port[0] = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-multitask-plan-collect-failed", task::cancelled, task::progress, task, link);
             task.onCancel(port[0]::cancelWork);
             return CompanionPlanRunner.run(plan, port[0]).thenApply(outcome -> new CompanionTaskQueue.Result(outcome.report(), true));
         });

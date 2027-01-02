@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPickUpCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -104,7 +105,7 @@ public final class CompanionPickUpTests {
         boolean[] hunted = {false};
         h.onEachTick(() -> { if (companion.workPhase().startsWith("GAME")) hunted[0] = true; });
         var plan = CompanionPlanRunner.run(List.of(new PlannedAction("pick_up", 0, 1, "minecraft:chicken")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-pickup-plan", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-pickup-plan", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The pickup plan is still running: " + companion.getLastTaskResult());
             var outcome = plan.join();
@@ -967,7 +968,7 @@ public final class CompanionPickUpTests {
         var plan = CompanionPlanRunner.run(List.of(
                         new PlannedAction("pick_up", 0, 1, "minecraft:chicken"),
                         new PlannedAction("wait", 1, 1)),
-                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-pickup-fallback-plan", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-pickup-fallback-plan", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running: " + companion.getLastTaskResult());
             var outcome = plan.join();

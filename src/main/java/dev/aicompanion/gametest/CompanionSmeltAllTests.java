@@ -9,6 +9,7 @@ import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.CompanionTaskQueue;
@@ -97,7 +98,7 @@ public final class CompanionSmeltAllTests {
         var model = new CompanionReply("ок", CompanionPlanCodec.parsePlan(com.google.gson.JsonParser.parseString(
                 "[{\"action\":\"smelt_items\",\"item\":\"minecraft:raw_iron\",\"count\":5}]")));
         var plan = CompanionPlanRunner.run(CompanionPlanRequirements.apply("не плавь 5 железа", model).actions(),
-                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-smelt-ban", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-smelt-ban", () -> false));
         h.runAfterDelay(1600, () -> {
             h.assertTrue(plan.isDone(), "Plan still running: " + companion.getLastTaskResult());
             h.assertTrue(count(companion, Items.RAW_IRON) == 8 && count(companion, Items.IRON_INGOT) == 0, "Smelted: " + companion.getStoredItemsSummary());
@@ -662,7 +663,7 @@ public final class CompanionSmeltAllTests {
         CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
         companion.setItem(0, new ItemStack(Items.RAW_GOLD, 3)); companion.setItem(1, new ItemStack(Items.COAL, 2));
         var plan = CompanionLocalCommands.actions(CompanionLocalCommands.route("сплавь всё железо и золото", "Олег"));
-        var outcome = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-smelt-all-one-absent", () -> false));
+        var outcome = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-smelt-all-one-absent", () -> false));
         List<CompletableFuture<CompanionPlanRunner.Outcome>> neither = new ArrayList<>();
         h.succeedWhen(() -> {
             h.assertTrue(outcome.isDone(), "Still running: " + companion.getLastTaskResult());
@@ -671,7 +672,7 @@ public final class CompanionSmeltAllTests {
             h.assertTrue(outcome.join().skipped().isEmpty() && !report.contains("План остановлен"), report);
             h.assertTrue(said.startsWith("Готово") && said.endsWith("У меня нет «" + name(Items.RAW_IRON) + "» для печи."), "Said: " + said);
             if (neither.isEmpty()) neither.add(CompanionPlanRunner.run(plan,
-                    new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-smelt-all-neither", () -> false)));
+                    new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-smelt-all-neither", () -> false)));
             h.assertTrue(neither.getFirst().isDone(), "Second plan still running");
             h.assertTrue(neither.getFirst().join().report().contains("План остановлен: У меня нет «" + name(Items.RAW_GOLD) + "»"), neither.getFirst().join().report());
         });
@@ -684,7 +685,7 @@ public final class CompanionSmeltAllTests {
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 3)); companion.setItem(1, new ItemStack(Items.RAW_GOLD, 2));
         companion.setItem(2, new ItemStack(Items.RAW_COPPER, 4)); companion.setItem(3, new ItemStack(Items.COAL, 3));
         var plan = CompanionLocalCommands.actions(CompanionLocalCommands.route("сплавь всё железо и золото, медь не трогай", "Олег"));
-        var outcome = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-smelt-all-spoken", () -> false));
+        var outcome = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-smelt-all-spoken", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(outcome.isDone(), "Still running: " + companion.getLastTaskResult());
             h.assertTrue(count(companion, Items.IRON_INGOT) == 3 && count(companion, Items.GOLD_INGOT) == 2, outcome.join().report());

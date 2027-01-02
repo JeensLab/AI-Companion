@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionBelongings;
@@ -897,7 +898,7 @@ public final class CompanionDeathRecoveryTests {
     @GameTest(template = "empty", timeoutTicks = 600)
     public static void calledAndToldToStayHeStays(GameTestHelper h) {
         keepsHisPost(h, false, 200, player -> CompanionPlanRunner.run(List.of(new PlannedAction("come", 0, 1), new PlannedAction("wait", 1, 1)),
-                new CompanionServerPlanPort(player.getServer(), player.getUUID(), "come-and-stay", () -> false)));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(player.getServer()), player.getUUID(), "come-and-stay", () -> false)));
     }
 
     private static void order(GameTestHelper h, ServerPlayer player, String action, String item) {

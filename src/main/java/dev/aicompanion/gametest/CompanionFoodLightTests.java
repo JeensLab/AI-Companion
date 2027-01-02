@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.*;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.entity.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
@@ -55,7 +56,7 @@ public final class CompanionFoodLightTests {
         for(int i=0;i<3;i++) stationary(h.spawn(EntityType.COW,18+i,1,16));
         for(int i=0;i<2;i++) stationary(h.spawn(EntityType.SHEEP,23+i,1,16));
         var plan=CompanionPlanRequirements.apply("пожарь нам еды",new CompanionReply("",List.of(new PlannedAction("hunt_animals",0,3,"any"),new PlannedAction("smelt_items",0,0,"minecraft:meat")))).actions();
-        var run=CompanionPlanRunner.run(plan,new CompanionServerPlanPort(h.getLevel().getServer(),f.player.getUUID(),"food-light-mixed",()->false));
+        var run=CompanionPlanRunner.run(plan,new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()),f.player.getUUID(),"food-light-mixed",()->false));
         h.succeedWhen(()->{
             h.assertTrue(run.isDone(),"Still cooking mixed meat");
             h.assertTrue(count(f,Items.COOKED_PORKCHOP)>0 && count(f,Items.COOKED_BEEF)>0 && count(f,Items.COOKED_MUTTON)>0,"Some kinds not cooked: "+f.oleg.getStoredItemsSummary());
@@ -72,7 +73,7 @@ public final class CompanionFoodLightTests {
         furnace(h,f,new BlockPos(10,1,20));
         stationary(h.spawn(EntityType.PIG,14,1,16));
         var run=CompanionPlanRunner.run(List.of(new PlannedAction("hunt_animals",0,8,"food"),new PlannedAction("smelt_items",0,0,"minecraft:meat")),
-                new CompanionServerPlanPort(h.getLevel().getServer(),f.player.getUUID(),"food-light-small-catch",()->false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()),f.player.getUUID(),"food-light-small-catch",()->false));
         h.succeedWhen(()->{h.assertTrue(run.isDone() && count(f,Items.COOKED_PORKCHOP)>0,"A small catch did not reach the furnace: "+f.oleg.getLastTaskResult());});
     }
 

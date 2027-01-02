@@ -7,6 +7,7 @@ import dev.aicompanion.client.CompanionPlanRunner.Attempt;
 import dev.aicompanion.client.CompanionPlanRunner.Decision;
 import dev.aicompanion.client.CompanionPlanRunner.Outcome;
 import dev.aicompanion.client.CompanionPlanRunner.State;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -167,7 +168,7 @@ public final class CompanionPlanRecoveryTests {
         h.assertTrue(c.hasActiveWorkOrder(), "Earlier work did not start");
         var plan = List.of(new PlannedAction("place_block", 0, 1, "minecraft:crafting_table"),
                 new PlannedAction("craft_item", 0, 1, "minecraft:wooden_pickaxe"));
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), p.getUUID(), "gametest-busy-chain", () -> false));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), p.getUUID(), "gametest-busy-chain", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone(), "Chain still running: " + c.getLastTaskResult());
             h.assertTrue(!future.isCompletedExceptionally(), "Chain failed with exception");

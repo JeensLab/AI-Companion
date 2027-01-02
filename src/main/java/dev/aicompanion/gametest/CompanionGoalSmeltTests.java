@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgenda;
@@ -142,7 +143,7 @@ public final class CompanionGoalSmeltTests {
     }
 
     private static CompletableFuture<CompanionPlanRunner.Outcome> goalStep(GameTestHelper h, ServerPlayer p) {
-        var port = CompanionServerPlanPort.forGoal(h.getLevel().getServer(), p.getUUID(), CompanionDiagnostics.newTrace(), () -> false);
+        var port = CompanionServerPlanPort.forGoal(new CompanionPlanScheduler(h.getLevel().getServer()), p.getUUID(), CompanionDiagnostics.newTrace(), () -> false);
         List<PlannedAction> plan = new ArrayList<>(List.of(new PlannedAction("smelt_items", 0, 8, "charcoal")));
         return CompanionPlanRunner.run(plan, port);
     }

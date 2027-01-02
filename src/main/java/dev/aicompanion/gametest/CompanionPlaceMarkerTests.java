@@ -9,6 +9,7 @@ import dev.aicompanion.client.CompanionPlaceSpeech;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.OpenRouterClient;
@@ -1098,7 +1099,7 @@ public final class CompanionPlaceMarkerTests {
         var single = CompanionPlanRequirements.apply("Сложи железную кирку в сундук у метки склад", decoded);
         h.assertTrue(single.actions().getFirst().count() == 1, "A single tool became the entire stock");
         var plan = CompanionPlanRequirements.apply("Сложи все железные кирки в сундук у метки склад", decoded);
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-store-all-tools", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-store-all-tools", () -> false);
         var result = CompanionPlanRunner.run(plan.actions(), port);
         h.succeedWhen(() -> {
             h.assertTrue(result.isDone(), "Waiting for the tool deposit");
@@ -1120,7 +1121,7 @@ public final class CompanionPlaceMarkerTests {
                 [{"action":"store_items","item":"minecraft:iron_ingot"}]
                 """));
         var plan = CompanionPlanRequirements.apply("Сложи всё железо в сундук у метки склад", new CompanionReply("", steps));
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-store-all-iron", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-store-all-iron", () -> false);
         var result = CompanionPlanRunner.run(plan.actions(), port);
         h.succeedWhen(() -> {
             h.assertTrue(result.isDone(), "Waiting for the deposit");
@@ -1152,7 +1153,7 @@ public final class CompanionPlaceMarkerTests {
                 [{"action":"store_items","item":"stone","count":3},{"action":"store_items","item":"minecraft:iron_ingot"}]
                 """));
         var plan = CompanionPlanRequirements.apply("Сложи в сундук у метки «склад 2» железо и 3 камня", new CompanionReply("", steps));
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-store-marker-count", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-store-marker-count", () -> false);
         var result = CompanionPlanRunner.run(plan.actions(), port);
         h.succeedWhen(() -> {
             h.assertTrue(result.isDone(), "Waiting for both deposits");
@@ -1227,7 +1228,7 @@ public final class CompanionPlaceMarkerTests {
         CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "Северный склад", h.getLevel().dimension(), h.absolutePos(target.west()), 1);
         var step = markedStore(h, "Олег, сложи вещи в сундук у метки «Северный склад».");
         var plan = List.of(step);
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-store-marker", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-store-marker", () -> false);
         var result = CompanionPlanRunner.run(plan, port);
         h.succeedWhen(() -> {
             h.assertTrue(result.isDone(), "Waiting for the deposit");
@@ -1531,7 +1532,7 @@ public final class CompanionPlaceMarkerTests {
         BlockPos above = c.blockPosition().offset(2, 3, 0);
         h.assertTrue(CompanionMarkerBoard.move(owner, marker.id(), above.getX(), above.getY(), above.getZ()), "The move was refused");
         var plan = CompanionPlanRunner.run(List.of(new PlannedAction("go_to_place", 0, 1, "высоко")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-marker-above", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-marker-above", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The walk to the marker above never ended: " + c.getLastTaskResult());
             var outcome = plan.join();
@@ -1982,7 +1983,7 @@ public final class CompanionPlaceMarkerTests {
         var plan = CompanionPlanRunner.run(List.of(
                         new PlannedAction("remember_place", 0, 1, "дача"),
                         new PlannedAction("go_to_place", 0, 1, "дача")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-marker-plan", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-marker-plan", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running: " + c.getLastTaskResult());
             var outcome = plan.join();
@@ -2006,7 +2007,7 @@ public final class CompanionPlaceMarkerTests {
         BlockPos marker = h.absolutePos(new BlockPos(22, 1, 20));
         CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "дача", h.getLevel().dimension(), marker, 1);
         var plan = CompanionPlanRunner.run(List.of(new PlannedAction("go_to_place", 0, 1, "дача")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-marker-waits", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-marker-waits", () -> false));
         // Five ticks in, the walk is still going: a plan that does not wait would already have reported it done.
         h.runAfterDelay(5, () -> {
             h.assertTrue(!plan.isDone(), "The plan reported the walk done while he was still walking: " + c.getLastTaskResult());
@@ -2027,7 +2028,7 @@ public final class CompanionPlaceMarkerTests {
         CompanionEntity c = spawn(h);
         CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "дача", h.getLevel().dimension(), c.blockPosition().offset(4, 0, 0), 1);
         var plan = CompanionPlanRunner.run(List.of(new PlannedAction("go_to_place", 0, 1, "озеро")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-marker-unknown", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-marker-unknown", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running: " + c.getLastTaskResult());
             var outcome = plan.join();
@@ -2045,7 +2046,7 @@ public final class CompanionPlaceMarkerTests {
         CompanionEntity c = spawn(h);
         CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "портал", Level.NETHER, h.absolutePos(new BlockPos(40, 64, 40)), 1);
         var plan = CompanionPlanRunner.run(List.of(new PlannedAction("go_to_place", 0, 1, "порталу")),
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-marker-nether-plan", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-marker-nether-plan", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running: " + c.getLastTaskResult());
             var outcome = plan.join();

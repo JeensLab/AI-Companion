@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
@@ -321,7 +322,7 @@ public final class CompanionGoldStallTests {
                                                                     List<List<PlannedAction>> plans) {
         String command = CompanionLocalCommands.route(phrase, "Олег", RU);
         h.assertTrue(command != null, "«" + phrase + "» went to the model");
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-gold-stall", () -> false,
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-gold-stall", () -> false,
                 (plan, index) -> { if (plans != null) plans.add(List.copyOf(plan)); });
         return CompanionPlanRunner.run(CompanionLocalCommands.actions(command), port);
     }

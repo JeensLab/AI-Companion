@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.OpenRouterClient;
@@ -157,7 +158,7 @@ public final class CompanionMineAllSaidTests {
         String routed = CompanionLocalCommands.route("добудь всю руду, уголь оставь на потом", "Олег");
         h.assertTrue(routed != null && routed.startsWith(WHOLE), "Not a direct order: " + routed);
         var plan = CompanionPlanRunner.run(CompanionLocalCommands.actions(routed),
-                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-mine-said", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-mine-said", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             String report = plan.join().report();

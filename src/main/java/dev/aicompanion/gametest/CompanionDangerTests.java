@@ -502,7 +502,7 @@ public final class CompanionDangerTests {
         h.assertTrue(plan.size() == 2 && "stop_protect".equals(plan.get(0).type()) && "follow".equals(plan.get(1).type()), "The flee command is not stop_protect, follow: " + plan);
         c.setProtecting(true);
         c.setFollowing(false);
-        dev.aicompanion.client.CompanionPlanRunner.run(plan, new dev.aicompanion.client.CompanionServerPlanPort(h.getLevel().getServer(), rig.player().getUUID(), "gametest-flee", () -> false));
+        dev.aicompanion.client.CompanionPlanRunner.run(plan, new dev.aicompanion.client.CompanionServerPlanPort(new dev.aicompanion.client.CompanionPlanScheduler(h.getLevel().getServer()), rig.player().getUUID(), "gametest-flee", () -> false));
         h.succeedWhen(() -> h.assertTrue(!c.isProtecting() && c.isFollowing(), "Guard " + c.isProtecting() + ", following " + c.isFollowing()));
     }
 

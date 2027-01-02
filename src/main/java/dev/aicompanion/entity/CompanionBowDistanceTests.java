@@ -5,6 +5,7 @@ import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.gametest.CompanionFixtureCleanup;
@@ -55,7 +56,7 @@ public final class CompanionBowDistanceTests {
         }
 
         void say(List<PlannedAction> plan) {
-            CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), player.getUUID(), "gametest-bow", () -> false));
+            CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), player.getUUID(), "gametest-bow", () -> false));
         }
 
         void hunt() { say(List.of(new PlannedAction("hunt_mobs", 0, 1))); }

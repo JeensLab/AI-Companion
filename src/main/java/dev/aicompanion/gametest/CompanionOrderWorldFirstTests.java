@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
@@ -102,7 +103,7 @@ public final class CompanionOrderWorldFirstTests {
         BlockPos fence = new BlockPos(HOME_X + 3, FEET, HOME_Z + 2);
         placedByPlayer(h, c, fence, Blocks.CHERRY_FENCE);
         var future = CompanionPlanRunner.run(actions,
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-break", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-break", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
             String report = future.join().report();
@@ -545,7 +546,7 @@ public final class CompanionOrderWorldFirstTests {
     }
 
     private static CompanionServerPlanPort port(GameTestHelper h, CompanionEntity c) {
-        return new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-world-first", () -> false);
+        return new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-world-first", () -> false);
     }
 
     /** The player's phrase through the router and the runner: a local order, no model. */

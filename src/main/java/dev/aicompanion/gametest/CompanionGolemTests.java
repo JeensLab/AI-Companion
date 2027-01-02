@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -252,7 +253,7 @@ public final class CompanionGolemTests {
         c.setItem(0, new ItemStack(Items.IRON_BLOCK, 4));
         c.setItem(1, new ItemStack(Items.CARVED_PUMPKIN));
         var cancelled = new AtomicBoolean();
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-golem-stop", cancelled::get);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-golem-stop", cancelled::get);
         var first = CompanionPlanRunner.run(List.of(new dev.aicompanion.client.PlannedAction("build_golem", 0, 1, "iron")), port);
         var again = new AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>>();
         h.onEachTick(() -> {
@@ -326,7 +327,7 @@ public final class CompanionGolemTests {
         var model = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"build_golem\",\"item\":\"" + kind + "\",\"count\":1}]"));
         h.assertTrue(plan.size() == 1 && model.size() == 1 && plan.getFirst().type().equals(model.getFirst().type()) && plan.getFirst().item().equals(model.getFirst().item())
                 && plan.getFirst().count() == 1, "Not the model's action: " + plan + " vs " + model);
-        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-golem", () -> false));
+        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-golem", () -> false));
     }
 
     /** The cells (relative) of the platform's area holding this block, above the ground. */

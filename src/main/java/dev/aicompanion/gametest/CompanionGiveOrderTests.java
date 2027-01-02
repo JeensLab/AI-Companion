@@ -5,6 +5,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
@@ -756,7 +757,7 @@ public final class CompanionGiveOrderTests {
     }
 
     private static CompletableFuture<String> play(GameTestHelper h, CompanionEntity c, List<PlannedAction> actions) {
-        return CompanionPlanRunner.run(actions, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-give-order", () -> false))
+        return CompanionPlanRunner.run(actions, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-give-order", () -> false))
                 .thenApply(CompanionPlanRunner.Outcome::report);
     }
 

@@ -4,6 +4,7 @@ import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
@@ -61,7 +62,7 @@ public final class CompanionCraftBatchTests {
         CompanionEntity companion = spawn(h);
         companion.setItem(0, new ItemStack(Items.OAK_LOG, 35));
         var run = CompanionPlanRunner.run(decode(craft(128)),
-                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-craft-128", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-craft-128", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs");
             String report = run.join().report();
@@ -82,7 +83,7 @@ public final class CompanionCraftBatchTests {
         companion.setItem(0, new ItemStack(Items.OAK_LOG, 32));
         var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
         var run = CompanionPlanRunner.run(decode(craft(128) + ",{\"action\":\"give_items\",\"item\":\"minecraft:oak_planks\",\"count\":128}"),
-                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-craft-give-128", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-craft-give-128", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs");
             String report = run.join().report();
@@ -134,7 +135,7 @@ public final class CompanionCraftBatchTests {
         companion.setSearchRadius(32);
         companion.setItem(0, new ItemStack(Items.OAK_LOG, 20));
         var run = CompanionPlanRunner.run(decode(craft(128)),
-                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-craft-short", () -> false));
+                new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), companion.getOwnerId(), "gametest-craft-short", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
             String report = run.join().report();

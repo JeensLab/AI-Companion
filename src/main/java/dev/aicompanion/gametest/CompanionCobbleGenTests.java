@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -347,7 +348,7 @@ public final class CompanionCobbleGenTests {
         var plan = CompanionLocalCommands.actions(command);
         var model = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"build_cobble_gen\",\"count\":1}]"));
         h.assertTrue(plan.size() == 1 && model.size() == 1 && plan.getFirst().type().equals(model.getFirst().type()) && plan.getFirst().count() == 1, "Not the model's action: " + plan);
-        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-cobble-gen", () -> false));
+        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-cobble-gen", () -> false));
     }
 
     /** The cells (relative) of the platform's area holding this block, from the top layer down to {@code floor}. */

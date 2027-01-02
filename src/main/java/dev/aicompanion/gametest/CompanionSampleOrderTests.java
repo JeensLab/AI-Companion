@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionSampleOrder;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
@@ -233,7 +234,7 @@ public final class CompanionSampleOrderTests {
         inventory.setItem(2, new ItemStack(Items.ROTTEN_FLESH, 3));
         inventory.selected = 0;
         PlannedAction first = CompanionSampleOrder.action(inventory.getSelected());
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), scene.player.getUUID(), "gametest-sample-order-switch", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), scene.player.getUUID(), "gametest-sample-order-switch", () -> false);
         var firstResult = CompanionPlanRunner.run(List.of(first), port);
         inventory.selected = 1;
         PlannedAction second = CompanionSampleOrder.action(inventory.getSelected());
@@ -483,7 +484,7 @@ public final class CompanionSampleOrderTests {
     private static Order run(GameTestHelper h, Scene scene, Item item, int count, AtomicBoolean cancelled) {
         scene.player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(item, count));
         PlannedAction sample = CompanionSampleOrder.action(scene.player.getMainHandItem());
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), scene.player.getUUID(), "gametest-sample-order", cancelled::get);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), scene.player.getUUID(), "gametest-sample-order", cancelled::get);
         return new Order(sample, CompanionPlanRunner.run(List.of(sample), port));
     }
 

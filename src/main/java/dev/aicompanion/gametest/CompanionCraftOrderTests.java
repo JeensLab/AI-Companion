@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
@@ -254,7 +255,7 @@ public final class CompanionCraftOrderTests {
     public static void stoppedAsTheCraftAtAFarBenchEndsHeDoesNotMakeASecond(GameTestHelper h) {
         Scene s = scene(h, new BlockPos(12, 1, 12), new ItemStack(Items.OAK_PLANKS, 16));
         var order = CompanionLocalCommands.actions(route("сделай мне сундук"));
-        var port = CompanionServerPlanPort.forGoal(h.getLevel().getServer(), s.c().getOwnerId(), "gametest-craft-order", () -> count(s.c(), Items.CHEST) >= 1);
+        var port = CompanionServerPlanPort.forGoal(new CompanionPlanScheduler(h.getLevel().getServer()), s.c().getOwnerId(), "gametest-craft-order", () -> count(s.c(), Items.CHEST) >= 1);
         var future = CompanionPlanRunner.run(order, port).thenCompose(stopped -> {
             s.c().deferPlan(stopped.rest(), s.c().planDeferToken());
             return play(h, s.c(), GO_ON, () -> false);
@@ -560,7 +561,7 @@ public final class CompanionCraftOrderTests {
     }
 
     private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> play(GameTestHelper h, CompanionEntity c, List<PlannedAction> plan, java.util.function.BooleanSupplier stop) {
-        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-craft-order", stop));
+        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), c.getOwnerId(), "gametest-craft-order", stop));
     }
 
     private static int count(CompanionEntity c, Item item) {

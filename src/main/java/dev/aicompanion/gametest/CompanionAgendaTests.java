@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionPlanScheduler;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -332,7 +333,7 @@ public final class CompanionAgendaTests {
     public static void playerOrderInterruptsAndGoalResumesItself(GameTestHelper h) {
         var f = fixture(h); ingots(f, h); f.c.setItem(2, new ItemStack(Items.DIRT, 5)); f.start("gear_up", 1);
         UUID owner = f.p.getUUID();
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), owner, "agenda-interrupt", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), owner, "agenda-interrupt", () -> false);
         AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>> plan = new AtomicReference<>();
         int[] ticks = {0};
         boolean[] interrupted = {false};
@@ -545,7 +546,7 @@ public final class CompanionAgendaTests {
     public static void firstCallCancelsTheGoalRun(GameTestHelper h) {
         var f = fixture(h); ingots(f, h); f.start("gear_up", 1);
         UUID owner = f.p.getUUID();
-        var port = new CompanionServerPlanPort(h.getLevel().getServer(), owner, "agenda-first-call", () -> false);
+        var port = new CompanionServerPlanPort(new CompanionPlanScheduler(h.getLevel().getServer()), owner, "agenda-first-call", () -> false);
         int[] ticks = {0};
         h.onEachTick(() -> {
             if (ticks[0] == 0) {
@@ -718,7 +719,7 @@ public final class CompanionAgendaTests {
         int[] ticks = {0};
         f.h.onEachTick(() -> {
             if (plan.get() == null) {
-                if (f.working()) plan.set(CompanionPlanRunner.run(List.of(steps), new CompanionServerPlanPort(f.h.getLevel().getServer(), owner, "agenda-plan", () -> false)));
+                if (f.working()) plan.set(CompanionPlanRunner.run(List.of(steps), new CompanionServerPlanPort(new CompanionPlanScheduler(f.h.getLevel().getServer()), owner, "agenda-plan", () -> false)));
                 return;
             }
             if (plan.get().isDone() || ++ticks[0] <= 3) return;
