@@ -314,14 +314,44 @@ public final class CompanionLiftTests {
         order(h, c, true);
         CompanionLift.Plan plan = c.lift.plan();
         ServerPlayer player = owner(h, c);
-        BlockPos in = plan.step(1);
-        player.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        BlockPos in = plan.step(2);
         var lines = lines(h, c);
-        h.startSequence().thenWaitUntil(() -> h.assertTrue(lines.stream().anyMatch(l -> l.contains("Отойди")), "Said: " + lines))
+        // Out of his way to the foot of the stairs, in the corner farthest from it (this player is not pushed aside as one in the game is).
+        BlockPos foot = plan.approach().subtract(h.absolutePos(BlockPos.ZERO));
+        BlockPos corner = new BlockPos(foot.getX() > 8 ? 6 : 10, 2, foot.getZ() > 8 ? 6 : 10);
+        stand(h, player, corner, 0);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(h.getLevel().getBlockState(plan.step(1)).is(Blocks.COBBLESTONE), "No first step: " + lines))
+                .thenExecute(() -> player.teleportTo(in.getX() + .5, in.getY() - 1, in.getZ() + .5))
+                .thenWaitUntil(() -> h.assertTrue(lines.stream().anyMatch(l -> l.contains("Отойди")), "Said: " + lines))
                 .thenExecute(() -> {
                     h.assertTrue(!h.getLevel().getBlockState(in).is(Blocks.COBBLESTONE), "A block into the player");
-                    stand(h, player, new BlockPos(8, 2, 8), 0);
+                    stand(h, player, corner, 0);
                 }).thenWaitUntil(() -> built(h, c, plan)).thenSucceed();
+    }
+
+    /**
+     * Pushed onto the place of the first step (game 02.01: by him, on his way to it), the player stays there: the stairs go elsewhere, clear of
+     * their body, and nobody is asked to move.
+     */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 900)
+    public static void onThePlaceOfTheFirstStepTheStairsGoElsewhere(GameTestHelper h) {
+        CompanionEntity c = pit(h, 5, new BlockPos(7, 2, 7));
+        give(c, 16);
+        order(h, c, true);
+        CompanionLift.Plan first = c.lift.plan();
+        ServerPlayer player = owner(h, c);
+        BlockPos in = first.step(1);
+        // Over the edge of the cell beside, as in the game.
+        h.onEachTick(() -> { player.teleportTo(in.getX() + .76, in.getY(), in.getZ() + .8); player.setOnGround(true); });
+        var lines = lines(h, c);
+        CompanionLift.Plan[] last = {first};
+        h.onEachTick(() -> { if (c.lift.plan() != null) last[0] = c.lift.plan(); });
+        h.succeedWhen(() -> {
+            h.assertTrue(!last[0].equals(first), "The same stairs: " + lines);
+            built(h, c, last[0]);
+            h.assertTrue(h.getLevel().getBlockState(in).isAir(), "A block into the player");
+            if (lines.stream().anyMatch(l -> l.contains("Отойди") || l.contains("ступенька."))) h.fail("Asked to move: " + lines);
+        });
     }
 
     /** A waterlogged chest where a step goes, and a chest under another: planned anew or ended in words, and both stay. */
@@ -654,6 +684,8 @@ public final class CompanionLiftTests {
             stand(h, player, new BlockPos(7, 2, 60), 0);
             h.assertTrue(!CompanionActivityOffers.free(player, c, 128), "Offering over the stairs");
             h.assertTrue(!c.social.approachForJoke(), "Joking over the stairs");
+            // The client hears of it by this line alone, and keeps its own jokes and offers back.
+            h.assertTrue(c.getActivityForAi().startsWith(CompanionLift.DOING) && CompanionLift.building(c), "To the client: " + c.getActivityForAi());
             CompanionEvents.executeAction(player, "stop", "", 1);
             h.succeed();
         });

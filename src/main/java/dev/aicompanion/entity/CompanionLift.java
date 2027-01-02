@@ -37,6 +37,7 @@ public final class CompanionLift {
     public static final String ACTION = "lift_player";
     private static final int MAX_RISE = 10, WALL_WITHIN = 8, ASIDE = 4, MAX_DIGS = 6, LEFT = 16;
     private static final int PLACE_TICKS = 8, STUCK_TICKS = 20 * 15, BODY_TICKS = 20 * 30, UP_TICKS = 20 * 60, GATHER_TICKS = 20 * 90;
+    static final String DOING = "строит тебе ступеньки";
     private static final String NO_WAY = "Не могу подобраться, ступеньки пока брошу. Скажи «продолжай», попробую ещё.";
     private static final String LAVA = "Рядом лава, туда ступеньки не поведу. Отойди от неё и скажи ещё раз.";
 
@@ -61,7 +62,7 @@ public final class CompanionLift {
     private Plan plan;
     private String dimension = "";
     private CompanionBridgeStone quarry;
-    private int cooldown, stuck, blocked, gathering, up, rescues, freed;
+    private int cooldown, stuck, blocked, gathering, up, rescues, freed, moved;
     /** Where the last rescue left him, and at first where the stairs were asked for. */
     private net.minecraft.world.phys.Vec3 leftAt;
     private BlockPos breaking;
@@ -75,6 +76,8 @@ public final class CompanionLift {
     /** A staircase under way or put aside by «стоп». */
     boolean active() { return plan != null && !done; }
     public boolean running() { return plan != null && running; }
+    /** The same on the client too, which knows it by his activity (sent once a second). */
+    public static boolean building(CompanionEntity c) { return c.level().isClientSide ? c.getActivityForAi().startsWith(DOING) : c.lift.running(); }
     /** Put aside and still wanted by this player: «продолжай» is about these stairs. */
     boolean waitsFor(ServerPlayer player) {
         return active() && !running && player.level() == c.level() && player.level().dimension().location().toString().equals(dimension)
@@ -115,7 +118,7 @@ public final class CompanionLift {
     private void begin() {
         running = true;
         done = down = started = asked = reached = false;
-        stuck = blocked = gathering = up = cooldown = freed = 0;
+        stuck = blocked = gathering = up = cooldown = freed = moved = 0;
         leftAt = c.position();
         toward = null;
     }
@@ -265,6 +268,18 @@ public final class CompanionLift {
         return true;
     }
 
+    /** Other stairs from where the player stands now, clear of their body; false once a step stands or there is no other place. */
+    private boolean elsewhere(ServerLevel level, ServerPlayer player) {
+        for (int i = 1; i <= plan.steps(); i++) if (solid(level, plan.step(i))) return false;
+        BlockPos floor = floorOf(level, player);
+        Plan other = floor == null ? null : choose(level, player, floor, true).plan();
+        if (other == null) return false;
+        plan = other;
+        asked = started = reached = down = false;
+        toward = null;
+        return true;
+    }
+
     /** Standing in the middle of the cell: at its edge his body is in the step beside, which then takes no block. */
     private boolean on(BlockPos cell) {
         return c.onGround() && c.blockPosition().equals(cell) && Math.abs(c.getX() - cell.getX() - .5) < .18 && Math.abs(c.getZ() - cell.getZ() - .5) < .18;
@@ -347,8 +362,13 @@ public final class CompanionLift {
             case OUT_OF_REACH -> { if (++stuck > STUCK_TICKS) halt("Не дотянуться до следующей ступеньки. Скажи «продолжай», попробую ещё."); }
             case OCCUPIED -> {
                 if (level.getEntitiesOfClass(LivingEntity.class, new AABB(cell)).isEmpty()) { finish("Дальше что-то мешает, ступеньки так и оставлю."); return; }
-                if (blocked++ == 20) c.autonomySay("Отойди чуть со ступеньки, а то придавлю.");
-                if (blocked > BODY_TICKS) halt("Тут кто-то стоит. Освободите место и скажи «продолжай».");
+                ServerPlayer player = c.getOwnerPlayer();
+                boolean them = player != null && player.getBoundingBox().intersects(new AABB(cell));
+                // Before the first step they are not asked to move (he may have pushed them there himself on his way): the stairs go elsewhere.
+                if (them && blocked == 10 && moved < 3 && elsewhere(level, player)) { moved++; blocked = 0; return; }
+                if (blocked++ == 20) c.autonomySay(them ? "Отойди чуть со ступеньки, а то придавлю." : "Тут кто-то стоит на месте ступеньки, жду, пока отойдёт.");
+                if (blocked > BODY_TICKS) halt(them ? "Ты стоишь там, где нужна ступенька. Отойди на пару шагов и скажи «продолжай»."
+                        : "Место под ступеньку всё ещё занято. Как освободится, скажи «продолжай».");
             }
         }
     }
@@ -390,7 +410,10 @@ public final class CompanionLift {
         return floor.isEmpty() ? null : floor.getFirst();
     }
 
-    private Choice choose(ServerLevel level, ServerPlayer player, BlockPos floor) {
+    private Choice choose(ServerLevel level, ServerPlayer player, BlockPos floor) { return choose(level, player, floor, false); }
+
+    /** {@code clearOfThem}: only stairs whose low steps do not touch the player where they stand. */
+    private Choice choose(ServerLevel level, ServerPlayer player, BlockPos floor, boolean clearOfThem) {
         Set<BlockPos> pit = pit(level, floor);
         CompanionDigging rules = new CompanionDigging(c, level, true);
         Direction look = player.getDirection();
@@ -419,6 +442,7 @@ public final class CompanionLift {
                 wall = true;
                 for (Direction run : new Direction[]{d.getClockWise(), d.getCounterClockWise(), d}) {
                     Plan bare = new Plan(floor, end, d, run, rise, null);
+                    if (clearOfThem && touches(bare, player)) continue;
                     BlockPos first = bare.step(1);
                     for (Direction from : new Direction[]{run.getOpposite(), d.getOpposite(), d, run}) {
                         BlockPos approach = first.relative(from);
@@ -485,6 +509,11 @@ public final class CompanionLift {
 
     private static boolean onStairs(Plan plan, BlockPos cell) {
         for (int i = 1; i <= plan.steps(); i++) if (plan.step(i).getX() == cell.getX() && plan.step(i).getZ() == cell.getZ()) return true;
+        return false;
+    }
+
+    private static boolean touches(Plan plan, ServerPlayer player) {
+        for (int i = 1; i <= Math.min(2, plan.steps()); i++) if (player.getBoundingBox().intersects(new AABB(plan.step(i)))) return true;
         return false;
     }
 
