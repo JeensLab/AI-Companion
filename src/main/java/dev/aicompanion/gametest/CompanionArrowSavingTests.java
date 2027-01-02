@@ -56,11 +56,14 @@ public final class CompanionArrowSavingTests {
         CompanionEntity c = saving(h, 16, 10, 32);
         hoglin.setTarget(c);
         c.setTarget(hoglin);
-        h.onEachTick(() -> h.assertTrue(c.isAlive(), "Dead"));
-        h.succeedWhen(() -> {
-            h.assertTrue(!hoglin.isAlive(), "The hoglin lives with " + hoglin.getHealth() + ", he has " + c.getHealth());
-            h.assertTrue(count(c, Items.ARROW) == 32, "Arrows spent: " + (32 - count(c, Items.ARROW)));
+        // Down to half his health the bow is his again, by design: an arrow spent then is no failure.
+        boolean[] wounded = {false};
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive(), "Dead");
+            wounded[0] |= c.getHealth() <= c.getMaxHealth() / 2;
+            h.assertTrue(wounded[0] || count(c, Items.ARROW) == 32, "Shot with health " + c.getHealth());
         });
+        h.succeedWhen(() -> h.assertTrue(!hoglin.isAlive(), "The hoglin lives with " + hoglin.getHealth() + ", he has " + c.getHealth()));
     }
 
     /** Beside lava a blow knocks into it: the bow stays, as it is with arrows to spare. */

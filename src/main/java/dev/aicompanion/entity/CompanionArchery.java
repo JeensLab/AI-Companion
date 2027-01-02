@@ -83,7 +83,7 @@ final class CompanionArchery {
     private int pause, held, bladeUntil, asideUntil;
     /** Arrows in a row that took no health of one foe: from one spot he sent fifty at one blaze (game 31.12), and with the blade had its rod in half a minute. */
     private static final int VAIN = 6, VAIN_TICKS = 200;
-    /** A way for the sword to a foe on foot is asked for once in so many ticks. */
+    /** Whether the sword may go for a foe on foot (lava, the way) is looked at once in so many ticks. */
     private static final int WAY_EVERY = 20;
     /** Lava this near him or the foe: a blow knocks into it. A hoglin met with the blade beside it had him in it 16 fights of 64, with the bow 3. */
     private static final int LAVA_NEAR = 4;
@@ -164,7 +164,7 @@ final class CompanionArchery {
         return foe instanceof FlyingMob || foe instanceof Blaze || foe instanceof Creeper || foe instanceof AbstractSkeleton || foe instanceof Witch
                 || foe instanceof Vex || foe instanceof Guardian || foe instanceof Shulker || foe instanceof Breeze || foe instanceof WitherBoss
                 || foe.getMainHandItem().getItem() instanceof ProjectileWeaponItem || foe.getMainHandItem().getItem() instanceof TridentItem
-                || beyondTheBlade(foe) || lavaBy(c.blockPosition()) || lavaBy(foe.blockPosition()) || !walksTo(foe);
+                || beyondTheBlade(foe) || !swordMayGo(foe);
     }
 
     private boolean lavaBy(BlockPos at) {
@@ -173,17 +173,21 @@ final class CompanionArchery {
         return false;
     }
 
-    /** There is a way for the sword to it. No answer yet (in the air, a search not done) leaves the last one. */
-    private boolean walksTo(LivingEntity foe) {
-        if (c.isWithinMeleeAttackRange(foe)) return true;
+    /** No lava by either of them, and a way to it. No answer about the way yet (in the air, a search not done) leaves the last one. */
+    private boolean swordMayGo(LivingEntity foe) {
         Way last = ways.get(foe);
         if (last != null && c.tickCount - last.asked < WAY_EVERY) return last.open;
+        if (lavaBy(c.blockPosition()) || lavaBy(foe.blockPosition())) return seen(foe, false);
+        if (c.isWithinMeleeAttackRange(foe)) return seen(foe, true);
         boolean open = last == null || last.open;
         if (!(c.getNavigation() instanceof CompanionNavigation nav) || !nav.canSearch()) return open;
         Path way = nav.search(Set.of(foe.blockPosition()), 1, nav.followRange(1));
-        if (way == null || way == CompanionNavigation.BUSY) return open;
-        ways.put(foe, new Way(c.tickCount, way.canReach()));
-        return way.canReach();
+        return way == null || way == CompanionNavigation.BUSY ? open : seen(foe, way.canReach());
+    }
+
+    private boolean seen(LivingEntity foe, boolean open) {
+        ways.put(foe, new Way(c.tickCount, open));
+        return open;
     }
 
     /** The blade does not get to it: it hangs over his head, or is a shooter there is no way to, at which the melee goal does not go (game 30.12: a blaze four blocks off shot at him while he stood with the sword). */
