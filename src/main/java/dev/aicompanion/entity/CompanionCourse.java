@@ -338,9 +338,9 @@ public final class CompanionCourse {
             else under.over(level, goal, eye ? "Крепость под нами." : "По двум броскам крепость должна быть под нами. Проверить нечем: очи кончились.");
             return true;
         }
-        over = far <= OVER;
         String held = thrown == 1 ? eyes.secondDue(level, goal) : null; // empty: walk on for open sky
-        if (held != null) { if (held.isEmpty()) blocks += 4; else w.finish(false, held); return !held.isEmpty(); }
+        if (held != null) { if (held.isEmpty()) blocks = (int) Math.max(blocks, Math.ceil(along)) + 4; else w.finish(false, held); return !held.isEmpty(); }
+        over = far <= OVER;
         if (!eyes.throwAt(level, goal, over)) { w.finish(false, "Не могу взять око в руку: в сумке нет места."); return true; }
         point = null; thrown++;
         if (over) owner.workStatus("Бросил око над крепостью.");

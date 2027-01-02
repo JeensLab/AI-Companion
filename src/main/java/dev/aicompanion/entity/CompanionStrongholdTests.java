@@ -342,7 +342,7 @@ public final class CompanionStrongholdTests {
                 h.assertTrue(!result.success() && result.message().contains("на сушу"), result.message());
                 led[0] = true;
                 stand(h, c, 102, TOP + 1);
-                CompanionEyeCourseTests.lead(owner(h, c));
+                CompanionEvents.executeAction(owner(h, c), "walk_heading", "stronghold", 0);
                 id[0] = c.activeWorkId();
                 h.fail("Led to land and told again");
             }

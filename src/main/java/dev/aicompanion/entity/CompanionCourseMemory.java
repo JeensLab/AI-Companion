@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Items;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.vehicle.Boat;
@@ -129,10 +130,16 @@ final class CompanionCourseMemory {
         if (server != null && w.owner.getOwnerId() != null) CompanionBonds.get(server).way(w.owner.getOwnerId(), way(new CompoundTag()));
     }
 
-    /** One who knows nothing of it takes what the one before him knew. */
+    /**
+     * One who knows nothing of it takes what the one before him knew; one flight is nothing to walk with no eye (the map leads then). What he
+     * knows from a save older than the player's record is kept there now.
+     */
     void recover() {
         var server = w.owner.getServer();
-        if (place == null && flewTo == null && server != null && w.owner.getOwnerId() != null) readWay(CompanionBonds.get(server).way(w.owner.getOwnerId()));
+        if (server == null || w.owner.getOwnerId() == null) return;
+        CompoundTag kept = CompanionBonds.get(server).way(w.owner.getOwnerId());
+        if (place != null || flewTo != null) { if (kept.isEmpty()) share(); }
+        else if (kept.contains("Place") || w.items.countCarried(Items.ENDER_EYE) > 0) readWay(kept);
     }
 
     private CompoundTag way(CompoundTag kept) {
@@ -144,9 +151,11 @@ final class CompanionCourseMemory {
     private void readWay(CompoundTag kept) {
         flewFrom = kept.contains("FlewTo") ? BlockPos.of(kept.getLong("FlewFrom")) : null;
         flewTo = flewFrom == null ? null : BlockPos.of(kept.getLong("FlewTo"));
-        flewWorld = flewFrom == null ? null : dimension(kept.getString("FlewWorld"));
+        flewWorld = flewFrom == null ? null : world(kept.getString("FlewWorld"));
+        if (flewWorld == null) flewFrom = flewTo = null;
         place = kept.contains("Place") ? BlockPos.of(kept.getLong("Place")) : null;
-        placeWorld = place == null ? null : dimension(kept.getString("PlaceWorld"));
+        placeWorld = place == null ? null : world(kept.getString("PlaceWorld"));
+        if (placeWorld == null) place = null;
         sunk = kept.getBoolean("Sunk");
     }
     /** Where the eye was thrown from that flew towards this place; null when none did. */
@@ -176,6 +185,9 @@ final class CompanionCourseMemory {
         left = kept.getInt("Left"); at = kept.getLong("At"); task = kept.getLong("Task"); world = item == null ? null : dimension(kept.getString("World"));
         w.course.water.load(kept);
     }
+
+    /** The world a kept way names; null for a broken name. */
+    private static ResourceKey<Level> world(String id) { return ResourceLocation.tryParse(id) == null ? null : dimension(id); }
 
     private static ResourceKey<Level> dimension(String id) { return ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(id)); }
 }

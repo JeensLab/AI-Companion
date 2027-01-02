@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.projectile.EyeOfEnder;
 import net.minecraft.world.item.ItemStack;
@@ -36,12 +37,7 @@ public final class CompanionEyeKeepTests {
         CompanionEntity first = CompanionEyeCourseTests.arena(h);
         ServerPlayer player = player(h, first);
         first.work.course.memory.found(h.getLevel(), h.absolutePos(new BlockPos(START_X + FAR, 0, LINE)), true);
-        first.discard();
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), START_X, 2, LINE);
-        c.setOwnerId(player.getUUID());
-        player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
-        CompanionEvents.getOwnedCompanion(player);
-        c.setSearchRadius(60);
+        CompanionEntity c = next(h, player, first);
         c.setItem(0, new ItemStack(Items.ENDER_EYE, 12));
         walksWithNoThrow(h, player, c, 12);
     }
@@ -62,7 +58,7 @@ public final class CompanionEyeKeepTests {
         c.setItem(0, new ItemStack(Items.ENDER_EYE, 20));
         for (int order = 0; order < 2; order++) {
             var answer = order(player(h, c));
-            h.assertTrue(!answer.success() && answer.message().contains("Над головой камень") && !c.isWorking(), "Said: " + answer.message());
+            h.assertTrue(!answer.success() && answer.message().contains("Над головой крыша или камень") && !c.isWorking(), "Said: " + answer.message());
         }
         h.runAtTickTime(100, () -> h.succeedIf(() -> h.assertTrue(c.work.items.countCarried(Items.ENDER_EYE) == 20, "An eye was thrown")));
     }
@@ -149,6 +145,89 @@ public final class CompanionEyeKeepTests {
         h.succeed();
     }
 
+    /** The place is nearer than the second throw is taken, and that throw is due under a roof: no «it went into the ground» without a throw. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void underARoofOverANearPlaceNothingIsSaidToHaveSunk(GameTestHelper h) {
+        CompanionEntity c = CompanionEyeCourseTests.arena(h);
+        roof(h, START_X + 15, START_X + 40);
+        c.work.course.under.place = h.absolutePos(new BlockPos(START_X + 30, 0, LINE));
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 20));
+        h.assertTrue(order(player(h, c)).success(), "Not accepted: " + c.getLastTaskResult());
+        Set<UUID> thrown = watch(h, c);
+        // «Ушло в землю» marks the place as one an eye sank over; the walk on for open sky must not.
+        h.onEachTick(() -> h.assertTrue(thrown.size() >= 2 || c.work.course.memory.sunkPlace(h.getLevel()) == null,
+                "The place is taken as sunk with " + thrown.size() + " eye thrown: " + c.getLastTaskResult()));
+        h.succeedWhen(() -> h.assertTrue(thrown.size() >= 2, "Thrown " + thrown.size()));
+    }
+
+    /** «Ещё раз» lets the eyes the frames need be thrown to find the place, not over a place already found. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void afterTheWordSaidAgainNoThirdEyeGoesOverThePlace(GameTestHelper h) {
+        CompanionEntity c = CompanionEyeCourseTests.arena(h);
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 12));
+        ServerPlayer player = player(h, c);
+        h.assertTrue(!order(player).success() && order(player).success(), "Not accepted on the second word: " + c.getLastTaskResult());
+        Set<UUID> thrown = watch(h, c);
+        int[] there = {0};
+        h.onEachTick(() -> {
+            h.assertTrue(thrown.size() <= 2, "A third eye thrown at x " + (c.blockPosition().getX() - h.absolutePos(BlockPos.ZERO).getX()));
+            if (c.blockPosition().getX() - h.absolutePos(BlockPos.ZERO).getX() >= START_X + FAR - 3) there[0]++;
+        });
+        h.succeedWhen(() -> h.assertTrue(there[0] > 100 && thrown.size() == 2, "Not at the place yet, thrown " + thrown.size()));
+    }
+
+    /** One flight is no place: a new companion with no eye leads by the map, not along a flight he never saw. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 100)
+    public static void deadWithNoEyeAndOneFlightKeptHeGoesByTheMap(GameTestHelper h) {
+        CompanionEntity first = CompanionEyeCourseTests.arena(h);
+        ServerPlayer player = player(h, first);
+        first.work.course.memory.flew(h.getLevel(), h.absolutePos(new BlockPos(START_X, 2, LINE)), first.blockPosition().offset(FAR, 0, 0));
+        CompanionEntity c = next(h, player, first);
+        c.work.course.sites.found = List.of();
+        var answer = order(player);
+        h.assertTrue(answer.success() && c.work.course.sites.active() && !c.work.course.seeking(), "Said: " + answer.message() + " / " + c.autonomyLine());
+        h.succeed();
+    }
+
+    /** A world saved before the way was kept for the player: the next order keeps it. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 100)
+    public static void theWayOfAnOldSaveIsKeptForThePlayerAtTheOrder(GameTestHelper h) {
+        CompanionEntity c = CompanionEyeCourseTests.arena(h);
+        BlockPos place = h.absolutePos(new BlockPos(START_X + FAR, 0, LINE));
+        c.work.course.memory.load(way(place, h.getLevel().dimension().location().toString()));
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 15));
+        h.assertTrue(order(player(h, c)).success(), "Not accepted: " + c.getLastTaskResult());
+        var kept = CompanionBonds.get(h.getLevel().getServer()).way(c.getOwnerId());
+        h.assertTrue(kept.getLong("Place") == place.asLong(), "Kept for the player: " + kept);
+        h.succeed();
+    }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 100)
+    public static void aBrokenWorldInTheKeptWayIsNoWay(GameTestHelper h) {
+        CompanionEntity c = CompanionEyeCourseTests.arena(h);
+        c.work.course.memory.load(way(h.absolutePos(new BlockPos(START_X + FAR, 0, LINE)), "no such world!"));
+        h.assertTrue(!c.work.course.memory.recalls(h.getLevel()), "Remembered");
+        h.succeed();
+    }
+
+    private static CompoundTag way(BlockPos place, String world) {
+        CompoundTag kept = new CompoundTag(), tag = new CompoundTag();
+        kept.putLong("Place", place.asLong()); kept.putString("PlaceWorld", world);
+        tag.put("CourseMemory", kept);
+        return tag;
+    }
+
+    /** The companion who comes after {@code first} is gone. */
+    private static CompanionEntity next(GameTestHelper h, ServerPlayer player, CompanionEntity first) {
+        first.discard();
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), START_X, 2, LINE);
+        c.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(player);
+        c.setSearchRadius(60);
+        return c;
+    }
+
     private static ServerPlayer player(GameTestHelper h, CompanionEntity c) { return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()); }
 
     private static CompanionActionResult order(ServerPlayer player) { return CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0); }
@@ -167,7 +246,6 @@ public final class CompanionEyeKeepTests {
     }
 
     private static void walksWithNoThrow(GameTestHelper h, ServerPlayer player, CompanionEntity c, int eyes) {
-        CompanionCourse.stronghold = (level, from) -> from.offset(FAR, 0, 0);
         var answer = order(player);
         h.assertTrue(answer.success(), "Refused: " + answer.message());
         long id = c.activeWorkId();

@@ -67,18 +67,18 @@ final class CompanionCourseEye {
         recalled = shown == 2;
         walkedOn = 0;
         if (shown > 0) return null;
-        if (roofed(level)) return CompanionActionResult.blocked("Над головой камень: око уйдёт в него, и мне его не достать. Выйдем под открытое небо — там скажи «веди к крепости».");
+        if (roofed(level)) return CompanionActionResult.blocked("Над головой крыша или камень: око уйдёт туда, и мне его не достать. Выйдем под открытое небо — там скажи «веди к крепости».");
         if (spare()) return null;
         warned = level.getGameTime();
         return CompanionActionResult.blocked(kept() + " Где крепость, я без броска не знаю. Скажи «веди к крепости» ещё раз — брошу.");
     }
 
     /** No eye goes over the place: he knew it at the order, an eye would end in a roof, or the frames need all there are. */
-    boolean spared(ServerLevel level) { return recalled || roofed(level) || !spare(); }
+    boolean spared(ServerLevel level) { return recalled || roofed(level) || !(CompanionFacts.of(course.w.owner).ours(Items.ENDER_EYE) > frames()); }
 
     /** The second eye is due. Null to throw it; empty to walk on for open sky; else why the walk ends here. */
     String secondDue(ServerLevel level, BlockPos place) {
-        if (roofed(level)) return ++walkedOn <= WALK_ON ? "" : "Над головой всё камень, око отсюда не достать. Выйди под открытое небо и скажи «веди к крепости». Летело на " + flewTo(level, place) + ".";
+        if (roofed(level)) return ++walkedOn <= WALK_ON ? "" : "Над головой всё крыша или камень, око отсюда не достать. Выйди под открытое небо и скажи «веди к крепости». Летело на " + flewTo(level, place) + ".";
         if (spare()) return null;
         warned = level.getGameTime();
         return kept() + " Летело на " + flewTo(level, place) + ", а по одному броску крепость не найти. Скажи «веди к крепости» ещё раз — брошу.";

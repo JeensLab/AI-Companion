@@ -97,7 +97,7 @@ public final class CompanionEyeCourseTests {
             if (atOrder[0] == null) {
                 BlockPos aside = h.absolutePos(new BlockPos(START_X + 36, 2, LINE + 14));
                 c.teleportTo(aside.getX() + .5, aside.getY(), aside.getZ() + .5);
-                var order = lead(player);
+                var order = CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
                 atOrder[0] = order.success() ? c.autonomyLine() : "refused: " + order.message();
                 id[0] = c.activeWorkId();
                 h.fail("Ordered again");
@@ -282,7 +282,7 @@ public final class CompanionEyeCourseTests {
             if (stopped[0] || c.getX() - h.absolutePos(BlockPos.ZERO).getX() < START_X + 16) return;
             stopped[0] = true;
             CompanionEvents.executeAction(player, "stop", "", 1);
-            var again = lead(player);
+            var again = CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
             h.assertTrue(again.success(), "Not accepted again: " + again.message());
             id[0] = c.activeWorkId();
         });
