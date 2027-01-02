@@ -144,7 +144,7 @@ public final class CompanionSites {
         }
 
         Site(String item, String to, String name, String none, String over, Predicate<Holder<Biome>> biome, String joke) {
-            this(item, to, name, none, over, Level.OVERWORLD, "Биомы я ищу в верхнем мире: сначала вернись туда через портал.", biome, joke);
+            this(item, to, name, none, over, Level.OVERWORLD, "Этот биом — в верхнем мире: сначала вернись туда через портал.", biome, joke);
         }
 
         Site(String item, String to, String name, String none, String over, ResourceKey<Level> world, String elsewhere,
@@ -236,7 +236,7 @@ public final class CompanionSites {
     /** A GameTest, whose world is one biome, puts the biomes of its surface here. */
     CompanionBiomeSearch.At biomes;
     /** The player's switch «Водить к постройкам», not saved. */
-    private boolean leads = true;
+    boolean leads = true;
     /** The map being read for the walk; the one read for an alternative when none of the kind is near. */
     private Search map;
     private CompanionMapSearch offer;
@@ -343,11 +343,11 @@ public final class CompanionSites {
 
     /** Why this kind of building is not looked for here and now, or null. */
     private String refusal(ServerLevel level, Site wanted) {
-        // A GameTest's biomes of the Nether lie in its arena, which is in the overworld.
-        if (arena != null || biomes != null && wanted.world == Level.NETHER) return null;
+        if (arena != null) return null;
         if (wanted == Site.END_CITY) return level.dimension() == Level.END ? "Город Края где-то за пустотой, туда я тебя не проведу: нужны мосты или элитры."
                 : "Город Края есть только в Краю — нужен портал. Скажи «веди к крепости Края»: там он и есть.";
-        if (level.dimension() != wanted.world) return wanted.elsewhere;
+        // A GameTest's biomes of the Nether lie in its arena, which is in the overworld.
+        if (level.dimension() != wanted.world && !(biomes != null && wanted.world == Level.NETHER)) return wanted.elsewhere;
         if (wanted.building() ? !leads : !on) return "Постройки не ищу: «" + (wanted.building() ? "Водить к постройкам" : "Находит постройки") + "» выключено в настройках.";
         if (found == null && wanted.biome == null && !level.getServer().getWorldData().worldGenOptions().generateStructures()) return "В этом мире построек нет: их отключили, когда его создавали.";
         return null;
@@ -363,7 +363,7 @@ public final class CompanionSites {
     private Search look(ServerLevel level, Site wanted, BlockPos from, Set<Long> before, boolean again) {
         if (wanted.biome == null) return new CompanionMapSearch(Set.of(wanted), before, found).around(level, from);
         return new CompanionBiomeSearch(wanted, wanted.similar(), from, before, again,
-                biomes(level, from.getY()), level.getMinBuildHeight(), level.getMaxBuildHeight());
+                biomes(level), level.getMinBuildHeight(), level.getMaxBuildHeight());
     }
 
     void end() { site = null; pieces = null; map = null; offer = null; portal = null; climb.reset(); foot.reset(); }
@@ -474,16 +474,18 @@ public final class CompanionSites {
         var owner = course.w.owner;
         double far = far(owner.getX(), owner.getZ());
         if (site.biome == null) return far <= (site.under ? OVER_IT : BESIDE);
-        return here || far <= OVER_IT || within(level, far) || CompanionBiomeSearch.atShore(level, biomes(level, owner.getBlockY()), site, owner.blockPosition(), nearest());
+        // Not in the middle of his bridge: the walk's end would cut it off there. It takes him on to the shore or to the place.
+        if (course.crossing.on()) return false;
+        return here || far <= OVER_IT || within(level, far) || CompanionBiomeSearch.atShore(level, biomes(level), site, owner.blockPosition(), nearest());
     }
 
     /** Well inside the very patch he leads to: another of the kind on the way, a gap between them, is not it. */
     private boolean within(ServerLevel level, double far) {
         var at = course.w.owner.blockPosition();
-        return far <= DEEP_IN && CompanionBiomeSearch.deep(level, at, site) && CompanionBiomeSearch.unbroken(biomes(level, at.getY()), site, at, nearest());
+        return far <= DEEP_IN && CompanionBiomeSearch.deep(level, at, site) && CompanionBiomeSearch.unbroken(biomes(level), site, at, nearest());
     }
 
-    private CompanionBiomeSearch.At biomes(ServerLevel level, int y) { return biomes != null ? biomes : CompanionBiomeSearch.surface(level, y); }
+    private CompanionBiomeSearch.At biomes(ServerLevel level) { return biomes != null ? biomes : CompanionBiomeSearch.surface(level); }
 
     /** Wider than WIDE on the straight way, as far as the ground is loaded: told at the start or when the shore comes into view. */
     boolean wideWater(ServerLevel level) {
@@ -514,8 +516,7 @@ public final class CompanionSites {
         int up = nearest().getY() - owner.blockPosition().getY();
         course.w.route.stop();
         if (site.biome != null) {
-            course.w.finish(true, here ? "Мы уже здесь: " + site.name.toLowerCase(Locale.ROOT) + " вокруг. Хочешь дальше — скажи «веди в другую»."
-                    : "Пришли: вот " + site.name.toLowerCase(Locale.ROOT) + ". " + site.joke);
+            course.w.finish(true, CompanionBiomeArrival.words(site, here, (ServerLevel) owner.level(), owner.blockPosition()));
             return;
         }
         String there = (Math.abs(up) < LEVEL ? "." : ", только " + (up > 0 ? "выше" : "ниже") + " на " + Math.abs(up) + " " + CompanionCourse.blocksWord(Math.abs(up)) + ".");

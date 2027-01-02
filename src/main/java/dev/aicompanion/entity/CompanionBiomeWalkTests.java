@@ -16,6 +16,8 @@ import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -224,7 +226,7 @@ public final class CompanionBiomeWalkTests {
     public static void theWarpedForestIsAskedFor(GameTestHelper h) {
         CompanionBuildingCommands.forget();
         for (String said : new String[]{"веди в искажённый лес", "Олег, пойдём в искажённый биом", "веди в лес эндерменов", "найди бирюзовый лес",
-                "отведи меня в бирюзовый лес"}) {
+                "отведи меня в бирюзовый лес", "веди в искажённый лес в Незере", "найди лес эндерменов в незере"}) {
             String routed = CompanionLocalCommands.route(said, "Олег");
             h.assertTrue((WALK + "to_biome_warped").equals(routed), "«" + said + "» routed as " + routed);
         }
@@ -232,6 +234,16 @@ public final class CompanionBiomeWalkTests {
         h.assertTrue((WALK + "to_biome_warped_other").equals(other), "Another one: " + other);
         String asked = CompanionLocalCommands.route("а где искажённый лес?", "Олег");
         h.assertTrue((ASK + "to_biome_warped").equals(asked), "Asked: " + asked);
+        String askedThere = CompanionLocalCommands.route("где искажённый лес в незере?", "Олег");
+        h.assertTrue((ASK + "to_biome_warped").equals(askedThere), "Asked of the Nether: " + askedThere);
+        String own = CompanionLocalCommands.route("веди в искажённый лес", "Олег", List.of("искажённый лес"), true);
+        h.assertTrue(own == null || !own.contains("to_biome_"), "Past the player's marker: " + own);
+        var before = CompanionBuildingCommands.on;
+        try {
+            CompanionBuildingCommands.on = () -> false;
+            String off = CompanionLocalCommands.route("веди в искажённый лес", "Олег");
+            h.assertTrue(off == null || !off.contains("to_biome_"), "Switched off: " + off);
+        } finally { CompanionBuildingCommands.on = before; }
         for (String not : new String[]{"не веди в искажённый лес", "не веди меня в лес эндерменов", "не пойдём в бирюзовый лес", "был в искажённом лесу",
                 "принеси стебель из искажённого леса", "построй дом в искажённом лесу", "веди в искажённый лес и накопай там", "в искажённом лесу красиво"}) {
             String routed = CompanionLocalCommands.route(not, "Олег");
@@ -243,10 +255,131 @@ public final class CompanionBiomeWalkTests {
         for (var said : List.of(CompanionEvents.executeAction(player, "walk_heading", "to_biome_warped", 0),
                 CompanionEvents.executeAction(player, CompanionWhereGoing.ACTION, "building to_biome_warped", 1)))
             h.assertTrue(said.message().contains("в Незере") && said.message().contains("портал") && !c.isWorking(), "From the overworld: " + said.message());
-        var pearls = new CompanionMilestones.Milestone("prey:ender_pearl", CompanionMilestones.Kind.PREY, null, null, Items.ENDER_PEARL, 15, "", false);
-        String wait = CompanionAgendaTogether.words(pearls, CompanionFacts.of(c));
-        h.assertTrue(wait.contains("эндермена — возьмусь") && wait.contains("«веди в искажённый лес»"), "The wait for pearls: " + wait);
         h.succeed();
+    }
+
+    /** The hint of the wait for pearls goes by where the player is: the overworld, the Nether out of the forest or in it, the End, the switch. */
+    @GameTest(template = "large_search", skyAccess = true)
+    public static void theWaitForPearlsGoesByWhereThePlayerIs(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        String home = pearls(c);
+        h.assertTrue(home.contains("эндермена — возьмусь") && home.contains("в портал и скажи «веди в искажённый лес»"), "From the overworld: " + home);
+        CompanionSites.setLeads(c, false);
+        h.assertTrue(!pearls(c).contains("«веди"), "Switched off: " + pearls(c));
+        CompanionSites.setLeads(c, true);
+        var nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        BlockPos at = new BlockPos(6016, 70, 3616);
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) nether.getChunk((at.getX() >> 4) + x, (at.getZ() >> 4) + z);
+        player.teleportTo(nether, at.getX() + .5, at.getY(), at.getZ() + .5, 0, 0);
+        paint(h, nether, at, Biomes.CRIMSON_FOREST);
+        String out = pearls(c);
+        h.assertTrue(out.contains("скажи «веди в искажённый лес»") && !out.contains("портал"), "In the Nether: " + out);
+        paint(h, nether, at, Biomes.WARPED_FOREST);
+        h.assertTrue(!pearls(c).contains("«веди") && pearls(c).contains("возьмусь"), "In the forest already: " + pearls(c));
+        paint(h, nether, at, Biomes.NETHER_WASTES);
+        var end = h.getLevel().getServer().getLevel(Level.END);
+        end.getChunkAt(at);
+        player.teleportTo(end, at.getX() + .5, at.getY(), at.getZ() + .5, 0, 0);
+        h.assertTrue(!pearls(c).contains("«веди"), "In the End: " + pearls(c));
+        BlockPos back = h.absolutePos(new BlockPos(1, 2, 1));
+        player.teleportTo(h.getLevel(), back.getX() + .5, back.getY(), back.getZ() + .5, 0, 0);
+        h.succeed();
+    }
+
+    /** The biome begins over lava with the shore past it: he bridges on and has come on the shore, not in the middle of the bridge. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void heHasNotComeInTheMiddleOfHisBridge(GameTestHelper h) {
+        overTheLavaStrip(h, 44, "Пришли: вот искажённый лес.", 45);
+    }
+
+    /** The place picked is itself over the lava: he comes to it on his bridge and says what is under them. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void thePlaceOverLavaIsToldSo(GameTestHelper h) {
+        overTheLavaStrip(h, 55, "Пришли: искажённый лес вокруг, но под нами лава.", 40);
+    }
+
+    /** Lava across the arena from x 30 to {@code shore}, the warped forest from 34 to 76: the walk ends with {@code said}, at x {@code from} or farther. */
+    private static void overTheLavaStrip(GameTestHelper h, int shore, String said, int from) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.NETHERRACK, 64));
+        c.setItem(2, new ItemStack(Items.NETHERRACK, 64));
+        for (int x = 30; x <= shore; x++) for (int z = 1; z <= 126; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.LAVA);
+        fill(h, 34, 76, biome(h, Biomes.WARPED_FOREST));
+        c.work.course.sites.biomes = sampler(h);
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "to_biome_warped", 0).success(), c.getLastTaskResult());
+        long id = c.activeWorkId();
+        h.onEachTick(() -> { if (c.isWorking()) player.teleportTo(c.getX() - 2, c.getY(), c.getZ()); });
+        h.succeedWhen(() -> {
+            CompanionActionResult result = CompanionFortressTests.finished(h, c, id);
+            BlockPos at = c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO));
+            h.assertTrue(result.success() && result.message().startsWith(said) && at.getX() >= from, result.message() + " at " + at.toShortString());
+        });
+    }
+
+    /** On the bedrock roof of the Nether the forest is under them, and that is said. */
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void onTheRoofTheForestIsUnderThem(GameTestHelper h) {
+        inTheForest(h, new BlockPos(6144, 127, 3616), false, "прямо под нами, под крышей из бедрока");
+    }
+
+    /** On a bridge over the lava in the forest already: it is all round, and the lava is said. */
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void overTheLavaOfTheForestTheLavaIsSaid(GameTestHelper h) {
+        inTheForest(h, new BlockPos(6272, 60, 3616), true, "но под нами лава");
+    }
+
+    /** In a box of the Nether's own, whose biome is told to be the warped forest: «веди в искажённый лес», and the words of the end. */
+    private static void inTheForest(GameTestHelper h, BlockPos base, boolean lava, String said) {
+        var nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        var home = new net.minecraft.world.level.ChunkPos(base);
+        nether.setChunkForced(home.x, home.z, true);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) nether.getChunk(home.x + x, home.z + z);
+        for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = 0; y <= 6; y++) {
+            var block = y == 0 ? Blocks.BEDROCK : lava && y == 1 ? Blocks.LAVA : lava && y == 2 && z == 8 ? Blocks.NETHERRACK : Blocks.AIR;
+            nether.setBlock(base.offset(x, y, z), block.defaultBlockState(), 2);
+        }
+        CompanionEntity[] him = {null};
+        ServerPlayer[] them = {null};
+        long[] id = {0};
+        h.onEachTick(() -> {
+            if (him[0] != null || !nether.isPositionEntityTicking(base) || !nether.areEntitiesLoaded(home.toLong())) return;
+            var c = him[0] = new CompanionEntity(AICompanionMod.COMPANION.get(), nether);
+            var player = them[0] = h.makeMockServerPlayerInLevel();
+            int up = lava ? 3 : 1;
+            c.moveTo(base.getX() + 6.5, base.getY() + up, base.getZ() + 8.5, 0, 0);
+            nether.addFreshEntity(c);
+            player.teleportTo(nether, base.getX() + 4.5, base.getY() + up, base.getZ() + 8.5, 0, 0);
+            c.setOwnerId(player.getUUID());
+            player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+            CompanionEvents.getOwnedCompanion(player);
+            var warped = biome(h, Biomes.WARPED_FOREST);
+            c.work.course.sites.biomes = (x, z) -> warped;
+            var accepted = CompanionEvents.executeAction(player, "walk_heading", "to_biome_warped", 0);
+            h.assertTrue(accepted.success(), accepted.message());
+            id[0] = c.activeWorkId();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(him[0] != null, "Not loaded");
+            CompanionActionResult result = him[0].workResult(id[0]);
+            h.assertTrue(result != null && !him[0].isWorking(), "Still walking");
+            h.assertTrue(result.success() && result.message().contains(said), result.message());
+            him[0].discard();
+            BlockPos back = h.absolutePos(new BlockPos(0, 1, 0));
+            them[0].teleportTo(h.getLevel(), back.getX() + .5, back.getY(), back.getZ() + .5, 0, 0);
+            nether.setChunkForced(home.x, home.z, false);
+        });
+    }
+
+    private static String pearls(CompanionEntity c) {
+        var pearls = new CompanionMilestones.Milestone("prey:ender_pearl", CompanionMilestones.Kind.PREY, null, null, Items.ENDER_PEARL, 15, "", false);
+        return CompanionAgendaTogether.words(pearls, CompanionFacts.of(c));
+    }
+
+    private static void paint(GameTestHelper h, net.minecraft.server.level.ServerLevel level, BlockPos at, ResourceKey<Biome> biome) {
+        h.assertTrue(FillBiomeCommand.fill(level, at.offset(-8, -8, -8), at.offset(8, 8, 8), biome(h, biome)).left().isPresent(), "Could not fill the biome");
     }
 
     /** None near is said so; then into the warped forest filled into the arena, well inside it. */
@@ -256,6 +389,10 @@ public final class CompanionBiomeWalkTests {
         ServerPlayer player = CompanionFortressTests.owner(h, c);
         var sites = c.work.course.sites;
         sites.biomes = sampler(h);
+        CompanionSites.setLeads(c, false);
+        var off = CompanionEvents.executeAction(player, "walk_heading", "to_biome_warped", 0);
+        h.assertTrue(!off.success() && off.message().contains("Водить к постройкам") && !c.isWorking(), "Switched off: " + off.message());
+        CompanionSites.setLeads(c, true);
         var none = CompanionEvents.executeAction(player, "walk_heading", "to_biome_warped", 0);
         h.assertTrue(none.success(), "Not accepted: " + none.message());
         boolean[] follows = {true};
@@ -283,9 +420,16 @@ public final class CompanionBiomeWalkTests {
         CompanionBiomeSearch.At real = (x, z) -> source.getNoiseBiome(x >> 2, 64 >> 2, z >> 2, sampler);
         var site = CompanionSites.Site.of("to_biome_warped");
         var search = new CompanionBiomeSearch(site, site.similar(), BlockPos.ZERO, List.of(), false, real, 0, 128);
+        var threads = java.lang.management.ManagementFactory.getThreadMXBean();
+        long[] worst = {0}, busiest = {0};
         h.succeedWhen(() -> {
+            long began = System.nanoTime(), busy = threads.getCurrentThreadCpuTime();
             var result = search.step(h.getLevel());
+            worst[0] = Math.max(worst[0], System.nanoTime() - began);
+            busiest[0] = Math.max(busiest[0], threads.getCurrentThreadCpuTime() - busy);
             h.assertTrue(result != null, "Still reading");
+            AICompanionMod.LOGGER.info("Nether biome search: worst tick {} ms, of the thread's own time {} ms", worst[0] / 1_000_000.0, busiest[0] / 1_000_000.0);
+            h.assertTrue(busiest[0] < 100_000_000, "Busiest " + busiest[0] / 1_000_000 + " ms");
             var at = result.pieces().isEmpty() ? null : result.pieces().getFirst();
             h.assertTrue(at != null && real.at(at.minX(), at.minZ()).is(Biomes.WARPED_FOREST), "Warped forest not found: " + at);
         });
