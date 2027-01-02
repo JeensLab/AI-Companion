@@ -29,6 +29,8 @@ final class CompanionFortressFoot {
     private List<Spot> floors;
     /** When he began, moved on by the ticks of a fight or of waiting for the player; the height of the floor picked first. */
     private long began;
+    /** The last tick of this and the ticks of fights counted by then: a fight's goals outrank the walk, and it is not ticked in one. */
+    private long seen, fought;
     private int height;
     /** He has climbed for the first floor of the list. */
     private boolean climbed;
@@ -49,9 +51,14 @@ final class CompanionFortressFoot {
         // The heading of the walk is told by the line: none is laid yet when the order is given right by the fortress.
         course.line(course.sites.nearest());
         var player = owner.getOwnerPlayer();
+        began += Math.min(owner.social.foughtTicks - fought, level.getGameTime() - seen);
+        fought = owner.social.foughtTicks;
+        seen = level.getGameTime();
         if (owner.social.fightHolds() || player != null && player.level() == level && course.lags(player.getX(), player.getZ(), course.along())) {
-            if (!owner.social.fightHolds()) owner.movementIntent(null);
-            began++;
+            if (!owner.social.fightHolds()) {
+                owner.movementIntent(null);
+                began++;
+            }
             return CompanionTravel.Step.FAILED;
         }
         if (course.waitingSince >= 0) course.waitingSince = -1;
@@ -69,16 +76,14 @@ final class CompanionFortressFoot {
             return CompanionTravel.Step.WALKING;
         }
         Spot spot = floors.getFirst();
-        // Up the rock beside the way in, not under the floor: its walls and floor are not dug through. Two out, for the steps to
-        // wind; one over the floor, as a cell a block off counts as reached and no rescue would start for the last step.
-        BlockPos up = (spot.out() == null ? spot.floor() : spot.out().offset(spot.out().subtract(spot.floor()))).above();
+        BlockPos up = goal(level, spot);
         if (climb.on()) {
             boolean there = owner.onGround() && owner.blockPosition().getY() >= spot.floor().getY() && owner.blockPosition().closerThan(up, 2.5);
             if (!there) climb.tick(level);
             if (there || climb.ended()) climb.reset();
             return CompanionTravel.Step.WALKING;
         }
-        var step = course.w.route.legs(spot.floor(), .8); // under one block: beside it is not on it
+        var step = course.w.route.legs(spot.floor(), .45); // under half a block: his feet are in that cell, not hung over its edge
         if (step != CompanionTravel.Step.WALKING) {
             course.w.route.legsEnd(step == CompanionTravel.Step.NEAR);
             // No way on foot, and the walk digs only at its own height: up as he goes up to a portal, once for a floor.
@@ -96,8 +101,20 @@ final class CompanionFortressFoot {
         course.w.route.stop();
         int up = height - course.w.owner.blockPosition().getY();
         String again = " Подойдём с другой стороны — скажи «веди " + CompanionSites.Site.FORTRESS.to + "».";
-        if (up < 0) course.w.finish(true, "Пришли: крепость рядом, только ниже на " + -up + ", а пути вниз я не нашёл." + again);
+        if (up <= -CompanionSites.LEVEL) course.w.finish(true, "Пришли: крепость рядом, только ниже на " + -up + ", а пути вниз я не нашёл." + again);
         else course.w.finish(false, "Крепость рядом" + (up > 0 ? ", выше на " + up : "") + ", но внутрь отсюда не зайти: ни прохода, ни пути не нашёл." + again);
+    }
+
+    /**
+     * Where the climb goes. Rock past the way in: up the rock beside it, not under the floor, so that its walls and floor are not
+     * dug through; two out, for the steps to wind, and one over the floor, as a cell a block off counts as reached and no rescue
+     * would start for the last step. Air or lava there (an open deck), or no way in: the floor itself, as no bridge is laid to a
+     * cell with nothing under it (CompanionSpan).
+     */
+    private static BlockPos goal(ServerLevel level, Spot spot) {
+        if (spot.out() == null) return spot.floor();
+        BlockPos far = spot.out().offset(spot.out().subtract(spot.floor()));
+        return CompanionBridge.missing(level, spot.out()) || CompanionBridge.missing(level, far) ? spot.floor() : far.above();
     }
 
     /** Feet on a brick of the fortress inside one of its pieces; its roof is the top of the box and not a floor. */

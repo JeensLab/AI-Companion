@@ -192,7 +192,7 @@ public final class CompanionSites {
     private static final int LAST_STEPS = 24;
     static final int SHORT_OF = 3;
     /** Come to: this near a piece of it across the ground. That much above or below him is told. */
-    private static final int BESIDE = 8, LEVEL = 6;
+    static final int BESIDE = 8, LEVEL = 6;
     /** To a place under ground or water he comes right over it: a chest of treasure is one block. */
     private static final int OVER_IT = 2;
     /** In a biome he is come to from no farther off the place picked: a patch of it on the way is not the one led to. */

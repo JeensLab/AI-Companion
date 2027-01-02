@@ -467,6 +467,35 @@ public final class CompanionFortressTests {
         return count;
     }
 
+    /** An open deck of bricks in the air far over him, the ground under it: the climb goes onto it (448, review). */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void anOpenDeckTwentySixUpIsClimbedTo(GameTestHelper h) { deck(h, 26, START_X + 5, false); }
+
+    /** The same over lava, six cells from the shore. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void anOpenDeckOverLavaThirteenUpIsClimbedTo(GameTestHelper h) { deck(h, 13, START_X + 9, true); }
+
+    /** A floor one brick thick over the rock, twenty six up. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 10000)
+    public static void aThinFloorTwentySixUpIsClimbedTo(GameTestHelper h) { climbed(h, -26, 192, false); }
+
+    private static void deck(GameTestHelper h, int up, int x0, boolean overLava) {
+        CompanionEntity c = arena(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        for (int slot = 1; slot <= 3; slot++) c.setItem(slot, new ItemStack(Items.NETHERRACK, 64));
+        if (overLava) lava(h, START_X + 3, x0 + 12, LINE - 10, LINE + 10);
+        int floor = 1 + up;
+        box(h, x0, floor, LINE - 4, x0 + 6, floor, LINE + 4, Blocks.NETHER_BRICKS);
+        c.work.course.sites.arena = List.of(piece(h, x0, x0 + 6, LINE - 4, LINE + 4, floor + 5));
+        long id = lead(h, c);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            BlockPos at = c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO));
+            h.assertTrue(result.success() && at.getY() == floor + 1 && h.getBlockState(at.below()).is(Blocks.NETHER_BRICKS),
+                    "Not on the deck: " + at.toShortString() + " " + result.message());
+        });
+    }
+
     /** Ordered right by it, the player then far off: he waits, and goes on in once the player is back. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
     public static void orderedRightByItThePlayerGoneOffIsWaitedFor(GameTestHelper h) {
