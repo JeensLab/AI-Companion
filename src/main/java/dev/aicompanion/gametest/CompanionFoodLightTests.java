@@ -116,6 +116,18 @@ public final class CompanionFoodLightTests {
         h.succeedWhen(()->h.assertTrue(h.getTick()>250 && torches(h).size()==1,"No torch once the bag had room: "+f.oleg.getStoredItemsSummary()+" | "+f.oleg.getLastTaskResult()+" / "+f.oleg.getContainerSize()));
     }
 
+    /** Ticket 455: a full bag of what he can do without is no reason to stand in the dark: a cell is freed for the planks and the torches. */
+    @GameTest(template="tall_tree",batch="lighting",timeoutTicks=450)
+    public static void aFullBagOfJunkIsNoBarToATorch(GameTestHelper h) {
+        var f=fixture(h,true,15,15); freeze(f);
+        f.oleg.setItem(0,new ItemStack(Items.COAL,2)); f.oleg.setItem(1,new ItemStack(Items.BIRCH_LOG,4));
+        for(int slot=2;slot<f.oleg.getContainerSize();slot++) f.oleg.setItem(slot,new ItemStack(Items.ROTTEN_FLESH,64));
+        h.succeedWhen(()->{
+            h.assertTrue(torches(h).size()==1,"No torch with a bag of junk: "+f.oleg.getStoredItemsSummary());
+            h.assertTrue(count(f,Items.COAL)==1 && count(f,Items.TORCH)==3,"Not a real four-torch recipe: "+f.oleg.getStoredItemsSummary());
+        });
+    }
+
     @GameTest(template="tall_tree",batch="lighting",timeoutTicks=450)
     public static void daylightDoesNotConsumeLightingSupplies(GameTestHelper h) {
         var f=fixture(h,false,15,15); freeze(f);

@@ -83,6 +83,8 @@ public final class CompanionLighting {
     boolean makeTorches(ServerLevel level) {
         int bag = bagStamp();
         if (bag == refusedBag) return false;
+        // A cell for the planks and the torches is made as for any craft (ticket 455).
+        owner.freeCell.forCraft("minecraft:torch", 4, owner.hasCraftingTableNearby());
         if (!CompanionCrafting.plan(level, owner.companionInventory, "minecraft:torch", 4, owner.hasCraftingTableNearby(), false).success()) {
             refusedBag = bag;
             return false;
