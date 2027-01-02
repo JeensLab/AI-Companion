@@ -36,6 +36,8 @@ final class CompanionExpeditionVein {
     private final Set<BlockPos> faces = new LinkedHashSet<>();
     private final Set<BlockPos> opened = new LinkedHashSet<>();
     private final List<BlockPos> mined = new ArrayList<>();
+    /** The rock over a hole made a face for a diamond seen there, once each. */
+    private final Set<BlockPos> over = new LinkedHashSet<>();
     private int rock;
     /** Where he stood, and how many blocks were broken, when no face left could be worked: it is not asked again every tick. */
     private BlockPos waitedAt;
@@ -59,6 +61,7 @@ final class CompanionExpeditionVein {
                 && Math.abs(other.getZ() - pos.getZ()) <= SAME_VEIN)) {
             mined.clear();
             opened.clear();
+            over.clear();
             rock = 0;
         }
         waitedAt = null;
@@ -79,6 +82,22 @@ final class CompanionExpeditionVein {
         }
         found.sort(Comparator.comparingDouble(pos -> eye.distanceToSqr(pos.getCenter())));
         return found;
+    }
+
+    /**
+     * Whether there is a cell to take the diamond {@code pos} from. With none, though it shows in a hole of the vein, the rock over that hole
+     * becomes a face: a hole one block high shows little of what is at its back.
+     */
+    boolean reachable(ServerLevel level, BlockPos pos) {
+        if (spot(level, pos, true, null) != null) return true;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos hole = pos.relative(side);
+            if ((opened.contains(hole) || mined.contains(hole)) && over.add(hole.above())) {
+                faces.add(hole.above());
+                waitedAt = null;
+            }
+        }
+        return false;
     }
 
     /** In his reach and sight from where he stands, and for ore ({@code forDrop}) its drop to be picked up from here. */

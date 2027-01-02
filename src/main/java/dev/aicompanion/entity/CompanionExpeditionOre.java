@@ -120,7 +120,9 @@ final class CompanionExpeditionOre {
                 BlockPos face = vein.face(level);
                 // The rock under a diamond waits for the diamonds in sight too.
                 BlockPos diamond = face != null && !vein.under(face) ? null
-                        : vein.shown(level).stream().filter(pos -> takable(level, pos) && vein.spot(level, pos, true, null) != null).findFirst().orElse(null);
+                        : vein.shown(level).stream().filter(pos -> fit(level, pos) && vein.reachable(level, pos) && !skipped.contains(pos)).findFirst().orElse(null);
+                // The rock over a hole just made a face goes before the rock under a diamond.
+                if (diamond == null && (face == null || vein.under(face))) face = vein.face(level);
                 target = diamond != null ? diamond : face;
                 rock = diamond == null && face != null;
                 ofVein = target != null;
@@ -316,8 +318,11 @@ final class CompanionExpeditionOre {
     }
 
     /** Ore of the vein that may be taken, by the same rules as ore seen. */
-    private boolean takable(ServerLevel level, BlockPos pos) {
-        return !skipped.contains(pos) && !w.mine.carriesStand(pos) && exposed(level, pos) && !CompanionOre.liquidNear(level, pos) && allowed.test(pos)
+    private boolean takable(ServerLevel level, BlockPos pos) { return !skipped.contains(pos) && fit(level, pos); }
+
+    /** As {@link #takable}, one skipped before too: no cell to take it from then says nothing of the rock that may be opened for it now. */
+    private boolean fit(ServerLevel level, BlockPos pos) {
+        return !w.mine.carriesStand(pos) && exposed(level, pos) && !CompanionOre.liquidNear(level, pos) && allowed.test(pos)
                 && dig.takes(level.getBlockState(pos));
     }
 

@@ -30,6 +30,8 @@ public final class CompanionVeinTests {
     /** Where the half-dug stairs end, and how far into the digging of a face the stop comes. */
     private static final int HALF_DOWN = 6, MID_DIG = 5;
     /** Rock opened for one vein at the most, and what a blob's faces show of it at the least once he has got there. */
+    /** A tunnel whose end is out of a vein's reach from the foot of the stairs. */
+    private static final int LONG_TUNNEL = 12;
     private static final int CAP = 24, NEAR_CAP = 16, LINE = 10, MOST = 16, FAR = 16;
     /** Cells from the foot to the arena's north wall. */
     private static final int NORTH_ROOM = 3;
@@ -45,9 +47,11 @@ public final class CompanionVeinTests {
     private static boolean taken(GameTestHelper h, List<BlockPos> cells) { return cells.stream().noneMatch(cell -> is(h, cell, Blocks.DEEPSLATE_DIAMOND_ORE)); }
 
     /** He stands at the end of a tunnel of two cells west of the foot; returns that cell, whose south side is rock. */
-    private static BlockPos atTunnelEnd(GameTestHelper h, CompanionEntity c) {
-        carveMine(h, c, TUNNEL);
-        BlockPos end = c.mineSite().foot().relative(Direction.WEST, TUNNEL);
+    private static BlockPos atTunnelEnd(GameTestHelper h, CompanionEntity c) { return atTunnelEnd(h, c, TUNNEL); }
+
+    private static BlockPos atTunnelEnd(GameTestHelper h, CompanionEntity c, int length) {
+        carveMine(h, c, length);
+        BlockPos end = c.mineSite().foot().relative(Direction.WEST, length);
         c.teleportTo(end.getX() + .5, end.getY(), end.getZ() + .5);
         return end;
     }
@@ -324,6 +328,42 @@ public final class CompanionVeinTests {
         h.succeedWhen(() -> {
             ordered(h, c, started);
             h.assertTrue(after[0] >= WATCH * 3, "Still watching | " + report(c));
+        });
+    }
+
+    /** A diamond a block of rock behind the one taken: no cell sees it through the hole of one block, so the rock over the hole is opened too. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aDiamondSeenAtTheBackOfAOneBlockHoleIsReached(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        BlockPos end = atTunnelEnd(h, c), first = end.south(), second = end.south(3);
+        ore(h, first, second);
+        boolean[] started = {false};
+        h.succeedWhen(() -> {
+            ordered(h, c, started);
+            h.assertTrue(taken(h, List.of(first, second)) && count(c, Items.DIAMOND) >= 2, "The diamond at the back of the hole is left | " + report(c));
+        });
+    }
+
+    /** «Стой» in a vein far down a tunnel with the player beside him, then the order again: he takes it up where he stands, not from the foot of the stairs. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aStopFarDownATunnelKeepsTheVein(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        BlockPos end = atTunnelEnd(h, c, LONG_TUNNEL);
+        List<BlockPos> vein = vein(h, end);
+        // The player is there with him: stopped, he follows and so stays by the vein.
+        h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()).teleportTo(end.getX() + 1.5, end.getY(), end.getZ() + .5);
+        boolean[] started = {false};
+        int[] stopped = {0};
+        h.onEachTick(() -> {
+            if (stopped[0] == 0 && started[0] && is(h, vein.get(0), Blocks.AIR)) { c.stopGatheringForPlayer(); stopped[0] = 1; }
+            else if (stopped[0] > 0 && stopped[0]++ == WATCH / 2) start(h, c, ORDER);
+        });
+        h.succeedWhen(() -> {
+            ordered(h, c, started);
+            h.assertTrue(stopped[0] > WATCH / 2, "Not stopped and taken up yet | " + report(c));
+            h.assertTrue(taken(h, vein) && count(c, Items.DIAMOND) >= vein.size(), "Vein not finished after the stop | " + report(c));
         });
     }
 }
