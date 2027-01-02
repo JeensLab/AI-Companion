@@ -65,13 +65,13 @@ final class CompanionCombat {
                 c.setTarget(target);
             }
             if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.hunting.retreats() || c.work.expedition.shuns(target) || c.combat.leavesAlone(target)) return false;
-            return c.isWithinMeleeAttackRange(target) || c.work.expedition.fight.engages(target) || super.canUse();
+            return c.isWithinMeleeAttackRange(target) || c.work.expedition.fight().engages(target) || super.canUse();
         }
         @Override public boolean canContinueToUse() {
             return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.holdsBack(c.getTarget()) && !c.combat.lostSight(c.getTarget()) && !c.combat.leavesAlone(c.getTarget()) && !c.waterBucket.shooters.keptFrom(c.getTarget());
         }
         /** The best weapon before the first swing, not after the ten-tick check: otherwise the first blow goes with the digging pickaxe. */
-        @Override public void start() { c.work.expedition.fight.fightBegan(); c.combat.footwork.begin(); super.start(); c.selectWeaponForCombat(); }
+        @Override public void start() { c.work.expedition.fight().fightBegan(); c.combat.footwork.begin(); super.start(); c.selectWeaponForCombat(); }
         /**
          * What is on him is struck before what is not, save the guard order's own pick: the monster nearest to the player stays the target (#129).
          * Between two swings he steps out of the foe's reach (CompanionFootwork).
@@ -84,7 +84,7 @@ final class CompanionCombat {
                 c.combat.footwork.follow(foe);
                 if (foe != null && c.combat.footwork.keepOut(level, c.combat.swingReady())) {
                     c.getLookControl().setLookAt(foe);
-                    c.work.expedition.fight.fightGoing();
+                    c.work.expedition.fight().fightGoing();
                     return;
                 }
             }
@@ -95,7 +95,7 @@ final class CompanionCombat {
                 c.getLookControl().setLookAt(target, 30.0F, 30.0F);
                 checkAndPerformAttack(target);
             } else super.tick();
-            c.work.expedition.fight.fightGoing();
+            c.work.expedition.fight().fightGoing();
         }
         /** The goal is stopped every other tick only, and it swings every tick: no blow the tick he is to step out. */
         @Override protected void checkAndPerformAttack(LivingEntity target) { if (!c.work.hunting.retreats()) c.combat.strike(target); }
@@ -124,13 +124,13 @@ final class CompanionCombat {
         if (!hostile(target)) return false;
         // Under the plug a shooter is no exception: a bow among the crowd below it does not draw him down into the crowd either.
         if (!c.work.expedition.active() && shutOutByPlug(target)) return true;
-        return !shooter(target) && (c.work.expedition.fight.underTheEdge(target) || c.work.expedition.retreating()
-                || !c.work.expedition.active() && c.work.expedition.fight.wounded());
+        return !shooter(target) && (c.work.expedition.fight().underTheEdge(target) || c.work.expedition.retreating()
+                || !c.work.expedition.active() && c.work.expedition.fight().wounded());
     }
 
     /** Held back from this foe by the plug alone (not wounded, not on a retreat): the target goals must not keep it as his target, nor his status read a fight (ticket 159). */
     boolean heldByPlugOnly(LivingEntity target) {
-        return hostile(target) && !c.work.expedition.active() && !c.work.expedition.fight.wounded() && shutOutByPlug(target);
+        return hostile(target) && !c.work.expedition.active() && !c.work.expedition.fight().wounded() && shutOutByPlug(target);
     }
 
     /** A short moment: this long without a sight of a foe, and with no way to it, it no longer holds his legs. */
@@ -231,7 +231,7 @@ final class CompanionCombat {
      * or not: the drop of a zombie he struck down on his way up took him back down his stairs to the rest of the crowd.
      */
     boolean waitsForDrops() {
-        if (!c.work.expedition.retreating() && (c.work.expedition.active() || !c.work.expedition.fight.wounded()) || !(c.level() instanceof ServerLevel level)) return false;
+        if (!c.work.expedition.retreating() && (c.work.expedition.active() || !c.work.expedition.fight().wounded()) || !(c.level() instanceof ServerLevel level)) return false;
         return !level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(HUNTED_RANGE), mob -> hostile(mob) && mob.isAlive() && mob.getTarget() == c).isEmpty();
     }
 
@@ -518,7 +518,7 @@ final class CompanionCombat {
         if (!(c.level() instanceof ServerLevel serverLevel) || c.ownerId == null || c.inventoryViewers != 0 || c.work.isHunting()
                 || !hostile(target) || !(target instanceof Mob monster) || monster instanceof net.minecraft.world.entity.monster.Creeper && !c.creeperGuard.fights() || leavesAlone(monster)) return false;
         if (!fairTarget(monster, provokes(monster))) return false;
-        if (c.work.expedition.fight.engages(monster)) return true;
+        if (c.work.expedition.fight().engages(monster)) return true;
         // Deep in his own mine, the player far above: a monster that has chosen him is met before its first blow, not after it;
         // waiting for the hit gives a zombie the lead in an even trade.
         if (monster.getTarget() == c && c.work.expedition.underground() && monster.distanceToSqr(c) <= MINE_RANGE * MINE_RANGE) return true;

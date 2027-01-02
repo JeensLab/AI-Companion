@@ -160,7 +160,7 @@ final class CompanionCreeperWall {
      */
     private boolean met(LivingEntity foe) {
         var trip = c.work.expedition;
-        return !trip.shuns(foe) || !trip.retreating() && trip.fight.fleeable();
+        return !trip.shuns(foe) || !trip.retreating() && trip.fight().fleeable();
     }
 
     /** One tick behind the wall while a fuse burns: the cells not yet set are tried again. */

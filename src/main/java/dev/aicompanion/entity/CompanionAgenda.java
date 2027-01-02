@@ -639,7 +639,7 @@ public final class CompanionAgenda {
             CompanionFacts left = CompanionFacts.of(c);
             boolean minimum = milestone.kitMinimum(left);
             boolean woodless = !minimum && !left.belowMine() && outcome.report().contains(CompanionPlanRunner.NO_TREE)
-                    && milestone.woodlessKit(left) && c.work.expedition.dig.hasRockTool();
+                    && milestone.woodlessKit(left) && c.work.expedition.dig().hasRockTool();
             if (woodless) c.autonomySay("Дерева рядом нет, спускаюсь с тем, что есть.");
             if (minimum || woodless) {
                 goal.mineAsIs = true; goal.reason = reason(outcome.report());

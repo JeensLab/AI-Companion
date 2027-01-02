@@ -60,9 +60,21 @@ final class CompanionOffEdge extends Goal {
     private List<LivingEntity> shooters(ServerLevel level) {
         List<LivingEntity> found = new ArrayList<>(c.waterBucket.shooters.within(200));
         var player = c.getOwnerPlayer();
-        for (Mob mob : level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(SIGHT), mob -> mob.isAlive() && CompanionShieldDefense.shoots(mob)
-                && mob.getTarget() != null && (mob.getTarget() == c || mob.getTarget() == player) && c.hasLineOfSight(mob))) if (!found.contains(mob)) found.add(mob);
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(SIGHT), mob -> aimingAt(c, player, mob))) if (!found.contains(mob)) found.add(mob);
         return found;
+    }
+
+    /** A shooter that aims at him or the player he follows, in sight: he does not idle-stroll away from a safe spot while one does. */
+    static boolean aimed(CompanionEntity c) {
+        if (!(c.level() instanceof ServerLevel level)) return false;
+        var player = c.getOwnerPlayer();
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(SIGHT), mob -> aimingAt(c, player, mob))) return true;
+        return false;
+    }
+
+    private static boolean aimingAt(CompanionEntity c, LivingEntity player, Mob mob) {
+        return mob.isAlive() && CompanionShieldDefense.shoots(mob)
+                && mob.getTarget() != null && (mob.getTarget() == c || mob.getTarget() == player) && c.hasLineOfSight(mob);
     }
 
     /** The way to the nearest cells with floor enough behind them, or with the most of it where the bridge is too narrow for that. */

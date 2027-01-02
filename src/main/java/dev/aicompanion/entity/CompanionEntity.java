@@ -501,9 +501,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             @Override public boolean canContinueToUse() { return !autonomy.staysAtWork() && !CompanionAgenda.suppressesDeeds(CompanionEntity.this) && super.canContinueToUse(); }
             @Override protected net.minecraft.world.phys.Vec3 getPosition() {
                 var position = super.getPosition(); var owner = getOwnerPlayer();
-                // Not to a cell over the shaft of his closed stairs: the stroll walked over the retreat's plug and dropped into the mine (ticket 159, 1 run in 100).
+                // Not to a cell over the shaft of his closed stairs (ticket 159, 1 run in 100), nor any stroll while a shooter aims at him.
                 return position != null && owner != null && position.distanceToSqr(owner.position()) <= 64
-                        && !CompanionExpeditionRetreat.shutOut(CompanionEntity.this, net.minecraft.core.BlockPos.containing(position).below(2)) ? position : null;
+                        && !CompanionExpeditionRetreat.shutOut(CompanionEntity.this, net.minecraft.core.BlockPos.containing(position).below(2)) && !CompanionOffEdge.aimed(CompanionEntity.this) ? position : null;
             }
             @Override public void start() { ((CompanionNavigation)getNavigation()).stroll(wantedX, wantedY, wantedZ, speedModifier); }
         });
@@ -1286,7 +1286,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         }
         // A fight for the player does not lead away from him: guard order, or any monster outside a hunt and outside his mine. A foe of his
         // expedition is its own fight, wherever the player is: dropped here, it was his target again in the same tick, every tick.
-        var guardedOwner = (protecting || !work.fightsByOrder() && CompanionCombat.hostile(getTarget())) && !work.expedition.underground() && !work.expedition.fight.engages(getTarget()) ? getOwnerPlayer() : null;
+        var guardedOwner = (protecting || !work.fightsByOrder() && CompanionCombat.hostile(getTarget())) && !work.expedition.underground() && !work.expedition.fight().engages(getTarget()) ? getOwnerPlayer() : null;
         if (guardedOwner != null && getTarget() != null && CompanionGuardWatch.strayed(this, guardedOwner, getTarget())) setTarget(null);
         if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed() || combat.danger.letsGo(getTarget()) || work.escort.passes(getTarget())) setTarget(null);
         if (inventoryViewers == 0 && getTarget() != null && tickCount % 10 == 0 && !temporaryPillar.takingDown()) selectWeaponForCombat();

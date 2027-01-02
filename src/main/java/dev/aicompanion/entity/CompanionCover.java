@@ -102,7 +102,7 @@ final class CompanionCover extends Goal {
     /** Whether he gets to a shooter marked beyond reach (CompanionShooters.keptFrom); null when that cannot be told now. */
     private Boolean wayAnew(LivingEntity from) {
         // At rest after a retreat he goes for one he can walk to (CompanionExpeditionFight.metAtRest): no mark is kept up then.
-        if (c.work.expedition.fight.resting()) return true;
+        if (c.work.expedition.fight().resting()) return true;
         int busy = c.work.route.busyAnswers();
         if (reaches(from)) return true;
         return canSearch() && c.work.route.busyAnswers() == busy ? false : null;
@@ -128,8 +128,8 @@ final class CompanionCover extends Goal {
         // The others that hit him lately and that he cannot reach: the cell must be hidden from them too, else he shuttles between two blazes.
         List<LivingEntity> from = new ArrayList<>(List.of(first));
         for (LivingEntity other : c.waterBucket.shooters.within(HOLD)) if (other != first && !reaches(other)) from.add(other);
-        if (!c.work.expedition.fight.resting()) for (LivingEntity shooter : from) c.waterBucket.shooters.outOfReach(shooter, HOLD);
-        if (!c.work.expedition.fight.resting()) markNeighbours(level, first, from);
+        if (!c.work.expedition.fight().resting()) for (LivingEntity shooter : from) c.waterBucket.shooters.outOfReach(shooter, HOLD);
+        if (!c.work.expedition.fight().resting()) markNeighbours(level, first, from);
         Set<BlockPos> cells = hidden(level, from);
         int busy = c.work.route.busyAnswers();
         path = cells.isEmpty() ? null : c.work.route.toCells(cells);
@@ -402,7 +402,7 @@ final class CompanionCover extends Goal {
     private boolean reachesNow(LivingEntity from) {
         if (c.archery.wouldShoot(from) || c.isWithinMeleeAttackRange(from)) return true;
         // Resting after a retreat he hides from one he could walk to as well: he goes for it only where nothing hides him (CompanionExpeditionFight.metAtRest).
-        if (c.work.expedition.fight.resting()) return false;
+        if (c.work.expedition.fight().resting()) return false;
         long now = c.level().getGameTime();
         Beyond known = beyond.get(from);
         if (known != null && now < known.until && from.blockPosition().distSqr(known.at) <= BEYOND_SHIFT) return false;
@@ -477,7 +477,7 @@ final class CompanionCover extends Goal {
      * one he can walk to, and he goes for it (CompanionExpeditionFight.metAtRest).
      */
     private Path back(ServerLevel level, List<LivingEntity> from, double nearPlayer) {
-        if (c.work.expedition.fight.resting()) return null;
+        if (c.work.expedition.fight().resting()) return null;
         List<Vec3> eyes = new ArrayList<>(from.size());
         for (LivingEntity shooter : from) eyes.add(shooter.getEyePosition());
         BlockPos at = c.blockPosition(), end = null;
