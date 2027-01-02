@@ -126,7 +126,7 @@ final class CompanionSpan {
         int takes = way == null ? 0 : CompanionCrossing.take(level, way);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "span_bridge", "entity", c.getUUID(), "from", c.blockPosition().toShortString(), "player", to.toShortString(), "blocks", takes, "carried", CompanionLava.plugsCarried(c));
         if (takes == 0 || takes > Math.min(FAR, CompanionLava.plugsCarried(c))) return false;
-        c.workStatus(c.work.course.sites.climb.leadsTo(to) ? "Кладу мост к порталу." : "Кладу к тебе мост.");
+        c.workStatus(!portal ? "Кладу к тебе мост." : c.work.course.sites.portal() != null ? "Кладу мост к порталу." : "Кладу мост к крепости.");
         nav.moveTo(way, 1);
         // Gone on after a ghast from wherever he was: back is still where the bridge began.
         if (!resume || shore == null) shore = c.blockPosition();
