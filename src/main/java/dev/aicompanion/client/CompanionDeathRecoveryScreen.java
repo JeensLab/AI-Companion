@@ -1,34 +1,32 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionDeathBoard;
-import dev.aicompanion.client.settings.CompanionMenuPage;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 /** World-backed list of places where Oleg left his own things. */
-public final class CompanionDeathRecoveryScreen extends CompanionMenuPage {
-    private static final int ROW = 20;
-    private final List<Button> forgetButtons = new ArrayList<>();
-    private List<CompanionDeathBoard.Place> places = List.of();
-    private String notice = "";
-    private int offset, listTop, listBottom, ticks;
-    private boolean reading;
-    /** A refresh asked for while a read was in flight: it runs once that read is done, never lost. */
-    private boolean refreshQueued;
-
+public final class CompanionDeathRecoveryScreen extends CompanionServerListScreen<CompanionDeathBoard.Place> {
     public CompanionDeathRecoveryScreen(Screen parent) {
         super(parent, "Где остались вещи Олега");
     }
 
+    @Override protected List<CompanionDeathBoard.Place> read(ServerPlayer player) {
+        return CompanionDeathBoard.places(player);
+    }
+
+    @Override protected String offlineNotice() { return "Список мест доступен в одиночном мире."; }
+
+    @Override protected boolean clearNoticeOnRead() { return true; }
+
     @Override protected void init() {
         super.init();
-        forgetButtons.clear();
+        clearRowButtons();
         addBackButton();
         listTop = frame.cardsTop() + 12;
         listBottom = frame.listBottom();
@@ -36,48 +34,8 @@ public final class CompanionDeathRecoveryScreen extends CompanionMenuPage {
         refresh();
     }
 
-    @Override public void tick() {
-        if (++ticks % 10 == 0) refresh();
-    }
-
-    /** The list comes from the server, which keeps what he remembers; the screen only draws it. */
-    private void refresh() {
-        var server = minecraft.getSingleplayerServer();
-        if (server == null || minecraft.player == null) {
-            notice = "Список мест доступен в одиночном мире.";
-            setPlaces(List.of());
-            return;
-        }
-        // A read is already in flight: ask for another one rather than dropping this request on the floor.
-        if (reading) { refreshQueued = true; return; }
-        reading = true;
-        var playerId = minecraft.player.getUUID();
-        var world = minecraft.level;
-        server.execute(() -> {
-            var player = server.getPlayerList().getPlayer(playerId);
-            var value = player == null ? List.<CompanionDeathBoard.Place>of() : CompanionDeathBoard.places(player);
-            minecraft.execute(() -> {
-                reading = false;
-                if (minecraft.screen != this || minecraft.level != world) { refreshQueued = false; return; }
-                // A refresh queued meanwhile is the newer truth: its own read is started instead of showing this one,
-                // which may already be behind a delete.
-                if (refreshQueued) { refreshQueued = false; refresh(); return; }
-                notice = "";
-                setPlaces(value);
-            });
-        });
-    }
-
-    private void setPlaces(List<CompanionDeathBoard.Place> now) {
-        if (now.equals(places)) return;
-        places = now;
-        offset = Math.clamp(offset, 0, Math.max(0, places.size() - capacity()));
-        rebuildRows();
-    }
-
-    private void rebuildRows() {
-        for (Button button : forgetButtons) removeWidget(button);
-        forgetButtons.clear();
+    @Override protected void rebuildRows() {
+        removeRowButtons();
         offset = Math.clamp(offset, 0, Math.max(0, places.size() - capacity()));
         int left = frame.cardsX();
         for (int index = offset; index < Math.min(places.size(), offset + capacity()); index++) {
@@ -86,7 +44,7 @@ public final class CompanionDeathRecoveryScreen extends CompanionMenuPage {
             Button forget = card(left + frame.cardsWidth() - 58, y + 2, 58, 16, "Забыть",
                     "Забыть это место. В списке только то, что он ещё помнит: забранное или забытое место из него исчезает.",
                     -1, () -> forget(place.id()));
-            forgetButtons.add(forget);
+            rowButtons.add(forget);
         }
     }
 
@@ -101,8 +59,6 @@ public final class CompanionDeathRecoveryScreen extends CompanionMenuPage {
             minecraft.execute(this::refresh);
         });
     }
-
-    private int capacity() { return Math.max(1, (listBottom - listTop) / ROW); }
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -128,5 +84,4 @@ public final class CompanionDeathRecoveryScreen extends CompanionMenuPage {
         }
         return super.mouseScrolled(x, y, dx, dy);
     }
-
 }

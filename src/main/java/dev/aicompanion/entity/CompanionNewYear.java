@@ -603,9 +603,8 @@ public final class CompanionNewYear {
     }
 
     private int count(net.minecraft.world.item.Item item) {
-        int count = 0;
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
-        return count;
+        // Only the bag, as the new year supplies always counted.
+        return CompanionTools.countCarried(c, item, false, false);
     }
 
     /** While they play he keeps a few blocks off the player, steps about and looks at the player; for the salute he stands. */

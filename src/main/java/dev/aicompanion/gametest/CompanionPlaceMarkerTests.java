@@ -1598,8 +1598,12 @@ public final class CompanionPlaceMarkerTests {
         h.assertTrue(!absent.renamed() && absent.message().contains("нет на сервере"), "An absent player was not said: " + absent.message());
         var tooLong = CompanionMarkerBoard.save(owner, second.id(), "а".repeat(CompanionMarkerNames.MAX + 1), wanted.getX(), wanted.getY(), wanted.getZ());
         h.assertTrue(tooLong.message().contains("до " + CompanionMarkerNames.MAX + " символов"), "No length line: " + tooLong.message());
+        h.assertTrue(tooLong.message().equals(CompanionMarkerNames.refusal("а".repeat(CompanionMarkerNames.MAX + 1))),
+                "The board's length line differs from the one source: " + tooLong.message());
         var coordinates = CompanionMarkerBoard.save(owner, second.id(), "100, 64, 200", wanted.getX(), wanted.getY(), wanted.getZ());
         h.assertTrue(coordinates.message().contains("координаты"), "No coordinates line: " + coordinates.message());
+        h.assertTrue(coordinates.message().equals(CompanionMarkerNames.refusal("100, 64, 200")),
+                "The board's coordinate line differs from the one source: " + coordinates.message());
         var taken = CompanionMarkerBoard.save(owner, second.id(), "дача", wanted.getX(), wanted.getY(), wanted.getZ());
         h.assertTrue(taken.message().contains("уже есть у метки «дача»"), "No duplicate line: " + taken.message());
         h.assertTrue(!tooLong.message().equals(coordinates.message()) && !coordinates.message().equals(taken.message()),

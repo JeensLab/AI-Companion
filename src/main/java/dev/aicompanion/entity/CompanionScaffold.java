@@ -98,9 +98,8 @@ final class CompanionScaffold {
         return count;
     }
     private static int carried(CompanionEntity owner, Item item) {
-        int count = owner.getMainHandItem().is(item) ? owner.getMainHandItem().getCount() : 0;
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).is(item)) count += owner.getItem(slot).getCount();
-        return count;
+        // The main hand and the bag count; the off hand was never part of this supply count and stays out.
+        return CompanionTools.countCarried(owner, item, true, false);
     }
 
     /** Starts a column of {@code levels} blocks whose first block stands on the ground cell {@code feet}. */

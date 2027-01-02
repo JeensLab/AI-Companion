@@ -3,31 +3,22 @@ package dev.aicompanion.client;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionMarkerBoard;
 import dev.aicompanion.entity.CompanionMarkerNames;
-import dev.aicompanion.client.settings.CompanionMenuPage;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.chat.Component;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 /** The named places the player asked the companion to remember: the switch, the list, renaming, deleting and coordinates. */
-public final class CompanionMarkersScreen extends CompanionMenuPage {
-    private static final int ROW = 20;
+public final class CompanionMarkersScreen extends CompanionServerListScreen<CompanionMarkerBoard.Place> {
     private EditBox name, x, y, z;
-    private final List<Button> rowButtons = new ArrayList<>();
-    private List<CompanionMarkerBoard.Place> places = List.of();
     private UUID selected;
-    private String notice = "";
-    private int offset, listTop, listBottom, ticks;
-    private boolean reading;
-    /** A refresh asked for while a read was in flight: it runs once that read is done, never lost. */
-    private boolean refreshQueued;
 
     public CompanionMarkersScreen(Screen parent) {
         super(parent, "Метки на карте");
@@ -40,7 +31,7 @@ public final class CompanionMarkersScreen extends CompanionMenuPage {
         int pitch = controlHeight + 2;
         int left = frame.cardsX(), top = frame.cardsTop();
         int w = frame.cardsWidth(), addWidth = Math.min(110, w / 2), half = (w - 4) / 2;
-        rowButtons.clear();
+        clearRowButtons();
         configToggle(left, top, frame.cardsWidth(), controlHeight, "Метки на карте",
                 "Выключено: Олег не узнаёт названия меток и не ходит к ним; список здесь остаётся и включается обратно.",
                 OpenRouterConfig.MARKERS, CompanionPreferences::sync);
@@ -86,45 +77,18 @@ public final class CompanionMarkersScreen extends CompanionMenuPage {
         return field;
     }
 
-    @Override public void tick() {
-        if (++ticks % 10 == 0) refresh();
+    @Override protected List<CompanionMarkerBoard.Place> read(ServerPlayer player) {
+        return CompanionMarkerBoard.places(player);
     }
 
-    /** The list comes from the server, which keeps the markers; the screen only draws it and sends the changes. */
-    private void refresh() {
-        var server = minecraft.getSingleplayerServer();
-        if (server == null || minecraft.player == null) {
-            notice = "Список меток доступен в одиночном мире.";
-            setPlaces(List.of());
-            return;
-        }
-        if (reading) { refreshQueued = true; return; }
-        reading = true;
-        var playerId = minecraft.player.getUUID();
-        var world = minecraft.level;
-        server.execute(() -> {
-            var player = server.getPlayerList().getPlayer(playerId);
-            var value = player == null ? List.<CompanionMarkerBoard.Place>of() : CompanionMarkerBoard.places(player);
-            minecraft.execute(() -> {
-                reading = false;
-                if (minecraft.screen != this || minecraft.level != world) { refreshQueued = false; return; }
-                if (refreshQueued) { refreshQueued = false; refresh(); return; }
-                setPlaces(value);
-            });
-        });
-    }
+    @Override protected String offlineNotice() { return "Список меток доступен в одиночном мире."; }
 
-    private void setPlaces(List<CompanionMarkerBoard.Place> now) {
-        if (now.equals(places)) return;
-        places = now;
+    @Override protected void afterPlacesChanged() {
         if (selected != null && places.stream().noneMatch(place -> place.id().equals(selected))) selected = null;
-        offset = Math.clamp(offset, 0, Math.max(0, places.size() - capacity()));
-        rebuildRows();
     }
 
-    private void rebuildRows() {
-        for (Button button : rowButtons) removeWidget(button);
-        rowButtons.clear();
+    @Override protected void rebuildRows() {
+        removeRowButtons();
         // The window may have grown since the last scroll: the offset follows the room the list has now.
         offset = Math.clamp(offset, 0, Math.max(0, places.size() - capacity()));
         int left = frame.cardsX();
@@ -207,8 +171,6 @@ public final class CompanionMarkersScreen extends CompanionMenuPage {
             });
         });
     }
-
-    private int capacity() { return Math.max(1, (listBottom - listTop) / ROW); }
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);

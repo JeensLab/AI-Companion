@@ -25,18 +25,30 @@ public final class CompanionTools {
         return result;
     }
     static int count(CompanionEntity owner, TagKey<Item> tag) {
-        int total = 0;
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).is(tag)) total += owner.getItem(slot).getCount();
-        if (owner.getMainHandItem().is(tag)) total += owner.getMainHandItem().getCount();
-        if (owner.getOffhandItem().is(tag)) total += owner.getOffhandItem().getCount();
-        return total;
+        return countCarried(owner, tag, true, true);
+    }
+    /** How many of the item he carries: the bag slots plus the chosen hands, every stack by its count. */
+    static int countCarried(CompanionEntity owner, Item item, boolean includeMainHand, boolean includeOffhand) {
+        return countCarried(owner, stack -> stack.is(item), includeMainHand, includeOffhand);
+    }
+    static int countCarried(CompanionEntity owner, TagKey<Item> tag, boolean includeMainHand, boolean includeOffhand) {
+        return countCarried(owner, stack -> stack.is(tag), includeMainHand, includeOffhand);
+    }
+    static int countCarried(CompanionEntity owner, java.util.function.Predicate<ItemStack> matches, boolean includeMainHand, boolean includeOffhand) {
+        int count = 0;
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (matches.test(owner.getItem(slot))) count += owner.getItem(slot).getCount();
+        if (includeMainHand && matches.test(owner.getMainHandItem())) count += owner.getMainHandItem().getCount();
+        if (includeOffhand && matches.test(owner.getOffhandItem())) count += owner.getOffhandItem().getCount();
+        return count;
+    }
+    /** Both hands together count as one, the bag by stack: the existing rubble rule of CompanionAgendaDetour. */
+    static int countCarriedHandsAsOne(CompanionEntity owner, Item item) {
+        int count = owner.getMainHandItem().is(item) || owner.getOffhandItem().is(item) ? 1 : 0;
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).is(item)) count += owner.getItem(slot).getCount();
+        return count;
     }
     static int soil(CompanionEntity owner) {
-        int count = 0;
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (soilItem(owner.getItem(slot))) count += owner.getItem(slot).getCount();
-        if (soilItem(owner.getMainHandItem())) count += owner.getMainHandItem().getCount();
-        if (soilItem(owner.getOffhandItem())) count += owner.getOffhandItem().getCount();
-        return count;
+        return countCarried(owner, CompanionTools::soilItem, true, true);
     }
     static boolean soilItem(ItemStack stack) { return stack.is(net.minecraft.world.item.Items.DIRT) || stack.is(net.minecraft.world.item.Items.COARSE_DIRT) || stack.is(net.minecraft.world.item.Items.ROOTED_DIRT); }
     /**

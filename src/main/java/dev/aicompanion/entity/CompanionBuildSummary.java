@@ -86,9 +86,6 @@ public final class CompanionBuildSummary {
     }
 
     static int carried(CompanionEntity owner, Item item) {
-        int count = owner.getMainHandItem().is(item) ? owner.getMainHandItem().getCount() : 0;
-        if (owner.getOffhandItem().is(item)) count += owner.getOffhandItem().getCount();
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).is(item)) count += owner.getItem(slot).getCount();
-        return count;
+        return CompanionTools.countCarried(owner, item, true, true);
     }
 }
