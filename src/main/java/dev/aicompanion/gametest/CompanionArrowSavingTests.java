@@ -1,0 +1,197 @@
+package dev.aicompanion.gametest;
+
+import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionAgenda;
+import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.hoglin.Hoglin;
+import net.minecraft.world.entity.monster.piglin.Piglin;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/** With the goal of the dragon unfinished and no arrows to spare, what walks gets the sword; the bow stays for what the sword cannot well meet. */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionArrowSavingTests {
+    private static final int GROUND = 5;
+
+    @AfterBatch(batch = "arrow_saving")
+    public static void afterArrowSaving(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "arrow_saving")
+    public static void aZombieGetsTheSwordWhileArrowsAreKept(GameTestHelper h) { swordOnly(h, still(h, EntityType.HUSK, 16, 1, 18), 32); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "arrow_saving")
+    public static void aPiglinWithASwordGetsTheSword(GameTestHelper h) {
+        Piglin piglin = still(h, EntityType.PIGLIN, 16, 1, 18);
+        piglin.setImmuneToZombification(true);
+        piglin.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.GOLDEN_SWORD));
+        swordOnly(h, piglin, 32);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "arrow_saving")
+    public static void aHoglinGetsTheSword(GameTestHelper h) {
+        Hoglin hoglin = still(h, EntityType.HOGLIN, 16, 1, 18);
+        hoglin.setImmuneToZombification(true);
+        swordOnly(h, hoglin, 32);
+    }
+
+    /** The main risk: a hoglin that fights back beside lava, met with the blade. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = "arrow_saving")
+    public static void aHoglinByLavaIsBeatenWithTheSword(GameTestHelper h) {
+        ground(h);
+        for (int x = 19; x <= 21; x++) for (int z = 6; z <= 24; z++) h.setBlock(new BlockPos(x, GROUND, z), Blocks.LAVA);
+        Hoglin hoglin = h.spawn(EntityType.HOGLIN, 17, GROUND + 1, 18);
+        hoglin.setImmuneToZombification(true);
+        CompanionEntity c = saving(h, 16, 10, 32);
+        hoglin.setTarget(c);
+        c.setTarget(hoglin);
+        h.onEachTick(() -> h.assertTrue(c.isAlive() && !c.isInLava(), "Dead or in the lava: health " + c.getHealth() + " at " + c.position()));
+        h.succeedWhen(() -> {
+            h.assertTrue(!hoglin.isAlive(), "The hoglin lives with " + hoglin.getHealth() + ", he has " + c.getHealth());
+            h.assertTrue(count(c, Items.ARROW) == 32, "Arrows spent: " + (32 - count(c, Items.ARROW)));
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void aGhastIsStillShot(GameTestHelper h) { shot(h, still(h, EntityType.GHAST, 16, 8, 24), 32); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void aCreeperIsStillShot(GameTestHelper h) { shot(h, still(h, EntityType.CREEPER, 16, 1, 20), 32); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void aBlazeInTheAirIsStillShot(GameTestHelper h) { shot(h, still(h, EntityType.BLAZE, 16, 3, 20), 32); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void aSkeletonIsStillShot(GameTestHelper h) {
+        Mob skeleton = still(h, EntityType.SKELETON, 16, 1, 20);
+        skeleton.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        shot(h, skeleton, 32);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void aPiglinWithACrossbowIsStillShot(GameTestHelper h) {
+        Piglin piglin = still(h, EntityType.PIGLIN, 16, 1, 20);
+        piglin.setImmuneToZombification(true);
+        piglin.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CROSSBOW));
+        shot(h, piglin, 32);
+    }
+
+    /** Over a trench of lava the sword does not get to it: the bow, and no walk into the lava. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void aPiglinOverLavaIsStillShot(GameTestHelper h) {
+        Piglin piglin = still(h, EntityType.PIGLIN, 16, 1, 20);
+        piglin.setImmuneToZombification(true);
+        piglin.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.GOLDEN_SWORD));
+        for (int x = 1; x <= 30; x++) for (int z = 13; z <= 15; z++) h.setBlock(new BlockPos(x, GROUND, z), Blocks.LAVA);
+        CompanionEntity c = shot(h, piglin, 32);
+        h.onEachTick(() -> h.assertTrue(!c.isInLava(), "He walked into the lava"));
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void aZombieOnAPillarIsStillShot(GameTestHelper h) {
+        Mob zombie = still(h, EntityType.ZOMBIE, 16, 4, 20);
+        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(16, GROUND + y, 20), Blocks.BEDROCK);
+        shot(h, zombie, 32);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void woundedHeStillShoots(GameTestHelper h) {
+        CompanionEntity c = shot(h, still(h, EntityType.ZOMBIE, 16, 1, 20), 32);
+        c.setHealth(c.getMaxHealth() / 2);
+        // Held there: food or rest would put him above the half again.
+        h.onEachTick(() -> c.setHealth(c.getMaxHealth() / 2));
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void withArrowsToSpareAZombieIsShot(GameTestHelper h) { shot(h, still(h, EntityType.ZOMBIE, 16, 1, 20), 65); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void withNoSwordAZombieIsShot(GameTestHelper h) {
+        CompanionEntity c = shot(h, still(h, EntityType.ZOMBIE, 16, 1, 20), 32);
+        c.setItem(2, ItemStack.EMPTY);
+    }
+
+    /** The goal cancelled, nothing is kept. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void withTheGoalCancelledAZombieIsShot(GameTestHelper h) {
+        CompanionEntity c = shot(h, still(h, EntityType.ZOMBIE, 16, 1, 20), 32);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        h.assertTrue(CompanionAgenda.cancel(owner, c).success(), "The goal was not cancelled");
+        c.setTarget((Mob) h.getLevel().getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(16), mob -> mob.getType() == EntityType.ZOMBIE).getFirst());
+    }
+
+    private static void swordOnly(GameTestHelper h, Mob foe, int arrows) {
+        CompanionEntity c = saving(h, 16, 8, arrows);
+        c.setTarget(foe);
+        // Struck by him and with no arrow gone: the sun or a fall is no proof.
+        h.succeedWhen(() -> {
+            h.assertTrue(count(c, Items.ARROW) == arrows, "Arrows spent: " + (arrows - count(c, Items.ARROW)));
+            h.assertTrue(foe.getLastHurtByMob() == c, "The sword has not reached it; in hand " + c.getMainHandItem() + ", he at " + c.position());
+        });
+    }
+
+    private static CompanionEntity shot(GameTestHelper h, Mob foe, int arrows) {
+        CompanionEntity c = saving(h, 16, 8, arrows);
+        c.setTarget(foe);
+        h.succeedWhen(() -> h.assertTrue(count(c, Items.ARROW) < arrows, "No arrow left the bag; in hand " + c.getMainHandItem() + ", target " + c.getTarget()));
+        return c;
+    }
+
+    /** A mob standing still on the ground of the arena, which is laid before it. */
+    private static <T extends Mob> T still(GameTestHelper h, EntityType<T> kind, int x, int up, int z) {
+        ground(h);
+        T mob = h.spawn(kind, x, GROUND + up, z);
+        mob.setNoAi(true);
+        mob.setNoGravity(true);
+        return mob;
+    }
+
+    private static void ground(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 16; y++) {
+            boolean border = x == 0 || x == 31 || z == 0 || z == 31;
+            h.setBlock(new BlockPos(x, y, z), y <= GROUND || border ? Blocks.BEDROCK : Blocks.AIR);
+        }
+    }
+
+    /** He with bow, sword, armour and arrows, his player beside him, the goal of the dragon taken and held by «жди»: unfinished, and taking no step. */
+    private static CompanionEntity saving(GameTestHelper h, int x, int z, int arrows) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), x, GROUND + 1, z);
+        var owner = h.makeMockServerPlayerInLevel();
+        BlockPos stand = h.absolutePos(new BlockPos(x - 3, GROUND + 1, z));
+        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setSearchRadius(16);
+        c.setItem(0, new ItemStack(Items.BOW));
+        c.setItem(1, new ItemStack(Items.ARROW, Math.min(arrows, 64)));
+        c.setItem(2, new ItemStack(Items.IRON_SWORD));
+        if (arrows > 64) c.setItem(3, new ItemStack(Items.ARROW, arrows - 64));
+        c.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+        c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
+        c.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.IRON_BOOTS));
+        var taken = CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1);
+        h.assertTrue(taken.success(), "Goal not taken: " + taken.message());
+        CompanionEvents.executeAction(owner, "wait", "", 1);
+        return c;
+    }
+
+    private static int count(CompanionEntity c, net.minecraft.world.item.Item item) {
+        int count = 0;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
+        return count;
+    }
+}

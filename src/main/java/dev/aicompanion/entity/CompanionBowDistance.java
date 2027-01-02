@@ -117,7 +117,7 @@ final class CompanionBowDistance {
         }
         asked = c.tickCount;
         stopped.removeIf(mob -> !mob.isAlive() || mob.distanceTo(c) > FIGHT);
-        if (!on || stopped.contains(foe) || c.tickCount < bladeUntil || c.work.expedition.active() || c.isInWater()) return false;
+        if (!on || stopped.contains(foe) || c.tickCount < bladeUntil || c.work.expedition.active() || c.isInWater() || c.archery.spares(foe)) return false;
         // Told to stand: neither following, guarding nor at a job.
         if (!c.isFollowing() && !c.isProtecting() && !c.work.isActive() && !c.gatheringLogs && !c.gatheringDirt && !c.isRoaming()) return false;
         if (!(foe instanceof Mob mob) || mob.getTarget() != c || !slowMelee(mob) || foe == c.combat.defended) return false;

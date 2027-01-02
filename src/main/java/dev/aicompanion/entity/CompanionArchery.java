@@ -14,14 +14,26 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
+import net.minecraft.world.entity.monster.AbstractSkeleton;
+import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Guardian;
+import net.minecraft.world.entity.monster.Shulker;
+import net.minecraft.world.entity.monster.Vex;
+import net.minecraft.world.entity.monster.Witch;
+import net.minecraft.world.entity.monster.breeze.Breeze;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ProjectileWeaponItem;
+import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -30,7 +42,9 @@ import net.minecraft.world.phys.Vec3;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * The bow in a fight, as a player has it: a bow and arrows from his bag, a full draw, a real arrow that is gone from the bag and lies
@@ -68,6 +82,10 @@ final class CompanionArchery {
     private int pause, held, bladeUntil, asideUntil;
     /** Arrows in a row that took no health of one foe: from one spot he sent fifty at one blaze (game 31.12), and with the blade had its rod in half a minute. */
     private static final int VAIN = 6, VAIN_TICKS = 200;
+    /** A way for the sword to a foe on foot is asked for once in so many ticks. */
+    private static final int WAY_EVERY = 20;
+    private final Map<LivingEntity, Way> ways = new WeakHashMap<>();
+    private record Way(int asked, boolean open) { }
     private LivingEntity shotAt;
     private float shotHealth;
     private int vain, vainUntil;
@@ -110,12 +128,53 @@ final class CompanionArchery {
         // An enderman teleports away from every arrow and takes none of it (EnderMan.hurt): the sword, however far off it is.
         if (target instanceof net.minecraft.world.entity.monster.EnderMan) return false;
         double range = c.distanceTo(target);
-        if (range > FARTHEST || !c.getSensing().hasLineOfSight(target)) return false;
+        if (range > FARTHEST || !c.getSensing().hasLineOfSight(target) || spares(target)) return false;
         // In water an arrow loses two fifths of its speed a tick and is spent after four blocks or so: a foe deeper than that is left
         // alone (he does not dive with a bow either, CompanionSwimming.WadingFloatGoal); one under him within it is shot at any distance.
         if (target.isInWater() && CompanionSwimming.waterOverhead(target) > ARROW_WATER_REACH) return false;
         if (target.isInWater() && c.isInWater() && target.getY() < c.getY() - .5) return true;
         return target instanceof FlyingMob || range >= (aiming || beyondTheBlade(target) ? BLADE_RANGE : BOW_RANGE) || distance.holdsBow(target, range, aiming);
+    }
+
+    /**
+     * Arrows are kept for the End: while the goal of the dragon is unfinished (put off, it is not) and they are no more than it wants
+     * (CompanionMilestones.ARROWS_ENOUGH), a foe on foot that the sword can meet gets the sword. Not when he is down to half his
+     * health, and not in the End, where they are for.
+     */
+    boolean spares(LivingEntity foe) { return keeping() && !needsBow(foe); }
+
+    /** A bow and arrows that he would use on this foe. */
+    boolean armedAgainst(LivingEntity foe) { return armed() && !spares(foe); }
+
+    private boolean keeping() {
+        if (c.level().dimension() == Level.END || c.getServer() == null || c.getHealth() <= c.getMaxHealth() / 2) return false;
+        var goal = CompanionAgendaData.get(c.getServer()).active(c.getOwnerId());
+        // The one goal that ends with the dragon (Kind.DRAGON), by its name: the playbook is built anew on every look.
+        if (goal == null || !goal.state().outstanding() || !goal.playbook().equals("defeat_ender_dragon")) return false;
+        int arrows = 0;
+        for (ItemStack stack : c.companionInventory) if (arrow(stack)) arrows += stack.getCount();
+        return arrows <= CompanionMilestones.ARROWS_ENOUGH && c.equipment.hasMeleeWeapon();
+    }
+
+    /** What flies, blows up or shoots, and what the sword does not get to. */
+    private boolean needsBow(LivingEntity foe) {
+        return foe instanceof FlyingMob || foe instanceof Blaze || foe instanceof Creeper || foe instanceof AbstractSkeleton || foe instanceof Witch
+                || foe instanceof Vex || foe instanceof Guardian || foe instanceof Shulker || foe instanceof Breeze || foe instanceof WitherBoss
+                || foe.getMainHandItem().getItem() instanceof ProjectileWeaponItem || foe.getMainHandItem().getItem() instanceof TridentItem
+                || beyondTheBlade(foe) || !walksTo(foe);
+    }
+
+    /** There is a way for the sword to it. No answer yet (in the air, a search not done) leaves the last one. */
+    private boolean walksTo(LivingEntity foe) {
+        if (c.isWithinMeleeAttackRange(foe)) return true;
+        Way last = ways.get(foe);
+        if (last != null && c.tickCount - last.asked < WAY_EVERY) return last.open;
+        boolean open = last == null || last.open;
+        if (!(c.getNavigation() instanceof CompanionNavigation nav) || !nav.canSearch()) return open;
+        Path way = nav.search(Set.of(foe.blockPosition()), 1, nav.followRange(1));
+        if (way == null || way == CompanionNavigation.BUSY) return open;
+        ways.put(foe, new Way(c.tickCount, way.canReach()));
+        return way.canReach();
     }
 
     /** The blade does not get to it: it hangs over his head, or is a shooter there is no way to, at which the melee goal does not go (game 30.12: a blaze four blocks off shot at him while he stood with the sword). */

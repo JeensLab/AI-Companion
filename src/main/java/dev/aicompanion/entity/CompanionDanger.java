@@ -237,8 +237,10 @@ public final class CompanionDanger {
 
     /** A foe of the crowd he backed off from stands so near this place that he would back off from it again there. */
     boolean guards(BlockPos place) {
-        double range = c.archery.armed() ? BOW_STOP : STOP;
-        for (Mob foe : crowd) if (foe.isAlive() && foe.distanceToSqr(Vec3.atCenterOf(place)) < range * range) return true;
+        for (Mob foe : crowd) {
+            double range = c.archery.armedAgainst(foe) ? BOW_STOP : STOP;
+            if (foe.isAlive() && foe.distanceToSqr(Vec3.atCenterOf(place)) < range * range) return true;
+        }
         return false;
     }
 
@@ -413,10 +415,15 @@ public final class CompanionDanger {
     boolean retreats(boolean going) {
         if (!holdsOff()) return false;
         // With a bow he shoots from afar and backs off from a foe within the blade's reach; shot at by a mob, he backs off from any foe in sight.
-        boolean bow = c.archery.armed(), shot = !bow && c.getLastHurtByMob() != null && c.tickCount - c.getLastHurtByMobTimestamp() < SHOT_TICKS;
-        double range = shot ? SIGHT : bow ? going ? BOW_STOP : BOW_START : going ? STOP : START;
+        boolean hurt = c.getLastHurtByMob() != null && c.tickCount - c.getLastHurtByMobTimestamp() < SHOT_TICKS;
         boolean job = c.work.isActive() && !c.gatheringLogs || c.gatheringDirt;
-        for (Mob foe : foes) if (foe.isAlive() && (!job || c.combat.provokes(foe)) && c.distanceToSqr(foe) < range * range) return true;
+        for (Mob foe : foes) {
+            if (!foe.isAlive() || job && !c.combat.provokes(foe)) continue;
+            // A foe he keeps his arrows from (CompanionArchery.spares) is one he has no bow against.
+            boolean bow = c.archery.armedAgainst(foe);
+            double range = !bow && hurt ? SIGHT : bow ? going ? BOW_STOP : BOW_START : going ? STOP : START;
+            if (c.distanceToSqr(foe) < range * range) return true;
+        }
         return false;
     }
 
