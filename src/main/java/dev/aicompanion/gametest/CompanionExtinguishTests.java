@@ -142,11 +142,14 @@ public final class CompanionExtinguishTests {
         // Seven blocks: within his look about, beyond a second and a half of fire.
         for (int x = 11; x < 13; x++) for (int z = 5; z < 8; z++) h.setBlock(x, 0, z, Blocks.WATER);
         CompanionEntity c = spawn(h, 4, 1, 6);
+        // No stroll by the player: one that happens to head for the water (2 copies of 128) is no run from the fire.
+        c.goalSelector.removeAllGoals(goal -> goal instanceof net.minecraft.world.entity.ai.goal.RandomStrollGoal);
         h.runAfterDelay(2, () -> c.setRemainingFireTicks(30));
         double[] farthest = {0};
         h.onEachTick(() -> farthest[0] = Math.max(farthest[0], h.relativeVec(c.position()).x));
         h.runAfterDelay(60, () -> {
-            h.assertTrue(farthest[0] < 7, "Ran for the far water: x " + farthest[0]);
+            // He starts at 4.5; on a run he is past 5 before the fire is out, and stops short of the water.
+            h.assertTrue(farthest[0] < 5, "Ran for the far water: x " + farthest[0]);
             h.succeed();
         });
     }

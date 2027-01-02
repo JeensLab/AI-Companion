@@ -354,6 +354,8 @@ public final class CompanionDragonGoalTests {
     @GameTest(template = "tall_tree", batch = "arrows_night", timeoutTicks = 3000)
     public static void noTryForArrowsAndNoWaitAtNight(GameTestHelper h) {
         h.getLevel().setDayTime(18000);
+        // The sky darkens with the level's next tick only: a goal that picks its step in this very one (each twentieth) would still see day.
+        h.getLevel().updateSkyBrightness();
         var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 16));
         s.start();
         come(s, "set_out", "trip:nether", "trip:fortress", "eyes");
