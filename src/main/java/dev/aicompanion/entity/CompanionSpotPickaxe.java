@@ -58,9 +58,9 @@ final class CompanionSpotPickaxe {
         // A cell for it is freed of junk, as for the drops of any block.
         w.owner.freeCell.forDrops(List.of(new ItemStack(Items.CRAFTING_TABLE)));
         switch (w.handOver.takeUp(level, bench, "Забираю свой верстак.")) {
-            case WORKING -> { }
-            case FULL -> { leave(); bench = null; }
-            case DONE -> { w.mine.taken(bench); bench = null; pickupUntil = level.getGameTime() + PICKUP_WAIT; }
+            case CompanionHandOver.Taking.WORKING -> { }
+            case CompanionHandOver.Taking.FULL -> { leave(); bench = null; }
+            case CompanionHandOver.Taking.DONE -> { w.mine.taken(bench); bench = null; pickupUntil = level.getGameTime() + PICKUP_WAIT; }
         }
         return true;
     }
