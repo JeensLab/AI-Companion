@@ -77,6 +77,7 @@ public final class CompanionDragonBladeTests {
     @AfterBatch(batch = "blade_cloud") public static void afterCloud(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_landings") public static void afterLandings(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_landings_near") public static void afterLandingsNear(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_landings_short") public static void afterLandingsShort(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_last_near") public static void afterLastNear(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_last_past") public static void afterLastPast(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_last_dead") public static void afterLastDead(ServerLevel level) { clean(level); }
@@ -363,16 +364,25 @@ public final class CompanionDragonBladeTests {
      * the third he deals up to the quarter again, and holds back.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 2800, batch = "blade_landings")
-    public static void atEachLandingHeHitsItAgain(GameTestHelper h) { landings(h, false); }
+    public static void atEachLandingHeHitsItAgain(GameTestHelper h) { landings(h, false, 0); }
 
     /**
      * The same with the player by the portal: a blow that only sends it off is not the last one, he strikes it all the same and does not
      * call on the player to finish a dragon that has most of its health.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 2800, batch = "blade_landings_near")
-    public static void atAFullLandingWithThePlayerByHeStrikesToo(GameTestHelper h) { landings(h, true); }
+    public static void atAFullLandingWithThePlayerByHeStrikesToo(GameTestHelper h) { landings(h, true, 0); }
 
-    private static void landings(GameTestHelper h, boolean near) {
+    /**
+     * Live, 02.01: the count was left at 46, with room for a blow at the neck (2.75) and none for one at the head (7), where he stood at it:
+     * «enough» at every landing for the rest of the fight. Here the second landing begins at 45, room for the neck (2.5) and none for the head (6),
+     * where he reaches the head.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2800, batch = "blade_landings_short")
+    public static void withRoomForTheNeckOnlyHeStillStrikesAtTheHead(GameTestHelper h) { landings(h, false, 45); }
+
+    /** Three landings; with {@code left} over 0 the first is not played: the second begins with the count at that. */
+    private static void landings(GameTestHelper h, boolean near, float left) {
         arena(h);
         CompanionEntity c = oleg(h, true);
         owner(h, c, near ? 10 : 22);
@@ -384,6 +394,14 @@ public final class CompanionDragonBladeTests {
         int[] landing = {1}, off = {-1}, full = {-1};
         boolean[] done = {false};
         float[] from = {dragon.getHealth()};
+        if (left > 0) {
+            // The first landing is taken as over: off its seat, with the count left so (the game changes it only while it sits). He starts with its head in reach.
+            dragon.sittingDamageReceived = left;
+            dragon.getPhaseManager().setPhase(EnderDragonPhase.HOVERING);
+            dragon.moveTo(seat.x, seat.y + 30, seat.z, 180, 0);
+            stood[0] = seat.add(-3, -4, 7);
+            off[0] = 0;
+        }
         h.onEachTick(() -> {
             int t = (int) h.getTick();
             if (c.getHealth() < c.getMaxHealth()) h.fail("Hurt by " + c.getLastDamageSource() + " at tick " + t + ", landing " + landing[0] + ", at " + c.position() + ", the dragon at " + dragon.position());
