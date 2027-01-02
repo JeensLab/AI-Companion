@@ -251,6 +251,54 @@ public final class CompanionCraftChestTests {
         h.succeed();
     }
 
+    /**
+     * The chain a craft becomes needs more wood than the craft itself (a pickaxe for the coal): it is taken from the chest too,
+     * not reported as «брёвна — 1» with eleven logs standing by (ticket 333).
+     */
+    @GameTest(template = "empty", timeoutTicks = 2400)
+    public static void chainOfACraftTakesItsWoodFromTheChest(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        h.setBlock(new BlockPos(8, 1, 10), Blocks.CRAFTING_TABLE);
+        for (int z = 5; z <= 10; z++) h.setBlock(new BlockPos(3, 1, z), Blocks.COAL_ORE); // two to spare
+        Container chest = chest(h, STORE, new ItemStack(Items.OAK_LOG, 11));
+        var run = run(h, companion, List.of(new PlannedAction("craft_item", 0, 16, "minecraft:torch")), new AtomicBoolean());
+        h.succeedWhen(() -> {
+            String report = report(h, companion, run);
+            // One log is the torches' sticks; the pickaxe's comes from the chest as well.
+            h.assertTrue(count(companion, Items.TORCH) == 16 && count(chest, Items.OAK_LOG) <= 9,
+                    "torches " + count(companion, Items.TORCH) + ", left " + count(chest, Items.OAK_LOG) + " | " + report);
+        });
+    }
+
+    /** «Добудь» said by the player is gathered in the world: the chests are for a craft's chain only. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void obtainOrderOfThePlayerAsksNoChest(GameTestHelper h) {
+        AtomicBoolean asked = new AtomicBoolean(), gathered = new AtomicBoolean();
+        var port = new CompanionPlanRunner.Port() {
+            @Override public String trace() { return "gametest-obtain-no-chest"; }
+            @Override public boolean cancelled() { return false; }
+            @Override public CompletableFuture<CompanionPlanRunner.State> state(PlannedAction action) {
+                return CompletableFuture.completedFuture(new CompanionPlanRunner.State(false, -1));
+            }
+            @Override public CompletableFuture<Void> pause(int seconds) { return CompletableFuture.completedFuture(null); }
+            @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) {
+                return CompletableFuture.completedFuture(new CompanionPlanRunner.Expansion(gathered.get() ? List.of()
+                        : List.of(new PlannedAction("gather_wood", 0, 1, "")), null));
+            }
+            @Override public CompletableFuture<List<PlannedAction>> chestInstead(PlannedAction gather) {
+                asked.set(true);
+                return CompletableFuture.completedFuture(List.of());
+            }
+            @Override public CompletableFuture<CompanionPlanRunner.Attempt> run(PlannedAction action) {
+                gathered.set(true);
+                return CompletableFuture.completedFuture(new CompanionPlanRunner.Attempt(dev.aicompanion.entity.CompanionActionResult.ok("Готово."), true));
+            }
+        };
+        CompanionPlanRunner.run(List.of(new PlannedAction("obtain_item", 0, 1, "minecraft:oak_log")), port).join();
+        h.assertTrue(gathered.get() && !asked.get(), "gathered " + gathered.get() + ", chest asked " + asked.get());
+        h.succeed();
+    }
+
     /** A wood to each scene: the arenas stand side by side, and a door takes the planks of its own wood only. */
     private static List<PlannedAction> doors(String wood) {
         return List.of(new PlannedAction("craft_item", 0, 3, "minecraft:" + wood + "_door"));

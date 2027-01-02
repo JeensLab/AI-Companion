@@ -103,7 +103,7 @@ public final class CompanionPlaybooks {
 
     private static List<Milestone> nether() {
         List<Milestone> list = gear(Tier.DIAMOND);
-        list.add(CompanionMilestones.food(16));
+        list.add(CompanionMilestones.food(CompanionMilestones.FOOD_STOCK));
         list.add(CompanionMilestones.stock(Items.COBBLESTONE, 64, "64 булыжника для мостов и столбов", true));
         list.add(CompanionMilestones.stock(Items.FLINT_AND_STEEL, 1, "огниво", true));
         return list;

@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import dev.aicompanion.AICompanionMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
@@ -12,9 +13,21 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
 /** Where a companion may appear by the player: on a summon and on his return after a death. */
 final class CompanionArrival {
     private static final int[][] SIDES = {{1, 1}, {1, 0}, {0, 1}, {-1, 0}, {0, -1}, {-1, -1}, {1, -1}, {-1, 1}, {0, 0}};
+
+    /** How far from a diving player a place to breathe is looked for, and how many cells the look may visit. */
+    private static final int NEAR = 12, LOOKED = 7000;
+    /** With no such place the look is not made again this long (ticks) while the player is in the same cell. */
+    private static final int LOOK_AGAIN = 100;
+    /** The last look for each player: where from, when and what it found. One tick asks twice (CompanionEvents). */
+    private record Looked(GlobalPos from, long tick, Vec3 found) { }
+    private static final Map<UUID, Looked> LOOKS = new ConcurrentHashMap<>();
 
     private CompanionArrival() { }
 
@@ -28,6 +41,8 @@ final class CompanionArrival {
     /**
      * Where he comes back after his death; null while he has to wait, or he would die again at once: the player is dead or a spectator,
      * or has only lava, the void or empty air round him. A swimmer or a boat gets him into the water, where all of his body is free.
+     * Not deep under it: by a player who dives he comes back where he can breathe (ticket 456: beside one on the bed of the sea he drowned
+     * twice more in twenty seconds).
      */
     static Vec3 back(ServerPlayer player) {
         if (!player.isAlive() || player.isSpectator()) return null;
@@ -37,13 +52,44 @@ final class CompanionArrival {
         Vec3 ground = beside(level, at);
         if (ground != null) return ground;
         if (!inWater(level, at)) return null;
+        if (deep(level, at)) return breathing(player, BlockPos.containing(at));
         if (roomInWater(level, at)) return at;
         // A swimmer fits under a roof that the companion, who comes upright, does not: open water right by him, or he waits.
         for (int[] side : SIDES) {
             Vec3 by = at.add(side[0], 0, side[1]);
-            if (inWater(level, by) && roomInWater(level, by)) return by;
+            if (inWater(level, by) && !deep(level, by) && roomInWater(level, by)) return by;
         }
         return null;
+    }
+
+    /**
+     * Upright there his eyes, 1.62 over his feet, are under water with no air right over them; a head a little under the surface bobs
+     * up at once.
+     */
+    private static boolean deep(ServerLevel level, Vec3 at) {
+        return inWater(level, at.add(0, 1.62, 0)) && !level.getBlockState(BlockPos.containing(at.add(0, 2.62, 0))).isAir();
+    }
+
+    /**
+     * The nearest place to breathe by the cells a swimmer passes from the diving player: a shore, the top of the water, a dry cell. Null
+     * with none that near and no open water up from there: he waits till the player is out.
+     */
+    private static Vec3 breathing(ServerPlayer player, BlockPos from) {
+        ServerLevel level = player.serverLevel();
+        GlobalPos where = GlobalPos.of(level.dimension(), from);
+        long now = level.getGameTime();
+        Looked last = LOOKS.get(player.getUUID());
+        if (last != null && last.from().equals(where) && now >= last.tick() && now - last.tick() < (last.found() == null ? LOOK_AGAIN : 1))
+            return last.found();
+        var look = new CompanionAirSearch(level);
+        // The cheap tests first: collisions and what hurts only for a cell his eyes are out in.
+        var way = look.way(from, NEAR, NEAR, NEAR, LOOKED, p -> {
+            Vec3 at = Vec3.atBottomCenterOf(p);
+            return level.noCollision(body(at)) && harmless(level, at);
+        });
+        Vec3 found = way.isEmpty() ? null : Vec3.atBottomCenterOf(way.getLast());
+        LOOKS.put(player.getUUID(), new Looked(where, now, found));
+        return found;
     }
 
     private static boolean inWater(ServerLevel level, Vec3 at) { return level.getFluidState(BlockPos.containing(at)).is(FluidTags.WATER); }

@@ -27,6 +27,8 @@ public final class CompanionLighting {
     private final CompanionEntity owner;
     private long nextPlacement;
     private int freeTicks;
+    /** The bag that a torch could not be made from; 0: none. */
+    private int refusedBag;
     /**
      * Where the last torch went, and the spots its torches did not stay in (ticket 125: the stairs took it off the next step and it went back
      * there 65 times). Kept in memory only, the last few.
@@ -56,8 +58,7 @@ public final class CompanionLighting {
         // A long goal owns his sticks and coal: its smelt and crafts need them.
         // Torches a building under way sets aside are no path lights: crafting more of them for the path would only be crafting again and again.
         if (slot < 0 && freeTicks >= 100 && torches() + 4 > owner.work.buildingNeeds(Items.TORCH) && hasFuel() && hasStickMaterials() && !CompanionAgenda.suppressesDeeds(owner)) {
-            var result = owner.craftFromBag("minecraft:torch", 4);
-            if (result.success()) slot = torchSlot();
+            if (makeTorches(level)) slot = torchSlot();
             if (slot < 0) nextPlacement = level.getGameTime() + COOLDOWN;
         }
         if (slot < 0) return;
@@ -73,6 +74,25 @@ public final class CompanionLighting {
         lastPlaced = place;
         CompanionDiagnostics.event(owner.diagnosticTrace(), "path_torch_placed", "entity", owner.getUUID(), "position", place,
                 "brightness", level.getMaxLocalRawBrightness(owner.blockPosition()));
+    }
+
+    /**
+     * Four torches from the bag, made only when they can be: a refusal (a full bag, ticket 447: 366 of them) is no result of any
+     * order, and nothing is asked again until the bag changes.
+     */
+    boolean makeTorches(ServerLevel level) {
+        int bag = bagStamp();
+        if (bag == refusedBag) return false;
+        if (!CompanionCrafting.plan(level, owner.companionInventory, "minecraft:torch", 4, owner.hasCraftingTableNearby(), false).success()) {
+            refusedBag = bag;
+            return false;
+        }
+        return owner.craftFromBag("minecraft:torch", 4).success();
+    }
+    private int bagStamp() {
+        int stamp = 1;
+        for (ItemStack stack : owner.companionInventory) stamp = 31 * stamp + 31 * ItemStack.hashItemAndComponents(stack) + stack.getCount();
+        return stamp;
     }
 
     /**
