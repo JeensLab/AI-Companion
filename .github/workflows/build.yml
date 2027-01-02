@@ -39,10 +39,14 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
-          # The MIT-licensed basic provider uses actions/cache and avoids the proprietary caching component.
-          cache-provider: basic
+          # Enhanced caching uses the commercial gradle-actions-caching component under Gradle Terms of Use;
+          # it is paid for commercial use and free for public repositories. Use cache-provider: basic for the MIT-only provider.
+          cache-provider: enhanced
           # PR runs (including fork PRs) may only read the cache created on main; main writes it.
           cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+          # Enables encrypted configuration-cache reuse when the repository secret is configured;
+          # fork PRs do not receive secrets and keep using the read-only dependency/build cache.
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # The two optional checks are warnings, never gates: the pool floor in the shard summary stays the only
       # blocking budget check (#385, #396). A warning still shows the number and the reason, and the build and
       # the game tests run whatever the answer is — a missing test must not hide whether the code works. A check
@@ -107,10 +111,14 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
-          # The MIT-licensed basic provider uses actions/cache and avoids the proprietary caching component.
-          cache-provider: basic
+          # Enhanced caching uses the commercial gradle-actions-caching component under Gradle Terms of Use;
+          # it is paid for commercial use and free for public repositories. Use cache-provider: basic for the MIT-only provider.
+          cache-provider: enhanced
           # PR runs (including fork PRs) may only read the cache created on main; main writes it.
           cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+          # Enables encrypted configuration-cache reuse when the repository secret is configured;
+          # fork PRs do not receive secrets and keep using the read-only dependency/build cache.
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Run the long scenarios
         timeout-minutes: 40
         run: |
@@ -155,10 +163,14 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
-          # The MIT-licensed basic provider uses actions/cache and avoids the proprietary caching component.
-          cache-provider: basic
+          # Enhanced caching uses the commercial gradle-actions-caching component under Gradle Terms of Use;
+          # it is paid for commercial use and free for public repositories. Use cache-provider: basic for the MIT-only provider.
+          cache-provider: enhanced
           # PR runs (including fork PRs) may only read the cache created on main; main writes it.
           cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+          # Enables encrypted configuration-cache reuse when the repository secret is configured;
+          # fork PRs do not receive secrets and keep using the read-only dependency/build cache.
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Run GameTests shard ${{ matrix.shard }}
         timeout-minutes: 40
         run: |
