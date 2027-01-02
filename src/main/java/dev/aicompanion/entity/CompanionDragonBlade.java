@@ -123,8 +123,10 @@ public final class CompanionDragonBlade {
     private java.util.List<Vec3> way = java.util.List.of();
     private int wayAt, wayMovedAt;
     private double wayBest;
-    /** A walk came no nearer, and how the next one alone is chosen: not straight, and after a walk on the circle the other side of it first. */
-    private boolean notStraight, otherSide;
+    /** A walk came no nearer: the next one alone is not straight, and after a walk on the circle the other way round comes first. */
+    private boolean notStraight;
+    /** Which way round the dragon the chosen way goes (1 or -1, 0 straight), and which way he got stuck on: the shorter side may be another from where he stuck. */
+    private int wayDir, stuckDir;
 
     CompanionDragonBlade(CompanionEntity c) { this.c = c; }
 
@@ -134,7 +136,7 @@ public final class CompanionDragonBlade {
     boolean on() { return on; }
 
     /** A new fight: told about again from the start. */
-    void newFight() { told = toldCloser = leaving = engaged = offered = false; coolUntil = 0; yieldedAt = -1; stand = wayFor = null; reach = null; lookedAt = -LOOK_EVERY; notStraight = otherSide = false; }
+    void newFight() { told = toldCloser = leaving = engaged = offered = false; coolUntil = 0; yieldedAt = -1; stand = wayFor = null; reach = null; lookedAt = -LOOK_EVERY; notStraight = false; stuckDir = 0; }
 
     /** The blows he has dealt, for a test and the journal. */
     int blows() { return blows; }
@@ -147,7 +149,7 @@ public final class CompanionDragonBlade {
         boolean breath = dragon != null && c.dragonBreath.ram.flaming();
         if (breath != waiting) { waiting = breath; stand = wayFor = null; lookedAt = -LOOK_EVERY; }
         // Off its seat: the next landing starts over, and its part is looked for anew (a head's of the last one says nothing of the room left).
-        if (dragon == null) { reach = null; notStraight = otherSide = false; }
+        if (dragon == null) { reach = null; notStraight = false; stuckDir = 0; }
         // The blow is the player's for the landing it was left to them at (also one he was not asked through, under «стоп»), and while they stay near.
         else if (yieldedAt >= 0 && (yieldedAt <= c.dragonBreath.ram.offSeatAt() || !playerNear())) yieldedAt = -1;
         String why = !on ? "switched off" : dragon == null ? "not sitting" : c.dragonBreath.ram.flames() >= LEAVES_AT_FLAME ? "flames"
@@ -398,14 +400,15 @@ public final class CompanionDragonBlade {
     private java.util.List<Vec3> wayTo(Vec3 to) {
         double cx = dragon.getX(), cz = dragon.getZ(), tx = to.x, tz = to.z;
         java.util.List<Vec3> shut = null;
+        int shutDir = wayDir = 0;
         if (!notStraight && clear(c.getX(), c.getZ(), tx, tz)) {
             if (open(java.util.List.of(to))) return java.util.List.of(to);
             shut = java.util.List.of(to);
         }
         double from = Math.atan2(c.getZ() - cz, c.getX() - cx), turn = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(tz - cz, tx - cx) - from)) * Math.PI / 180;
-        for (int k = 0; k < 2; k++) {
-            int side = otherSide ? 1 - k : k;
-            double dir = (turn >= 0) == (side == 0) ? 1 : -1, span = side == 0 ? Math.abs(turn) : 2 * Math.PI - Math.abs(turn);
+        int near = turn >= 0 ? 1 : -1, first = stuckDir == near ? -near : near;
+        for (int dir = first, k = 0; k < 2; k++, dir = -dir) {
+            double span = dir == near ? Math.abs(turn) : 2 * Math.PI - Math.abs(turn);
             int n = Math.max(1, (int) Math.ceil(span / ORBIT_STEP));
             java.util.List<Vec3> cells = new java.util.ArrayList<>();
             double px = c.getX(), pz = c.getZ();
@@ -418,12 +421,12 @@ public final class CompanionDragonBlade {
             }
             if (ok && clear(px, pz, tx, tz)) {
                 cells.add(to);
-                if (open(cells)) return cells;
-                if (shut == null) shut = cells;
+                if (open(cells)) { wayDir = dir; return cells; }
+                if (shut == null) { shut = cells; shutDir = dir; }
             }
         }
         // The walk itself may get past what the look stops at; what is not clear (a cloud, the wings) is no way at all.
-        if (shut != null) return shut;
+        if (shut != null) { wayDir = shutDir; return shut; }
         // Both ways are shut: while it breathes he stays where he is safe, straight is under its wings and through what lies there.
         return java.util.List.of(waiting && waitOk(c.getBoundingBox()) ? c.position() : to);
     }
@@ -452,7 +455,7 @@ public final class CompanionDragonBlade {
             return;
         }
         if (stand == null) { if (waiting) c.getNavigation().stop(); return; }
-        if (!stand.equals(wayFor)) { way = wayTo(stand); notStraight = otherSide = false; wayFor = stand; wayAt = 0; wayBest = Double.MAX_VALUE; wayMovedAt = c.tickCount; }
+        if (!stand.equals(wayFor)) { way = wayTo(stand); notStraight = false; stuckDir = 0; wayFor = stand; wayAt = 0; wayBest = Double.MAX_VALUE; wayMovedAt = c.tickCount; }
         // Steered along the lines it was found clear on, as a player walks to a spot he sees: the search for a way knows nothing of the wings.
         Vec3 next = way.get(wayAt);
         double away = Math.hypot(next.x - c.getX(), next.z - c.getZ());
@@ -471,7 +474,7 @@ public final class CompanionDragonBlade {
             return;
         }
         if (away + .1 < wayBest) { wayBest = away; wayMovedAt = c.tickCount; }
-        else if (c.tickCount - wayMovedAt > STUCK_FOR) { notStraight = true; otherSide = way.size() > 1; stand = wayFor = null; coolUntil = c.tickCount + COOL; return; }
+        else if (c.tickCount - wayMovedAt > STUCK_FOR) { notStraight = true; stuckDir = wayDir; stand = wayFor = null; coolUntil = c.tickCount + COOL; return; }
         c.travel().reset();
         c.getNavigation().stop();
         walkTo(next.x, next.y, next.z);
