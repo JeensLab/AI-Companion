@@ -436,14 +436,18 @@ public final class CompanionLiftTests {
         box(h, 1, 1, 1, 3, 1, 14, Blocks.DIRT);
         ServerPlayer player = owner(h, c);
         CompanionLift.Plan[] plan = {null};
+        List<String> wrong = new ArrayList<>();
         h.startSequence().thenExecute(() -> CompanionEvents.executeAction(player, "gather_dirt", "", 64))
                 .thenIdle(5).thenExecute(() -> { order(h, c, true); plan[0] = c.lift.plan(); })
                 .thenWaitUntil(() -> h.assertTrue(!c.lift.running() && c.work.isActive(), "Not back at the dig"))
-                .thenExecute(() -> resumeTheStairs(h, c))
-                .thenExecute(() -> h.assertTrue(c.parked.hasDig(), "The dig is gone"))
+                .thenExecute(() -> {
+                    resumeTheStairs(h, c, wrong);
+                    if (!c.parked.hasDig()) wrong.add("The dig is gone");
+                })
                 .thenWaitUntil(() -> built(h, c, plan[0]))
                 .thenWaitUntil(() -> h.assertTrue(!c.lift.running() && c.work.isActive(), "The dig did not come back"))
-                .thenExecute(() -> CompanionEvents.executeAction(player, "stop", "", 1)).thenSucceed();
+                .thenExecute(() -> CompanionEvents.executeAction(player, "stop", "", 1))
+                .thenExecute(() -> h.assertTrue(wrong.isEmpty(), wrong.toString())).thenSucceed();
     }
 
     /** The same over a long goal: its step stops for the stairs and the goal is not lost. */
@@ -455,23 +459,26 @@ public final class CompanionLiftTests {
         ServerPlayer player = owner(h, c);
         CompanionLift.Plan[] plan = {null};
         var goals = CompanionAgendaData.get(h.getLevel().getServer());
+        List<String> wrong = new ArrayList<>();
         h.startSequence().thenExecute(() -> { CompanionEvents.executeAction(player, "pursue_goal", "gear_up", 1); order(h, c, true); plan[0] = c.lift.plan(); })
                 .thenWaitUntil(() -> h.assertTrue(!c.lift.running() && (c.work.isActive() || c.isGatheringTask()), "Not at a step of the goal"))
-                .thenExecute(() -> resumeTheStairs(h, c))
-                .thenExecute(() -> h.assertTrue(!c.work.isActive() && !c.isGatheringTask(), "The step went on beside the stairs"))
+                .thenExecute(() -> {
+                    resumeTheStairs(h, c, wrong);
+                    if (c.work.isActive() || c.isGatheringTask()) wrong.add("The step went on beside the stairs");
+                })
                 .thenWaitUntil(() -> built(h, c, plan[0]))
                 .thenExecute(() -> {
-                    h.assertTrue(goals.active(player.getUUID()).state().outstanding(), "The goal is lost");
+                    if (!goals.active(player.getUUID()).state().outstanding()) wrong.add("The goal is lost");
                     CompanionEvents.executeAction(player, "goal_cancel", "", 1);
-                }).thenSucceed();
+                }).thenExecute(() -> h.assertTrue(wrong.isEmpty(), wrong.toString())).thenSucceed();
     }
 
-    private static void resumeTheStairs(GameTestHelper h, CompanionEntity c) {
+    private static void resumeTheStairs(GameTestHelper h, CompanionEntity c, List<String> wrong) {
         c.setItem(20, new ItemStack(Items.COBBLESTONE, 16));
         String urged = CompanionGoOn.answer(owner(h, c), false);
-        h.assertTrue(urged == null, "The word never reached the stairs: " + urged);
+        if (urged != null) wrong.add("The word never reached the stairs: " + urged);
         CompanionActionResult on = CompanionEvents.executeAction(owner(h, c), "goal_resume", "", 1);
-        h.assertTrue(on.success() && c.lift.running(), "Resume: " + on.message());
+        if (!on.success() || !c.lift.running()) wrong.add("Resume: " + on.message());
     }
 
     /** His patience counts standing still, not a walk that takes long. */
@@ -576,11 +583,12 @@ public final class CompanionLiftTests {
         CompanionEntity c = wall(h, 3, Blocks.STONE);
         box(h, 2, 2, 2, 2, 3, 12, Blocks.DIRT);
         order(h, c, true);
+        boolean[] cracked = {false};
         h.startSequence().thenWaitUntil(() -> h.assertTrue(c.dirtBreaking.busy(), "No swing yet"))
                 .thenExecute(() -> {
                     c.lift.goal.stop();
-                    h.assertTrue(!c.dirtBreaking.busy(), "The cracks stayed");
-                }).thenSucceed();
+                    cracked[0] = c.dirtBreaking.busy();
+                }).thenExecute(() -> h.assertTrue(!cracked[0], "The cracks stayed")).thenSucceed();
     }
 
     /** Building the stairs he neither offers a walk nor comes up with a joke. */
