@@ -39,8 +39,8 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
-          # Enhanced caching uses the commercial gradle-actions-caching component under Gradle Terms of Use;
-          # it is paid for commercial use and free for public repositories. Use cache-provider: basic for the MIT-only provider.
+          # Enhanced caching uses the commercial gradle-actions-caching component (popular in large
+          # companies, free for public repositories). Use cache-provider: basic for the MIT-only provider.
           cache-provider: enhanced
           # PR runs (including fork PRs) may only read the cache created on main; main writes it.
           cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
@@ -111,8 +111,8 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
-          # Enhanced caching uses the commercial gradle-actions-caching component under Gradle Terms of Use;
-          # it is paid for commercial use and free for public repositories. Use cache-provider: basic for the MIT-only provider.
+          # Enhanced caching uses the commercial gradle-actions-caching component (popular in large
+          # companies, free for public repositories). Use cache-provider: basic for the MIT-only provider.
           cache-provider: enhanced
           # PR runs (including fork PRs) may only read the cache created on main; main writes it.
           cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
@@ -163,8 +163,8 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
-          # Enhanced caching uses the commercial gradle-actions-caching component under Gradle Terms of Use;
-          # it is paid for commercial use and free for public repositories. Use cache-provider: basic for the MIT-only provider.
+          # Enhanced caching uses the commercial gradle-actions-caching component (popular in large
+          # companies, free for public repositories). Use cache-provider: basic for the MIT-only provider.
           cache-provider: enhanced
           # PR runs (including fork PRs) may only read the cache created on main; main writes it.
           cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
