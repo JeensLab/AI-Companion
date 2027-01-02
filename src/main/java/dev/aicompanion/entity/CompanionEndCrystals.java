@@ -138,7 +138,11 @@ public final class CompanionEndCrystals {
      * The player's order as CompanionAutonomy.playerOrder takes it (a word about his goal, his home or his own deeds is none): «стоп»
      * leaves the crystals alone, any other sets him at them again.
      */
-    void playerOrder(String action) { stopped = "stop".equals(action); }
+    void playerOrder(String action) {
+        stopped = "stop".equals(action);
+        // «Продолжай» asks what holds him: what he lacks is said again.
+        if ("goal_resume".equals(action)) toldNoBow = null;
+    }
 
     /**
      * A crystal to go for now: the fight is on, no order of the player runs nor his «стоп», he has a bow and arrows, and a crystal he

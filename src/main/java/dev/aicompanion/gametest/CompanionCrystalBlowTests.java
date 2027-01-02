@@ -72,6 +72,9 @@ public final class CompanionCrystalBlowTests {
     @AfterBatch(batch = "crystal_blow_bars_off") public static void afterBarsOff(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_later") public static void afterLater(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_penned") public static void afterPenned(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_worn_out") public static void afterWornOut(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_short") public static void afterShort(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_resume") public static void afterResume(ServerLevel level) { clean(level); }
 
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_bare")
     public static void withNoBowHeBreaksItFromUnderAndLives(GameTestHelper h) { broken(h, 2, fighter(h, BLOCKS, false), tower(h, 2)); }
@@ -428,6 +431,56 @@ public final class CompanionCrystalBlowTests {
         Vec3 in = h.absoluteVec(new Vec3(X + .5, GROUND + 1, Z - 3.5));
         c.teleportTo(in.x, in.y, in.z);
         broken(h, 2, c, crystal);
+    }
+
+    /** His pickaxe wore out on the last column (game 02.01, five minutes of walking after the player): a new one of the wood and stone he carries. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_worn_out")
+    public static void withHisPickaxeWornOutHeMakesOneAndClimbs(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        c.setItem(2, new ItemStack(Items.BIRCH_LOG, 7));
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && c.isAlive() && count(c, Items.STONE_PICKAXE) == 1,
+                "No climb: " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c)));
+    }
+
+    /** Four blocks for a column of ten, on the End's stone: he digs the rest as a player does, and not what is under his own feet. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_short")
+    public static void shortOfBlocksHeDigsTheEndsStoneAndClimbs(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        int laid = 0;
+        for (int x = 6; x <= 26; x++) for (int z = 2; z <= 28; z++) {
+            BlockPos at = new BlockPos(x, GROUND + 1, z);
+            if (h.getBlockState(at).isAir()) { h.setBlock(at, Blocks.END_STONE); laid++; }
+        }
+        CompanionEntity c = fighter(h, 4, false);
+        Vec3 on = h.absoluteVec(new Vec3(X + .5, GROUND + 2, 8.5));
+        c.teleportTo(on.x, on.y, on.z);
+        int all = laid;
+        h.succeedWhen(() -> {
+            h.assertTrue(crystal.isRemoved() && c.isAlive(), "No climb: " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c));
+            int left = 0;
+            for (int x = 6; x <= 26; x++) for (int z = 2; z <= 28; z++) if (h.getBlockState(new BlockPos(x, GROUND + 1, z)).is(Blocks.END_STONE)) left++;
+            h.assertTrue(all - left >= 6 && all - left <= 14, "Dug " + (all - left));
+        });
+    }
+
+    /** No pickaxe and no wood for one: what he lacks is said once, and again to «продолжай». */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "crystal_blow_resume")
+    public static void toldToGoOnHeSaysAgainWhatHeLacks(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        c.setItem(2, ItemStack.EMPTY);
+        var owner = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        java.util.function.LongSupplier asked = () -> CompanionEndCrystals.said(c).stream().filter(line -> line.startsWith("А дашь кирку")).count();
+        h.runAtTickTime(100, () -> {
+            h.assertTrue(asked.getAsLong() == 1, "Not told once: " + CompanionEndCrystals.said(c));
+            CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1);
+        });
+        h.runAtTickTime(300, () -> {
+            h.assertTrue(asked.getAsLong() == 1, "Said again unasked: " + CompanionEndCrystals.said(c));
+            CompanionEvents.executeAction(owner, "goal_resume", "", 1);
+        });
+        h.runAtTickTime(600, () -> h.succeedIf(() -> h.assertTrue(crystal.isAlive() && asked.getAsLong() == 2, "Said " + CompanionEndCrystals.said(c))));
     }
 
     /** Wounded with nothing to eat (game 02.01, six minutes in silence): said once, to the order too; fed, he climbs by himself. */

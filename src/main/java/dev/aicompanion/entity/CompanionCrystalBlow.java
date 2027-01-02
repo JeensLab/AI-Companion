@@ -4,10 +4,12 @@ import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
@@ -39,6 +41,9 @@ import java.util.function.Predicate;
  * water bucket in his bag for the fall ({@link CompanionWaterBucket}), and stays up with the dragon about: the way down is as long as the
  * way up, and it passes within thirty blocks every round. With no bucket only a column a head's blow and the fall would leave him alive
  * from, and with the dragon near he comes down.
+ * <p>
+ * What the last column cost him he makes up as a player does (issue 468): a pickaxe from the wood and stone in his bag when his is worn
+ * out, and the End's stone from the ground round him when the blocks no longer reach.
  */
 final class CompanionCrystalBlow {
     /** His feet are this far under the crystal's: the top of his body below the face of the bedrock the blast starts on. */
@@ -64,6 +69,9 @@ final class CompanionCrystalBlow {
     private static final double DRAGON_FAR = 48, DRAGON_NEAR = 28;
     /** Its head's blow (EnderDragon.hurt), and what is to be left of him after it and the fall. */
     private static final float HEAD_BLOW = 10, SPARE_HEALTH = 2;
+    /** The stone a pickaxe takes, off the blocks for the column; and how far round him, and from his eyes, he digs for more. */
+    private static final int PICKAXE_STONE = 3, DIG_ROUND = 3;
+    private static final double DIG_REACH = 4;
 
     private final CompanionEntity c;
     private final CompanionBlockBreaking breaking;
@@ -73,6 +81,8 @@ final class CompanionCrystalBlow {
     private BlockPos cell, stand;
     /** He has stepped off his column into the tower. */
     private boolean aside;
+    /** The block of the End's stone he is digging for his column. */
+    private BlockPos quarry;
     private int worked, rise, waitsSince = -1;
     private boolean raising, forWantOfArrows, toldAway, toldClimb;
     private final Map<UUID, Integer> tries = new HashMap<>();
@@ -101,7 +111,8 @@ final class CompanionCrystalBlow {
         if (!allowed() || c.temporaryPillar.isActive() || !c.onGround()) return false;
         for (EndCrystal one : open.stream().sorted(Comparator.comparingDouble(c::distanceToSqr)).toList()) {
             Foot foot = column(level, one);
-            if (!ready(foot) || !sound(level, foot) || dragonBy(level, foot.at(), DRAGON_FAR)) continue;
+            if (!ready(level, foot) || !sound(level, foot) || dragonBy(level, foot.at(), DRAGON_FAR)) continue;
+            if (foot.rise() > carried() && !CompanionPillarPlan.hasPickaxe(c.temporaryPillar) && !makePickaxe(level)) continue;
             crystal = one;
             cell = foot.at();
             stand = foot.stand();
@@ -132,24 +143,94 @@ final class CompanionCrystalBlow {
     boolean hopes(ServerLevel level, List<EndCrystal> open) {
         return allowed() && (c.waterBucket.hasPools() || noWay.values().stream().anyMatch(this::fresh) || open.stream().anyMatch(one -> {
             Foot foot = column(level, one);
-            return ready(foot) && (!sound(level, foot) || dragonBy(level, foot.at(), DRAGON_FAR));
+            return ready(level, foot) && (!sound(level, foot) || dragonBy(level, foot.at(), DRAGON_FAR));
         }));
     }
 
     /** Only his health keeps him from these: there are columns to climb, and none he is sound enough for. */
     boolean hurts(ServerLevel level, List<EndCrystal> open) {
         if (!allowed()) return false;
-        List<Foot> feet = open.stream().map(one -> column(level, one)).filter(this::ready).toList();
+        List<Foot> feet = open.stream().map(one -> column(level, one)).filter(foot -> ready(level, foot)).toList();
         return !feet.isEmpty() && feet.stream().noneMatch(foot -> sound(level, foot));
     }
 
     /** Whether there is a column to one of these that his blocks are enough for, for the answer to an order. */
     boolean could(ServerLevel level, List<EndCrystal> open) {
-        return on && c.buildWay() && open.stream().anyMatch(one -> ready(column(level, one)));
+        return on && c.buildWay() && open.stream().anyMatch(one -> ready(level, column(level, one)));
     }
 
-    /** He has the blocks this column takes. */
-    private boolean ready(Foot foot) { return foot != null && foot.rise() <= carried(); }
+    /** He has the blocks this column takes, or can have them now: a pickaxe he makes, and the End's stone round him. */
+    private boolean ready(ServerLevel level, Foot foot) {
+        if (foot == null) return false;
+        if (foot.rise() <= carried()) return true;
+        boolean pickaxe = CompanionPillarPlan.hasPickaxe(c.temporaryPillar);
+        if (!pickaxe && !(craftable(level, "minecraft:stone_pickaxe") || craftable(level, "minecraft:wooden_pickaxe"))) return false;
+        int missing = foot.rise() - (pickaxe ? carried() : blocks() - PICKAXE_STONE);
+        return missing <= 0 || stones(level, foot.at()).size() >= missing;
+    }
+
+    private boolean craftable(ServerLevel level, String item) {
+        return CompanionCrafting.plan(level, c.companionInventory, item, 1, c.hasCraftingTableNearby()).success();
+    }
+
+    /** At a bench of his own set down for it, if none is by: the last one he knows is a dimension away or out of the fight's reach. */
+    private boolean makePickaxe(ServerLevel level) {
+        boolean allowed = c.newBenchAllowed;
+        c.allowNewBench(true);
+        try { return CompanionTools.craft(c, "pickaxe", Blocks.END_STONE.defaultBlockState(), ItemTags.PICKAXES); }
+        finally { c.allowNewBench(allowed); }
+    }
+
+    /**
+     * The End's stone he may dig from where he stands for a column at {@code column}, the nearest first: seen and within reach, the top
+     * of the ground with more under it, nobody standing on it, not under his own feet nor by the column's foot, and no player's.
+     */
+    private List<BlockPos> stones(ServerLevel level, BlockPos column) {
+        Predicate<BlockPos> theirs = CompanionPlayerBuilds.get(level.getServer()).anyonesPlaced(level);
+        BlockPos feet = c.blockPosition();
+        List<BlockPos> found = new ArrayList<>();
+        for (BlockPos at : BlockPos.betweenClosed(feet.offset(-DIG_ROUND, -1, -DIG_ROUND), feet.offset(DIG_ROUND, 1, DIG_ROUND))) {
+            if (!level.getBlockState(at).is(Blocks.END_STONE) || at.getX() == feet.getX() && at.getZ() == feet.getZ()
+                    || Math.abs(at.getX() - column.getX()) <= 1 && Math.abs(at.getZ() - column.getZ()) <= 1
+                    || !clear(level, at.above()) || clear(level, at.below()) || theirs.test(at)
+                    || c.getEyePosition().distanceToSqr(Vec3.atCenterOf(at)) > DIG_REACH * DIG_REACH
+                    || !level.getEntitiesOfClass(Player.class, new AABB(at.above())).isEmpty()) continue;
+            var seen = level.clip(new ClipContext(c.getEyePosition(), Vec3.atCenterOf(at), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c));
+            if (seen.getType() == HitResult.Type.MISS || seen.getBlockPos().equals(at)) found.add(at.immutable());
+        }
+        found.sort(Comparator.comparingDouble(at -> c.distanceToSqr(Vec3.atCenterOf(at))));
+        return found;
+    }
+
+    /** One more block of the End's stone for the column, its drop picked up like any harvest. False when there is none to dig or to keep. */
+    private boolean gather(ServerLevel level) {
+        // The last one's drop first: PickupLootGoal takes his legs for it.
+        if (quarry != null && !level.getBlockState(quarry).is(Blocks.END_STONE) && c.loot.pendingNear(quarry, 2)) return true;
+        // Looked for anew only once this one is gone or he is off it, not every tick.
+        if (quarry == null || !level.getBlockState(quarry).is(Blocks.END_STONE) || c.getEyePosition().distanceToSqr(Vec3.atCenterOf(quarry)) > DIG_REACH * DIG_REACH) {
+            List<BlockPos> found = stones(level, cell);
+            if (found.isEmpty()) return false;
+            quarry = found.getFirst();
+            breaking.reset();
+        }
+        // Bare hands get nothing of it.
+        if (!CompanionPillarPlan.hasPickaxe(c.temporaryPillar) && !makePickaxe(level)) return false;
+        c.getNavigation().stop();
+        c.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(quarry));
+        BlockState state = level.getBlockState(quarry);
+        c.takeToolForBlock(state);
+        if (!breaking.tick(level, quarry)) return true;
+        ItemStack tool = c.getMainHandItem();
+        var drops = CompanionTools.drops(state, level, quarry, null, c, tool);
+        boolean kept = c.canStoreDrops(drops);
+        if (kept && level.destroyBlock(quarry, false, c)) {
+            CompanionTools.wearOnBreak(tool, level, state, quarry, c);
+            c.dropHarvest(quarry, drops);
+        }
+        breaking.reset();
+        c.putToolAway();
+        return kept;
+    }
 
     /** «А дашь кирку…», «…ещё блоки на столб: 5…», «…ведро воды…»: only what he lacks for the nearest to enough of these, or nothing. */
     String wants(ServerLevel level, List<EndCrystal> open) {
@@ -157,7 +238,7 @@ final class CompanionCrystalBlow {
         int least = Integer.MAX_VALUE;
         for (EndCrystal one : open) {
             Foot foot = column(level, one);
-            if (foot != null && !ready(foot)) least = Math.min(least, foot.rise());
+            if (foot != null && !ready(level, foot)) least = Math.min(least, foot.rise());
         }
         if (least == Integer.MAX_VALUE) return !caught(level) && open.stream().anyMatch(one -> column(level, one, c.temporaryPillar.waySpan()) != null)
                 ? "А дашь ведро воды — залезу и на высокие: сорвусь, так на воду." : "";
@@ -298,8 +379,16 @@ final class CompanionCrystalBlow {
                 return false;
             }
         }
-        raising = true;
         waitsSince = -1;
+        if (!raising && rise > carried()) {
+            if (!gather(level)) {
+                noWay.put(cell, new From(c.blockPosition(), c.tickCount));
+                event("end_crystal_by_hand_no_way", "blocks");
+                release();
+            }
+            return false;
+        }
+        raising = true;
         if (aside && c.getY() < cell.getY() - .5) { release(); return false; }
         CompanionPillar.Outcome outcome = aside ? CompanionPillar.Outcome.READY : c.temporaryPillar.tickUnder(cell, c.temporaryPillar.waySpan());
         if (outcome == CompanionPillar.Outcome.FAILED) {
@@ -383,6 +472,7 @@ final class CompanionCrystalBlow {
     void release() {
         if (crystal == null) return;
         crystal = null;
+        quarry = null;
         c.travel().reset();
         if (breaking.busy()) { breaking.reset(); c.putToolAway(); }
         c.temporaryPillar.aside = aside;
