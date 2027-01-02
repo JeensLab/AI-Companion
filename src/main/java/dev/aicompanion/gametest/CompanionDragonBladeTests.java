@@ -61,6 +61,7 @@ public final class CompanionDragonBladeTests {
     @AfterBatch(batch = "blade_neither") public static void afterNeither(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_hits") public static void afterHits(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_step") public static void afterStep(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_wall") public static void afterWall(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_askew") public static void afterAskew(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_behind") public static void afterBehind(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_shut") public static void afterShut(ServerLevel level) { clean(level); }
@@ -76,6 +77,7 @@ public final class CompanionDragonBladeTests {
     @AfterBatch(batch = "blade_cloud") public static void afterCloud(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_landings") public static void afterLandings(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_landings_near") public static void afterLandingsNear(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_landings_short") public static void afterLandingsShort(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_last_near") public static void afterLastNear(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_last_past") public static void afterLastPast(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_last_dead") public static void afterLastDead(ServerLevel level) { clean(level); }
@@ -122,6 +124,24 @@ public final class CompanionDragonBladeTests {
         keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
         h.onEachTick(() -> bitten(h, dragon, c));
         h.succeedWhen(() -> h.assertTrue(dragon.getHealth() <= dragon.getMaxHealth() - 12, "The dragon has " + dragon.getHealth() + "; he is " + away(h, c) + " from the portal at " + h.relativeVec(c.position())));
+    }
+
+    /**
+     * A player's wall across the straight way to its head, which looks west here: he goes round its end by the circle, not into it. Open
+     * ground and a step one block high he walks as before (the tests above).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "blade_wall")
+    public static void aWallOnTheStraightWayHeGoesRoundIt(GameTestHelper h) {
+        arena(h);
+        for (int x = 9; x < 20; x++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, 13), Blocks.OBSIDIAN);
+        CompanionEntity c = oleg(h, true);
+        Vec3 start = h.absoluteVec(new Vec3(8.5, FLOOR, 9.5));
+        c.moveTo(start.x, start.y, start.z);
+        EnderDragon dragon = sitting(h);
+        dragon.moveTo(dragon.getX(), dragon.getY(), dragon.getZ(), -90, 0);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        h.onEachTick(() -> bitten(h, dragon, c));
+        h.succeedWhen(() -> h.assertTrue(dragon.getHealth() <= dragon.getMaxHealth() - 6, "The dragon has " + dragon.getHealth() + "; he is " + away(h, c) + " from the portal at " + h.relativeVec(c.position())));
     }
 
     /** It sits askew to the blocks, the ground a block over the portal's: no cell's middle by its head is out of the bite, the wings and the lane, but a place off the middle is. */
@@ -344,16 +364,25 @@ public final class CompanionDragonBladeTests {
      * the third he deals up to the quarter again, and holds back.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 2800, batch = "blade_landings")
-    public static void atEachLandingHeHitsItAgain(GameTestHelper h) { landings(h, false); }
+    public static void atEachLandingHeHitsItAgain(GameTestHelper h) { landings(h, false, 0); }
 
     /**
      * The same with the player by the portal: a blow that only sends it off is not the last one, he strikes it all the same and does not
      * call on the player to finish a dragon that has most of its health.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 2800, batch = "blade_landings_near")
-    public static void atAFullLandingWithThePlayerByHeStrikesToo(GameTestHelper h) { landings(h, true); }
+    public static void atAFullLandingWithThePlayerByHeStrikesToo(GameTestHelper h) { landings(h, true, 0); }
 
-    private static void landings(GameTestHelper h, boolean near) {
+    /**
+     * Live, 02.01: the count was left at 46, with room for a blow at the neck (2.75) and none for one at the head (7), where he stood at it:
+     * «enough» at every landing for the rest of the fight. Here the second landing begins at 45, room for the neck (2.5) and none for the head (6),
+     * where he reaches the head.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2800, batch = "blade_landings_short")
+    public static void withRoomForTheNeckOnlyHeStillStrikesAtTheHead(GameTestHelper h) { landings(h, false, 45); }
+
+    /** Three landings; with {@code left} over 0 the first is not played: the second begins with the count at that. */
+    private static void landings(GameTestHelper h, boolean near, float left) {
         arena(h);
         CompanionEntity c = oleg(h, true);
         owner(h, c, near ? 10 : 22);
@@ -365,6 +394,14 @@ public final class CompanionDragonBladeTests {
         int[] landing = {1}, off = {-1}, full = {-1};
         boolean[] done = {false};
         float[] from = {dragon.getHealth()};
+        if (left > 0) {
+            // The first landing is taken as over: off its seat, with the count left so (the game changes it only while it sits). He starts with its head in reach.
+            dragon.sittingDamageReceived = left;
+            dragon.getPhaseManager().setPhase(EnderDragonPhase.HOVERING);
+            dragon.moveTo(seat.x, seat.y + 30, seat.z, 180, 0);
+            stood[0] = seat.add(-3, -4, 7);
+            off[0] = 0;
+        }
         h.onEachTick(() -> {
             int t = (int) h.getTick();
             if (c.getHealth() < c.getMaxHealth()) h.fail("Hurt by " + c.getLastDamageSource() + " at tick " + t + ", landing " + landing[0] + ", at " + c.position() + ", the dragon at " + dragon.position());

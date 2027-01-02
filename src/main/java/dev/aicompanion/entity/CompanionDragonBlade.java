@@ -2,6 +2,7 @@ package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -22,6 +23,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * The companion's sword or axe at the Ender Dragon sitting on the exit portal, under the player's
@@ -69,6 +71,8 @@ public final class CompanionDragonBlade {
     private static final int TURNS = 8;
     /** How high a jump takes him. */
     private static final double JUMP = 1.25;
+    /** A drop this deep does not hurt him: a deeper one on his way is a hole. */
+    private static final double DROP = 3;
     /** A stand keeps this far from the lane before its head. */
     private static final double LANE_SPARE = .5;
     /** Where the wings throw he walks round the dragon: on a circle this far from its middle (its wings' throw reaches 13), in steps of this many radians. */
@@ -116,6 +120,8 @@ public final class CompanionDragonBlade {
     private java.util.List<Vec3> way = java.util.List.of();
     private int wayAt, wayMovedAt;
     private double wayBest;
+    /** A walk came no nearer, and how the next one alone is chosen: not straight, and after a walk on the circle the other side of it first. */
+    private boolean notStraight, otherSide;
 
     CompanionDragonBlade(CompanionEntity c) { this.c = c; }
 
@@ -125,7 +131,7 @@ public final class CompanionDragonBlade {
     boolean on() { return on; }
 
     /** A new fight: told about again from the start. */
-    void newFight() { told = leaving = engaged = offered = false; coolUntil = 0; yieldedAt = -1; stand = wayFor = null; reach = null; lookedAt = -LOOK_EVERY; }
+    void newFight() { told = leaving = engaged = offered = false; coolUntil = 0; yieldedAt = -1; stand = wayFor = null; reach = null; lookedAt = -LOOK_EVERY; notStraight = otherSide = false; }
 
     /** The blows he has dealt, for a test and the journal. */
     int blows() { return blows; }
@@ -138,12 +144,12 @@ public final class CompanionDragonBlade {
         boolean breath = dragon != null && c.dragonBreath.ram.flaming();
         if (breath != waiting) { waiting = breath; stand = wayFor = null; lookedAt = -LOOK_EVERY; }
         // Off its seat: the next landing starts over, and its part is looked for anew (a head's of the last one says nothing of the room left).
-        if (dragon == null) reach = null;
+        if (dragon == null) { reach = null; notStraight = otherSide = false; }
         // The blow is the player's for the landing it was left to them at (also one he was not asked through, under «стоп»), and while they stay near.
         else if (yieldedAt >= 0 && (yieldedAt <= c.dragonBreath.ram.offSeatAt() || !playerNear())) yieldedAt = -1;
         String why = !on ? "switched off" : dragon == null ? "not sitting" : c.dragonBreath.ram.flames() >= LEAVES_AT_FLAME ? "flames"
                 : yieldedAt >= 0 ? "yield"
-                : holdsBack(level, nextBlow(level)) ? "enough" : c.tickCount < coolUntil ? "cooling" : !gear() ? "no weapon or hurt"
+                : holdsBack(nextBlow(level)) ? "enough" : c.tickCount < coolUntil ? "cooling" : !gear() ? "no weapon or hurt"
                 : playerFar(level) ? "player far" : engaged && bites(c.getBoundingBox(), TOO_NEAR) ? "head turns" : !aim() ? "no stand" : null;
         if ("head turns".equals(why)) coolUntil = c.tickCount + COOL;
         // Out of this landing for good (the third breath, the dragon's count, the blow left to the player): not left to the ring's goal to find a way, the wings of the take-off to come, but walked straight out.
@@ -355,12 +361,47 @@ public final class CompanionDragonBlade {
         return true;
     }
 
-    /** The cells he walks by to {@code to}: straight if that ground is clear, else round the dragon on the circle, the way that is clear. */
+    /**
+     * Whether no wall or hole stops him on the way as {@link #tick} walks it: straight at each place, on to the next once within WAY_NEAR
+     * of it, sliding along what he meets at a slant.
+     */
+    private boolean open(java.util.List<Vec3> places) {
+        double x = c.getX(), y = c.getY(), z = c.getZ();
+        for (int i = 0; i < places.size(); i++) {
+            Vec3 to = places.get(i);
+            double near = i == places.size() - 1 ? NEAR : WAY_NEAR;
+            for (double away = Math.hypot(to.x - x, to.z - z); away > near; ) {
+                double step = Math.min(.5, away) / away, nx = x + (to.x - x) * step, nz = z + (to.z - z) * step, ny = footing(nx, y, nz);
+                if (Double.isNaN(ny)) ny = footing(nx, y, nz = z);
+                if (Double.isNaN(ny)) ny = footing(nx = x, y, nz = z + (to.z - z) * step);
+                double left = Math.hypot(to.x - nx, to.z - nz);
+                if (Double.isNaN(ny) || left > away - .1) return false;
+                x = nx; y = ny; z = nz; away = left;
+            }
+        }
+        return true;
+    }
+
+    /** The height his feet come to at x, z from the height y, up by a jump or down by a safe drop; NaN with a wall or a hole there. */
+    private double footing(double x, double y, double z) {
+        double half = c.getBbWidth() / 2, top = Double.NEGATIVE_INFINITY;
+        for (VoxelShape shape : c.level().getBlockCollisions(c, new AABB(x - half, y - DROP - .01, z - half, x + half, y + JUMP, z + half)))
+            top = Math.max(top, shape.max(Direction.Axis.Y));
+        boolean stands = top >= y - DROP - .01 && top <= y + JUMP && c.level().noCollision(c, new AABB(x - half, top, z - half, x + half, top + c.getBbHeight(), z + half));
+        return stands ? top : Double.NaN;
+    }
+
+    /** The cells he walks by to {@code to}: straight if that ground is clear and open, else round the dragon on the circle, the way that is; with none open, the first that is clear. */
     private java.util.List<Vec3> wayTo(Vec3 to) {
         double cx = dragon.getX(), cz = dragon.getZ(), tx = to.x, tz = to.z;
-        if (clear(c.getX(), c.getZ(), tx, tz)) return java.util.List.of(to);
+        java.util.List<Vec3> shut = null;
+        if (!notStraight && clear(c.getX(), c.getZ(), tx, tz)) {
+            if (open(java.util.List.of(to))) return java.util.List.of(to);
+            shut = java.util.List.of(to);
+        }
         double from = Math.atan2(c.getZ() - cz, c.getX() - cx), turn = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(tz - cz, tx - cx) - from)) * Math.PI / 180;
-        for (int side = 0; side < 2; side++) {
+        for (int k = 0; k < 2; k++) {
+            int side = otherSide ? 1 - k : k;
             double dir = (turn >= 0) == (side == 0) ? 1 : -1, span = side == 0 ? Math.abs(turn) : 2 * Math.PI - Math.abs(turn);
             int n = Math.max(1, (int) Math.ceil(span / ORBIT_STEP));
             java.util.List<Vec3> cells = new java.util.ArrayList<>();
@@ -372,8 +413,14 @@ public final class CompanionDragonBlade {
                 ok = cell != null && clear(px, pz, cell.getX() + .5, cell.getZ() + .5);
                 if (ok) { cells.add(cell.getBottomCenter()); px = cell.getX() + .5; pz = cell.getZ() + .5; }
             }
-            if (ok && clear(px, pz, tx, tz)) { cells.add(to); return cells; }
+            if (ok && clear(px, pz, tx, tz)) {
+                cells.add(to);
+                if (open(cells)) return cells;
+                if (shut == null) shut = cells;
+            }
         }
+        // The walk itself may get past what the look stops at; what is not clear (a cloud, the wings) is no way at all.
+        if (shut != null) return shut;
         // Both ways are shut: while it breathes he stays where he is safe, straight is under its wings and through what lies there.
         return java.util.List.of(waiting && waitOk(c.getBoundingBox()) ? c.position() : to);
     }
@@ -401,7 +448,7 @@ public final class CompanionDragonBlade {
             return;
         }
         if (stand == null) { if (waiting) c.getNavigation().stop(); return; }
-        if (!stand.equals(wayFor)) { way = wayTo(stand); wayFor = stand; wayAt = 0; wayBest = Double.MAX_VALUE; wayMovedAt = c.tickCount; }
+        if (!stand.equals(wayFor)) { way = wayTo(stand); notStraight = otherSide = false; wayFor = stand; wayAt = 0; wayBest = Double.MAX_VALUE; wayMovedAt = c.tickCount; }
         // Steered along the lines it was found clear on, as a player walks to a spot he sees: the search for a way knows nothing of the wings.
         Vec3 next = way.get(wayAt);
         double away = Math.hypot(next.x - c.getX(), next.z - c.getZ());
@@ -413,7 +460,7 @@ public final class CompanionDragonBlade {
             return;
         }
         if (away + .1 < wayBest) { wayBest = away; wayMovedAt = c.tickCount; }
-        else if (c.tickCount - wayMovedAt > STUCK_FOR) { stand = wayFor = null; coolUntil = c.tickCount + COOL; return; }
+        else if (c.tickCount - wayMovedAt > STUCK_FOR) { notStraight = true; otherSide = way.size() > 1; stand = wayFor = null; coolUntil = c.tickCount + COOL; return; }
         c.travel().reset();
         c.getNavigation().stop();
         walkTo(next.x, next.y, next.z);
@@ -447,13 +494,13 @@ public final class CompanionDragonBlade {
     }
 
     /**
-     * Whether a blow taking {@code blow} off is not to be dealt: it would send the dragon off, not kill it, and this landing filled the count. The game
-     * keeps the count across take-off and landing (it is zeroed only as it passes the quarter), so a landing may begin with no room even
-     * for the least of his blows: waiting that out, he would not strike again all fight. Then he strikes, it takes off as at the player's
-     * own blow, and the count starts anew.
+     * Whether a blow taking {@code blow} off is not to be dealt: it would send the dragon off, not kill it, and this landing began with room
+     * for it. The game keeps the count across take-off and landing (it is zeroed only as it passes the quarter), so a landing may begin with
+     * no room for the very blow he is to deal (at the head, say, with room at the neck still): waiting that out, he would not strike again all
+     * fight. Then he strikes, it takes off as at the player's own blow, and the count starts anew.
      */
-    private boolean holdsBack(ServerLevel level, float blow) {
-        return blow < dragon.getHealth() && sendsOff(blow) && c.dragonBreath.ram.carried() + taken(neck(), blowDamage(level, neck())) <= room();
+    private boolean holdsBack(float blow) {
+        return blow < dragon.getHealth() && sendsOff(blow) && c.dragonBreath.ram.carried() + blow <= room();
     }
 
     /** What the count may come to by a blow of his. */
@@ -473,7 +520,7 @@ public final class CompanionDragonBlade {
         if (!c.combat.swingReady() || !(c.level() instanceof ServerLevel level)) return;
         float damage = blowDamage(level, part);
         float off = taken(part, damage);
-        if (holdsBack(level, off)) return;
+        if (holdsBack(off)) return;
         // Left to the player: no blow before the next look at him walks him out either (that look is not every tick).
         if (yieldedAt >= 0) return;
         if (!offered && off >= dragon.getHealth() && playerNear()) {
