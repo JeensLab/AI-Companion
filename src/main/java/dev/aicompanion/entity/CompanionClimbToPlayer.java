@@ -41,6 +41,7 @@ final class CompanionClimbToPlayer {
 
     private final CompanionWork w;
     private CompanionExpeditionStairsUp stairs;
+    private CompanionSpotPickaxe pickaxe;
     /** The order the climb was begun for: one per order, running or over. */
     private long task = -1;
     private boolean running;
@@ -78,6 +79,7 @@ final class CompanionClimbToPlayer {
         // This climb is the way out itself: only the wear for ore is kept, none for a staircase out of a pit.
         dig.ironForRock(CompanionExpeditionDig.SPARE_DURABILITY);
         stairs = new CompanionExpeditionStairsUp(w, dig, false, STATUS);
+        pickaxe = new CompanionSpotPickaxe(w, dig);
         if (w.owner.isSelfRescuing()) w.owner.recovery.cancel();
         task = w.taskId;
         running = true;
@@ -231,9 +233,12 @@ final class CompanionClimbToPlayer {
             lastCheck = w.owner.blockPosition();
             if (CompanionExpeditionRecord.underSky(level, lastCheck) && rim(level, lastCheck, true, false, false) < 0) return over();
         }
+        if (pickaxe.busy(level)) return true;
         stairs.aim(goal(player));
         stairs.keep(support(level, player));
-        if (stairs.tick(level) != CompanionExpeditionStairsUp.Result.WORKING) return over();
+        var result = stairs.tick(level);
+        if (result == CompanionExpeditionStairsUp.Result.NO_TOOL && pickaxe.begin()) { stairs.goOn(); return true; }
+        if (result != CompanionExpeditionStairsUp.Result.WORKING) return over();
         if (stairs.steps() >= MAX_STEPS) { over(); why = "лестница наверх вышла слишком длинной"; return false; }
         return true;
     }
@@ -257,6 +262,7 @@ final class CompanionClimbToPlayer {
     private boolean over() {
         if (!stairs.why().isEmpty()) why = stairs.why();
         running = false;
+        pickaxe.pause();
         stairs.reset();
         w.owner.getNavigation().stop();
         return false;

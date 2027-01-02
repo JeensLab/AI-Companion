@@ -243,6 +243,60 @@ public final class CompanionStrongholdTests {
         });
     }
 
+    /**
+     * Ticket 459: the only pickaxe breaks on the stairs with cobblestone and logs in the bag. He makes a stone one where he stands and goes on,
+     * the bench taken up again.
+     */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void aPickaxeBrokenOnTheStairsIsMadeAnew(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        ItemStack worn = new ItemStack(Items.STONE_PICKAXE);
+        worn.setDamageValue(worn.getMaxDamage() - 6);
+        c.setItem(1, worn);
+        c.setItem(2, new ItemStack(Items.COBBLESTONE, 16));
+        c.setItem(3, new ItemStack(Items.BIRCH_LOG, 4));
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> {
+            arrived(h, c, id);
+            benchTaken(h, c);
+        });
+    }
+
+    /** No pickaxe at all and no cell left but for junk: the junk makes room, the pickaxe is made and the stairs begin. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void withAFullBagAndNoPickaxeHeMakesOneFirst(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        c.setItem(1, new ItemStack(Items.COBBLESTONE, 64));
+        c.setItem(2, new ItemStack(Items.BIRCH_LOG, 9));
+        for (int slot = 3; slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.ROTTEN_FLESH, 64));
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> {
+            arrived(h, c, id);
+            benchTaken(h, c);
+        });
+    }
+
+    /** Logs and no stone: nothing to make a pickaxe of, so he asks for one and spends nothing. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1500)
+    public static void withNothingToMakeAPickaxeOfHeAsksForOne(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        c.setItem(1, new ItemStack(Items.BIRCH_LOG, 9));
+        c.setItem(2, ItemStack.EMPTY);
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(result.message().contains("дай каменную кирку"), result.message());
+            h.assertTrue(CompanionTools.count(c, net.minecraft.tags.ItemTags.LOGS) == 9, "Logs spent for nothing");
+        });
+    }
+
+    /** The bench he set down is in his bag again and none stands in the hill. */
+    private static void benchTaken(GameTestHelper h, CompanionEntity c) {
+        for (int x = X0; x <= X1; x++) for (int z = Z0; z <= Z1; z++) for (int y = 0; y <= TOP + 3; y++)
+            h.assertTrue(!h.getLevel().getBlockState(h.absolutePos(new BlockPos(x, y, z))).is(Blocks.CRAFTING_TABLE), "A bench left at " + x + " " + y + " " + z);
+        h.assertTrue(c.work.items.countCarried(Items.CRAFTING_TABLE) == 1, "Not one bench in the bag: " + c.getStoredItemsSummary());
+    }
+
     private static long water(GameTestHelper h) {
         long n = 0;
         for (int x = X0; x <= X1; x++) for (int z = Z0; z <= Z1; z++) for (int y = TOP - 2; y <= TOP; y++)

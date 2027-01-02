@@ -104,6 +104,9 @@ final class CompanionExpeditionStairsUp {
 
     String why() { return why; }
 
+    /** The tool it lacked is to be made: that is no reason of the stairs any more. */
+    void goOn() { why = ""; }
+
     Result tick(ServerLevel level) {
         if (back != null) {
             if (!dig.reach(back) && !dig.walkStuck()) return Result.WORKING;

@@ -409,6 +409,23 @@ public final class CompanionClimbToPlayerTests {
         });
     }
 
+    /** Ticket 459, the same root out of a pit: no pickaxe, but cobblestone and logs in the bag. He makes one and cuts the stairs. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void makesAPickaxeForTheStairsOutOfAPit(GameTestHelper h) {
+        CompanionEntity c = pit(h);
+        for (int slot = 0; slot < 6; slot++) c.setItem(slot, ItemStack.EMPTY);
+        c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 32));
+        c.setItem(1, new ItemStack(Items.OAK_LOG, 4));
+        h.assertTrue(c.startWork("come", "", 1).success(), "«Ко мне» not accepted: " + c.getLastTaskResult());
+        long id = c.activeWorkId();
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(result.success(), "He said «" + result.message() + "» in the pit | " + report(c));
+            h.assertTrue(c.getBlockY() >= h.absolutePos(new BlockPos(0, GROUND + 1, 0)).getY(), "He came from below the surface | " + report(c));
+        });
+    }
+
     /** The stone held back mid-column falls where it was cut when the order is stopped, and no more is held. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void letsTheHeldStoneFallWhenTheOrderIsStopped(GameTestHelper h) {

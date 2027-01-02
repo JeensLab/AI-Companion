@@ -242,7 +242,7 @@ final class CompanionStronghold {
                 if (rooms.stream().noneMatch(Room::portal)) { w.finish(true, "Спустились: мы в крепости."); return; }
                 course.say("Прокопал ступени, мы внутри крепости Края. Веду товарища к комнате портала.", "Мы в крепости. Веду к порталу.");
             }
-            case NO_TOOL -> w.finish(false, "Кирка кончилась. Дай каменную и скажи «веди к крепости» — докопаю.");
+            case NO_TOOL -> w.finish(false, stairs.noTool().isEmpty() ? "Кирка кончилась. Дай каменную и скажи «веди к крепости» — докопаю." : stairs.noTool());
             case STUCK -> {
                 String why = stairs.why;
                 stairs = null;
