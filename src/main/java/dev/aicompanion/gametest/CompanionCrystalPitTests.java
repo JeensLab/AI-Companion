@@ -31,6 +31,8 @@ public final class CompanionCrystalPitTests {
 
     @AfterBatch(batch = "crystal_pit_thick") public static void afterThick(ServerLevel level) { CompanionCrystalBlowTests.clean(level); }
     @AfterBatch(batch = "crystal_pit_hole") public static void afterHole(ServerLevel level) { CompanionCrystalBlowTests.clean(level); }
+    @AfterBatch(batch = "crystal_pit_slope") public static void afterSlope(ServerLevel level) { CompanionCrystalBlowTests.clean(level); }
+    @AfterBatch(batch = "crystal_pit_deep") public static void afterDeep(ServerLevel level) { CompanionCrystalBlowTests.clean(level); }
     @AfterBatch(batch = "crystal_pit_shut") public static void afterShut(ServerLevel level) { CompanionCrystalBlowTests.clean(level); }
 
     /** The End's stone up to {@code ground} round a tower of {@code top}; he and the player stand on it. */
@@ -91,6 +93,51 @@ public final class CompanionCrystalPitTests {
         stand(h, c, new Vec3(X + .5, ground - 3, 8.5));
         stand(h, owner(h, c), new Vec3(X - 1.5, ground - 3, 7.5));
         h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && c.isAlive(), "Still down: " + h.relativePos(c.blockPosition()) + " " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c)));
+    }
+
+    /** The height of the slope's top block at {@code z}: low where he stands, nine higher under the tower. */
+    private static int slope(int z) { return Math.clamp(z - 7, 2, 11); }
+
+    /**
+     * Nine under the foot of his column, on a slope of the End's stone, and short of blocks (the live End, 02.01: he asked for five
+     * more with the ground full of it): he digs the top of the ground, walks up and breaks the crystal.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000, batch = "crystal_pit_slope")
+    public static void farUnderTheColumnHeDigsTheTopAndClimbs(GameTestHelper h) {
+        EndCrystal crystal = CompanionCrystalBlowTests.tower(h, 2, 22);
+        for (int x = 1; x <= 30; x++) for (int z = 1; z <= 30; z++) for (int y = 1; y <= slope(z); y++) {
+            BlockPos at = new BlockPos(x, y, z);
+            if (h.getBlockState(at).isAir()) h.setBlock(at, Blocks.END_STONE);
+        }
+        CompanionEntity c = fighter(h, 4, false);
+        c.setItem(5, new ItemStack(Items.WATER_BUCKET));
+        stand(h, c, new Vec3(X + .5, slope(3) + 1, 3.5));
+        stand(h, owner(h, c), new Vec3(X - 2.5, slope(3) + 1, 3.5));
+        h.onEachTick(() -> {
+            for (int x = 1; x <= 30; x++) for (int z = 1; z <= 30; z++)
+                h.assertTrue(!h.getBlockState(new BlockPos(x, slope(z) - 1, z)).isAir(), "Dug a second layer at " + x + " " + z);
+        });
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && c.isAlive(), "No climb: " + h.relativePos(c.blockPosition()) + " " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c)));
+    }
+
+    /**
+     * Ten deep with nothing but the End's stone and a pickaxe in his bag (the live End, 02.01: 66 of it, and not one block to climb
+     * out on): he gets out on it, breaks the crystal, and takes his column's back with the pickaxe.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 5000, batch = "crystal_pit_deep")
+    public static void withOnlyTheEndsStoneHeClimbsOutOfTenDeep(GameTestHelper h) {
+        int ground = 11;
+        EndCrystal crystal = CompanionCrystalBlowTests.tower(h, 2, ground + 12);
+        CompanionEntity c = onThickStone(h, ground, 0);
+        c.setItem(0, new ItemStack(Items.END_STONE, 64));
+        for (int x = X - 2; x <= X + 2; x++) for (int z = 6; z <= 10; z++) for (int y = ground - 9; y <= ground; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        stand(h, c, new Vec3(X + .5, ground - 9, 8.5));
+        stand(h, owner(h, c), new Vec3(X - 1.5, ground - 9, 7.5));
+        h.succeedWhen(() -> {
+            h.assertTrue(crystal.isRemoved() && c.isAlive(), "Still down: " + h.relativePos(c.blockPosition()) + " " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c));
+            // Some ten stay in the pit as the way out; the column's twelve come back.
+            h.assertTrue(c.onGround() && c.getY() < h.absoluteVec(new Vec3(0, ground + 2, 0)).y && count(c, Items.END_STONE) >= 50, "The column left: " + count(c, Items.END_STONE));
+        });
     }
 
     /** No way to the column, and no hole to get out of: told once after a minute, not at every try, and again to «продолжай». */

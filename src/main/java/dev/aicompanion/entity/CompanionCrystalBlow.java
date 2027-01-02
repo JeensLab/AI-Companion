@@ -95,6 +95,8 @@ final class CompanionCrystalBlow {
     /** A pickaxe did not come of the bag (no cell for the bench): not tried again before this tick. */
     private int noCraftUntil;
     private int worked, rise, waitsSince = -1;
+    /** Where he began to dig about here: the layer under his feet there is the lowest he takes. */
+    private BlockPos dugFrom;
     /** Since when he is on the way out of a hole (-1: he is not), the rescue count then, and the times at it. */
     private int outSince = -1, outRun, outs;
     private boolean raising, forWantOfArrows, toldAway, toldClimb;
@@ -266,13 +268,20 @@ final class CompanionCrystalBlow {
     }
 
     /**
-     * For a column to {@code top}, {@code rise} blocks high: not by its foot, and not under the ground it stands on. Each layer dug is a
-     * new «top» round him, and with no floor to it he dug himself a pit twelve deep (the live End, 02.01).
+     * The lowest ground he may dig. Each layer dug is a new «top» round him, and with no floor to it he dug himself a pit twelve deep
+     * (the live End, 02.01): it is the ground he began on, kept while he is about there and no higher.
      */
-    private static boolean forColumn(BlockPos at, BlockPos top, int rise) { return !byFoot(at, top) && at.getY() >= top.getY() - rise - 1; }
+    private int floor() {
+        BlockPos feet = c.blockPosition();
+        if (dugFrom == null || !dugFrom.closerThan(feet, OFF_THE_PLACE) || feet.getY() > dugFrom.getY() + 1) return feet.getY() - 1;
+        return dugFrom.getY() - 1;
+    }
+
+    /** Not by the foot of the column to {@code top}, and not under the floor. */
+    private boolean forColumn(BlockPos at, BlockPos top) { return !byFoot(at, top) && at.getY() >= floor(); }
 
     /** As many of the stones round him as that column leaves him. */
-    private int stonesBy(ServerLevel level, Foot foot) { return (int) stones(level).stream().filter(at -> forColumn(at, foot.at(), foot.rise())).count(); }
+    private int stonesBy(ServerLevel level, Foot foot) { return (int) stones(level).stream().filter(at -> forColumn(at, foot.at())).count(); }
 
     /** One more block of the End's stone for the column, its drop picked up like any harvest. False when there is none to dig or to keep. */
     private boolean gather(ServerLevel level) {
@@ -284,7 +293,8 @@ final class CompanionCrystalBlow {
         // Asked of the chosen one before every blow: he or the player may have stepped onto it. Another is looked for only then.
         if (quarry == null || !diggable(level, quarry, CompanionPlayerBuilds.get(level.getServer()).anyonesPlaced(level))) {
             lookedAt = -1;
-            quarry = stones(level).stream().filter(at -> forColumn(at, cell, rise))
+            if (floor() == c.blockPosition().getY() - 1) dugFrom = c.blockPosition();
+            quarry = stones(level).stream().filter(at -> forColumn(at, cell))
                     .min(Comparator.comparingDouble(at -> c.distanceToSqr(Vec3.atCenterOf(at)))).orElse(null);
             breaking.reset();
             if (quarry == null) return false;
@@ -619,7 +629,7 @@ final class CompanionCrystalBlow {
     void ordered() { tries.clear(); noWay.clear(); outs = 0; }
 
     /** The fight is over. */
-    void newFight() { release(); tries.clear(); noWay.clear(); outs = 0; toldAway = toldClimb = false; waitsSince = -1; }
+    void newFight() { release(); tries.clear(); noWay.clear(); dugFrom = null; outs = 0; toldAway = toldClimb = false; waitsSince = -1; }
 
     /** The player's switch, sent by the client like the others. */
     void setOn(boolean on) { this.on = on; }
