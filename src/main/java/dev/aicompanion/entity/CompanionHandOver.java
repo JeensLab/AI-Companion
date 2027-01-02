@@ -6,12 +6,16 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 
-final class CompanionHandOver {
+public final class CompanionHandOver {
     final CompanionWork w;
     /** Where a walk in legs gave up without a single leg, and in which order: a new walk is tried only from elsewhere. */
     private BlockPos legsFailedAt;
@@ -420,7 +424,27 @@ final class CompanionHandOver {
         if (!level.destroyBlock(pos, false, w.owner, 512)) return Taking.WORKING;
         CompanionTools.wearOnBreak(tool, level, state, pos, w.owner);
         w.owner.dropHarvest(pos, drops);
+        if (state.is(Blocks.CRAFTING_TABLE)) keepForHim(level, pos);
         w.breaking.reset();
         return Taking.DONE;
+    }
+
+    private static final String KEPT_UNTIL = "aicompanion:kept_until";
+    /** Long enough for him to step onto the drop; after it the thing is anybody's again, whatever became of him. */
+    private static final int KEPT_TICKS = 200;
+
+    /** A player standing against the block would have the drop before him. */
+    private void keepForHim(ServerLevel level, BlockPos pos) {
+        for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, new AABB(pos), found -> CompanionLoot.harvestedBy(found, w.owner) && found.getItem().is(Items.CRAFTING_TABLE)))
+            item.getPersistentData().putLong(KEPT_UNTIL, level.getGameTime() + KEPT_TICKS);
+    }
+
+    /** No player picks it up while the companion it was taken up by is alive, still wants it and the time has not run out. */
+    public static void keepTakenUp(ItemEntityPickupEvent.Pre event) {
+        ItemEntity item = event.getItemEntity();
+        var data = item.getPersistentData();
+        if (item.level() instanceof ServerLevel level && level.getGameTime() < data.getLong(KEPT_UNTIL) && data.hasUUID(CompanionLoot.HARVESTER)
+                && level.getEntity(data.getUUID(CompanionLoot.HARVESTER)) instanceof CompanionEntity companion && companion.isAlive())
+            event.setCanPickup(TriState.FALSE);
     }
 }
