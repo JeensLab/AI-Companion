@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.AbilitySettings;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -152,9 +153,10 @@ public final class CompanionHorseTests {
         h.assertTrue(result.status() != CompanionActionResult.Status.ACCEPTED && !oleg.hasActiveWorkOrder(),
                 "Took the horse order with the switch off: " + result.message());
         String abilities = CompanionLocalCommands.route("расскажи все умения", "Олег");
-        h.assertTrue(!dev.aicompanion.client.CompanionAbilities.answer(abilities, true, true, true, true, false, true).contains("лошад"),
+        h.assertTrue(!dev.aicompanion.client.CompanionAbilities.answer(abilities,
+                        AbilitySettings.DEFAULT.with(AbilitySettings.Switch.HORSE, false)).contains("лошад"),
                 "A disabled horse is advertised");
-        h.assertTrue(dev.aicompanion.client.CompanionAbilities.answer(abilities, true, true, true, true, true, true).contains("лошад"),
+        h.assertTrue(dev.aicompanion.client.CompanionAbilities.answer(abilities).contains("лошад"),
                 "The horse is missing while enabled");
         h.runAfterDelay(40, () -> {
             h.assertTrue(oleg.getVehicle() == null && !wild.isTamed(), "Went for the horse with the switch off");

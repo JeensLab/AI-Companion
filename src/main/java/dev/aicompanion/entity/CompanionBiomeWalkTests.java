@@ -38,7 +38,7 @@ public final class CompanionBiomeWalkTests {
 
     @GameTest(template = "empty")
     public static void biomePhrasesAreHeard(GameTestHelper h) {
-        CompanionBuildingCommands.forget();
+        CompanionLocalCommands.forgetBuildingWalk();
         String[][] said = {
                 {"Олег, пойдём в снежный биом", "snowy"}, {"веди к снегам", "snowy"}, {"пошли в зимний биом, Олег", "snowy"},
                 {"отведи меня в джунгли", "jungle"}, {"веди в пустыню", "desert"}, {"найди пустыню", "desert"}, {"пошли в болото", "swamp"},
@@ -90,19 +90,16 @@ public final class CompanionBiomeWalkTests {
                 {"веди в храм", "найди пустыню", "to_desert_pyramid"}, {"веди в храм", "веди к океану", "to_monument"},
                 {"веди в храм", "иди в пустыню", "to_desert_pyramid"}, {"найди руины", "веди к океану", "to_ocean_ruin"},
                 {"веди в храм", "веди в саванну", "to_biome_savanna"}}) {
-            CompanionBuildingCommands.forget();
+            CompanionLocalCommands.forgetBuildingWalk();
             CompanionLocalCommands.route(row[0], "Олег");
             String routed = CompanionLocalCommands.route(row[1], "Олег");
             h.assertTrue((WALK + row[2]).equals(routed), "«" + row[1] + "» after «" + row[0] + "» routed as " + routed);
         }
-        var before = CompanionBuildingCommands.on;
-        try {
-            CompanionBuildingCommands.on = () -> false;
-            for (String off : new String[]{"веди в пустыню", "где ближайшая пустыня?", "пойдём в другую тайгу"}) {
-                String routed = CompanionLocalCommands.route(off, "Олег");
-                h.assertTrue(routed == null || !routed.contains("to_biome_") && !routed.contains("building"), "Switched off «" + off + "»: " + routed);
-            }
-        } finally { CompanionBuildingCommands.on = before; }
+        var off = new CompanionBuildingCommands(() -> false);
+        for (String phrase : new String[]{"веди в пустыню", "где ближайшая пустыня?", "пойдем в другую тайгу"}) {
+            String routed = off.parse(phrase, List.of());
+            h.assertTrue(routed == null, "Switched off «" + phrase + "»: " + routed);
+        }
         h.succeed();
     }
 

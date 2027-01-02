@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.AbilitySettings;
 import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionBlockOrder;
 import dev.aicompanion.client.CompanionLocalCommands;
@@ -242,8 +243,8 @@ public final class CompanionBreakBlockTests {
                 [{"action":"break_target","item":"minecraft:stone"}]
                 """), "A model plan can issue an aimed order");
         String abilities = "companion abilities 999";
-        h.assertTrue(CompanionAbilities.answer(abilities, true, true, true).contains("блок под твоим прицелом"), "The ability is missing");
-        h.assertTrue(!CompanionAbilities.answer(abilities, true, true, false).contains("блок под твоим прицелом"), "A disabled ability is advertised");
+        h.assertTrue(CompanionAbilities.answer(abilities).contains("блок под твоим прицелом"), "The ability is missing");
+        h.assertTrue(!CompanionAbilities.answer(abilities, AbilitySettings.DEFAULT.with(AbilitySettings.Switch.BREAK_TARGET, false)).contains("блок под твоим прицелом"), "A disabled ability is advertised");
         h.succeed();
     }
 

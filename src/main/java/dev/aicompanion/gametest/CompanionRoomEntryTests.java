@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.AbilitySettings;
 import dev.aicompanion.client.CompanionLocalAnswers;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
@@ -207,7 +208,7 @@ public final class CompanionRoomEntryTests {
 
     private static Set<String> abilities(String command, String phrase, boolean enabled) {
         String answer = CompanionLocalAnswers.answer(command, phrase, "gametest-room-abilities",
-                true, true, true, true, true, true, true, enabled);
+                AbilitySettings.DEFAULT.with(AbilitySettings.Switch.ROOM_ENTRY, enabled));
         return java.util.Arrays.stream(answer.substring(answer.indexOf(": ") + 2, answer.length() - 1).split("; "))
                 .map(line -> line.substring(line.indexOf(") ") + 2)).collect(Collectors.toSet());
     }

@@ -19,21 +19,83 @@ final class CompanionBoatChannelRoute implements CompanionWaterRoute {
     private static final int CELLS_PER_TICK = 96;
     private static final int OPEN_RADIUS = 9;
 
+    /** How a trip behaves: what it looks for, its reach, its words and how it scores a candidate. */
     enum Goal {
-        HEADING(null),
-        COAST_BYPASS(null),
-        CHANNEL(null),
-        RIVER(null),
-        RIVER_VILLAGE(null),
-        RIVER_PORTAL(null),
-        LANDMARK_DOCK(null),
-        SEA("Вышли в море. Жду твою команду."),
-        OPEN_WATER("Вышли на открытую воду. Жду твою команду."),
-        LAKE("Вышли на широкую воду озера. Жду твою команду."),
-        MARKER(null);
+        HEADING(null, RANGE, "Ищу путь по руслу.") {
+            @Override double score(CompanionBoatChannelRoute route, Step step) {
+                return route.shallow(step) || route.forward(step) < 3 ? Double.NEGATIVE_INFINITY : route.considerScore(step, 2.0, .85, 0);
+            }
+            @Override boolean keepsHeading() { return true; }
+        },
+        COAST_BYPASS(null, RANGE, "Ищу путь по руслу.") {
+            @Override double score(CompanionBoatChannelRoute route, Step step) {
+                if (route.shallow(step) || route.forward(step) < -2 || route.offset(step).horizontalDistanceSqr() < 25) return Double.NEGATIVE_INFINITY;
+                return route.considerScore(step, .55, .13, 1);
+            }
+        },
+        CHANNEL(null, RANGE, "Ищу путь по руслу."),
+        RIVER(null, RIVER_RANGE, "Ищу путь по реке.") {
+            @Override CompanionRiverVoyage voyage() { return new CompanionRiverVoyage(null); }
+        },
+        RIVER_VILLAGE(null, RIVER_RANGE, "Ищу путь по реке. Увидев деревню, поищу берег рядом с ней.") {
+            @Override CompanionRiverVoyage voyage() { return new CompanionRiverVoyage(CompanionRiverVoyage.Landmark.VILLAGE); }
+        },
+        RIVER_PORTAL(null, RIVER_RANGE, "Ищу путь по реке. Увидев портал, поищу берег рядом с ним.") {
+            @Override CompanionRiverVoyage voyage() { return new CompanionRiverVoyage(CompanionRiverVoyage.Landmark.PORTAL); }
+        },
+        LANDMARK_DOCK(null, RIVER_RANGE, "Ищу путь по руслу.") {
+            @Override double score(CompanionBoatChannelRoute route, Step step) { return Double.NEGATIVE_INFINITY; }
+            @Override boolean destination(CompanionBoatChannelRoute route, ServerLevel level, Step step) { return route.findBank(level, step); }
+        },
+        SEA("Вышли в море. Жду твою команду.", RIVER_RANGE, "Ищу проход к морю.") {
+            @Override CompanionRiverVoyage voyage() { return new CompanionRiverVoyage(null); }
+            @Override boolean stopsAtSea() { return true; }
+            @Override boolean destination(CompanionBoatChannelRoute route, ServerLevel level, Step step) {
+                return level.getBiome(BlockPos.containing(step.point())).is(BiomeTags.IS_OCEAN);
+            }
+        },
+        OPEN_WATER("Вышли на открытую воду. Жду твою команду.", RANGE, "Ищу выход на открытую воду.") {
+            @Override boolean destination(CompanionBoatChannelRoute route, ServerLevel level, Step step) {
+                return route.openWater(level, BlockPos.containing(step.point()), false);
+            }
+        },
+        LAKE("Вышли на широкую воду озера. Жду твою команду.", RANGE, "Ищу проход к озеру.") {
+            @Override boolean destination(CompanionBoatChannelRoute route, ServerLevel level, Step step) {
+                return route.openWater(level, BlockPos.containing(step.point()), true);
+            }
+        },
+        MARKER(null, RANGE, "Ищу путь по руслу.") {
+            @Override boolean destination(CompanionBoatChannelRoute route, ServerLevel level, Step step) {
+                return route.atMarker(level, BlockPos.containing(step.point()));
+            }
+            @Override double score(CompanionBoatChannelRoute route, Step step) {
+                if (route.shallow(step)) return Double.NEGATIVE_INFINITY;
+                double gain = route.offsetToMarker(route.start) - route.offsetToMarker(step.point());
+                return gain < 1 ? Double.NEGATIVE_INFINITY : gain * 3 - step.depth() * .1;
+            }
+        };
 
-        final String arrival;
-        Goal(String arrival) { this.arrival = arrival; }
+        final String arrival, reply;
+        final int range;
+
+        Goal(String arrival, int range, String reply) { this.arrival = arrival; this.range = range; this.reply = reply; }
+
+        /** The river voyage that watches the banks for this goal, or null. */
+        CompanionRiverVoyage voyage() { return null; }
+
+        /** What ends the search; false for a route that only ends at its reach or at a bank. */
+        boolean destination(CompanionBoatChannelRoute route, ServerLevel level, Step step) { return false; }
+
+        /** The candidate's score, or negative infinity when it is no candidate. */
+        double score(CompanionBoatChannelRoute route, Step step) {
+            return route.shallow(step) ? Double.NEGATIVE_INFINITY : route.considerScore(step, .55, .13, 0);
+        }
+
+        /** Whether the end of the route keeps the starting direction (a heading keeps it; the rest turn along the last leg). */
+        boolean keepsHeading() { return false; }
+
+        /** Whether the river voyage stops at the open sea seen on the way. */
+        boolean stopsAtSea() { return false; }
     }
 
     static Goal goal(String aim) {
@@ -78,7 +140,7 @@ final class CompanionBoatChannelRoute implements CompanionWaterRoute {
     }
 
     CompanionBoatChannelRoute(CompanionEntity owner, Vec3 start, Vec3 direction, Goal goal, boolean avoidRivers) {
-        this(owner, start, direction, goal, null, "", watch(goal), avoidRivers);
+        this(owner, start, direction, goal, null, "", goal.voyage(), avoidRivers);
     }
 
     CompanionBoatChannelRoute(CompanionEntity owner, Vec3 start, Vec3 direction, Vec3 marker, String name) {
@@ -94,38 +156,19 @@ final class CompanionBoatChannelRoute implements CompanionWaterRoute {
         this.markerName = name;
         this.river = river;
         this.avoidRivers = avoidRivers;
-        range = river != null || goal == Goal.LANDMARK_DOCK ? RIVER_RANGE : RANGE;
+        range = goal.range;
         begin(start);
-    }
-
-    private static CompanionRiverVoyage watch(Goal goal) {
-        return switch (goal) {
-            case RIVER, SEA -> new CompanionRiverVoyage(null);
-            case RIVER_VILLAGE -> new CompanionRiverVoyage(CompanionRiverVoyage.Landmark.VILLAGE);
-            case RIVER_PORTAL -> new CompanionRiverVoyage(CompanionRiverVoyage.Landmark.PORTAL);
-            case HEADING, COAST_BYPASS, CHANNEL, LANDMARK_DOCK, OPEN_WATER, LAKE, MARKER -> null;
-        };
     }
 
     @Override public CompanionWaterRoute afterCorrection(Vec3 start, Vec3 course) {
         return new CompanionBoatChannelRoute(owner, start, course, goal, marker, markerName, river, avoidRivers);
     }
 
-    String orderReply() {
-        return switch (goal) {
-            case SEA -> "Ищу проход к морю.";
-            case OPEN_WATER -> "Ищу выход на открытую воду.";
-            case LAKE -> "Ищу проход к озеру.";
-            case RIVER -> "Ищу путь по реке.";
-            case RIVER_VILLAGE -> "Ищу путь по реке. Увидев деревню, поищу берег рядом с ней.";
-            case RIVER_PORTAL -> "Ищу путь по реке. Увидев портал, поищу берег рядом с ним.";
-            case HEADING, COAST_BYPASS, CHANNEL, LANDMARK_DOCK, MARKER -> "Ищу путь по руслу.";
-        };
-    }
+    String orderReply() { return goal.reply; }
 
     CompanionBoatChannelRoute dockIfSeen(ServerLevel level, net.minecraft.world.entity.vehicle.Boat seat) {
         if (river == null) return null;
-        Vec3 landmark = river.observe(owner, level, seat, goal == Goal.SEA);
+        Vec3 landmark = river.observe(owner, level, seat, goal.stopsAtSea());
         if (landmark == null) return null;
         Vec3 water = CompanionBoatRoute.departurePoint(owner, level, seat);
         return water == null ? null : new CompanionBoatChannelRoute(owner, water,
@@ -204,38 +247,31 @@ final class CompanionBoatChannelRoute implements CompanionWaterRoute {
     }
 
     private void consider(ServerLevel level, Step step) {
-        if (goal == Goal.LANDMARK_DOCK || step.depth() < 5) return;
-        Vec3 offset = step.point().subtract(start);
-        double forward = direction.dot(offset);
-        double side = Math.abs(direction.x * offset.z - direction.z * offset.x);
-        if (goal == Goal.HEADING && forward < 3) return;
-        if (goal == Goal.COAST_BYPASS && (forward < -2 || offset.horizontalDistanceSqr() < 25)) return;
-        // Prefer going around a bend to stopping at the end of the straight line.
-        double score = forward * (goal == Goal.HEADING ? 2.0 : .55) - side * (goal == Goal.HEADING ? .85 : .13)
-                + offset.horizontalDistance() - step.depth() * .14;
-        if (goal == Goal.COAST_BYPASS) score += forward;
+        double score = goal.score(this, step);
+        if (score == Double.NEGATIVE_INFINITY) return;
         if (river != null && level.getBiome(BlockPos.containing(step.point())).is(BiomeTags.IS_RIVER)) score += 8;
-        if (marker != null) {
-            double gain = offsetToMarker(start) - offsetToMarker(step.point());
-            if (gain < 1) return;
-            score = gain * 3 - step.depth() * .1;
-        }
         if (score > bestScore) {
             best = step;
             bestScore = score;
         }
     }
 
+    private Vec3 offset(Step step) { return step.point().subtract(start); }
+
+    private double forward(Step step) { return direction.dot(offset(step)); }
+
+    private boolean shallow(Step step) { return step.depth() < 5; }
+
+    /** The common score: forward weighted, side penalised, nearer and shallower preferred, with an optional forward bonus. */
+    private double considerScore(Step step, double forwardWeight, double sideWeight, double forwardBonus) {
+        Vec3 offset = offset(step);
+        double forward = direction.dot(offset);
+        double side = Math.abs(direction.x * offset.z - direction.z * offset.x);
+        return forward * forwardWeight - side * sideWeight + offset.horizontalDistance() - step.depth() * .14 + forward * forwardBonus;
+    }
+
     private boolean destination(ServerLevel level, Step step) {
-        BlockPos cell = BlockPos.containing(step.point());
-        return switch (goal) {
-            case HEADING, COAST_BYPASS, CHANNEL, RIVER, RIVER_VILLAGE, RIVER_PORTAL -> false;
-            case LANDMARK_DOCK -> findBank(level, step);
-            case SEA -> level.getBiome(cell).is(BiomeTags.IS_OCEAN);
-            case OPEN_WATER -> openWater(level, cell, false);
-            case LAKE -> openWater(level, cell, true);
-            case MARKER -> atMarker(level, cell);
-        };
+        return goal.destination(this, level, step);
     }
 
     private boolean findBank(ServerLevel level, Step step) {
@@ -292,7 +328,7 @@ final class CompanionBoatChannelRoute implements CompanionWaterRoute {
         }
         for (int i = 0; i < steps.size() - 1; i++) recent.addLast(steps.get(i));
         while (recent.size() > 96) recent.removeFirst();
-        if (goal != Goal.HEADING && smooth.size() > 1)
+        if (!goal.keepsHeading() && smooth.size() > 1)
             direction = smooth.getLast().subtract(smooth.get(smooth.size() - 2)).normalize();
         path = List.copyOf(smooth);
     }

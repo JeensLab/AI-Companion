@@ -66,7 +66,12 @@ public final class CompanionLocalCommands {
     private static final java.util.regex.Pattern PLAIN_STOP = java.util.regex.Pattern.compile(
             "(?iU)(?:^|[.!?…])\\s*(?:\\p{L}+\\s*,\\s*)?(?:стоп|стой|остановись|хватит)\\s*(?:[,.!?…]|$)");
 
+    private static final CompanionBuildingCommands BUILDING_WALK = CompanionBuildingCommands.client();
+
     private CompanionLocalCommands() { }
+
+    /** A GameTest starts with no building walk ordered and nothing asked. */
+    public static void forgetBuildingWalk() { BUILDING_WALK.forget(); }
 
     /** The local command for the phrase ("companion stop", "companion work gather_stone 8 resources"…), or null for the model. */
     public static String route(String text, String companionName) {
@@ -226,7 +231,7 @@ public final class CompanionLocalCommands {
         if (stopWords.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(отмени|отмена|забудь)\\b[\\s,]*(?:(?:эту|ту|мою|нашу|долгую|большую|всю|про|пожалуйста)\\b[\\s,]*)*(?:цель|цели|дракона)\\b.*"))
             return "companion goal cancel";
         // «Пойдём в деревню», «где ближайшая деревня?», «в другую», «больше не идём».
-        String building = CompanionBuildingCommands.parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName),
+        String building = BUILDING_WALK.parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName),
                 markersEnabled ? markers : List.of());
         if (building != null) return building;
         // Before «стоп»: «веди на север, пока не скажу стоп» is the walk, not a stop.

@@ -1,7 +1,7 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
-import dev.aicompanion.client.CompanionBuildingCommands;
+import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionHeadingCommands;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionParkLink;
@@ -19,6 +19,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.neoforged.fml.config.ConfigTracker;
+import net.neoforged.fml.config.ModConfigs;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -249,9 +251,9 @@ public final class CompanionBuildingWalkTests {
     }
 
     /** Words that say nothing of buildings by themselves, the player's own mine, the villagers by here, the switch off. */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "building_walk_settings")
     public static void onlyAWalkJustOrderedIsTalkedAbout(GameTestHelper h) {
-        CompanionBuildingCommands.forget();
+        CompanionLocalCommands.forgetBuildingWalk();
         for (String bare : new String[]{"веди в другой", "к другому", "в следующий", "передумал"}) {
             String routed = CompanionLocalCommands.route(bare, "Олег");
             h.assertTrue(routed == null || !routed.contains(" to_") && !routed.equals("companion stop"), "«" + bare + "» with no walk: " + routed);
@@ -267,14 +269,19 @@ public final class CompanionBuildingWalkTests {
         h.assertTrue((ASK + "stronghold").equals(where), "The question of the stronghold: " + where);
         String walk = CompanionLocalCommands.route("веди к крепости Края", "Олег");
         h.assertTrue((WALK + "stronghold").equals(walk), "The walk to the stronghold stays by the eye: " + walk);
-        var before = CompanionBuildingCommands.on;
+        boolean loaded = OpenRouterConfig.SPEC.isLoaded();
+        if (!loaded) ConfigTracker.acceptSyncedConfig(ModConfigs.getModConfigs(AICompanionMod.MOD_ID).getFirst(), new byte[0]);
+        boolean before = OpenRouterConfig.LEAD_TO_BUILDINGS.get();
         try {
-            CompanionBuildingCommands.on = () -> false;
+            OpenRouterConfig.LEAD_TO_BUILDINGS.set(false);
             for (String said : new String[]{"веди в деревню", "где ближайшая деревня?", "веди в храм", "в другую"}) {
                 String routed = CompanionLocalCommands.route(said, "Олег");
                 h.assertTrue(routed == null || !routed.contains(" to_") && !routed.contains("building"), "Switched off «" + said + "»: " + routed);
             }
-        } finally { CompanionBuildingCommands.on = before; }
+        } finally {
+            OpenRouterConfig.LEAD_TO_BUILDINGS.set(before);
+            if (!loaded) OpenRouterConfig.SPEC.acceptConfig(null);
+        }
         h.succeed();
     }
 

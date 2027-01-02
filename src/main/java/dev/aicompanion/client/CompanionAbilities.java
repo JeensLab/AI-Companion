@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The closed list of what the player can ask him to do, kept honest by the code's own closed lists: every ability names
@@ -48,32 +49,9 @@ public final class CompanionAbilities {
     private static final String RETURN_SPARE_PHRASE = "лишний подаренный инструмент бросаю тебе обратно";
     private static final String DRAGON_BLADE_PHRASE = "рублю севшего на портал дракона, когда все кристаллы разбиты";
     private static final String FORTRESS_PHRASE = "нахожу в Незере адскую крепость и веду к ней";
-    private static volatile boolean findsBuildings = true;
-    private static volatile boolean dreamsEnabled = true;
-
-    public static void dreams(boolean on) { dreamsEnabled = on; }
-
     private static final String BUILDINGS_PHRASE = "веду к деревне или особняку, в пустыню или джунгли, говорю, где они";
-    private static volatile boolean leadsToBuildings = true;
-
-    /** The player's switch «Водить к постройкам», noted before an answer. */
-    public static void leadsToBuildings(boolean on) { leadsToBuildings = on; }
-
-    /** The player's switch «Находит постройки», noted before an answer. */
-    public static void findsBuildings(boolean on) { findsBuildings = on; }
-
-    // ponytail: a field, not one more positional boolean; fold into a settings record with the rest when the answer() chain is reworked.
-    private static volatile boolean swordAtDragon = true;
-
-    /** The player's switch «Бить Дракона Края мечом», noted before an answer: off, the sword at the sitting dragon leaves the list. */
-    public static void swordAtDragon(boolean on) { swordAtDragon = on; }
-
     private static final String CRYSTAL_CAGE_PHRASE = "выламываю решётку вокруг кристалла Края";
     private static final String CRYSTAL_BLOW_PHRASE = "без лука разбиваю кристаллы Края мечом со столба";
-    private static volatile boolean crystalCages = true, crystalsByHand = true;
-
-    /** The player's switches «Ломать клетки кристаллов» and «Разбивать кристаллы вплотную», noted before an answer; both ways also need the column («Строить себе путь»). */
-    public static void crystals(boolean cages, boolean byHand) { crystalCages = cages; crystalsByHand = byHand; }
 
     /**
      * Headline order: what a player asks about first comes first. An action may serve two phrases (obtain_item is both the
@@ -199,16 +177,7 @@ public final class CompanionAbilities {
 
     /** The answer to the local command «companion abilities <count>»: that many abilities, one short phrase each. */
     public static String answer(String command) {
-        return answer(command, true, true, true);
-    }
-
-    public static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled) {
-        return answer(command, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, true, true, true);
-    }
-
-    public static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled, boolean deathPlacesEnabled,
-                                boolean horseEnabled, boolean boatCrossingEnabled) {
-        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled, horseEnabled, boatCrossingEnabled, true, true);
+        return answer(command, RANDOM, AbilitySettings.DEFAULT);
     }
 
     /**
@@ -216,94 +185,16 @@ public final class CompanionAbilities {
      * five: the registry is drawn at random and a phrase never appears twice in one answer.
      */
     public static String answer(String command, Random random) {
-        return answer(command, random, true);
+        return answer(command, random, AbilitySettings.DEFAULT);
     }
 
-    static String answer(String command, Random random, boolean caveExitEnabled) {
-        return answer(command, random, caveExitEnabled, true, true, true, true, true, true, true);
+    /** The same answer with the player's switches. */
+    public static String answer(String command, AbilitySettings settings) {
+        return answer(command, RANDOM, settings);
     }
 
-    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
-                                 boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled, boolean roomEntryEnabled) {
-        return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
-                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, true, true);
-    }
-
-    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
-                         boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
-                         boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled) {
-        return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
-                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled, true);
-    }
-
-    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
-                         boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
-                         boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled) {
-        return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
-                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
-                foundationEnabled, true, true);
-    }
-
-    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
-                         boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
-                         boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled,
-                         boolean chopHelpEnabled, boolean buildWayEnabled) {
-        return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
-                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
-                foundationEnabled, chopHelpEnabled, buildWayEnabled, true, true);
-    }
-
-    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
-                         boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
-                         boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled,
-                         boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled, boolean cameraEnabled) {
-        return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
-                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
-                foundationEnabled, chopHelpEnabled, buildWayEnabled, ironDoorsEnabled, cameraEnabled, true);
-    }
-
-    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
-                         boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
-                         boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled,
-                         boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled, boolean cameraEnabled,
-                         boolean dangerSenseEnabled) {
-        List<Ability> available = ALL.stream()
-                .filter(ability -> dreamsEnabled || !ability.actions().contains(dev.aicompanion.dream.Dreams.QUESTION))
-                .filter(ability -> cameraEnabled || !ability.actions().contains(CAMERA_ACTION))
-                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.NEW_YEAR.get()
-                        || Collections.disjoint(ability.actions(), List.of(CompanionNewYear.SNOWBALLS, CompanionNewYear.FIREWORKS)))
-                .filter(ability -> CompanionGestureCommands.on.getAsBoolean() || !ability.actions().contains(dev.aicompanion.entity.CompanionGestures.ACTION))
-                .filter(ability -> CompanionClockCommands.on() || !ability.phrase().equals(CLOCK_PHRASE))
-                .filter(ability -> chopHelpEnabled || !ability.deeds().contains("HELP_CHOP"))
-                .filter(ability -> ironDoorsEnabled || !ability.phrase().equals(IRON_DOORS_PHRASE))
-                .filter(ability -> roomEntryEnabled || !ability.actions().contains("enter_room"))
-                .filter(ability -> foundationEnabled || !ability.phrase().equals(FOUNDATION_PHRASE))
-                .filter(ability -> siteChestEnabled || !ability.phrase().equals(SITE_CHEST_PHRASE))
-                .filter(ability -> playerBlocksEnabled || !ability.phrase().equals(PLAYER_BLOCKS_PHRASE))
-                .filter(ability -> activityOffersEnabled || !ability.phrase().equals(ACTIVITY_OFFER_PHRASE))
-                .filter(ability -> buildWayEnabled || !ability.phrase().equals(BUILD_WAY_PHRASE))
-                .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
-                .filter(ability -> findsBuildings || !ability.phrase().equals(FORTRESS_PHRASE))
-                .filter(ability -> leadsToBuildings || !ability.phrase().equals(BUILDINGS_PHRASE))
-                .filter(ability -> swordAtDragon || !ability.phrase().equals(DRAGON_BLADE_PHRASE))
-                .filter(ability -> buildWayEnabled && crystalCages || !ability.phrase().equals(CRYSTAL_CAGE_PHRASE))
-                .filter(ability -> buildWayEnabled && crystalsByHand || !ability.phrase().equals(CRYSTAL_BLOW_PHRASE))
-                .filter(ability -> CompanionFactCommands.on.getAsBoolean() || !ability.phrase().equals(FACTS_PHRASE))
-                .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))
-                .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
-                .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS))
-                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.PORTAL_ROAD.get() || !ability.phrase().equals(PORTAL_ROAD_PHRASE))
-                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.UNDERWATER_BET.get() || !ability.actions().contains(BREATH_BET_ACTION))
-                .filter(ability -> horseEnabled || !ability.actions().contains("tame_horse"))
-                .filter(ability -> CompanionBrewCommands.on() || !ability.actions().contains("brew_potions"))
-                .filter(ability -> CompanionSmithOrder.on() || !ability.actions().contains(dev.aicompanion.entity.CompanionSmithing.ACTION))
-                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get() || !ability.phrase().equals(RETURN_SPARE_PHRASE))
-                .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat"))
-                .filter(ability -> CompanionHaulCommands.on() || !ability.phrase().equals(CARRY_HOME_PHRASE))
-                .filter(ability -> CompanionMoveCommands.on() || !ability.phrase().equals(MOVE_PHRASE))
-                .filter(ability -> CompanionWorkCommands.shieldCoverOn.getAsBoolean() || !ability.phrase().equals(SHIELD_COVER_PHRASE))
-                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.BOW_DISTANCE.get() || !ability.phrase().equals(BOW_DISTANCE_PHRASE))
-                .filter(ability -> dangerSenseEnabled || !ability.phrase().equals(DANGER_PHRASE)).toList();
+    public static String answer(String command, Random random, AbilitySettings settings) {
+        List<Ability> available = available(settings);
         List<Ability> shown = selection(available, count(command), random);
         // The five are a sample: the header says how many there are, so the player does not take it for the whole list.
         StringBuilder text = new StringBuilder("Умею вот что (" + shown.size() + " из " + available.size() + "): ");
@@ -312,6 +203,62 @@ public final class CompanionAbilities {
             text.append(i + 1).append(") ").append(shown.get(i).phrase());
         }
         return text.append('.').toString();
+    }
+
+    /** One way an ability can be hidden: the condition and whether the switch behind it is on. */
+    private record Rule(Predicate<Ability> hides, boolean enabled) { }
+
+    private static List<Ability> available(AbilitySettings settings) {
+        List<Rule> rules = rules(settings);
+        return ALL.stream().filter(ability -> rules.stream().noneMatch(rule -> !rule.enabled() && rule.hides().test(ability))).toList();
+    }
+
+    /** Every switch of the list in one table: what it hides and where its value comes from. */
+    private static List<Rule> rules(AbilitySettings settings) {
+        return List.of(
+                new Rule(a -> a.actions().contains(dev.aicompanion.dream.Dreams.QUESTION), settings.enabled(AbilitySettings.Switch.DREAMS)),
+                new Rule(a -> a.actions().contains(CAMERA_ACTION), settings.enabled(AbilitySettings.Switch.CAMERA)),
+                new Rule(a -> !Collections.disjoint(a.actions(), List.of(CompanionNewYear.SNOWBALLS, CompanionNewYear.FIREWORKS)),
+                        !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.NEW_YEAR.get()),
+                new Rule(a -> a.actions().contains(dev.aicompanion.entity.CompanionGestures.ACTION), CompanionGestureCommands.on.getAsBoolean()),
+                new Rule(a -> a.phrase().equals(CLOCK_PHRASE), CompanionClockCommands.on()),
+                new Rule(a -> a.deeds().contains("HELP_CHOP"), settings.enabled(AbilitySettings.Switch.CHOP_HELP)),
+                new Rule(a -> a.phrase().equals(IRON_DOORS_PHRASE), settings.enabled(AbilitySettings.Switch.IRON_DOORS)),
+                new Rule(a -> a.actions().contains("enter_room"), settings.enabled(AbilitySettings.Switch.ROOM_ENTRY)),
+                new Rule(a -> a.phrase().equals(FOUNDATION_PHRASE), settings.enabled(AbilitySettings.Switch.FOUNDATION)),
+                new Rule(a -> a.phrase().equals(SITE_CHEST_PHRASE), settings.enabled(AbilitySettings.Switch.SITE_CHEST)),
+                new Rule(a -> a.phrase().equals(PLAYER_BLOCKS_PHRASE), settings.enabled(AbilitySettings.Switch.PLAYER_BLOCKS)),
+                new Rule(a -> a.phrase().equals(ACTIVITY_OFFER_PHRASE), settings.enabled(AbilitySettings.Switch.ACTIVITY_OFFERS)),
+                new Rule(a -> a.phrase().equals(BUILD_WAY_PHRASE), settings.enabled(AbilitySettings.Switch.BUILD_WAY)),
+                new Rule(a -> a.phrase().equals(SAMPLE_ORDER_PHRASE), settings.enabled(AbilitySettings.Switch.SAMPLE_ORDER)),
+                new Rule(a -> a.phrase().equals(FORTRESS_PHRASE), settings.enabled(AbilitySettings.Switch.FINDS_BUILDINGS)),
+                new Rule(a -> a.phrase().equals(BUILDINGS_PHRASE), settings.enabled(AbilitySettings.Switch.LEADS_TO_BUILDINGS)),
+                new Rule(a -> a.phrase().equals(DRAGON_BLADE_PHRASE), settings.enabled(AbilitySettings.Switch.SWORD_AT_DRAGON)),
+                new Rule(a -> a.phrase().equals(CRYSTAL_CAGE_PHRASE),
+                        settings.enabled(AbilitySettings.Switch.BUILD_WAY) && settings.enabled(AbilitySettings.Switch.CRYSTAL_CAGES)),
+                new Rule(a -> a.phrase().equals(CRYSTAL_BLOW_PHRASE),
+                        settings.enabled(AbilitySettings.Switch.BUILD_WAY) && settings.enabled(AbilitySettings.Switch.CRYSTALS_BY_HAND)),
+                new Rule(a -> a.phrase().equals(FACTS_PHRASE), CompanionFactCommands.on.getAsBoolean()),
+                new Rule(a -> a.actions().contains(CompanionBlockOrder.ACTION), settings.enabled(AbilitySettings.Switch.BREAK_TARGET)),
+                new Rule(a -> a.actions().contains("find_cave_exit"), settings.enabled(AbilitySettings.Switch.CAVE_EXIT)),
+                new Rule(a -> !Collections.disjoint(a.actions(), CompanionDeathCommands.ACTIONS), settings.enabled(AbilitySettings.Switch.DEATH_PLACES)),
+                new Rule(a -> a.phrase().equals(PORTAL_ROAD_PHRASE),
+                        !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.PORTAL_ROAD.get()),
+                new Rule(a -> a.actions().contains(BREATH_BET_ACTION),
+                        !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.UNDERWATER_BET.get()),
+                new Rule(a -> a.actions().contains("tame_horse"), settings.enabled(AbilitySettings.Switch.HORSE)),
+                new Rule(a -> a.actions().contains("brew_potions"), CompanionBrewCommands.on()),
+                new Rule(a -> a.actions().contains(dev.aicompanion.entity.CompanionSmithing.ACTION), CompanionSmithOrder.on()),
+                new Rule(a -> a.phrase().equals(RETURN_SPARE_PHRASE),
+                        !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get()),
+                new Rule(a -> a.actions().contains("row_boat"), settings.enabled(AbilitySettings.Switch.BOAT_CROSSING)),
+                new Rule(a -> a.phrase().equals(CARRY_HOME_PHRASE), CompanionHaulCommands.on()),
+                new Rule(a -> a.phrase().equals(MOVE_PHRASE), CompanionMoveCommands.on()),
+                new Rule(a -> a.phrase().equals(SHIELD_COVER_PHRASE), CompanionWorkCommands.shieldCoverOn.getAsBoolean()),
+                new Rule(a -> a.phrase().equals(BOW_DISTANCE_PHRASE),
+                        !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.BOW_DISTANCE.get()),
+                new Rule(a -> a.phrase().equals(DANGER_PHRASE), settings.enabled(AbilitySettings.Switch.DANGER_SENSE))
+        );
     }
 
     /** That many abilities drawn from the registry without repeats: a shuffle of the whole list, cut to the count. */
