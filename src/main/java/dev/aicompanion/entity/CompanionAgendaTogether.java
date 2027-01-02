@@ -175,7 +175,7 @@ final class CompanionAgendaTogether {
         // Tried again for something new since it failed, not for what was there then: more string or wood in the bag, or a spider come about.
         // ponytail: a cell freed in a full bag is no news and arrows alone are not watched for, «продолжай» does it; a spider that comes and
         // goes out of sight is new each time, a try a minute at most.
-        if (goal.bowPutOff && facts.home() && !goal.reached.contains(NETHER) && c.level().getGameTime() >= goal.restUntil && facts.carried(Items.BOW) == 0) {
+        if (goal.bowPutOff && facts.home() && !goal.reached.contains(NETHER) && !goal.reached.contains(STRONGHOLD) && c.level().getGameTime() >= goal.restUntil && facts.carried(Items.BOW) == 0) {
             boolean prey = facts.prey(Items.STRING);
             int stock = bowStock(facts);
             if (!prey) goal.bowPrey = false;
@@ -267,19 +267,32 @@ final class CompanionAgendaTogether {
         String lack = lack(facts);
         int arrows = facts.carried(Items.ARROW);
         String shot = lack != null ? "Кристаллы в Краю сбивать нечем, " + lack + ": дай или скажи «продолжай», поищу. "
-                : arrows < CompanionMilestones.ARROWS_ENOUGH ? "Стрел у меня всего " + arrows + ", дай ещё. " : "";
+                : arrows < CompanionMilestones.ARROWS_ENOUGH ? "Стрел у меня всего " + arrows + ", дай ещё: сам за ними не пойду. " : "";
         return shot + (CompanionMilestones.portionsShort(null, facts) > 0 ? "Еды мало, дай готовой. " : "");
     }
 
     /** «Продолжай»: the put off is tried again, and at home what he makes alone is looked over, unless they stand at the End's portal already. */
     static void again(Goal goal, CompanionEntity c) {
+        // The words at the End's door offer to go for arrows; after «стой», a failed way up or another step nothing of the kind was offered.
+        boolean offered = goal.state == State.TOGETHER && END.equals(goal.announced);
         goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.bowLine = ""; goal.blazesSaid = 0; goal.bowTried.clear();
         if (c.level().dimension() != Level.OVERWORLD) return;
         // They set out by the player's own word too, with no step of the goal that said so (game 30.12: from the open portal up for cobblestone).
         if (!goal.reached.contains(STRONGHOLD)) { goal.reached.remove(SET_OUT); return; }
         goal.reached.add(SET_OUT);
-        // Asked for at the End's door with nothing to shoot with, as the words there offer.
-        if (lack(CompanionFacts.of(c)) != null) goal.reached.add(BOW_AGAIN);
+        goal.reached.remove(BOW_AGAIN);
+        if (offered && lack(CompanionFacts.of(c)) != null) goal.reached.add(BOW_AGAIN);
+    }
+
+    /** «Дальше к дракону» and «продолжай цель» go on with the road: from the stronghold on they are no leave to go up for arrows. */
+    static void onward(ServerPlayer player) {
+        Goal goal = CompanionAgendaData.get(player.server).active(player.getUUID());
+        if (goal != null && goal.reached.contains(STRONGHOLD)) goal.reached.remove(BOW_AGAIN);
+    }
+
+    /** The way up from the stronghold for what he offered to go for is named as he takes it. */
+    static void leaving(Goal goal, CompanionEntity c) {
+        if (goal.reached.contains(STRONGHOLD) && goal.reached.contains(BOW_AGAIN)) c.autonomySay("Пошёл наверх за стрелами.");
     }
 
     /** Keeps the places the two of them have come to (he is asked only beside the player) and the eyes once made. True for a new one. */
@@ -306,7 +319,7 @@ final class CompanionAgendaTogether {
         CompanionAgendaData data = CompanionAgendaData.get(c.getServer());
         Goal goal = data.active(c.getOwnerId());
         if (goal == null || !goal.playbook().equals("defeat_ender_dragon")) return;
-        goal.reached.removeIf(key -> key.startsWith(CompanionMilestones.FRAMES_LEFT) || key.equals(TWELVE));
+        goal.reached.removeIf(key -> key.startsWith(CompanionMilestones.FRAMES_LEFT) || key.equals(TWELVE) || key.equals(BOW_AGAIN));
         // By the ring: the stronghold is found, however they came to it.
         goal.reached.add(STRONGHOLD); goal.reached.add(SET_OUT);
         if (CompanionFacts.of(c).ours(Items.ENDER_EYE) >= empty) goal.reached.add("eyes");
