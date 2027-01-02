@@ -2,21 +2,26 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** The lane before the sitting dragon's head, with the blade's stand on the far side of it. */
+/** What the blade's way to the sitting dragon must not walk him into: the lane before its head, its breath. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDragonLaneTests {
     private CompanionDragonLaneTests() { }
 
+    @AfterBatch(batch = "lane_slope") public static void afterSlope(ServerLevel level) { CompanionDragonBladeTests.clean(level); }
     @AfterBatch(batch = "lane_far") public static void afterFar(ServerLevel level) { CompanionDragonBladeTests.clean(level); }
 
     /** As theStandAcrossTheLaneHeDoesNotGoStraightToIt, from seven blocks off the lane: the way is chosen there, and the lane met later. */
@@ -32,6 +37,40 @@ public final class CompanionDragonLaneTests {
         h.onEachTick(() -> {
             Vec3 at = c.position().subtract(seat);
             if (at.z > 0 && Math.abs(at.x) < 2.4) h.fail("Before its head at tick " + h.getTick() + ": " + at);
+        });
+        h.runAtTickTime(95, h::succeed);
+    }
+
+    /**
+     * Live, 02.01: below the portal on the slope he stood under a cloud lying higher up, clear of it, and every jump up the step on his way
+     * lifted him into it: the breath's reflex caught him at the top and let him go as he landed, the whole sitting.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "lane_slope")
+    public static void belowTheBreathOnTheSlopeHeDoesNotJumpUpIntoIt(GameTestHelper h) {
+        CompanionDragonBladeTests.arena(h);
+        CompanionEntity c = CompanionDragonBladeTests.oleg(h, true);
+        EnderDragon dragon = CompanionDragonBladeTests.sitting(h);
+        dragon.moveTo(dragon.getX(), dragon.getY(), dragon.getZ(), 90, 0);
+        int portal = CompanionDragonBladeTests.PORTAL, floor = CompanionDragonBladeTests.FLOOR;
+        // The ground climbs three blocks to the portal, a block at a time.
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
+            double away = Math.hypot(x - portal, z - portal);
+            int high = away < 4.5 ? 0 : away < 10 ? 3 : away < 11 ? 2 : away < 12.5 ? 1 : 0;
+            for (int y = 0; y < high; y++) h.setBlock(new BlockPos(x, floor + y, z), Blocks.END_STONE);
+        }
+        Vec3 start = h.absoluteVec(new Vec3(portal + 13.5 - 2, floor, portal + .5 - 8));
+        c.moveTo(start.x, start.y, start.z);
+        // On the second step, two over the ground he starts on: his head is under it there.
+        Vec3 at = h.absoluteVec(new Vec3(portal + .5 + 8.5, floor + 2, portal + .5 - 6));
+        AreaEffectCloud cloud = new AreaEffectCloud(h.getLevel(), at.x, at.y, at.z);
+        cloud.setParticle(ParticleTypes.DRAGON_BREATH);
+        cloud.setRadius(3);
+        cloud.setDuration(600);
+        h.getLevel().addFreshEntity(cloud);
+        h.onEachTick(() -> {
+            // As the breath's reflex has it: at the height of his feet, within two of its edge.
+            if (Math.hypot(c.getX() - at.x, c.getZ() - at.z) <= 5 && c.getY() < at.y + 1 && at.y < c.getY() + 2)
+                h.fail("In the breath's margin at tick " + h.getTick() + ": " + c.position().subtract(at) + " from the cloud");
         });
         h.runAtTickTime(95, h::succeed);
     }
