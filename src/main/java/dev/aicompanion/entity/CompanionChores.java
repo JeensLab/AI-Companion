@@ -120,6 +120,8 @@ final class CompanionChores {
     private String missed;
 
     private final CompanionFishing fishing;
+    /** The player's switch «Рыбачить»: off, no fishing order, invitation or trip starts. */
+    boolean fishingOn = true;
     private boolean fishes;
 
     CompanionChores(CompanionWork w) { this.w = w; fishing = new CompanionFishing(w); }

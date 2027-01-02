@@ -21,7 +21,7 @@ import net.minecraft.nbt.CompoundTag;
 final class CompanionParkedOrder {
     /**
      * {@code picked}: the pickup counter of the action when the rest was counted; what he picks up after that is no longer left to dig.
-     * {@code mined}, {@code dropsBefore}: of an order for all the ore, the blocks mined before the park and the drops carried at its start.
+     * {@code mined}, {@code dropsBefore}: of an ore order, the blocks mined before the park and the drops carried at its start.
      * {@code give}: the hand-over that follows the dig, null when it is his own; with nothing left to dig only it is owed.
      */
     record Parked(String action, String item, int remaining, String location, String dimension, int picked, int mined, int dropsBefore, PlannedAction give) {
@@ -128,7 +128,13 @@ final class CompanionParkedOrder {
                 // Not requestedItem: it holds the pickaxe once one was made for the order.
                 String item = "minecraft:" + (iron ? work.goalOre : work.ore).key() + "_ore";
                 int wanted = iron ? work.goalOreWanted : work.oreWanted, mined = iron ? work.goalOreMined : work.oreMined;
-                if (wanted != CompanionOreMining.ALL) yield rest("mine_ore", item, wanted - mined, location, forPlan);
+                // A numbered order resumes its whole number from the blocks already mined and the drops base it began with:
+                // the stock counts once, and a promise short of the order can still grow back to the number asked.
+                if (wanted != CompanionOreMining.ALL) {
+                    int total = work.oreRequested > 0 ? work.oreRequested : wanted + mined;
+                    yield new Parked("mine_ore", item, Math.min(total, MAX_REMAINING), location, dimension(),
+                            owner.planProgress("mine_ore"), mined, iron ? work.goalOreDropsBefore : work.oreDropsBefore, null);
+                }
                 // All of it mined, the bag full or the end decided: only the way up and the bench are left. Alone the order ends as it
                 // would; in a plan its step goes.
                 boolean over = work.phase == CompanionWork.Phase.PACK || !iron && work.oreDone;
@@ -156,7 +162,7 @@ final class CompanionParkedOrder {
     }
 
     /**
-     * The part of an order for all of this ore that was put aside, once; null when there is none. {@code item}: null for a numbered order.
+     * The part of an ore order put aside that the next start of its ore goes on from, once; null when there is none.
      * Any ore order that starts ends the wait for it.
      */
     Parked takeCarried(String item) {
@@ -267,7 +273,7 @@ final class CompanionParkedOrder {
             owner.autonomySay(line, false);
             return CompanionActionResult.ok(line);
         }
-        carried = rest.all() ? rest : null;
+        carried = "mine_ore".equals(rest.action()) ? rest : null;
         CompanionActionResult result = owner.startWork(rest.action(), rest.item(), left, rest.location());
         if (!result.success()) {
             carried = null;
@@ -380,7 +386,7 @@ final class CompanionParkedOrder {
             steps.addFirst(parked.give());
             if (left > 0 || parked.all()) {
                 steps.addFirst(new PlannedAction(parked.action(), 0, left, parked.item(), "auto", parked.location()));
-                carried = parked.all() ? parked : null;
+                carried = "mine_ore".equals(parked.action()) ? parked : null;
             }
             parked = null;
             return;
@@ -410,6 +416,7 @@ final class CompanionParkedOrder {
             else if (at >= 0) {
                 PlannedAction step = added.get(at);
                 added.set(at, new PlannedAction(step.type(), step.seconds(), cut.remaining(), step.item(), step.slot(), step.location()));
+                if ("mine_ore".equals(cut.action())) carried = cut;
             }
             cut = null;
         }
@@ -480,7 +487,7 @@ final class CompanionParkedOrder {
                 if (left < 1 && !parked.all()) steps.remove(at);
                 else {
                     steps.set(at, new PlannedAction(first.type(), first.seconds(), left, first.item(), first.slot(), first.location(), first.interrupted(), first.continuation()));
-                    carried = parked.all() ? parked : null;
+                    carried = "mine_ore".equals(parked.action()) ? parked : null;
                 }
             }
             parked = null;
@@ -589,7 +596,7 @@ final class CompanionParkedOrder {
         tag.putInt("ParkedCount", left);
         tag.putString("ParkedLocation", parked.location());
         tag.putString("ParkedDimension", parked.dimension());
-        if (parked.all()) {
+        if (parked.all() || "mine_ore".equals(parked.action())) {
             tag.putInt("ParkedMined", parked.mined());
             tag.putInt("ParkedDropsBefore", parked.dropsBefore());
         }
@@ -613,8 +620,13 @@ final class CompanionParkedOrder {
                 && (!action.equals("mine_ore") || CompanionOre.Kind.of(item) != null);
         // A save from before the dimension was kept is taken as made here.
         String dimension = tag.contains("ParkedDimension") ? tag.getString("ParkedDimension") : dimension();
-        if (known) parked = new Parked(action, item, count, tag.getString("ParkedLocation"), dimension, owner.planProgress(action),
-                tag.getInt("ParkedMined"), tag.getInt("ParkedDropsBefore"), give);
+        if (known) {
+            // A save from before a numbered ore order kept its mined count has no drops base: it resumes as a fresh count.
+            boolean ore = "mine_ore".equals(action);
+            int dropsBefore = tag.contains("ParkedDropsBefore") ? tag.getInt("ParkedDropsBefore") : ore ? -1 : 0;
+            parked = new Parked(action, item, count, tag.getString("ParkedLocation"), dimension, owner.planProgress(action),
+                    tag.getInt("ParkedMined"), dropsBefore, give);
+        }
         parkedAt = owner.level().getGameTime() - PARK_GRACE_TICKS;
     }
 }
