@@ -2,7 +2,6 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -52,13 +51,7 @@ final class CompanionSpotPickaxe {
         if (!why.isEmpty()) return false;
         // With a pickaxe for rock it was an ore that wants a better one: another stone one would not take it either.
         if (rockTool()) { why = "Эту руду на пути нечем взять: нужна кирка покрепче, чем у меня."; return false; }
-        return making = supply.canMakePickaxe() && w.owner.companionInventory.stream().noneMatch(this::theirs);
-    }
-
-    /** Stone or wood he is bringing to the player is not spent on a pickaxe. */
-    private boolean theirs(ItemStack stack) {
-        return (stack.is(ItemTags.STONE_TOOL_MATERIALS) || stack.is(ItemTags.LOGS) || stack.is(ItemTags.PLANKS))
-                && (w.owner.carriedForPlayer(stack) || w.handOver.reserved(stack) > 0);
+        return making = supply.canMakePickaxe();
     }
 
     /** True while a bench of his stands to be taken up, and this tick went to it. */

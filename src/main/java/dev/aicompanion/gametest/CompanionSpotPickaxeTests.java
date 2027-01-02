@@ -109,6 +109,73 @@ public final class CompanionSpotPickaxeTests {
         });
     }
 
+    /** Half of the one stack is asked for: the other half makes the pickaxe. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void makesAPickaxeOfTheFreeHalfOfAStack(GameTestHelper h) {
+        CompanionEntity c = withMaterials(h);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        givesWithAPickaxeOfTheRest(h, c, "minecraft:cobblestone", 32, () -> count(c, Items.COBBLESTONE) <= 29);
+    }
+
+    /** One stack is what was asked for, the other is free. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void makesAPickaxeOfTheStackNotAskedFor(GameTestHelper h) {
+        CompanionEntity c = withMaterials(h);
+        c.setItem(2, new ItemStack(Items.COBBLESTONE, 32));
+        givesWithAPickaxeOfTheRest(h, c, "minecraft:cobblestone", 32, () -> count(c, Items.COBBLESTONE) <= 29);
+    }
+
+    /** Five free: two go into the way up before the pickaxe is wanted, three are just enough for it. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void makesAPickaxeOfTheLastFreeCobblestones(GameTestHelper h) {
+        CompanionEntity c = withMaterials(h);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 37));
+        givesWithAPickaxeOfTheRest(h, c, "minecraft:cobblestone", 32, () -> count(c, Items.COBBLESTONE) == 0);
+    }
+
+    /** One free cobblestone is no pickaxe: the 32 asked for are not touched. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void makesNoPickaxeWithOneFreeCobblestone(GameTestHelper h) {
+        CompanionEntity c = withMaterials(h);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 33));
+        refusesAndKeeps(h, c, "minecraft:cobblestone", 32, Items.COBBLESTONE);
+    }
+
+    /** The logs asked for are all the wood there is. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void makesNoPickaxeOfTheLogsHeIsBringing(GameTestHelper h) {
+        CompanionEntity c = withMaterials(h);
+        refusesAndKeeps(h, c, "minecraft:oak_log", 4, Items.OAK_LOG);
+    }
+
+    /** The oak asked for lies before the birch: the craft takes the birch. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void craftsOfTheLogsNotAskedFor(GameTestHelper h) {
+        CompanionEntity c = withMaterials(h);
+        c.setItem(2, new ItemStack(Items.BIRCH_LOG, 4));
+        givesWithAPickaxeOfTheRest(h, c, "minecraft:oak_log", 4, () -> count(c, Items.BIRCH_LOG) < 4);
+    }
+
+    private static void givesWithAPickaxeOfTheRest(GameTestHelper h, CompanionEntity c, String item, int asked, java.util.function.BooleanSupplier spent) {
+        h.assertTrue(c.startWork("give_items", item, asked).success(), "Hand-over not accepted: " + c.getLastTaskResult());
+        long id = c.activeWorkId();
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(result.success(), "He said «" + result.message() + "» | " + report(c));
+            h.assertTrue(count(c, Items.STONE_PICKAXE) == 1 && spent.getAsBoolean(), "Not of the rest: " + report(c));
+        });
+    }
+
+    private static void refusesAndKeeps(GameTestHelper h, CompanionEntity c, String item, int asked, net.minecraft.world.item.Item kept) {
+        h.assertTrue(c.startWork("give_items", item, asked).success(), "Hand-over not accepted: " + c.getLastTaskResult());
+        long id = c.activeWorkId();
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(!result.success(), "He said «" + result.message() + "» | " + report(c));
+            h.assertTrue(count(c, kept) >= asked && count(c, Items.STONE_PICKAXE) == 0, "Spent: " + report(c));
+        });
+    }
+
     /** Asked for every stone pickaxe, the new one is his to give too: one is made, not one after another. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void makesOnePickaxeOnlyWhenTheNewOneIsAskedForToo(GameTestHelper h) {
