@@ -144,7 +144,10 @@ public final class CompanionSpeechTests {
         amount(h, "наруби 100 бревен", 100, new PlannedAction("gather_wood", 0, 16));
         amount(h, "добудь 64 угля, и чтобы через 10 минут был тут", 64, coal, coal, coal, coal);
         // More than the steps of one plan hold: he digs what they hold and says so.
-        var all = java.util.Collections.nCopies(CompanionPlanCodec.MAX_STEPS, coal);
+        // Every part after the first continues the same order and shares its ore stock.
+        var next = new PlannedAction("mine_ore", 0, 16, "minecraft:coal_ore", "auto", "near_player", false, true);
+        var all = java.util.stream.Stream.concat(java.util.stream.Stream.of(coal),
+                java.util.Collections.nCopies(CompanionPlanCodec.MAX_STEPS - 1, next).stream()).toList();
         for (var model : List.of(List.of(coal), all)) {
             var most = CompanionPlanRequirements.apply("добудь 500 угля", new CompanionReply("Иду.", model));
             h.assertTrue(most.actions().equals(all) && most.text().contains("192"), "Shortened without a word: " + most);
