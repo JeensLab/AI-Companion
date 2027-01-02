@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -84,6 +85,8 @@ final class CompanionArchery {
     private static final int VAIN = 6, VAIN_TICKS = 200;
     /** A way for the sword to a foe on foot is asked for once in so many ticks. */
     private static final int WAY_EVERY = 20;
+    /** Lava this near him or the foe: a blow knocks into it. A hoglin met with the blade beside it had him in it 16 fights of 64, with the bow 3. */
+    private static final int LAVA_NEAR = 4;
     private final Map<LivingEntity, Way> ways = new WeakHashMap<>();
     private record Way(int asked, boolean open) { }
     private LivingEntity shotAt;
@@ -156,12 +159,18 @@ final class CompanionArchery {
         return arrows <= CompanionMilestones.ARROWS_ENOUGH && c.equipment.hasMeleeWeapon();
     }
 
-    /** What flies, blows up or shoots, and what the sword does not get to. */
+    /** What flies, blows up or shoots, what the sword does not get to, and a fight beside lava. */
     private boolean needsBow(LivingEntity foe) {
         return foe instanceof FlyingMob || foe instanceof Blaze || foe instanceof Creeper || foe instanceof AbstractSkeleton || foe instanceof Witch
                 || foe instanceof Vex || foe instanceof Guardian || foe instanceof Shulker || foe instanceof Breeze || foe instanceof WitherBoss
                 || foe.getMainHandItem().getItem() instanceof ProjectileWeaponItem || foe.getMainHandItem().getItem() instanceof TridentItem
-                || beyondTheBlade(foe) || !walksTo(foe);
+                || beyondTheBlade(foe) || lavaBy(c.blockPosition()) || lavaBy(foe.blockPosition()) || !walksTo(foe);
+    }
+
+    private boolean lavaBy(BlockPos at) {
+        for (BlockPos near : BlockPos.betweenClosed(at.offset(-LAVA_NEAR, -2, -LAVA_NEAR), at.offset(LAVA_NEAR, 1, LAVA_NEAR)))
+            if (c.level().getFluidState(near).is(FluidTags.LAVA)) return true;
+        return false;
     }
 
     /** There is a way for the sword to it. No answer yet (in the air, a search not done) leaves the last one. */

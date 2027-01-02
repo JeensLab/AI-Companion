@@ -47,21 +47,29 @@ public final class CompanionArrowSavingTests {
         swordOnly(h, hoglin, 32);
     }
 
-    /** The main risk: a hoglin that fights back beside lava, met with the blade. */
+    /** A hoglin that fights back, on open ground: the blade is enough and he stands. */
     @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = "arrow_saving")
-    public static void aHoglinByLavaIsBeatenWithTheSword(GameTestHelper h) {
+    public static void aHoglinThatFightsBackIsBeatenWithTheSword(GameTestHelper h) {
         ground(h);
-        for (int x = 19; x <= 21; x++) for (int z = 6; z <= 24; z++) h.setBlock(new BlockPos(x, GROUND, z), Blocks.LAVA);
-        Hoglin hoglin = h.spawn(EntityType.HOGLIN, 17, GROUND + 1, 18);
+        Hoglin hoglin = h.spawn(EntityType.HOGLIN, 16, GROUND + 1, 18);
         hoglin.setImmuneToZombification(true);
         CompanionEntity c = saving(h, 16, 10, 32);
         hoglin.setTarget(c);
         c.setTarget(hoglin);
-        h.onEachTick(() -> h.assertTrue(c.isAlive() && !c.isInLava(), "Dead or in the lava: health " + c.getHealth() + " at " + c.position()));
+        h.onEachTick(() -> h.assertTrue(c.isAlive(), "Dead"));
         h.succeedWhen(() -> {
             h.assertTrue(!hoglin.isAlive(), "The hoglin lives with " + hoglin.getHealth() + ", he has " + c.getHealth());
             h.assertTrue(count(c, Items.ARROW) == 32, "Arrows spent: " + (32 - count(c, Items.ARROW)));
         });
+    }
+
+    /** Beside lava a blow knocks into it: the bow stays, as it is with arrows to spare. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
+    public static void aHoglinBesideLavaIsStillShot(GameTestHelper h) {
+        Hoglin hoglin = still(h, EntityType.HOGLIN, 16, 1, 20);
+        hoglin.setImmuneToZombification(true);
+        for (int z = 18; z <= 22; z++) h.setBlock(new BlockPos(19, GROUND, z), Blocks.LAVA);
+        shot(h, hoglin, 32);
     }
 
     @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "arrow_saving")
