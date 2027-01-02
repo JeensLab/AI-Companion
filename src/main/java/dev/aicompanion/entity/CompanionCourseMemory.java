@@ -115,9 +115,40 @@ final class CompanionCourseMemory {
     void found(ServerLevel level, BlockPos place, boolean sunk) {
         this.sunk = sunk || this.sunk && knows(level, place);
         this.place = place; placeWorld = level.dimension();
+        share();
     }
 
-    void flew(ServerLevel level, BlockPos from, BlockPos to) { flewFrom = from; flewTo = to; flewWorld = level.dimension(); }
+    void flew(ServerLevel level, BlockPos from, BlockPos to) { flewFrom = from; flewTo = to; flewWorld = level.dimension(); share(); }
+
+    /** The stronghold's place in this world as he knows it; null when he does not. */
+    BlockPos place(ServerLevel level) { return level.dimension() == placeWorld ? place : null; }
+
+    /** The way to the stronghold is kept for the player too: after a death it is another companion who is ordered there. */
+    private void share() {
+        var server = w.owner.getServer();
+        if (server != null && w.owner.getOwnerId() != null) CompanionBonds.get(server).way(w.owner.getOwnerId(), way(new CompoundTag()));
+    }
+
+    /** One who knows nothing of it takes what the one before him knew. */
+    void recover() {
+        var server = w.owner.getServer();
+        if (place == null && flewTo == null && server != null && w.owner.getOwnerId() != null) readWay(CompanionBonds.get(server).way(w.owner.getOwnerId()));
+    }
+
+    private CompoundTag way(CompoundTag kept) {
+        if (flewTo != null) { kept.putLong("FlewFrom", flewFrom.asLong()); kept.putLong("FlewTo", flewTo.asLong()); kept.putString("FlewWorld", flewWorld.location().toString()); }
+        if (place != null) { kept.putLong("Place", place.asLong()); kept.putString("PlaceWorld", placeWorld.location().toString()); kept.putBoolean("Sunk", sunk); }
+        return kept;
+    }
+
+    private void readWay(CompoundTag kept) {
+        flewFrom = kept.contains("FlewTo") ? BlockPos.of(kept.getLong("FlewFrom")) : null;
+        flewTo = flewFrom == null ? null : BlockPos.of(kept.getLong("FlewTo"));
+        flewWorld = flewFrom == null ? null : dimension(kept.getString("FlewWorld"));
+        place = kept.contains("Place") ? BlockPos.of(kept.getLong("Place")) : null;
+        placeWorld = place == null ? null : dimension(kept.getString("PlaceWorld"));
+        sunk = kept.getBoolean("Sunk");
+    }
     /** Where the eye was thrown from that flew towards this place; null when none did. */
     BlockPos flewFrom(ServerLevel level, BlockPos to) { return to.equals(flewTo) && level.dimension() == flewWorld ? flewFrom : null; }
 
@@ -132,24 +163,17 @@ final class CompanionCourseMemory {
     /** Saved with the companion: down on the stairs with his last eye spent, a loaded save must still know where they lead. */
     void save(CompoundTag tag) {
         w.course.keep();
-        CompoundTag kept = new CompoundTag();
-        if (flewTo != null) { kept.putLong("FlewFrom", flewFrom.asLong()); kept.putLong("FlewTo", flewTo.asLong()); kept.putString("FlewWorld", flewWorld.location().toString()); }
+        CompoundTag kept = way(new CompoundTag());
         if (item != null) { kept.putString("Item", item); kept.putInt("Left", left); kept.putString("World", world.location().toString()); kept.putLong("At", at); kept.putLong("Task", task); }
-        if (place != null) { kept.putLong("Place", place.asLong()); kept.putString("PlaceWorld", placeWorld.location().toString()); kept.putBoolean("Sunk", sunk); }
         w.course.water.save(kept);
         if (!kept.isEmpty()) tag.put(KEY, kept);
     }
 
     void load(CompoundTag tag) {
         CompoundTag kept = tag.getCompound(KEY);
-        flewFrom = kept.contains("FlewTo") ? BlockPos.of(kept.getLong("FlewFrom")) : null;
-        flewTo = flewFrom == null ? null : BlockPos.of(kept.getLong("FlewTo"));
-        flewWorld = flewFrom == null ? null : dimension(kept.getString("FlewWorld"));
+        readWay(kept);
         item = kept.contains("Item") ? kept.getString("Item") : null;
         left = kept.getInt("Left"); at = kept.getLong("At"); task = kept.getLong("Task"); world = item == null ? null : dimension(kept.getString("World"));
-        place = kept.contains("Place") ? BlockPos.of(kept.getLong("Place")) : null;
-        placeWorld = place == null ? null : dimension(kept.getString("PlaceWorld"));
-        sunk = kept.getBoolean("Sunk");
         w.course.water.load(kept);
     }
 

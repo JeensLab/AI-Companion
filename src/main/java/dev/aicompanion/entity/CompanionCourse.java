@@ -275,21 +275,19 @@ public final class CompanionCourse {
 
     /** The first eye is thrown on the first tick of the walk, not at the order: an order refused after this would have spent it. */
     private CompanionActionResult beginEye() {
-        if (!(w.owner.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Сейчас не могу.");
+        if (!(w.owner.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Сейчас не могу."); memory.recover();
         // In it already: to the portal's room on foot, no eye thrown («брось око» there led back to where it begins).
         if (under.inside(level) || under.goOn(level)) { goal = w.owner.blockPosition(); heading = null; target = null; return null; }
         // With no eye and no flight kept, the map leads with no call of the game's search, which stops the server while it looks.
         if (under.place == null && !memory.recalls(level) && w.items.countCarried(Items.ENDER_EYE) == 0 && sites.canLead(level)) return beginSite("to_stronghold");
-        BlockPos found = under.place != null ? under.place : stronghold.apply(level, w.owner.blockPosition());
+        BlockPos found = under.place != null ? under.place : memory.place(level); if (found == null) found = stronghold.apply(level, w.owner.blockPosition());
         if (found == null) return CompanionActionResult.failed(level.dimension() == net.minecraft.world.level.Level.NETHER
-                ? "Око Края в Незере не летит. Нужна адская крепость — скажи «веди к адской крепости»."
-                : "Здесь око не полетит: крепости Края отсюда не найти.");
-        // An eye has shown the way already (two showed the place): led there, none thrown anew at the start.
+                ? "Око Края в Незере не летит. Нужна адская крепость — скажи «веди к адской крепости»." : "Здесь око не полетит: крепости Края отсюда не найти.");
         int shown = eyes.recall(level, found);
         if (shown == 0 && w.items.countCarried(Items.ENDER_EYE) == 0) return sites.canLead(level) ? beginSite("to_stronghold") : CompanionActionResult.failed("Нет ока Края: дай мне или скажи сделать.");
+        CompanionActionResult held = eyes.ordered(level, shown); if (held != null) return held;
         goal = found; target = null; animal = null; thrown = shown; aims = 0; over = false; eyes.broke = false;
-        began = nextScan = level.getGameTime(); waitingSince = -1;
-        aim(began);
+        began = nextScan = level.getGameTime(); waitingSince = -1; aim(began);
         return null;
     }
 
@@ -335,12 +333,14 @@ public final class CompanionCourse {
             if (++aims > AIMS) w.finish(false, "Крепость в " + CompanionCourseEye.within(far) + " на " + heading.name + ", но ближе подойти не смог.");
             return true;
         }
-        if (!eye || memory.sunk(level, goal)) {
+        if (!eye || memory.sunk(level, goal) || thrown >= 2 && eyes.spared(level)) {
             if (thrown == 0) w.finish(false, "Нет ока Края: дай мне или скажи сделать.");
             else under.over(level, goal, eye ? "Крепость под нами." : "По двум броскам крепость должна быть под нами. Проверить нечем: очи кончились.");
             return true;
         }
         over = far <= OVER;
+        String held = thrown == 1 ? eyes.secondDue(level, goal) : null; // empty: walk on for open sky
+        if (held != null) { if (held.isEmpty()) blocks += 4; else w.finish(false, held); return !held.isEmpty(); }
         if (!eyes.throwAt(level, goal, over)) { w.finish(false, "Не могу взять око в руку: в сумке нет места."); return true; }
         point = null; thrown++;
         if (over) owner.workStatus("Бросил око над крепостью.");

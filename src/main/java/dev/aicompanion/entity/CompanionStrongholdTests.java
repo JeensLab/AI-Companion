@@ -75,7 +75,7 @@ public final class CompanionStrongholdTests {
     public static void reloadedOnTheStairsHeGoesOnWithoutAnEye(GameTestHelper h) {
         CompanionEntity[] c = {ready(h, 1)};
         ServerPlayer player = owner(h, c[0]);
-        var order = CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+        var order = CompanionEyeCourseTests.lead(player);
         h.assertTrue(order.success(), "Not accepted: " + order.message());
         long[] id = {c[0].activeWorkId()};
         boolean[] reloaded = {false};
@@ -141,7 +141,7 @@ public final class CompanionStrongholdTests {
         c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
         ServerPlayer player = owner(h, c);
         player.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
-        CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+        CompanionEyeCourseTests.lead(player);
         // Model lines, times left behind, ticks waited for, ticks by him.
         int[] heard = {c.socialSequence(), 0, 0, 0, 0};
         h.onEachTick(() -> {
@@ -342,7 +342,7 @@ public final class CompanionStrongholdTests {
                 h.assertTrue(!result.success() && result.message().contains("на сушу"), result.message());
                 led[0] = true;
                 stand(h, c, 102, TOP + 1);
-                CompanionEvents.executeAction(owner(h, c), "walk_heading", "stronghold", 0);
+                CompanionEyeCourseTests.lead(owner(h, c));
                 id[0] = c.activeWorkId();
                 h.fail("Led to land and told again");
             }
@@ -383,7 +383,7 @@ public final class CompanionStrongholdTests {
         stand(h, c, 12, TOP + 1);
         ServerPlayer player = owner(h, c);
         BlockPos left = h.absolutePos(new BlockPos(12, TOP + 1, LINE));
-        CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+        CompanionEyeCourseTests.lead(player);
         h.onEachTick(() -> player.teleportTo(left.getX() + .5, left.getY(), left.getZ() + .5));
         h.runAfterDelay(1600, () -> {
             double far = player.distanceTo(c);
@@ -450,7 +450,7 @@ public final class CompanionStrongholdTests {
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
     public static void thePlayerLeftOnTheHillIsWaitedFor(GameTestHelper h) {
         CompanionEntity c = ready(h, 1);
-        var accepted = CompanionEvents.executeAction(owner(h, c), "walk_heading", "stronghold", 0);
+        var accepted = CompanionEyeCourseTests.lead(owner(h, c));
         h.assertTrue(accepted.success(), "Not accepted: " + accepted.message());
         long id = c.activeWorkId();
         h.succeedWhen(() -> {
@@ -547,7 +547,7 @@ public final class CompanionStrongholdTests {
     /** The order, with the player by him all the way. */
     private static long lead(GameTestHelper h, CompanionEntity c, String item) {
         ServerPlayer player = owner(h, c);
-        var accepted = CompanionEvents.executeAction(player, "walk_heading", item, 0);
+        var accepted = "stronghold".equals(item) ? CompanionEyeCourseTests.lead(player) : CompanionEvents.executeAction(player, "walk_heading", item, 0);
         h.assertTrue(accepted.success(), "Not accepted: " + accepted.message());
         h.onEachTick(() -> player.teleportTo(c.getX(), c.getY(), c.getZ()));
         return c.activeWorkId();
