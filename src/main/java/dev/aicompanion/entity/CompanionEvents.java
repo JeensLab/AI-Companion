@@ -376,8 +376,8 @@ public final class CompanionEvents {
                     ? CompanionActionResult.blocked("Сначала закончу долгую цель. Скажи «отмени цель», если кирки важнее.")
                     : companion.goals().accept(player);
             case "goal_resume" -> {
-                // The walk just broken off first; beside another order the goal is that pair's.
-                CompanionActionResult on = item.equals("long") || dev.aicompanion.client.PlannedAction.BESIDE.equals(slot) || companion.goals().outstanding() ? null : companion.work.course.memory.resumeLatest();
+                // Stairs still wanted go first, then the walk just broken off; beside another order the goal is that pair's.
+                CompanionActionResult on = item.equals("long") || dev.aicompanion.client.PlannedAction.BESIDE.equals(slot) || companion.goals().outstanding() || companion.lift.waitsFor(player) ? null : companion.work.course.memory.resumeLatest();
                 if (on == null) on = resumeGoalOrParked(player, companion, item.equals("long"));
                 // Said beside another order with nothing to go on: that order must not be skipped for it.
                 yield !on.success() && dev.aicompanion.client.PlannedAction.BESIDE.equals(slot) && !companion.goals().outstanding() && !companion.parked.hasRest()

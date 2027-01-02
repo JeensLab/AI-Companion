@@ -60,7 +60,7 @@ public final class CompanionGoOn {
      * for the player beside him (it stands in nobody's way), nor one that cannot go on: taken up, it would stop again at once.
      */
     private static boolean waits(ServerPlayer player, CompanionEntity c) {
-        if (c.autonomy().halted() || c.parked.hasRest() || c.lift.paused()) return true;
+        if (c.autonomy().halted() || c.parked.hasRest() || c.lift.waitsFor(player)) return true;
         if (c.goals().outstanding()) return c.goals().waitsForResume();
         CompanionAgendaData.Goal goal = CompanionAgenda.standing(player);
         return goal != null && goal.state() != CompanionAgenda.State.TOGETHER && CompanionAgenda.waitsForResume(goal, c);

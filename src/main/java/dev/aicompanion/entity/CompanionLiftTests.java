@@ -473,6 +473,52 @@ public final class CompanionLiftTests {
                 }).thenExecute(() -> h.assertTrue(wrong.isEmpty(), wrong.toString())).thenSucceed();
     }
 
+    /** A walk he led is broken off by the stairs: «продолжай» means the stairs while they are still wanted, and the walk the next time. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 2400)
+    public static void aBrokenOffWalkWaitsBehindTheStairs(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        give(c, 1);
+        ServerPlayer player = owner(h, c);
+        CompanionLift.Plan[] plan = {null};
+        List<String> wrong = new ArrayList<>();
+        h.startSequence().thenExecute(() -> CompanionEvents.executeAction(player, "walk_heading", "west", 40))
+                .thenIdle(5).thenExecute(() -> { order(h, c, true); plan[0] = c.lift.plan(); })
+                .thenWaitUntil(() -> h.assertTrue(!c.lift.running() && c.lift.active(), "Not short of blocks"))
+                .thenExecute(() -> {
+                    resumeTheStairs(h, c, wrong);
+                    if (c.work.isActive()) wrong.add("He walked on");
+                })
+                .thenWaitUntil(() -> built(h, c, plan[0]))
+                .thenWaitUntil(() -> h.assertTrue(!c.lift.running(), "Still building"))
+                .thenExecute(() -> {
+                    CompanionActionResult on = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+                    if (!c.work.isActive()) wrong.add("The walk is lost: " + on.message());
+                    CompanionEvents.executeAction(player, "stop", "", 1);
+                }).thenExecute(() -> h.assertTrue(wrong.isEmpty(), wrong.toString())).thenSucceed();
+    }
+
+    /** Stairs put aside and no longer wanted do not take «продолжай» from the dig under way. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 200)
+    public static void stairsNoLongerWantedLeaveTheDigAlone(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        box(h, 1, 1, 1, 3, 1, 14, Blocks.DIRT);
+        give(c, 16);
+        ServerPlayer player = owner(h, c);
+        order(h, c, true);
+        CompanionEvents.executeAction(player, "gather_dirt", "", 64);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.lift.active() && c.work.isActive(), "Not set: " + c.getLastTaskResult());
+            h.assertTrue(CompanionGoOn.answer(player, false) == null, "Wanted stairs must hear the word");
+            stand(h, player, new BlockPos(9, 7, 8), 0);
+            String urged = CompanionGoOn.answer(player, false);
+            h.assertTrue(urged != null && c.work.isActive(), "The dig would be cancelled");
+            stand(h, player, new BlockPos(7, 2, 40), 0);
+            h.assertTrue(CompanionGoOn.answer(player, false) != null, "Gone far, the stairs still took the word");
+            CompanionEvents.executeAction(player, "stop", "", 1);
+            h.succeed();
+        });
+    }
+
     private static void resumeTheStairs(GameTestHelper h, CompanionEntity c, List<String> wrong) {
         c.setItem(20, new ItemStack(Items.COBBLESTONE, 16));
         String urged = CompanionGoOn.answer(owner(h, c), false);
@@ -533,7 +579,7 @@ public final class CompanionLiftTests {
         give(c, 16);
         c.setItem(1, new ItemStack(Items.STONE_SWORD));
         ServerPlayer player = owner(h, c);
-        for (String[] said : new String[][]{{"equip_item", "minecraft:stone_sword"}, {"autonomy", "off"}, {"goal_defer", ""}, {"goal_cancel", ""}}) {
+        for (String[] said : new String[][]{{"equip_item", "minecraft:stone_sword"}, {"unequip_item", "minecraft:stone_sword"}, {"autonomy", "off"}, {"goal_defer", ""}, {"goal_cancel", ""}}) {
             order(h, c, true);
             CompanionEvents.executeAction(player, said[0], said[1], 1);
             h.assertTrue(c.lift.running(), said[0] + " ended the stairs");

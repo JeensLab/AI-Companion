@@ -75,7 +75,11 @@ public final class CompanionLift {
     /** A staircase under way or put aside by «стоп». */
     boolean active() { return plan != null && !done; }
     public boolean running() { return plan != null && running; }
-    boolean paused() { return active() && !running; }
+    /** Put aside and still wanted by this player: «продолжай» is about these stairs. */
+    boolean waitsFor(ServerPlayer player) {
+        return active() && !running && player.level() == c.level() && player.level().dimension().location().toString().equals(dimension)
+                && !far(player) && !upThere(player);
+    }
     /** Where he is going to first stand; null once he has stood there: from then on no way out is dug through the steps or the pit. */
     BlockPos wayTo() { return running() && !reached ? stand(down ? plan.steps() : 1) : null; }
     Plan plan() { return plan; }
@@ -147,7 +151,7 @@ public final class CompanionLift {
             // What may bring him the missing blocks, or hands something over, holds it too.
             case "stop", "enter_room", "stop_protect", "goal_resume", "pick_up", "take_items", "gather_dirt", "gather_stone", "give_items" -> pause();
             // No other work for him: he goes on building.
-            case "equip_item", "autonomy", "goal_defer", "goal_cancel" -> { }
+            case "equip_item", "unequip_item", "autonomy", "goal_defer", "goal_cancel" -> { }
             default -> drop();
         }
     }
@@ -155,8 +159,7 @@ public final class CompanionLift {
     /** «Продолжай». */
     CompanionActionResult resume(ServerPlayer player) {
         if (running) return CompanionActionResult.ok("Строю, не бросаю.");
-        if (!(c.level() instanceof ServerLevel level) || player.level() != level || !level.dimension().location().toString().equals(dimension)
-                || far(player) || upThere(player)) {
+        if (!waitsFor(player)) {
             drop();
             return CompanionActionResult.blocked("Те ступеньки уже не нужны. Скажи «подними меня», если опять надо.");
         }
