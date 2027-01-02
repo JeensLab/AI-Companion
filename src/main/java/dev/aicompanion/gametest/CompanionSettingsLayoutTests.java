@@ -49,4 +49,17 @@ public final class CompanionSettingsLayoutTests {
         }
         h.succeed();
     }
+
+    /** The model screen sizes: the shared frame fits each of them and keeps the content above its footer. */
+    @GameTest(template = "empty")
+    public static void modelScreenFrameFitsEveryGuiSize(GameTestHelper h) {
+        for (int[] size : new int[][]{{320, 240}, {400, 240}, {640, 360}, {960, 540}, {1920, 1080}}) {
+            var pane = CompanionSettingsLayout.fit(size[0], size[1]).contentFrame();
+            h.assertTrue(pane.x() >= 0 && pane.y() >= 0 && pane.x() + pane.width() <= size[0],
+                    "The model frame leaves the screen at " + size[0] + "×" + size[1]);
+            h.assertTrue(pane.footerY() > pane.cardsTop() && pane.listBottom() <= pane.y() + pane.height(),
+                    "The model pane has no room for its content at " + size[0] + "×" + size[1]);
+        }
+        h.succeed();
+    }
 }
