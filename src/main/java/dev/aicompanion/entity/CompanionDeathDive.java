@@ -25,8 +25,8 @@ import java.util.UUID;
  * (ticket 458: items floating under the stone roof of a flooded cave, three steps from the hole he breathed through).
  */
 final class CompanionDeathDive {
-    /** Why a stack is left: the ledger's reason. */
-    static final String UNDER_WATER = "под водой";
+    /** Why a stack is left: the ledger's reasons. Too far for a breath; dived for in vain; he is too hurt to dive. */
+    static final String UNDER_WATER = "под водой", DIVED = "нырял зря", HURT = "ранен для нырка";
     /** The look for the way from a stack to air, as CompanionBreath's own. */
     private static final int RADIUS = 12, DOWN = 10, UP = 10, VISITED = 3000;
     /** Ticks at the stack before the pickup takes it. */
@@ -35,10 +35,17 @@ final class CompanionDeathDive {
     private static final int STALL = 40;
     /** Dives at one stack that came back without it before it is left. */
     private static final int TRIES = 3;
+    /** Airs tried for one stack when no way leads to the nearest one. */
+    private static final int AIRS = 3;
+    /** A stack no breath reaches is not looked for again this long, unless the player asks: his hole may be broken by then. */
+    private static final int REFUSED_TICKS = 20 * 60;
+    /** Between the looks of two stacks: one search a while, never one a tick down the whole list. */
+    private static final int LOOK_EVERY = 5;
 
-    /** What to do about a stack: swimming (or waiting for full lungs), walk to these cells first, or leave it. */
-    record Plan(boolean busy, Set<BlockPos> walkTo, boolean tooFar) {
-        private static final Plan BUSY = new Plan(true, null, false), TOO_FAR = new Plan(false, null, true);
+    /** What to do about a stack: swimming (or waiting for air or for the next look), walk to these cells first, or leave it for this reason. */
+    record Plan(Set<BlockPos> walkTo, String leave) {
+        private static final Plan BUSY = new Plan(null, null);
+        boolean busy() { return walkTo == null && leave == null; }
     }
 
     private final CompanionEntity c;
@@ -54,7 +61,15 @@ final class CompanionDeathDive {
     private List<BlockPos> found = List.of();
     private BlockPos lies;
     private UUID looked;
-    private int lookAt;
+    private int lookAt, nextLook, heldAt;
+    /** Cells of stacks no breath reaches, and till when (the game clock) that is taken as known. */
+    private final Map<BlockPos, Long> refused = new HashMap<>();
+    /** Airs no way leads to, and the ones he is being sent to now. */
+    private final Set<BlockPos> noWayAir = new HashSet<>(), heading = new HashSet<>();
+    private int otherAirs;
+    /** Places waiting for his health, and what was already said of a place, so it is not said again. */
+    private final Set<UUID> hurt = new HashSet<>();
+    private final Set<String> said = new HashSet<>();
 
     CompanionDeathDive(CompanionEntity c) { this.c = c; }
 
@@ -73,39 +88,84 @@ final class CompanionDeathDive {
 
     void reset() { way = List.of(); stack = null; }
 
-    void forget() { reset(); tries.clear(); looked = null; }
+    void forget() { reset(); tries.clear(); noWayAir.clear(); heading.clear(); otherAirs = 0; looked = null; }
 
-    /** The stack lies in water, and no cell that reaches it has his head out: a walk there is a dive. */
-    private static boolean submerged(ServerLevel level, CompanionAirSearch look, ItemEntity item, Set<BlockPos> cells) {
-        return level.getFluidState(item.blockPosition()).is(FluidTags.WATER) && cells.stream().noneMatch(look::breathing);
+    /** The player asks for his things: every stack is looked at again, and he may say again why one stays. */
+    void askedAgain() { refused.clear(); hurt.clear(); said.clear(); }
+
+    /** His legs and eyes are the dive's: diving, or holding in the air for his breath. */
+    boolean holds() { return diving() || c.tickCount - heldAt <= 1; }
+
+    /** The place keeps his things till he is over half his health again. */
+    boolean waitsForHealth(UUID place) {
+        if (c.getHealth() > c.getMaxHealth() / 2) hurt.remove(place);
+        return hurt.contains(place);
+    }
+
+    /** No way to the air he was sent to: true while another air may be tried for the stack. */
+    boolean otherAir() {
+        if (heading.isEmpty() || otherAirs >= AIRS) return false;
+        otherAirs++;
+        noWayAir.addAll(heading);
+        heading.clear();
+        looked = null;
+        return true;
+    }
+
+    /** Whether this reason is the water's. */
+    static boolean wet(String reason) { return UNDER_WATER.equals(reason) || DIVED.equals(reason) || HURT.equals(reason); }
+
+    /** What he says of the stacks the water keeps, once for a place and reason; null when said already. */
+    String line(UUID place, String why, BlockPos where, boolean took) {
+        if (HURT.equals(why)) hurt.add(place);
+        if (!said.add(place + why)) return null;
+        String first = took ? "Забрал часть вещей. " : "";
+        String at = where.toShortString();
+        return first + switch (why) {
+            case HURT -> "Я ранен, за вещами под водой на " + at + " пока не нырну: поправлюсь и заберу.";
+            case DIVED -> "Нырял за вещами на " + at + " и возвращался пустым: не даются.";
+            default -> (took ? "Остальное" : "Мои вещи") + " под водой на " + at + ": на одном вдохе туда и обратно не донырну. Будет воздух рядом — достану.";
+        };
     }
 
     /**
      * Null when the stack is no dive and the ordinary walk takes it. Else: at the air beside it with full lungs he goes down, from
-     * elsewhere he is sent to that air first, and a stack no breath reaches is left.
+     * elsewhere he is sent to that air first, and a stack he cannot dive for is left with the reason.
      */
     Plan plan(ServerLevel level, ItemEntity item, Set<BlockPos> cells) {
+        heading.clear();
+        if (!level.getFluidState(item.blockPosition()).is(FluidTags.WATER)) return null;
         var look = new CompanionAirSearch(level);
-        if (!submerged(level, look, item, cells)) return null;
-        if (tries.getOrDefault(item.getUUID(), 0) >= TRIES) return Plan.TOO_FAR;
+        // A cell with his head out takes it: a walk, unless no way led there.
+        var dry = cells.stream().filter(p -> look.breathing(p) && !noWayAir.contains(p)).toList();
+        if (!dry.isEmpty()) { heading.addAll(dry); return null; }
+        if (tries.getOrDefault(item.getUUID(), 0) >= TRIES) return new Plan(null, DIVED);
+        long now = level.getGameTime();
+        if (refused.getOrDefault(item.blockPosition(), 0L) > now) return new Plan(null, UNDER_WATER);
         if (!item.getUUID().equals(looked) || !item.blockPosition().equals(lies) || c.tickCount >= lookAt) {
+            if (c.tickCount < nextLook) return hold(null);
+            nextLook = c.tickCount + LOOK_EVERY;
             looked = item.getUUID();
             lies = item.blockPosition();
             lookAt = c.tickCount + 20;
             List<BlockPos> starts = cells.stream().filter(look::fits).toList();
-            // The air he is at is taken if it reaches, else the nearest one: he goes there first.
-            found = look.way(starts, RADIUS, DOWN, UP, VISITED, this::at);
-            if (found.isEmpty() || found.size() - 1 > reach()) found = look.way(starts, RADIUS, DOWN, UP, VISITED, p -> true);
+            found = look.way(starts, RADIUS, DOWN, UP, VISITED, p -> !noWayAir.contains(p));
+            // The air he is at is taken if it reaches too, though another is nearer the stack.
+            if (!found.isEmpty() && !at(found.getLast()) && !c.isEyeInFluid(FluidTags.WATER)) {
+                var here = look.way(starts, RADIUS, DOWN, UP, VISITED, this::at);
+                if (!here.isEmpty() && here.size() - 1 <= reach()) found = here;
+            }
         }
-        if (found.isEmpty() || found.size() - 1 > reach()) return Plan.TOO_FAR;
+        if (found.isEmpty() || found.size() - 1 > reach()) {
+            refused.put(item.blockPosition(), now + REFUSED_TICKS);
+            return new Plan(null, UNDER_WATER);
+        }
+        if (c.getHealth() <= c.getMaxHealth() / 2) return new Plan(null, HURT);
         BlockPos air = found.getLast();
-        if (!at(air)) return new Plan(false, Set.of(air), false);
-        // Lungs first: he stays in the hole till they are full.
-        if (c.getAirSupply() < c.getMaxAirSupply() || c.getHealth() <= c.getMaxHealth() / 2) {
-            c.getNavigation().stop();
-            c.getMoveControl().setWantedPosition(air.getX() + .5, air.getY(), air.getZ() + .5, 1.0);
-            return Plan.BUSY;
-        }
+        heading.add(air);
+        if (!at(air)) return new Plan(Set.of(air), null);
+        // Lungs first: he stays in the air till they are full.
+        if (c.getAirSupply() < c.getMaxAirSupply()) return hold(air);
         way = new ArrayList<>(found);
         Collections.reverse(way);
         stack = item.getUUID();
@@ -118,22 +178,38 @@ final class CompanionDeathDive {
         return Plan.BUSY;
     }
 
+    /** Wait: in the air where he is to breathe, kept in it; {@code air} null while only the next look is awaited. */
+    private Plan hold(BlockPos air) {
+        if (air != null) {
+            heldAt = c.tickCount;
+            c.getNavigation().stop();
+            c.getMoveControl().setWantedPosition(air.getX() + .5, air.getY(), air.getZ() + .5, 1.0);
+        }
+        return Plan.BUSY;
+    }
+
     private boolean at(BlockPos air) {
         double dx = air.getX() + .5 - c.getX(), dz = air.getZ() + .5 - c.getZ();
         return dx * dx + dz * dz < .64 && Math.abs(c.getY() - air.getY()) < 1.2;
     }
 
-    /** The blocks from air he may go and come back: both ways and the grab within two thirds of a breath. */
+    /**
+     * A block of a dive takes this many ticks of air (measured: nine to ten; seven blocks there and back took 132 of 300, ten left 99, so the limit is nine;
+     * CompanionSwimming's own twelve is the float straight up).
+     */
+    private static final int TICKS_A_BLOCK = 11;
+
+    /** The blocks from air he may go and come back with a third of his breath still in him. */
     private int reach() {
         if (MobEffectUtil.hasWaterBreathing(c)) return RADIUS;
-        return (c.getMaxAirSupply() - c.getMaxAirSupply() / 3 - GRAB_TICKS) / (2 * CompanionSwimming.TICKS_UP_A_BLOCK);
+        return (c.getMaxAirSupply() - c.getMaxAirSupply() / 3) / (2 * TICKS_A_BLOCK);
     }
 
     /** One tick of a dive; false once he is back at the air (or was taken off it). */
     boolean tick(ServerLevel level) {
         if (way.isEmpty()) return false;
-        // Another goal had him meanwhile: the dive is over, planned anew from where he is now.
-        if (c.tickCount - lastTick > 1) { reset(); return false; }
+        // Another goal had him meanwhile: the dive is over, counted as one in vain, and planned anew from where he is now.
+        if (c.tickCount - lastTick > 1) { tries.merge(stack, 1, Integer::sum); reset(); return false; }
         lastTick = c.tickCount;
         c.getNavigation().stop();
         int at = way.indexOf(c.blockPosition());
@@ -141,7 +217,7 @@ final class CompanionDeathDive {
         var item = level.getEntity(stack) instanceof ItemEntity found && found.isAlive() && !found.getItem().isEmpty() ? found : null;
         if (!back) {
             boolean short_ = !MobEffectUtil.hasWaterBreathing(c)
-                    && c.getAirSupply() < reached * CompanionSwimming.TICKS_UP_A_BLOCK + c.getMaxAirSupply() / 3;
+                    && c.getAirSupply() < reached * TICKS_A_BLOCK + c.getMaxAirSupply() / 3;
             boolean there = reached == way.size() - 1;
             if (there) grabbing++;
             if (item == null || short_ || c.getHealth() < health || grabbing > GRAB_TICKS || !there && c.tickCount - progressAt > STALL) {

@@ -179,4 +179,118 @@ public final class CompanionDeathDiveTests {
             h.assertTrue(watch.health >= c.getMaxHealth() && watch.air >= 60, "He cut it too fine: " + watch.state(h, c));
         });
     }
+
+    /** A flooded passage one wide that ends at the bank the player stands on: his way out onto it must not pull him off the dive. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void theBankBesideTheAirDoesNotPullHimOffTheDive(GameTestHelper h) {
+        box(h, 4, 1, 14, 24, 7, 18, Blocks.STONE);
+        box(h, 5, 4, 16, 15, 5, 16, Blocks.AIR);
+        box(h, 15, 2, 16, 20, 3, 16, Blocks.WATER);
+        CompanionEntity c = oleg(h);
+        BlockPos bank = h.absolutePos(new BlockPos(9, 4, 16));
+        c.teleportTo(bank.getX() + .5, bank.getY(), bank.getZ() + .5);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        owner.teleportTo(bank.getX() - 3.5, bank.getY(), bank.getZ() + .5);
+        // Following, as after a death in the game: the player on the bank is where he would climb out to.
+        c.setFollowing(true);
+        var eyes = drop(h, 18, 3, 16, Items.ENDER_EYE, 12);
+        place(h, c, h.absolutePos(new BlockPos(18, 2, 16)), 40, eyes);
+        var watch = new Watch(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(watch.said.contains("Забрал свои вещи."), "Not fetched: " + watch.state(h, c));
+            h.assertTrue(watch.health >= c.getMaxHealth() && watch.air >= 100, "He cut it too fine: " + watch.state(h, c));
+        });
+    }
+
+    /** Half dead and with nothing to eat he does not dive, and the wait costs no try: healed, he takes what he left. */
+    @GameTest(template = "large_search", timeoutTicks = 6000)
+    public static void halfDeadHeWaitsWithThePlaceKeptAndDivesOnceHealed(GameTestHelper h) {
+        cave(h);
+        CompanionEntity c = oleg(h);
+        c.setHealth(8);
+        var eyes = drop(h, 15, 7, 19, Items.ENDER_EYE, 12);
+        var spot = place(h, c, h.absolutePos(new BlockPos(15, 5, 19)), 40, eyes);
+        var watch = new Watch(h, c);
+        boolean[] healed = {false};
+        h.runAfterDelay(4500, () -> {
+            var kept = CompanionDeathSpots.get(h.getLevel().getServer()).byId(c.getOwnerId(), spot);
+            h.assertTrue(kept != null && kept.attempts() == 0, "The wait spent tries: " + kept + ", " + watch.state(h, c));
+            h.assertTrue(watch.said.stream().filter(line -> line.contains("ранен")).count() == 1 && watch.said.size() <= 2, "Not said once: " + watch.state(h, c));
+            c.setHealth(c.getMaxHealth());
+            healed[0] = true;
+        });
+        h.succeedWhen(() -> h.assertTrue(healed[0] && count(c, Items.ENDER_EYE) == 12, "Not fetched once healed: " + watch.state(h, c)));
+    }
+
+    /** As far as one breath is allowed to take him, nine blocks of way: there and back with a third of his air still in him. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void atTheLimitHeComesBackWithAThirdOfHisAir(GameTestHelper h) {
+        cave(h);
+        CompanionEntity c = oleg(h);
+        var eyes = drop(h, 21, 7, 16, Items.ENDER_EYE, 12);
+        place(h, c, h.absolutePos(new BlockPos(21, 5, 16)), 40, eyes);
+        var watch = new Watch(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(watch.said.contains("Забрал свои вещи."), "Not fetched: " + watch.state(h, c));
+            h.assertTrue(watch.health >= c.getMaxHealth() && watch.air >= 100, "He cut it too fine: " + watch.state(h, c));
+        });
+    }
+
+    /** A blow in the middle of a dive: back to the air first, then down again. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void aBlowMidDiveSendsHimBackToTheAirFirst(GameTestHelper h) {
+        cave(h);
+        CompanionEntity c = oleg(h);
+        var eyes = drop(h, 21, 7, 16, Items.ENDER_EYE, 12);
+        place(h, c, h.absolutePos(new BlockPos(21, 5, 16)), 40, eyes);
+        var watch = new Watch(h, c);
+        int hole = h.absolutePos(new BlockPos(12, 7, 16)).getX();
+        boolean[] struck = {false}, returned = {false};
+        h.onEachTick(() -> {
+            if (!struck[0] && c.isEyeInFluid(net.minecraft.tags.FluidTags.WATER) && Math.abs(c.getX() - hole) > 3) {
+                c.invulnerableTime = 0;
+                struck[0] = c.hurt(h.getLevel().damageSources().generic(), 3);
+            } else if (struck[0] && !returned[0]) {
+                returned[0] = !c.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
+                h.assertTrue(returned[0] || count(c, Items.ENDER_EYE) == 0, "Struck, he went on for the things: " + watch.state(h, c));
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(struck[0] && returned[0] && watch.said.contains("Забрал свои вещи."), "Struck " + struck[0] + ", back " + returned[0] + ": " + watch.state(h, c));
+            h.assertTrue(watch.air >= 100, "He cut it too fine: " + watch.state(h, c));
+        });
+    }
+
+    /** The air nearest the stack is a pocket nothing leads to: the next one, the hole he can get to, is taken. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void aShutPocketOverTheStackIsPassedOverForTheHole(GameTestHelper h) {
+        cave(h);
+        CompanionEntity c = oleg(h);
+        box(h, 15, 8, 19, 15, 8, 19, Blocks.AIR);
+        var eyes = drop(h, 16, 6, 19, Items.ENDER_EYE, 12);
+        place(h, c, h.absolutePos(new BlockPos(16, 5, 19)), 40, eyes);
+        var watch = new Watch(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(watch.said.contains("Забрал свои вещи."), "Not fetched: " + watch.state(h, c));
+            h.assertTrue(watch.health >= c.getMaxHealth() && watch.air >= 100, "He cut it too fine: " + watch.state(h, c));
+        });
+    }
+
+    /** A stack that never comes into his bag: three dives, then he says so once, the walk costs its try and does not start over and over. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void afterThreeEmptyDivesHeSaysSoAndSpendsTheTry(GameTestHelper h) {
+        cave(h);
+        CompanionEntity c = oleg(h);
+        var eyes = drop(h, 18, 7, 16, Items.ENDER_EYE, 12);
+        eyes.setNeverPickUp();
+        var spot = place(h, c, h.absolutePos(new BlockPos(18, 5, 16)), 40, eyes);
+        var watch = new Watch(h, c);
+        h.runAfterDelay(1800, () -> {
+            var kept = CompanionDeathSpots.get(h.getLevel().getServer()).byId(c.getOwnerId(), spot);
+            h.assertTrue(kept != null && kept.attempts() == 1, "Not one try: " + kept + ", " + watch.state(h, c));
+            h.assertTrue(watch.said.stream().filter(line -> line.contains("возвращался пустым")).count() == 1 && watch.said.size() == 2, "Not said once: " + watch.state(h, c));
+            h.assertTrue(watch.health >= c.getMaxHealth() && watch.air >= 100, "He risked it: " + watch.state(h, c));
+            h.succeed();
+        });
+    }
 }

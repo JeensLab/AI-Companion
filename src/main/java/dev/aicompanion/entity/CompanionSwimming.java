@@ -235,6 +235,8 @@ final class CompanionSwimming {
      */
     private void climbOut() {
         if (c.isInWater()) c.lastInWaterTick = c.tickCount;
+        // Diving from the air beside a bank, the bank is not where he is going (ticket 458: it pulled him off every dive).
+        if (c.deathTrip.dive.holds()) return;
         // In the water, or just lifted out of it at the bank by the water's own push (a few ticks ago).
         if (c.tickCount - c.lastInWaterTick > 3) return;
         var path = c.getNavigation().getPath();

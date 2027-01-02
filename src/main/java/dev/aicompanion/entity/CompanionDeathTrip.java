@@ -76,8 +76,6 @@ public final class CompanionDeathTrip {
     private final CompanionEntity c;
     /** The stacks under water. */
     final CompanionDeathDive dive;
-    /** Places whose stacks under water he has already spoken of: not again at every try. */
-    private final Set<UUID> toldUnderWater = new HashSet<>();
     private CompanionDeathSpots.Spot spot;
     /** Every stack the walk set out for, as the manifest stood when it began: the report covers all of them. */
     private List<CompanionDeathSpots.Entry> original = List.of();
@@ -97,6 +95,8 @@ public final class CompanionDeathTrip {
     /** Of a stack the game merged away, what a neighbour's surplus has already covered, by item. */
     private final Map<String, Integer> mergedCredit = new HashMap<>();
     private long giveUpAt;
+    /** No dive puts the end of the walk off past this. */
+    private long latestEnd;
     /** The trip's own ticks: the game's counter advances only for entities the level ticks, a trip is bounded by its own. */
     private int ticks;
     /** How near he has got to the place, and at which of those ticks: a long way is no stuck walk while he comes nearer. */
@@ -192,7 +192,7 @@ public final class CompanionDeathTrip {
         heldUntil = 0;
         triedAt.clear();
         noWayFrom.clear();
-        toldUnderWater.clear();
+        dive.askedAgain();
         if (toldToStay()) c.setFollowing(true);
         answered = true;
         boolean off = begin();
@@ -230,6 +230,7 @@ public final class CompanionDeathTrip {
                 places = data.ranked(c.getOwnerId());
                 continue;
             }
+            if (dive.waitsForHealth(place.id())) { index++; continue; }
             Long tried = triedAt.get(place.pos());
             if (tried != null && level.getGameTime() - tried < RETRY_TICKS) { index++; continue; }
             BlockPos stood = noWayFrom.get(place.pos());
@@ -366,6 +367,7 @@ public final class CompanionDeathTrip {
         nearerAt = 0;
         giveUpAt = level.getGameTime() + PATIENCE_TICKS * 2
                 + (long) (Math.sqrt(c.blockPosition().distSqr(place.pos())) * TICKS_PER_BLOCK);
+        latestEnd = giveUpAt + PATIENCE_TICKS * 2;
         // Water is walked like a player walks it: he wades, and he swims where it is deep enough to float.
         c.getNavigation().setCanFloat(true);
     }
@@ -425,7 +427,7 @@ public final class CompanionDeathTrip {
         double distance = c.distanceToSqr(item);
         if (distance + .05 < closest) { closest = distance; approach = 0; }
         else approach++;
-        if (approach > approachPatience(distance)) { giveUpEntry(entry, item, "не дошёл"); return true; }
+        if (approach > approachPatience(distance)) { if (dive.otherAir()) approach = 0; else giveUpEntry(entry, item, "не дошёл"); return true; }
         boolean drifted = routedPos == null || !routedPos.equals(item.blockPosition());
         if (drifted || ticks >= repathAt || c.getNavigation().isDone() || c.getNavigation().isStuck()) {
             repathAt = ticks + REPATH;
@@ -439,7 +441,7 @@ public final class CompanionDeathTrip {
             // Under water it is a dive from the air beside it, not a walk: no walking route goes down, and none counts air.
             var plan = dive.plan(level, item, cells);
             if (plan != null) {
-                if (plan.tooFar()) { giveUpEntry(entry, item, CompanionDeathDive.UNDER_WATER); return true; }
+                if (plan.leave() != null) { giveUpEntry(entry, item, plan.leave()); return true; }
                 if (!c.canStoreDrops(List.of(item.getItem().copyWithCount(1)))) {
                     makeRoom(level);
                     if (!c.canStoreDrops(List.of(item.getItem().copyWithCount(1)))) { dive.reset(); giveUpEntry(entry, item, "сумка полна"); return true; }
@@ -463,7 +465,8 @@ public final class CompanionDeathTrip {
                 if (item.distanceToSqr(c) <= range * range) {
                     dev.aicompanion.AICompanionMod.LOGGER.debug("[death] no route from {} to {} ({} cells)",
                             c.blockPosition(), item.blockPosition(), cells.size());
-                    giveUpEntry(entry, item, "нет пути");
+                    // The air beside it may be a shut pocket: the next one is tried.
+                    if (!dive.otherAir()) giveUpEntry(entry, item, "нет пути");
                     return true;
                 }
                 // A stack farther than one search sees: walk the leg it does see, and search again from there.
@@ -478,7 +481,7 @@ public final class CompanionDeathTrip {
     private void diveOn(ServerLevel level) {
         nearerAt = ticks;
         approach = 0;
-        giveUpAt = Math.max(giveUpAt, level.getGameTime() + PATIENCE_TICKS);
+        giveUpAt = Math.min(latestEnd, Math.max(giveUpAt, level.getGameTime() + PATIENCE_TICKS));
     }
 
     /** There is a way this time: now he says that he goes. */
@@ -664,37 +667,40 @@ public final class CompanionDeathTrip {
             return;
         }
         boolean noWay = false;
-        // Where a stack that no breath reaches lies; null with none.
-        BlockPos under = underWater(level);
-        boolean told = under != null && !toldUnderWater.add(spot.id());
+        // Why the water keeps a stack, and where it lies; null with none.
+        var wet = wetLeft(level);
+        UUID place = spot.id();
         if (anythingLeft) {
             // A walk that turned back only because the bag was full costs no try: the place waits for room, not for a budget.
             // Nor does one that never began, with no way from where he stands: the full run of 30.12, back beside the player far below the fortress he
             // had died in, he spent five tries in three minutes without a step and left a whole diamond set there for good.
             noWay = taken == 0 && setOutFrom.closerThan(c.blockPosition(), SAME_SPOT) && onlyReason("нет пути");
-            boolean drowned = under != null && onlyReason(CompanionDeathDive.UNDER_WATER);
-            if (noWay || drowned) noWayFrom.put(spot.pos(), c.blockPosition()); else noWayFrom.remove(spot.pos());
-            if (noWay || drowned || onlyReason("сумка полна")) CompanionDeathSpots.get(level.getServer()).refundAttempt(c.getOwnerId(), spot.id());
+            // Too far or too hurt for a dive costs no try; dives in vain do, or the walk would be tried without end.
+            boolean deep = onlyReason(CompanionDeathDive.UNDER_WATER), tooHurt = wet != null && CompanionDeathDive.HURT.equals(wet.getKey());
+            if (noWay || deep || onlyReason(CompanionDeathDive.DIVED)) noWayFrom.put(spot.pos(), c.blockPosition()); else noWayFrom.remove(spot.pos());
+            if (noWay || deep || tooHurt || onlyReason("сумка полна")) CompanionDeathSpots.get(level.getServer()).refundAttempt(c.getOwnerId(), spot.id());
             // Something of his is still lying there: the place waits, and is tried again in tens of seconds, not minutes.
             triedAt.put(spot.pos(), level.getGameTime());
             stop();
         } else {
             forget(level);
         }
-        if (under != null) {
-            String part = taken > 0 ? "Забрал часть вещей." : "";
-            if (!told) say((part.isEmpty() ? "Мои вещи" : part + " Остальное") + " под водой на " + under.toShortString() + ": на одном вдохе туда и обратно не донырну. Будет воздух рядом — достану.");
-            else if (!part.isEmpty()) say(part);
+        if (wet != null) {
+            String line = dive.line(place, wet.getKey(), wet.getValue(), taken > 0);
+            if (line != null) say(line); else if (taken > 0) say("Забрал часть вещей.");
         } else if (taken > 0 || !quiet) say(taken > 0 ? "Забрал часть вещей." : noWay ? "К своим вещам отсюда не пройду. Подведи ближе — заберу." : "Не смог забрать вещи.");
     }
 
-    private BlockPos underWater(ServerLevel level) {
+    /** The water's reason and the place of a stack it keeps; his hurt first, for that one he comes back by himself. */
+    private Map.Entry<String, BlockPos> wetLeft(ServerLevel level) {
+        Map.Entry<String, BlockPos> found = null;
         for (CompanionDeathSpots.Entry entry : original) {
             Verdict verdict = ledger.get(entry.id());
             ItemEntity item = alive(level, entry);
-            if (item != null && verdict != null && CompanionDeathDive.UNDER_WATER.equals(verdict.reason())) return item.blockPosition();
+            if (item == null || verdict == null || !CompanionDeathDive.wet(verdict.reason())) continue;
+            if (found == null || CompanionDeathDive.HURT.equals(verdict.reason())) found = Map.entry(verdict.reason(), item.blockPosition());
         }
-        return null;
+        return found;
     }
 
     /** Whether every stack that stayed stayed for this: the bag was full, or there was no way. */
