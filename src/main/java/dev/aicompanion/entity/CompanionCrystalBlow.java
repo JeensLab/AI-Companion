@@ -328,8 +328,13 @@ final class CompanionCrystalBlow {
                 lowest = foot;
             }
         }
-        if (least == Integer.MAX_VALUE) return !caught(level) && open.stream().anyMatch(one -> column(level, one, c.temporaryPillar.waySpan()) != null)
-                ? "А дашь ведро воды — залезу и на высокие: сорвусь, так на воду." : "";
+        if (least == Integer.MAX_VALUE) {
+            if (!caught(level) && open.stream().anyMatch(one -> column(level, one, c.temporaryPillar.waySpan()) != null)) return "А дашь ведро воды — залезу и на высокие: сорвусь, так на воду.";
+            // The widest tower: no cell beside it is within a blow (the live End, 02.01: a bow was all he asked for).
+            if (cutsObsidian() || open.stream().noneMatch(one -> column(level, one, c.temporaryPillar.waySpan(), true) != null)) return "";
+            int dry = caught(level) ? c.temporaryPillar.waySpan() : highest(c.getMaxHealth());
+            return "А дашь алмазную кирку" + (open.stream().anyMatch(one -> column(level, one, dry, true) != null) ? "" : " и ведро воды") + " — врежусь в край широкой башни и разобью вплотную.";
+        }
         boolean pickaxe = CompanionPillarPlan.hasPickaxe(c.temporaryPillar);
         // The stone is by him and the pickaxe at hand: only the room for it is lacking.
         if (!room() && (digs() || canMakePickaxe(level)) && stonesBy(level, lowest) > 0) return "Сумка полна — камень Края на столб положить некуда. Освободи место, накопаю и залезу.";
@@ -357,7 +362,13 @@ final class CompanionCrystalBlow {
      */
     private Foot column(ServerLevel level, EndCrystal one) { return column(level, one, caught(level) ? c.temporaryPillar.waySpan() : highest(c.getMaxHealth())); }
 
-    private Foot column(ServerLevel level, EndCrystal one, int highest) {
+    private Foot column(ServerLevel level, EndCrystal one, int highest) { return column(level, one, highest, cutsObsidian()); }
+
+    /** A pickaxe of his that takes the towers' obsidian. */
+    private boolean cutsObsidian() { return CompanionTools.bestToolForBlock(c, Blocks.OBSIDIAN.defaultBlockState()).isCorrectToolForDrops(Blocks.OBSIDIAN.defaultBlockState()); }
+
+    /** With {@code cuts} also the columns that end with a step dug into the tower's edge. */
+    private Foot column(ServerLevel level, EndCrystal one, int highest, boolean cuts) {
         int tried = tries.getOrDefault(one.getUUID(), 0);
         if (tried >= TRIES || !c.endCrystals.cage.on() && CompanionCrystalCage.caged(level, one)) return null;
         BlockPos under = one.blockPosition().below(UNDER);
@@ -367,7 +378,7 @@ final class CompanionCrystalBlow {
             if (away(box, at) > REACH - SPARE) continue;
             add(level, feet, at.immutable(), at.immutable(), highest);
         }
-        if (feet.isEmpty() && CompanionTools.bestToolForBlock(c, Blocks.OBSIDIAN.defaultBlockState()).isCorrectToolForDrops(Blocks.OBSIDIAN.defaultBlockState())) {
+        if (feet.isEmpty() && cuts) {
             Predicate<BlockPos> tower = tower(level);
             for (BlockPos at : BlockPos.betweenClosed(under.offset(-AROUND, 0, -AROUND), under.offset(AROUND, 0, AROUND))) {
                 if (away(box, at) > REACH - SPARE || !tower.test(at)) continue;
