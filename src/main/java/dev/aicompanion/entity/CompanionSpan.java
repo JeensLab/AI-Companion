@@ -73,6 +73,11 @@ final class CompanionSpan {
     private Path ready;
     private BlockPos readyFrom, bridgeFrom, landing;
     private int held;
+    /** No bank at his own height: the top of a column on the spot the search looks from, and that search. */
+    private BlockPos top;
+    private CompanionSearch fromTop;
+    /** The way found is from such a column, not yet laid. */
+    private boolean above;
     /** The last look: when, from where (null: none holds), with how many blocks, and the blocks short (0: no bank; -1: the player has gone, wait). */
     private long lookedAt, saidAt, mutedAt;
     private BlockPos lookedFrom;
@@ -83,7 +88,7 @@ final class CompanionSpan {
     CompanionSpan(CompanionEntity c) { this.c = c; }
 
     /** «Ко мне», «стой», «за мной»: looked for and told anew. */
-    void called() { lookedFrom = sought = null; ready = null; saidShort = 0; mutedAt = 0; }
+    void called() { lookedFrom = sought = top = null; ready = null; fromTop = null; above = false; saidShort = 0; mutedAt = 0; }
 
     /** No column of what he has: short of blocks for the bridge, or out on his own unfinished one, where it would rise over the void. */
     boolean noColumn() { return noColumn || onHisBridge(); }
@@ -96,6 +101,10 @@ final class CompanionSpan {
     private void offBridge() {
         if (c.onGround() && !onHisBridge()) bridged = null;
     }
+
+    /** The way found is from the top of a column he has yet to raise, or stands on: the rescue raises it and comes back here, past its own limit of blocks. */
+    boolean above() { return above; }
+    boolean rising() { return above && ready != null && c.getBlockY() < readyFrom.getY(); }
 
     /** On a bridge of his to a bank, or the player farther off than a bridge is long with a drop by him and nothing to cut steps or a passage into. */
     private boolean cutOff(ServerLevel level) {
@@ -129,10 +138,16 @@ final class CompanionSpan {
      * itself keeps a look from being begun and a block from being laid, never a look under way from being gone on with.
      */
     boolean ashore(ServerLevel level) {
-        if (walking || !cutOff(level)) return false;
+        if (walking) return false;
+        if (!cutOff(level)) {
+            // The player is near again: the column under way is no longer for a bridge.
+            if (above) { above = false; ready = null; }
+            return false;
+        }
         var player = c.getOwnerPlayer();
         long now = level.getGameTime();
         var nav = (CompanionNavigation) c.getNavigation();
+        if (rising()) return false;
         if (ready == null) {
             int carried = CompanionLava.plugsCarried(c);
             if (sought == null) {
@@ -146,26 +161,40 @@ final class CompanionSpan {
                 BlockPos to = player.blockPosition();
                 if (CompanionBridge.missing(level, to.below())) to = player.getOnPos().above();
                 // One target to the end of the search: a player walking on would begin it anew for ever.
-                sought = to.immutable(); looks++;
+                sought = to.immutable(); top = null; fromTop = null; looks++;
             }
-            CompanionSearch search = nav.probeCross(Set.of(sought));
+            CompanionSearch search = top == null ? nav.probeCross(Set.of(sought)) : (fromTop = nav.probeCross(fromTop, top, Set.of(sought)));
             if (search != null && search.state() == CompanionSearch.State.RUNNING) return true;
-            Path way = search == null || !search.reached() ? null : search.from(c.position());
+            Path way = search == null || !search.reached() ? null : search.from(top == null ? c.position() : top.getBottomCenter());
             int takes = way == null ? 0 : CompanionCrossing.take(level, way);
-            dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "span_shore", "entity", c.getUUID(), "from", c.blockPosition().toShortString(), "player", sought.toShortString(), "blocks", takes, "carried", carried);
-            lookedAt = now; lookedFrom = c.blockPosition(); lookedCarried = carried;
-            lookedShort = takes == 0 || takes > FAR ? 0 : Math.max(0, takes - carried);
-            if (takes == 0 || takes > FAR || lookedShort > 0) {
+            boolean bank = takes > 0 && takes <= FAR;
+            BlockPos feet = c.blockPosition();
+            int up = sought.getY() - feet.getY();
+            // A sheer shore over him: looked for once more from as high as the player, where a column of his would have him.
+            if (!bank && top == null && !onHisBridge() && up >= 2 && up <= HIGH && column(level, feet, sought.getY() + 1)) {
+                top = feet.atY(sought.getY());
+                return true;
+            }
+            up = top == null ? 0 : top.getY() - feet.getY();
+            fromTop = null;
+            // The column and the bridge, counted before the first block of either.
+            int lack = bank ? Math.max(up + takes - carried, up - c.recovery.blocksCarried()) : 0;
+            dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "span_shore", "entity", c.getUUID(), "from", feet.toShortString(), "player", sought.toShortString(), "column", up, "blocks", takes, "carried", carried);
+            lookedAt = now; lookedFrom = feet; lookedCarried = carried;
+            lookedShort = Math.max(0, lack);
+            if (!bank || lack > 0) {
                 sought = null;
-                return lookedShort > 0 && shortOf(lookedShort, now);
+                return lack > 0 && shortOf(lack, now);
             }
             lookedFrom = null; saidShort = 0;
-            ready = way; readyFrom = c.blockPosition();
+            ready = way; readyFrom = top == null ? feet : top; above = top != null;
+            if (above) c.workStatus("Поднимусь столбом и положу к тебе мост.");
+            if (rising()) return false;
         }
         if (passing(level, player)) return hold();
         Path way = ready;
         bridged = sought; bridgedIn = level.dimension(); crossing = true;
-        ready = null; sought = null; held = 0;
+        ready = null; sought = null; held = 0; above = false;
         bridgeFrom = c.blockPosition();
         for (int i = 0; i < way.getNodeCount(); i++)
             if (way.getNode(i) instanceof CompanionNodeEvaluator.Laid) landing = way.getNode(i).asBlockPos();
@@ -243,7 +272,9 @@ final class CompanionSpan {
         offBridge();
         var player = c.getOwnerPlayer();
         boolean gone = sought != null && (player == null || !player.blockPosition().closerThan(sought, GONE));
-        if (gone || ready != null && !c.blockPosition().equals(readyFrom)) { sought = null; ready = null; }
+        if (gone || ready != null && !c.blockPosition().equals(readyFrom)) { sought = null; ready = null; above = false; }
+        // A search from a column is of this spot: begun anew with the rescue.
+        if (fromTop != null) { top = null; fromTop = null; sought = null; }
     }
 
     /**

@@ -370,6 +370,16 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         return step(new Key(Set.copyOf(targets), 1, followRange(1), CompanionMoves.SEA, dig(true) == Dig.OFF ? Dig.OFF : Dig.SOFT), false, probeCap(), level.getGameTime(), budget);
     }
 
+    /** {@link #probeCross} as from the top of a column not yet raised: the caller's own search, gone on with by each call (null: to be begun). */
+    CompanionSearch probeCross(CompanionSearch search, BlockPos from, Set<BlockPos> targets) {
+        if (!canUpdatePath()) return null;
+        int cap = probeCap(); long now = level.getGameTime(), start = System.nanoTime();
+        if (search == null && (search = begin(new Key(targets, 1, followRange(1), CompanionMoves.SEA, Dig.OFF), now, budget, from)) == null) return null;
+        long before = search.expanded(); search.advance((int)Math.max(0, cap - tickCells), now);
+        long cells = search.expanded() - before; searched += cells; tickShared += cells; maxTickCells = Math.max(maxTickCells, tickShared); spent(System.nanoTime() - start, cells);
+        return search;
+    }
+
     private int probeCap() {
         long now = level.getGameTime();
         roll(now);
@@ -554,7 +564,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
                 if (searches.size() >= 16) searches.values().removeIf(old -> stale(old, now) || old.state() == CompanionSearch.State.RUNNING && now - old.born > 20);
                 search = known(key, now);
                 if (search == null) search = same(key, now, limit);
-                if (search == null && (search = begin(key, now, limit)) != null) search.changes = changes;
+                if (search == null && (search = begin(key, now, limit, null)) != null) search.changes = changes;
                 if (search == null) return null;
                 searches.put(key, search);
             }
@@ -640,10 +650,10 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         return own;
     }
 
-    private CompanionSearch begin(Key key, long now, int limit) {
+    private CompanionSearch begin(Key key, long now, int limit, BlockPos from) {
         CompanionNodeEvaluator own = evaluatorAround(key.range);
         CompanionDigging digging = key.dig == Dig.OFF || !(mob instanceof CompanionEntity c) ? null : new CompanionDigging(c, own.level(), key.dig == Dig.ALL).overSea(key.plugs == CompanionMoves.SEA);
-        CompanionSearch search = CompanionSearch.create(own, mob, key.targets, key.accuracy, key.range, now, key.plugs, digging);
+        CompanionSearch search = CompanionSearch.create(own, mob, from, key.targets, key.accuracy, key.range, now, key.plugs, digging);
         if (search == null) {
             // No cell to stand in at all (inside a block, on a crop's thin shape): said once, so a search that did not run is read.
             dev.aicompanion.CompanionDiagnostics.event(mob instanceof CompanionEntity c ? c.diagnosticTrace() : "", "search_not_started",
@@ -661,7 +671,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         if (targets == null || !canUpdatePath()) return null;
         long now = level.getGameTime(), start = System.nanoTime();
         roll(now);
-        CompanionSearch look = begin(new Key(targets, accuracy, followRange(1), 0, Dig.OFF), now, GLANCE_CELLS);
+        CompanionSearch look = begin(new Key(targets, accuracy, followRange(1), 0, Dig.OFF), now, GLANCE_CELLS, null);
         if (look == null) return null;
         look.advance((int)Math.max(0, TICK_CELLS - tickCells), now);
         searched += look.expanded(); tickShared += look.expanded(); maxTickCells = Math.max(maxTickCells, tickShared);

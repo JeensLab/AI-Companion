@@ -226,6 +226,84 @@ public final class CompanionShoreBridgeTests {
                 .thenSucceed();
     }
 
+    /**
+     * The island as it stood in game 02.01: its top eight above the platform, a sheer face under it, twenty-one cells of air between. No bank at his
+     * own height: a column on the spot and the bridge from its top. He had just taken a column down there; the player walks about the while.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void underASheerShoreHeRaisesAColumnAndBridgesFromIt(GameTestHelper h) {
+        CompanionEntity c = cliff(h, 62);
+        var owner = owner(h, c);
+        BlockPos first = new BlockPos(5, FLOOR, 22);
+        boolean[] raised = {false}, over = {false};
+        h.onEachTick(() -> {
+            if (h.getTick() % 30 == 0 && !over[0]) {
+                BlockPos to = h.absolutePos(new BlockPos(30, FLOOR + 9, 21 + (int) (h.getTick() / 30 % 3)));
+                owner.teleportTo(to.getX() + .5, to.getY(), to.getZ() + .5);
+                owner.setOnGround(true);
+            }
+            over[0] |= h.getLevel().getBlockState(c.getOnPos()).is(Blocks.END_STONE);
+            raised[0] |= h.getBlockState(first).is(Blocks.COBBLESTONE);
+            if (raised[0] && !over[0]) h.assertTrue(h.getBlockState(first).is(Blocks.COBBLESTONE), "The column taken down at " + at(h, c) + " " + c.getLastTaskResult() + " " + c.isSelfRescuing() + " " + count(c));
+        });
+        h.succeedWhen(() -> {
+            there(h, c);
+            h.assertTrue(count(c) >= 62 - 9 - 24, "A longer bridge than the limit: " + count(c));
+            platformWhole(h);
+        });
+    }
+
+    /** Blocks for the bridge and not for the column under it too: the whole number said before anything is set, nothing spent. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void underASheerShoreHeCountsTheColumnIn(GameTestHelper h) {
+        CompanionEntity c = cliff(h, 24);
+        String[] said = {""};
+        h.onEachTick(() -> { if (c.autonomyLine().contains("нужно ещё")) said[0] = c.autonomyLine(); });
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(!said[0].isEmpty(), "Not told how many: " + at(h, c) + " | " + c.autonomyLine() + " | " + count(c)))
+                // Nine of column and twenty-one or two of bridge.
+                .thenExecute(() -> h.assertTrue(said[0].matches(".*нужно ещё [67]\\."), said[0]))
+                .thenExecuteAfter(600, () -> {
+                    h.assertTrue(count(c) == 24, "Spent: " + count(c) + " at " + at(h, c));
+                    c.setItem(1, new ItemStack(Items.COBBLESTONE, Integer.parseInt(said[0].replaceAll("\\D", ""))));
+                })
+                .thenWaitUntil(() -> there(h, c))
+                .thenSucceed();
+    }
+
+    /** The player in the air as he reaches the top, and long after: the column waits for its bridge, not taken down and raised again. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void onTheColumnHeWaitsForAPlayerInAJump(GameTestHelper h) {
+        CompanionEntity c = cliff(h, 62);
+        var owner = owner(h, c);
+        boolean[] air = {false};
+        h.onEachTick(() -> { if (air[0]) owner.setOnGround(false); });
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(count(c) < 62, "No column yet: " + at(h, c)))
+                .thenExecute(() -> air[0] = true)
+                .thenExecuteAfter(1200, () -> {
+                    h.assertTrue(h.relativePos(c.blockPosition()).getY() == FLOOR + 9 && count(c) == 62 - 9, "Not waiting on top: " + at(h, c) + " " + count(c));
+                    air[0] = false;
+                    owner.setOnGround(true);
+                })
+                .thenWaitUntil(() -> there(h, c))
+                .thenSucceed();
+    }
+
+    private static CompanionEntity cliff(GameTestHelper h, int blocks) {
+        CompanionEntity c = scene(h, blocks);
+        for (int z = 14; z <= 28; z++) {
+            for (int x = 29; x <= 30; x++) for (int y = FLOOR - 3; y < FLOOR + 8; y++) h.setBlock(new BlockPos(x, y, z), Blocks.END_STONE);
+            for (int x = 27; x <= 28; x++) for (int y = FLOOR + 4; y < FLOOR + 8; y++) h.setBlock(new BlockPos(x, y, z), Blocks.END_STONE);
+        }
+        // The player a step above the shore, as on the island's hills.
+        for (int z = 20; z <= 24; z++) h.setBlock(new BlockPos(30, FLOOR + 8, z), Blocks.END_STONE);
+        player(h, c, new BlockPos(30, FLOOR + 9, 22));
+        // At the edge nearest the island, as he waited in the game.
+        BlockPos edge = h.absolutePos(new BlockPos(5, FLOOR, 22));
+        c.teleportTo(edge.getX() + .5, edge.getY(), edge.getZ() + .5);
+        c.recovery.leftColumn(c.blockPosition());
+        return c;
+    }
+
     private static void noColumn(GameTestHelper h) {
         for (BlockPos pos : BlockPos.betweenClosed(0, FLOOR, 0, 31, FLOOR + 12, 31))
             h.assertTrue(!h.getBlockState(pos).is(Blocks.COBBLESTONE), "A column at " + pos.toShortString());

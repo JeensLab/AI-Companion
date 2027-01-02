@@ -143,7 +143,7 @@ public final class CompanionTravelResetTests {
             goals.add(start.offset(10, 6, 0));
             goals.add(start.offset(16, 6, 0));
             long now = h.getLevel().getGameTime();
-            var search = CompanionSearch.create(eval, c, goals, 0, 24, now, 0, null);
+            var search = CompanionSearch.create(eval, c, null, goals, 0, 24, now, 0, null);
             h.assertTrue(search != null, "No start for the search");
             search.budget = 80;
             var nav = (CompanionNavigation)c.getNavigation();
