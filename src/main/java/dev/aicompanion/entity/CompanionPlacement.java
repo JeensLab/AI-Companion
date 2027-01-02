@@ -65,7 +65,17 @@ final class CompanionPlacement {
     /** The order of a player's craft: made here, or null when the bench known is to be walked to first. One plan answers both. */
     CompanionActionResult craftUnlessBenchWalk(String requestedItemId, int requestedCount) {
         var atBench = benchPlan(requestedItemId, requestedCount);
-        return walksToBench(atBench) ? null : c.forPlayer.making(() -> craftItemResult(requestedItemId, requestedCount, atBench));
+        return walksToBench(atBench) || swimsWithNoRoomForABench(requestedItemId, requestedCount) ? null : c.forPlayer.making(() -> craftItemResult(requestedItemId, requestedCount, atBench));
+    }
+
+    /**
+     * Afloat with no cell for the bench this craft sets down (ticket 328: five refusals in a row from the sea): the order goes by the work,
+     * which climbs ashore first (CompanionWorkCrafting.ashore).
+     */
+    private boolean swimsWithNoRoomForABench(String item, int count) {
+        if (!c.isInWater() || c.hasActiveWorkOrder() || !(c.level() instanceof ServerLevel level)) return false;
+        var plan = CompanionCrafting.plan(level, c.companionInventory, item, count, hasCraftingTableNearby(), inReach(Blocks.STONECUTTER) != null);
+        return plan.success() && plan.placeTable() && findPlacementPosition(level, Blocks.CRAFTING_TABLE, c.blockPosition(), pos -> true) == null;
     }
 
     /**

@@ -143,6 +143,50 @@ public final class CompanionRareFartherTests {
         h.succeedWhen(() -> h.assertTrue(day[0] && walked(c, start) > 45, "Not gone by day: " + report(h, p, c)));
     }
 
+    @AfterBatch(batch = "rare_dusk") public static void duskOver(ServerLevel level) { level.setDayTime(1000); CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    /** The wait for the morning is one wait (ticket 451): no step over and over till day. Gravel that turns up by him is tried at once. */
+    @GameTest(template = "large_search", batch = "rare_dusk", skyAccess = true, timeoutTicks = 7000)
+    public static void atNightTheGravelStepIsNotRunAgainTillGravelTurnsUp(GameTestHelper h) {
+        CompanionEntity c = meadow(h);
+        c.setItem(3, new ItemStack(Items.IRON_INGOT));
+        h.getLevel().setDayTime(18000);
+        ServerPlayer p = goal(h, c, "prepare_nether");
+        int[] starts = {0};
+        boolean[] busy = {false}, put = {false};
+        h.onEachTick(() -> {
+            boolean now = c.hasActiveWorkOrder();
+            if (h.getTick() > 1200 && !put[0] && now && !busy[0]) starts[0]++;
+            busy[0] = now;
+        });
+        h.runAtTickTime(4000, () -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+            h.assertTrue(goal.state() == CompanionAgenda.State.ACTIVE && goal.reason().contains("подожду утра"), "Not waiting: " + report(h, p, c));
+            h.assertTrue(starts[0] == 0, "Run again at night: " + starts[0]);
+            BlockPos by = c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO));
+            for (int x = 3; x < 7; x++) for (int z = 0; z < 4; z++) h.setBlock(new BlockPos(by.getX() + x, 1, by.getZ() + z), Blocks.GRAVEL);
+            put[0] = true;
+        });
+        h.succeedWhen(() -> h.assertTrue(put[0] && count(c, Items.FLINT_AND_STEEL) == 1, "The gravel by him was not taken: " + report(h, p, c)));
+    }
+
+    /** «Продолжай» in that wait is a new try at once. */
+    @GameTest(template = "large_search", batch = "rare_dusk", skyAccess = true, timeoutTicks = 4000)
+    public static void atNightContinueTriesTheGravelAgain(GameTestHelper h) {
+        CompanionEntity c = meadow(h);
+        c.setItem(3, new ItemStack(Items.IRON_INGOT));
+        h.getLevel().setDayTime(18000);
+        ServerPlayer p = goal(h, c, "prepare_nether");
+        boolean[] asked = {false};
+        h.runAtTickTime(2600, () -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+            h.assertTrue(goal.reason().contains("подожду утра") && !c.hasActiveWorkOrder(), "Not waiting: " + report(h, p, c));
+            CompanionAgenda.resume(p, c);
+            asked[0] = true;
+        });
+        h.succeedWhen(() -> h.assertTrue(asked[0] && c.hasActiveWorkOrder(), "No new try: " + report(h, p, c)));
+    }
+
     /** A pool three by five behind a rim of stone, sixty-five blocks off. */
     private static void pool(GameTestHelper h, Block fluid) {
         for (int x = 71; x <= 75; x++) for (int z = 29; z <= 35; z++)
