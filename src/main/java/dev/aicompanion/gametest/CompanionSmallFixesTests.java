@@ -170,6 +170,45 @@ public final class CompanionSmallFixesTests {
     }
 
     /**
+     * Issue #257: called from beyond the player's view in the same world, the companion is taken out of the tracker and added
+     * anew from where he arrives, so the add packet carries the new place and not the one he left.
+     */
+    @GameTest(template = "tall_tree", batch = "small_fixes_beyond_view", timeoutTicks = 200)
+    public static void summonFromBeyondTheViewTracksHimAnew(GameTestHelper h) throws ReflectiveOperationException {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity companion = spawn(h, 1);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        BlockPos far = h.absolutePos(new BlockPos(16, 1, 16)).offset(160, 0, 0);
+        h.getLevel().getChunkSource().addRegionTicket(net.minecraft.server.level.TicketType.PORTAL, new ChunkPos(far), 3, far);
+        h.getLevel().getChunkAt(far);
+        for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) {
+            h.getLevel().setBlockAndUpdate(far.offset(x, -1, z), Blocks.STONE.defaultBlockState());
+            for (int y = 0; y <= 2; y++) h.getLevel().setBlockAndUpdate(far.offset(x, y, z), Blocks.AIR.defaultBlockState());
+        }
+        owner.teleportTo(far.getX() + .5, far.getY(), far.getZ() + .5);
+        ChunkMap map = h.getLevel().getChunkSource().chunkMap;
+        var tracked = trackedEntity(map, companion.getId());
+        h.assertTrue(tracked != null, "The companion is not tracked before the summon");
+        int answer;
+        try { answer = h.getLevel().getServer().getCommands().getDispatcher().execute("companion summon", owner.createCommandSourceStack()); }
+        catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) { answer = -1; }
+        h.assertTrue(answer == 1, "Summon refused: " + answer);
+        h.assertTrue(companion.distanceToSqr(owner) <= 8.5 * 8.5, "Not beside the player: " + companion.blockPosition());
+        var after = trackedEntity(map, companion.getId());
+        h.assertTrue(after != null && after != tracked, after == null
+                ? "The companion is not in the tracker after the summon"
+                : "The companion kept the same tracker entry after the summon");
+        h.succeed();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object trackedEntity(ChunkMap map, int id) throws ReflectiveOperationException {
+        var field = ChunkMap.class.getDeclaredField("entityMap");
+        field.setAccessible(true);
+        return ((it.unimi.dsi.fastutil.ints.Int2ObjectMap<Object>) field.get(map)).get(id);
+    }
+
+    /**
      * Task 204, a vanilla 1.21.1 hang on exit: the unload task of a chunk taken back into use queued itself again for as long as a
      * generation held the chunk. On stop that loop has no time limit, and the generation waits for this very thread. The task is put
      * in as the game does it (the chunk released, then taken back) and run once by itself: the queue is the whole level's.
