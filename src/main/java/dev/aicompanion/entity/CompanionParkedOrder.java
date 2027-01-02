@@ -205,7 +205,7 @@ final class CompanionParkedOrder {
     private boolean free() {
         return owner.level().getGameTime() - parkedAt >= PARK_GRACE_TICKS && owner.isFollowing() && !owner.isProtecting()
                 && !owner.hasActiveWorkOrder() && owner.canWorkNow() && !owner.isSelfRescuing() && owner.getTarget() == null
-                && owner.getOwnerPlayer() != null && !owner.deathTrip.active() && !owner.newYear.active() && !owner.autonomy.running() && !goalHoldsHim()
+                && owner.getOwnerPlayer() != null && !owner.deathTrip.active() && !owner.newYear.active() && !owner.lift.running() && !owner.autonomy.running() && !goalHoldsHim()
                 && !CompanionAgenda.suppressesDeeds(owner);
     }
 

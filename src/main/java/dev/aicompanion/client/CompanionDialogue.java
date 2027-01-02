@@ -137,6 +137,8 @@ public final class CompanionDialogue {
             case "eat_food", "drop_items", "set_home", "take_items" -> actions.size() == 1 ? "" : "Окей.";
             case "guide_landmark", "guide_death" -> "Проверю, смогу ли провести.";
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
+            // The server says what really happens: the stairs, the blocks missing, or why not.
+            case "lift_player" -> "";
             case "row_boat" -> "Ищу берег для переправы.";
             case "drink_potion" -> actions.size() == 1 ? "" : "Окей.";
             case "wander" -> "Ладно, прогуляюсь. Я недалеко.";
@@ -319,6 +321,7 @@ public final class CompanionDialogue {
             case "guide_landmark" -> "провести к знакомому месту";
             case "guide_death" -> "провести к месту смерти";
             case "find_cave_exit" -> "вывести тебя из пещеры";
+            case "lift_player" -> "построить тебе ступеньки";
             case "row_boat" -> "переплыть на лодке";
             case "walk_heading" -> "провести тебя " + dev.aicompanion.entity.CompanionCourse.where(action.item());
             case "follow" -> "идти за тобой";
@@ -697,6 +700,8 @@ public final class CompanionDialogue {
                 return speakable(failure);
             // A pen or a breeding order says its own facts (what stands, who is inside, what is missing), not a general excuse.
             if (actions.stream().anyMatch(action -> "build_pen".equals(action.type()) || "breed_animals".equals(action.type()) || "scout_traders".equals(action.type()) || "trade_items".equals(action.type()))) return speakable(failure);
+            // The stairs for the player say why not and what to do about it.
+            if (actions.stream().anyMatch(action -> dev.aicompanion.entity.CompanionLift.ACTION.equals(action.type()))) return speakable(failure);
             // A field sown in part says its count first: the materials and wood lines below would take its reason for the whole answer.
             if (failure.startsWith("Посадил ") && actions.stream().anyMatch(action -> "farm_crops".equals(action.type()))) return speakable(failure);
             // «Всю руду» names no kind: the last one that gave nothing is not the whole answer.

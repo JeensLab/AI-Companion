@@ -55,12 +55,12 @@ public final class CompanionGoOn {
     }
 
     /**
-     * Something stands still that the word sets going: he himself after «стой», the rest of a dig or a plan (it outlives «иди сюда»), a long goal or
-     * the pickaxe order. A long goal that the order he does now has interrupted is not one: it comes back by itself after it. Nor is one that waits
+     * Something stands still that the word sets going: he himself after «стой», the rest of a dig or a plan (it outlives «иди сюда»), the player's stairs,
+     * a long goal or the pickaxe order. A long goal that the order he does now has interrupted is not one: it comes back by itself after it. Nor is one that waits
      * for the player beside him (it stands in nobody's way), nor one that cannot go on: taken up, it would stop again at once.
      */
     private static boolean waits(ServerPlayer player, CompanionEntity c) {
-        if (c.autonomy().halted() || c.parked.hasRest()) return true;
+        if (c.autonomy().halted() || c.parked.hasRest() || c.lift.waitsFor(player)) return true;
         if (c.goals().outstanding()) return c.goals().waitsForResume();
         CompanionAgendaData.Goal goal = CompanionAgenda.standing(player);
         return goal != null && goal.state() != CompanionAgenda.State.TOGETHER && CompanionAgenda.waitsForResume(goal, c);

@@ -56,6 +56,9 @@ final class CompanionBridgeStone {
         left.clear();
     }
 
+    /** Nothing under this height is dug (after {@link #start}). */
+    void noLowerThan(int y) { bottom = y; }
+
     void stop() {
         cell = stand = centre = null;
         c.dirtBreaking.reset();

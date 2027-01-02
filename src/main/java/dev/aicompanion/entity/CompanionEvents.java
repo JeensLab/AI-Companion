@@ -132,7 +132,7 @@ public final class CompanionEvents {
                         // A call is an order, «ко мне»: a dig of this world is put aside, and whatever else he is at stops as on
                         // «иди за мной», or he appears and walks straight back to it (a chest, a furnace, a step of a goal).
                         if (!apart) companion.parkWork();
-                        companion.gestures.end();
+                        companion.gestures.end(); companion.lift.playerOrder("come");
                         companion.goals().playerOrder("follow"); companion.autonomy().playerOrder("follow");
                         CompanionAgenda.playerOrder(player, companion, "follow"); companion.setFollowing(true);
                     }
@@ -186,7 +186,7 @@ public final class CompanionEvents {
         if (companion != null) {
             CompanionAgenda.playerOrder(player, companion, following ? "follow" : "wait");
             if (!following) companion.parkWork();
-            companion.newYear.playerOrder(following ? "follow" : "wait");
+            companion.newYear.playerOrder(following ? "follow" : "wait"); companion.lift.playerOrder(following ? "follow" : "wait");
             companion.goals().playerOrder(following ? "follow" : "wait"); companion.autonomy().playerOrder(following ? "follow" : "wait");
             companion.archery.distance.halt(); companion.combat.post.order(following ? "follow" : "wait"); companion.setFollowing(following); companion.breathBet().playerOrder();
         }
@@ -200,7 +200,7 @@ public final class CompanionEvents {
         if (companion != null) {
             CompanionAgenda.playerOrder(player, companion, protecting ? "protect" : "stop_protect");
             if (protecting) companion.parkWork();
-            companion.newYear.playerOrder(protecting ? "protect" : "stop_protect");
+            companion.newYear.playerOrder(protecting ? "protect" : "stop_protect"); companion.lift.playerOrder(protecting ? "protect" : "stop_protect");
             companion.goals().playerOrder(protecting ? "protect" : "stop_protect"); companion.autonomy().playerOrder(protecting ? "protect" : "stop_protect");
             companion.archery.distance.ordered(protecting ? "protect" : "stop_protect"); companion.combat.post.order("protect"); companion.setProtecting(protecting); companion.breathBet().playerOrder();
         }
@@ -223,11 +223,18 @@ public final class CompanionEvents {
 
     /** An order that cannot wait puts the rest of the dig aside before the order stops it; he digs it once he is free (CompanionParkedOrder). */
     private static void parkForUrgentOrder(CompanionEntity companion, String action) {
-        if (action.equals("come") || action.equals("enter_room") || action.equals("wait") || action.equals("protect")) companion.parkWork();
+        if (action.equals("come") || action.equals("enter_room") || action.equals("wait") || action.equals("protect") || action.equals(CompanionLift.ACTION)) companion.parkWork();
     }
 
     /** «Продолжай»: a long goal first (after the dig put aside, if it cannot go on and was not {@code named}), then the pickaxe order, then the dig. */
     private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion, boolean named) {
+        // The staircase put aside by the last «стоп» is what «продолжай» means.
+        CompanionActionResult stairs = null;
+        if (!named && companion.lift.active()) {
+            stairs = companion.lift.resume(player);
+            if (companion.lift.active()) return stairs;
+        }
+        // Stairs no longer wanted do not swallow the word: what else waits goes on, and their line is said only where nothing did.
         if (named) companion.combat.post.forget();
         CompanionActionResult posted = companion.combat.post.resume(false);
         if (posted != null) return posted;
@@ -236,7 +243,8 @@ public final class CompanionEvents {
         posted = companion.combat.post.resume(true);
         if (posted != null) return posted;
         CompanionActionResult back = named || companion.goals().outstanding() ? null : companion.parked.resumeOrWalk();
-        return back != null ? back : named || companion.goals().outstanding() ? companion.goals().resume() : companion.parked.resumeDropped();
+        CompanionActionResult result = back != null ? back : named || companion.goals().outstanding() ? companion.goals().resume() : companion.parked.resumeDropped();
+        return stairs != null && !result.success() ? stairs : result;
     }
 
     /** Called on the integrated server thread; the returned result reflects completed mutations. */
@@ -350,6 +358,8 @@ public final class CompanionEvents {
                 && companion.campfire().playerOrder(action);
         if (!autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "eat_food").contains(action))
             companion.newYear.playerOrder(action);
+        if (!autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "eat_food", "drink_potion", CompanionThrowOut.ACTION).contains(action))
+            companion.lift.playerOrder(action);
         // Any order takes the underwater bet off; a word about a place, a goal or a meal does not.
         if (!autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "eat_food").contains(action))
             companion.breathBet().playerOrder();
@@ -366,8 +376,8 @@ public final class CompanionEvents {
                     ? CompanionActionResult.blocked("Сначала закончу долгую цель. Скажи «отмени цель», если кирки важнее.")
                     : companion.goals().accept(player);
             case "goal_resume" -> {
-                // The walk just broken off first; beside another order the goal is that pair's.
-                CompanionActionResult on = item.equals("long") || dev.aicompanion.client.PlannedAction.BESIDE.equals(slot) || companion.goals().outstanding() ? null : companion.work.course.memory.resumeLatest();
+                // Stairs still wanted go first, then the walk just broken off; beside another order the goal is that pair's.
+                CompanionActionResult on = item.equals("long") || dev.aicompanion.client.PlannedAction.BESIDE.equals(slot) || companion.goals().outstanding() || companion.lift.waitsFor(player) ? null : companion.work.course.memory.resumeLatest();
                 if (on == null) on = resumeGoalOrParked(player, companion, item.equals("long"));
                 if (item.equals("long")) CompanionAgendaTogether.onward(player);
                 // Said beside another order with nothing to go on: that order must not be skipped for it.
@@ -467,6 +477,7 @@ public final class CompanionEvents {
                 yield CompanionActionResult.ok("Остановился и жду.");
             }
             case "wander" -> { companion.startRoaming(); yield CompanionActionResult.ok("Немного прогуляюсь."); }
+            case CompanionLift.ACTION -> companion.lift.request(player);
             case "open_end_portal" -> companion.startWork(action, item, count, location);
             case "enter_portal" -> companion.portals.enter((ServerLevel) companion.level(), player, item);
             case "stop" -> { companion.stopGatheringForPlayer(); yield CompanionActionResult.ok(wasPlaying ? "Ладно, убираю гитару." : "Ладно, остановился."); }

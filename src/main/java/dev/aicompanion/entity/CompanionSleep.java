@@ -159,7 +159,7 @@ final class CompanionSleep {
         return companion.isFollowing() && !companion.hasActiveWorkOrder()
                 && !companion.hasPendingLoot() && !companion.isSelfRescuing()
                 && companion.canCollectItems() && !companion.isPassenger() && companion.getTarget() == null
-                && !companion.deathTrip.active() && !companion.newYear.active() && !CompanionAgenda.suppressesDeeds(companion) && companion.distanceToSqr(player) <= 8 * 8;
+                && !companion.deathTrip.active() && !companion.newYear.active() && !companion.lift.running() && !CompanionAgenda.suppressesDeeds(companion) && companion.distanceToSqr(player) <= 8 * 8;
     }
 
     /** True while asleep, when the companion's ordinary idle activities must wait. */
@@ -183,7 +183,7 @@ final class CompanionSleep {
         }
         // A game keeps its turn: the one try of the night is not spent on it.
         if (!playerSleeping || !enabled || !sleepWithPlayer || triedSleepingWithPlayer || companion.roomShelter.holdingByOrder()
-                || companion.newYear.active() || companion.newYear.walkingBack(player)) return false;
+                || companion.newYear.active() || companion.lift.running() || companion.newYear.walkingBack(player)) return false;
         triedSleepingWithPlayer = true;
         // Still on his way in from the night: that walk is no order, and left running it would cost him this one try.
         if (companion.roomShelter.comingIn()) companion.finishFollowing();

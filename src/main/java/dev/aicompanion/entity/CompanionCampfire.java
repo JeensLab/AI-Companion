@@ -290,7 +290,7 @@ public final class CompanionCampfire {
         return nearEnough && !c.isProtecting() && !c.isRoaming() && !recentFight && !c.roomShelter.holding()
                 && !c.hasActiveWorkOrder() && !c.isGatheringTask() && !c.hasPendingLoot() && !c.isSelfRescuing() && c.getTarget() == null
                 && c.canCollectItems() && !c.autonomy().running() && !c.goals().outstanding() && !CompanionAgenda.suppressesDeeds(c)
-                && !c.deathTrip.active() && !c.newYear.active() && !c.gestures.holding() && !c.breathBet.active() && !c.isInWater() && !c.isPassenger() && c.onGround() && c.tickCount - c.lastHurtTick > 20 * 10
+                && !c.deathTrip.active() && !c.newYear.active() && !c.lift.running() && !c.gestures.holding() && !c.breathBet.active() && !c.isInWater() && !c.isPassenger() && c.onGround() && c.tickCount - c.lastHurtTick > 20 * 10
                 && c.distanceToSqr(near.getCenter()) <= 32 * 32 && !danger(level, near);
     }
 

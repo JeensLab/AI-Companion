@@ -254,8 +254,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean sitsOnTheGround() { return campfirePose() != CompanionCampfire.STANDING || gestures.sits(); }
     final CompanionSleep sleep = new CompanionSleep(this);
     final CompanionBreathBet breathBet = new CompanionBreathBet(this);
-    public CompanionBreathBet breathBet() { return breathBet; }
-    final CompanionMakeRoom makeRoom = new CompanionMakeRoom(this);
+    public CompanionBreathBet breathBet() { return breathBet; } public CompanionLift lift() { return lift; }
+    final CompanionMakeRoom makeRoom = new CompanionMakeRoom(this); final CompanionLift lift = new CompanionLift(this);
     final CompanionFreeCell freeCell = new CompanionFreeCell(this);
     /** An evening by the fire with the guitar (CompanionCampfire). */
     public CompanionCampfire campfire() { return campfire; }
@@ -461,7 +461,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(0, new CompanionSwimming.WadingFloatGoal(this));
         this.goalSelector.addGoal(0, new net.minecraft.world.entity.ai.goal.OpenDoorGoal(this, true));
         this.goalSelector.addGoal(0, this.gateGoal);
-        this.goalSelector.addGoal(1, makeRoom);
+        this.goalSelector.addGoal(1, makeRoom); this.goalSelector.addGoal(1, lift.goal);
         this.goalSelector.addGoal(1, new CompanionBreathBet.HoldGoal(this));
         CompanionCreeperGuard.addGoals(this, this.goalSelector);
         this.goalSelector.addGoal(1, roomShelter);
@@ -907,7 +907,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         // Sitting with the guitar he is where he means to be, however far the player stands (owner 09.11: he got up between tunes).
         if (autonomy.buildingDream() || campfirePose() != CompanionCampfire.STANDING) return null;
         // On a portal walk the way that may be blocked is the one to the portal (a pit his own tunnels dug), whoever he follows.
-        if (portals.walking()) return portals.entryCell();
+        if (portals.walking()) return portals.entryCell(); if (lift.running()) return lift.wayTo();
         if (endCrystals.hand.wayOutTo() != null) return endCrystals.hand.wayOutTo(); // down a hole on the way to a crystal
         var player = getOwnerPlayer();
         // The player in the dragon's breath: its edge, not the player, or the breath's walls would look like a trap.
@@ -1236,7 +1236,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 && getTarget() == null && inventoryViewers == 0 && !isPassenger() && !hasPendingLoot()
                 && !temporaryPillar.isActive() && !temporaryPillar.isRecovering()
                 && !temporaryDescent.isActive() && !temporaryDescent.isRecovering()
-                && !CompanionAgenda.suppressesDeeds(this) && !CompanionAgenda.requestRunning(this) && !newYear.active()) deathTrip.begin();
+                && !CompanionAgenda.suppressesDeeds(this) && !CompanionAgenda.requestRunning(this) && !newYear.active() && !lift.running()) deathTrip.begin();
         // In a boat or minecart vanilla switches off every walking goal: the order would hang without even a timeout.
         // Like a player, step out to work; just riding along stays allowed.
         if (isPassenger() && (work.isActive() || gatheringLogs || gatheringDirt || deathTrip.active()) && !horse.keepsSeat()
@@ -1427,7 +1427,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     void startGatheringDirtForWork(int count) { gathering.startGatheringDirtForWork(count); }
     void startGatheringDirtForWork(int count, CompanionGround ground) { gathering.startGatheringDirtForWork(count, ground); }
     public void stopGathering() { gathering.stopGathering(); }
-    public void stopGatheringForPlayer() { newYear.stop("stop"); combat.post.halt(); horse.dismount(); parked.drop(); archery.distance.halt(); gathering.stopGathering(); }
+    public void stopGatheringForPlayer() { newYear.stop("stop"); lift.pause(); combat.post.halt(); horse.dismount(); parked.drop(); archery.distance.halt(); gathering.stopGathering(); }
 
     /** A portal takes him: the game saves him and makes the entity of the other world, and the errand's walk goes over with it. */
     @Override public Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {

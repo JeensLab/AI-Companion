@@ -40,7 +40,7 @@ public final class CompanionWorkCommands {
     private static final String POLITE = "пожалуйста|пж|плиз|спасибо|ка|ну|окей|ок|ладно|хорошо|слушай|эй|олежа|бро|брат|братан|теперь|сейчас|щас";
 
     /** Fillers of an order of either work: how fast, how politely, and that it is all of it. */
-    private static final String MANNER = "не мешкая|не спеша|не торопясь|не торопись|будь добра?|будь другом|прямо сейчас|прямо|побыстрее|поскорее|дружище"
+    static final String MANNER = "не мешкая|не спеша|не торопясь|не торопись|будь добра?|будь другом|прямо сейчас|прямо|побыстрее|поскорее|дружище"
             + "|без остатка|целиком|полностью|подчистую|до конца|до последнего|" + POLITE + "|так|иди|пойди|сходи|быстро|быстренько|медленно|потихоньку|спокойно";
 
     /** What «сплавь всё железо» and «не плавь» are said with (CompanionWholeWork). */
@@ -538,16 +538,17 @@ public final class CompanionWorkCommands {
         return value.trim();
     }
 
+    static final String INTERJECTION = "бля|блять|блядь|сука|ептель";
+
     private static String petReplyWords(String text, String name) {
         // Transcripts can include sounds and asides. Normalize them only while interpreting a pet reply.
         String value = plain(text.replaceAll("\\[[^\\[\\]]*\\]", " "), name);
         if (value.contains("?")) return "";
-        String interjection = "бля|блять|блядь|сука|ептель";
         return value.replaceAll("[,.!:«»\"]+", " ")
                 .strip().replaceAll("\\s+", " ")
-                .replaceFirst("^(?:(?:ну|слушай|хм|э|э?м(?:[-‑–—]?м)*|" + interjection
+                .replaceFirst("^(?:(?:ну|слушай|хм|э|э?м(?:[-‑–—]?м)*|" + INTERJECTION
                         + "|(?:я )?(?:же )?(?:тебе )?(?:говорю|сказала?)(?: что)?) )+", "")
-                .replaceFirst("(?: (?:" + interjection + "))+$", "");
+                .replaceFirst("(?: (?:" + INTERJECTION + "))+$", "");
     }
 
     /** «Собери», «добудь ресурсы» and nothing more: what and how much is asked back. With a purpose, a condition or a second order the phrase is the model's. */

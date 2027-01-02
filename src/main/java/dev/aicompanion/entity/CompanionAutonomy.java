@@ -343,6 +343,7 @@ public final class CompanionAutonomy {
         if (owner.campfire().active()) return "campfire";
         if (owner.gestures.holding()) return "gesture";
         if (owner.newYear.active()) return "new_year";
+        if (owner.lift.running()) return "lift";
         if (owner.breathBet().active()) return "underwater_bet";
         String danger = danger(level, player);
         if (danger != null) return danger;

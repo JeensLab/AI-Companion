@@ -375,7 +375,7 @@ public final class CompanionAbilitiesTests {
                     "not a short phrase: «" + ability.phrase() + "»");
             h.assertTrue(!ability.actions().isEmpty() || !ability.deeds().isEmpty(), "no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
-                h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action) || CompanionBlockOrder.ACTION.equals(action) || CompanionAbilities.CAMERA_ACTION.equals(action)
+                h.assertTrue(dev.aicompanion.entity.CompanionLift.ACTION.equals(action) || CompanionPlanCodec.ACTIONS.contains(action) || CompanionBlockOrder.ACTION.equals(action) || CompanionAbilities.CAMERA_ACTION.equals(action)
                         || dev.aicompanion.dream.Dreams.QUESTION.equals(action)
                         || CompanionAbilities.KEEP_GIFT_ACTION.equals(action) || CompanionAbilities.BREATH_BET_ACTION.equals(action) || CompanionAbilities.FACT_ACTION.equals(action) || dev.aicompanion.entity.CompanionWorldClock.ACTION.equals(action)
                         || dev.aicompanion.entity.CompanionNewYear.SNOWBALLS.equals(action) || dev.aicompanion.entity.CompanionNewYear.FIREWORKS.equals(action)

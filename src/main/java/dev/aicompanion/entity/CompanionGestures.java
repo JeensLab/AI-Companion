@@ -87,7 +87,7 @@ public final class CompanionGestures {
         if (player.level() != c.level() || c.distanceToSqr(player) > SEEN_BLOCKS * SEEN_BLOCKS) return "Подойди поближе, отсюда не видно.";
         if (kind == Kind.WAVE || kind == Kind.NONE) return null;
         if (danger()) return "Не сейчас, тут драка.";
-        if (c.busyForOrders() || c.deathTrip.active() || CompanionAgenda.suppressesDeeds(c)) return "Я занят делом. Скажи «стоп», и покажу.";
+        if (c.busyForOrders() || c.deathTrip.active() || CompanionAgenda.suppressesDeeds(c) || c.lift.running()) return "Я занят делом. Скажи «стоп», и покажу.";
         if (c.isInWater() || c.isPassenger() || c.isSelfRescuing()) return "Дай на твёрдую землю встать.";
         return null;
     }
