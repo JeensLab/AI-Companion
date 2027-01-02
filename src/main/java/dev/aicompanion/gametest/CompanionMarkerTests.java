@@ -22,11 +22,8 @@ public final class CompanionMarkerTests {
     @GameTest(template = "empty")
     public static void theOutlineIsNoServerState(GameTestHelper h) {
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 2, 1, 2);
-        var before = CompanionEntity.clientOutline;
-        CompanionEntity.clientOutline = any -> true;
-        try {
-            h.assertTrue(!companion.isCurrentlyGlowing() && companion.getTeamColor() == 0xFFFFFF, "The server made him glow for everybody");
-        } finally { CompanionEntity.clientOutline = before; }
+        companion.setClientOutlined(true);
+        h.assertTrue(!companion.isCurrentlyGlowing() && companion.getTeamColor() == 0xFFFFFF, "The server made him glow for everybody");
         h.succeed();
     }
 

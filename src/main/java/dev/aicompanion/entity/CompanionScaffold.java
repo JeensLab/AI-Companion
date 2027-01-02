@@ -227,7 +227,7 @@ final class CompanionScaffold {
         if (cooldown > 0) { cooldown--; return Outcome.WORKING; }
         int reach = -1;
         for (int index = blocks.size() - 1; index >= 0; index--)
-            if (level.hasChunkAt(blocks.get(index)) && owner.getEyePosition().distanceToSqr(blocks.get(index).getCenter()) <= 4.5D * 4.5D) { reach = index; break; }
+            if (level.hasChunkAt(blocks.get(index)) && owner.getEyePosition().distanceToSqr(blocks.get(index).getCenter()) <= CompanionSight.REACH_SQR) { reach = index; break; }
         if (reach < 0) return walkBack(level);
         idle = 0; approach = null;
         owner.getNavigation().stop();

@@ -36,9 +36,8 @@ import java.util.Map;
  * The search asks {@link #verdict}; the walk is driven by {@link #tick}.
  */
 public final class CompanionIronDoors {
-    /** Blocks around the door in which an opener counts, and how far he reaches one (a player's reach is 4.5). */
+    /** Blocks around the door in which an opener counts; how far he reaches one is {@link CompanionReach#WORK_REACH}. */
     private static final int AROUND = 2;
-    private static final double REACH = 4.5, REACH_SQR = REACH * REACH;
     /** Ticks the search is told it costs to open a door (the press, the wait) and to break one beyond its swings (the tool taken, the drop picked up). */
     static final float OPEN_TICKS = 12, BREAK_EXTRA = 10;
     /** How long he waits for a lever or a plate to open the door, and for a button, before he gives the opener up. */
@@ -389,7 +388,7 @@ public final class CompanionIronDoors {
     }
 
     /** Whether he may press or pull the block with his eyes at {@code eye}: within a player's reach and in sight. */
-    private boolean atHand(BlockGetter level, Vec3 eye, BlockPos pos) { return eye.distanceToSqr(Vec3.atCenterOf(pos)) <= REACH_SQR && sees(level, eye, pos); }
+    private boolean atHand(BlockGetter level, Vec3 eye, BlockPos pos) { return eye.distanceToSqr(Vec3.atCenterOf(pos)) <= CompanionSight.REACH_SQR && sees(level, eye, pos); }
 
     /**
      * Whether he sees the block from {@code eye}, as a player must to press it: a sight line to its middle, or to a point a third of a block
@@ -543,7 +542,7 @@ public final class CompanionIronDoors {
             // the lever on the frame beside it is still in sight, and the door shuts at his back.
             if (!leaving && stage != Stage.NONE && r.door.equals(door) && !(stage == Stage.THROUGH && leafBehind(level))) return false;
             double dx = r.lever.getX() + .5 - c.getX(), dy = r.lever.getY() + .5 - c.getEyeY(), dz = r.lever.getZ() + .5 - c.getZ();
-            if (dx * dx + dy * dy + dz * dz > REACH_SQR) {
+            if (dx * dx + dy * dy + dz * dz > CompanionSight.REACH_SQR) {
                 if (leaving) leverLeft(r, "no_reach", true);
                 return leaving;
             }

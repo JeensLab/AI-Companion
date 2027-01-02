@@ -18,7 +18,6 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -46,8 +45,6 @@ final class CompanionObsidian {
     static final String NOT_SET = "Лава не застыла — обсидиан не вышел.";
     static final String FULL_BAG = "Сумка забита — некуда сложить обсидиан.";
     static final String WATER_LEFT = "Не дотянулся до своей воды — осталась у лавы.";
-    /** A player's reach for a block, as his bucket has it (CompanionWaterBucket); a cell to stand at keeps a margin. */
-    private static final double REACH = 4.5;
     /** Lava and obsidian above and below his feet that are looked at (blocks), as water is (CompanionWaterFill). */
     static final int DEPTH = 32;
     /** Pours one order takes at most, walks to one place before it is passed over, lava cells of one pond remembered as his. */
@@ -941,11 +938,10 @@ final class CompanionObsidian {
      * his own water, walked at it eight times against the stream and left it, GameTest 08.11); and in sight.
      */
     private boolean inReach(ServerLevel level, BlockPos cell) {
-        Vec3 eyes = c.getEyePosition();
-        return inReach(eyes, cell) && CompanionWaterFill.seen(c, level, eyes, cell, REACH + 1);
+        return CompanionSight.handReaches(c, level, cell, false);
     }
 
-    private static boolean inReach(Vec3 eyes, BlockPos cell) { return new net.minecraft.world.phys.AABB(cell).distanceToSqr(eyes) <= REACH * REACH; }
+    private static boolean inReach(Vec3 eyes, BlockPos cell) { return new net.minecraft.world.phys.AABB(cell).distanceToSqr(eyes) <= CompanionSight.REACH_SQR; }
 
     /** One tick of the walk to the stand cells: false when there is no way (or no progress after {@link #LEGS} walks). */
     private boolean walk() {
@@ -971,28 +967,16 @@ final class CompanionObsidian {
     static BlockPos nearest(ServerLevel level, BlockPos center, int radius, int depth, Predicate<BlockState> kind, Predicate<BlockPos> ok) {
         int minY = Math.max(level.getMinBuildHeight(), center.getY() - depth), maxY = Math.min(level.getMaxBuildHeight() - 1, center.getY() + depth);
         double far = (double) radius * radius;
-        List<int[]> sections = new ArrayList<>();
-        for (int cx = (center.getX() - radius) >> 4; cx <= (center.getX() + radius) >> 4; cx++)
-            for (int cz = (center.getZ() - radius) >> 4; cz <= (center.getZ() + radius) >> 4; cz++)
-                for (int index = level.getSectionIndex(minY); index <= level.getSectionIndex(maxY); index++) sections.add(new int[]{cx, cz, index});
-        sections.sort(java.util.Comparator.comparingDouble(s -> new BlockPos((s[0] << 4) + 8, (level.getSectionYFromSectionIndex(s[2]) << 4) + 8, (s[1] << 4) + 8).distSqr(center)));
-        BlockPos best = null;
-        for (int[] s : sections) {
+        BlockPos[] best = {null};
+        for (CompanionSectionScan.Section s : CompanionSectionScan.nearestFirst(level, center, radius, minY, maxY, kind)) {
             // A nearer one cannot lie in a section whose middle is farther by more than its half diagonal.
-            if (best != null && Math.sqrt(new BlockPos((s[0] << 4) + 8, (level.getSectionYFromSectionIndex(s[2]) << 4) + 8, (s[1] << 4) + 8).distSqr(center)) - 14 > Math.sqrt(best.distSqr(center))) break;
-            var chunk = level.getChunkSource().getChunkNow(s[0], s[1]);
-            if (chunk == null) continue;
-            var section = chunk.getSection(s[2]);
-            if (section.hasOnlyAir() || !section.maybeHas(kind)) continue;
-            int bottom = level.getSectionYFromSectionIndex(s[2]) << 4;
-            for (int y = Math.max(minY, bottom); y <= Math.min(maxY, bottom + 15); y++) for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
-                if (!kind.test(section.getBlockState(x, y & 15, z))) continue;
-                BlockPos cell = new BlockPos((s[0] << 4) + x, y, (s[1] << 4) + z);
-                if (cell.distSqr(center) > far || best != null && cell.distSqr(center) >= best.distSqr(center) || !ok.test(cell)) continue;
-                best = cell;
-            }
+            if (best[0] != null && Math.sqrt(CompanionSectionScan.centerDistSqr(level, s, center)) - 14 > Math.sqrt(best[0].distSqr(center))) break;
+            CompanionSectionScan.forEachBlock(level, s, minY, maxY, kind, (cell, state) -> {
+                if (cell.distSqr(center) > far || best[0] != null && cell.distSqr(center) >= best[0].distSqr(center) || !ok.test(cell)) return;
+                best[0] = cell;
+            });
         }
-        return best;
+        return best[0];
     }
 
     private int slot(net.minecraft.world.item.Item item) {

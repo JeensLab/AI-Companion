@@ -392,14 +392,14 @@ final class CompanionDreamWork {
     private boolean reachable(ServerLevel level, Vec3 eye, BlockPos pos) {
         if (!climbing && project != DreamProject.KINGDOM) {
             var aim = pos.getCenter();
-            if (eye.distanceToSqr(aim) > 4.5 * 4.5) return false;
+            if (eye.distanceToSqr(aim) > CompanionSight.REACH_SQR) return false;
             var hit = level.clip(new ClipContext(eye, aim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
             return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
         }
         // A bridge hides the lower half of the next floor block. A post hides the underside of its roof.
         for (double height : new double[]{.5, .99, .01}) {
             var aim = new Vec3(pos.getX() + .5, pos.getY() + height, pos.getZ() + .5);
-            if (eye.distanceToSqr(aim) > 4.5 * 4.5) continue;
+            if (eye.distanceToSqr(aim) > CompanionSight.REACH_SQR) continue;
             var hit = level.clip(new ClipContext(eye, aim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
             if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos)) return true;
         }

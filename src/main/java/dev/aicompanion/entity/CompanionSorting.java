@@ -35,8 +35,6 @@ final class CompanionSorting {
     private static final double RADIUS = CompanionAskedPoint.SAME_PLACE;
     /** How far from the player an asked point may be and still count: past it the player has gone elsewhere, and the sorting is around him. */
     private static final double MAX_ASKED_DISTANCE = 64;
-    /** How far he puts things back at a stop: the reach of a player's arm. */
-    private static final double REACH = 4.5;
     private static final int MAX_CHESTS = 9;
     /** Openings in a row that moved nothing before the work gives up (every other chest is full, or the bag is). */
     private static final int MAX_IDLE = 3;
@@ -338,7 +336,7 @@ final class CompanionSorting {
         w.closeChest();
         for (BlockPos pos : chests.stream().sorted(Comparator.comparingDouble((BlockPos at) -> at.getCenter().distanceToSqr(eye))).toList()) {
             Container chest = CompanionContainers.storageAt(level, pos);
-            if (carried.isEmpty() || chest == null || pos.getCenter().distanceToSqr(eye) > REACH * REACH || !w.items.visibleFrom(level, eye, pos)) continue;
+            if (carried.isEmpty() || chest == null || pos.getCenter().distanceToSqr(eye) > CompanionSight.REACH_SQR || !w.items.visibleFrom(level, eye, pos)) continue;
             boolean put = false;
             for (ItemStack carry : carried) {
                 int in = insert(chest, carry.copy());

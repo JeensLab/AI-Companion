@@ -161,7 +161,7 @@ final class CompanionRecovery {
     private boolean withinHand(BlockPos intent) {
         var level = owner.level();
         // The distance first: a goal far off lies in a chunk that may still be being generated, and reading a block of it waits for that (seconds).
-        return owner.getEyePosition().distanceToSqr(intent.getCenter()) <= 4.5 * 4.5
+        return owner.getEyePosition().distanceToSqr(intent.getCenter()) <= CompanionSight.REACH_SQR
                 && level.hasChunkAt(intent) && !level.getBlockState(intent).getCollisionShape(level, intent).isEmpty()
                 && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), intent);
     }

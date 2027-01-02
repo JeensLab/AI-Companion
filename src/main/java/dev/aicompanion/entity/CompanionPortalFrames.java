@@ -18,9 +18,8 @@ import java.util.Set;
  * standing unlit may be of any size the game lights and stand on the ground (road to the End, 25.12: he saw no frame in it and began a second).
  */
 final class CompanionPortalFrames {
-    /** The bottom of a standing frame is looked for this far below and above the player's feet; a player's reach for the block he strikes. */
+    /** The bottom of a standing frame is looked for this far below and above the player's feet. */
     private static final int LEVELS = 4;
-    private static final double REACH = 4.5;
 
     private CompanionPortalFrames() { }
 
@@ -84,7 +83,7 @@ final class CompanionPortalFrames {
         for (int i = 0; i <= 3; i++) for (int d = 1; d <= 3; d++) for (int dy = -2; dy <= 1; dy++) for (Direction side : new Direction[]{f.front(), f.front().getOpposite()}) {
             BlockPos stand = f.cell(i, 1).relative(side, d).above(dy);
             if (CompanionMiningNavigation.standable(c, stand)
-                    && new AABB(f.fire()).distanceToSqr(Vec3.atBottomCenterOf(stand).add(0, c.getEyeHeight(), 0)) <= REACH * REACH) cells.add(stand);
+                    && new AABB(f.fire()).distanceToSqr(Vec3.atBottomCenterOf(stand).add(0, c.getEyeHeight(), 0)) <= CompanionSight.REACH_SQR) cells.add(stand);
         }
         return cells;
     }

@@ -23,8 +23,6 @@ import java.util.List;
 
 /** Closes a cell with a real block from the bag, like a player plugging lava or water: item consumed, gesture, sound. */
 public final class CompanionSeal {
-    /** Eye to the centre of the cell, as for any block the companion works on from where he stands. */
-    public static final double REACH = 4.5;
     /** A point just inside a face of the cell: a line that reaches it has entered the cell through an open side. */
     private static final double FACE = .45;
     /** Cheapest first: what mining makes anyway, then soil, then the plain stone, then the rock a tunnel leaves in passing. */
@@ -74,7 +72,7 @@ public final class CompanionSeal {
         for (Direction side : Direction.values()) {
             if (CompanionShaftPlan.open(level, cell.relative(side))) continue;
             Vec3 face = cell.getCenter().add(side.getStepX() * FACE, side.getStepY() * FACE, side.getStepZ() * FACE);
-            if (eye.distanceTo(face) > REACH) continue;
+            if (eye.distanceTo(face) > CompanionReach.WORK_REACH) continue;
             HitResult hit = level.clip(new ClipContext(eye, face, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
             if (hit.getType() == HitResult.Type.MISS || hit.getType() == HitResult.Type.BLOCK && ((BlockHitResult) hit).getBlockPos().equals(cell)) return true;
         }
@@ -84,7 +82,7 @@ public final class CompanionSeal {
     public static Result place(CompanionEntity owner, BlockPos cell) { return set(owner, cell, reachable(owner, cell)); }
 
     /** Onto the underside of the block over the cell, from beside it: a swimmer ducks for it, so only the reach of his hand counts, not his sight from above. */
-    static Result hang(CompanionEntity owner, BlockPos cell) { return set(owner, cell, owner.getEyePosition().distanceTo(cell.getCenter()) <= REACH); }
+    static Result hang(CompanionEntity owner, BlockPos cell) { return set(owner, cell, owner.getEyePosition().distanceTo(cell.getCenter()) <= CompanionReach.WORK_REACH); }
 
     /** For the journal: lava shut behind his block, and how much of it lies in the cells beside. Whether such places are worth coming back to for obsidian is judged by it. */
     static void lavaShut(CompanionEntity owner, ServerLevel level, BlockPos cell, FluidState shut) {

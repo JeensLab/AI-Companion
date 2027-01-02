@@ -201,7 +201,7 @@ final class CompanionWorkCrafting {
                 // The walk to it is at most twice the straight trip; a longer one costs more than a new bench.
                 if (reach.found() && reach.length() <= 2 * CompanionWork.BENCH_TRIP) { w.craftingStation = pos; break; }
                 // The self-rescue starts only for a way that is missing and a bench out of arm's reach: its stall counts nothing else.
-                if (above == null && !reach.found() && !CompanionRoute.NOT_SEARCHED.equals(reach.reason()) && pos.getY() > w.owner.getY() + 1.5 && w.owner.getEyePosition().distanceToSqr(pos.getCenter()) > 4.5 * 4.5) above = pos;
+                if (above == null && !reach.found() && !CompanionRoute.NOT_SEARCHED.equals(reach.reason()) && pos.getY() > w.owner.getY() + 1.5 && w.owner.getEyePosition().distanceToSqr(pos.getCenter()) > CompanionSight.REACH_SQR) above = pos;
             }
             w.resetApproach();
         }

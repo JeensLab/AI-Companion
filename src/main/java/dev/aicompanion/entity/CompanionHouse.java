@@ -562,7 +562,7 @@ final class CompanionHouse {
         List<ItemStack> trial = CompanionTools.snapshot(owner);
         boolean tableNearby = owner.hasCraftingTableNearby();
         boolean needsStation = false;
-        for (var entry : required.entrySet()) if (!planks(entry.getKey()) && count(trial, entry.getKey()) < entry.getValue()) needsStation = true;
+        for (var entry : required.entrySet()) if (!planks(entry.getKey()) && CompanionTools.count(trial, entry.getKey()) < entry.getValue()) needsStation = true;
         if (needsStation && !tableNearby && workbench != null && level.hasChunkAt(workbench) && level.getBlockState(workbench).is(Blocks.CRAFTING_TABLE)
                 && site.shouldReturnToBench(level, workbench)) {
             Step station = new Step(workbench, Blocks.CRAFTING_TABLE.defaultBlockState(), 0);
@@ -577,9 +577,9 @@ final class CompanionHouse {
         }
         boolean placeTable = false;
         for (var entry : required.entrySet()) {
-            while (count(trial, entry.getKey()) < entry.getValue()) {
+            while (CompanionTools.count(trial, entry.getKey()) < entry.getValue()) {
                 String made = BuiltInRegistries.ITEM.getKey(entry.getKey()).toString();
-                int want = Math.min(64, entry.getValue() - count(trial, entry.getKey()));
+                int want = Math.min(64, entry.getValue() - CompanionTools.count(trial, entry.getKey()));
                 // A building takes what the bag makes now, as much as it can; the rest is got afterwards (CompanionHouseMaterials).
                 var plan = template ? CompanionHouseMaterials.craftMost(level, trial, made, want, tableNearby || placeTable)
                         : CompanionCrafting.plan(level, trial, made, want, tableNearby || placeTable);
@@ -656,7 +656,6 @@ final class CompanionHouse {
 
     boolean multiLoad() { return template && building != null && building.upperFloor() > 1; }
 
-    private static int count(List<ItemStack> bag, Item item) { return bag.stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum(); }
     private ItemStack heldMaterial(Item item) {
         if (!owner.getMainHandItem().is(item)) {
             var equipped = owner.equipForWork(BuiltInRegistries.ITEM.getKey(item).toString());

@@ -58,10 +58,10 @@ final class CompanionBrewWater {
     /** Whether he has the found water within reach and sight; else a step towards it, or it is given up for another. */
     boolean reached(ServerLevel level) {
         BlockPos water = at;
-        if (CompanionWaterFill.seen(w.owner, level, w.owner.getEyePosition(), water, REACH)) return true;
+        if (CompanionSight.inSight(level, w.owner, w.owner.getEyePosition(), water, REACH)) return true;
         if (!water.equals(w.heading)) { w.heading = water; w.resetApproach(); }
         w.owner.movementIntent(water);
-        if (w.approach(level, water, REACH, cell -> true, eye -> CompanionWaterFill.seen(w.owner, level, eye, water, REACH)))
+        if (w.approach(level, water, REACH, cell -> true, eye -> CompanionSight.inSight(level, w.owner, eye, water, REACH)))
             w.owner.workStatus("Иду к воде набрать склянки.");
         else {
             dry.add(water);

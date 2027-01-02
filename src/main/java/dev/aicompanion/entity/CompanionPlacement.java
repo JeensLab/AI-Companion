@@ -267,8 +267,7 @@ final class CompanionPlacement {
         Vec3[] points = {center, center.add(0, .45, 0), center.add(Math.signum(eye.x - center.x) * .45, 0, 0),
                 center.add(0, 0, Math.signum(eye.z - center.z) * .45), center.add(0, -.45, 0)};
         for (Vec3 point : points) {
-            var hit = viewer.level().clip(new net.minecraft.world.level.ClipContext(eye, point,
-                    net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, viewer));
+            var hit = CompanionSight.ray(viewer.level(), viewer, eye, point);
             if (hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && hit.getBlockPos().equals(pos)) return true;
         }
         return false;
@@ -308,9 +307,7 @@ final class CompanionPlacement {
 
     /** Nothing but the cell itself stands on the line from his eyes to its centre. */
     static boolean lineClear(ServerLevel level, CompanionEntity c, BlockPos pos) {
-        var hit = level.clip(new net.minecraft.world.level.ClipContext(c.getEyePosition(), pos.getCenter(),
-                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, c));
-        return hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+        return CompanionSight.clearAim(level, c, c.getEyePosition(), pos.getCenter(), pos);
     }
 
     BlockPos findPlacementPosition(ServerLevel serverLevel, Block block, BlockPos origin, java.util.function.Predicate<BlockPos> allowed) {

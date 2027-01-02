@@ -45,7 +45,6 @@ final class CompanionCrit {
 
     CompanionCrit(CompanionEntity c) { this.c = c; }
 
-
     /**
      * The blow he is about to deal waits: he jumps for it now, the blade ready in {@code wait} ticks or fewer, or he is still rising from the jump.
      * A jump that has not lifted him (he is on the ground again within its time) is not tried again for this blow: it goes from the ground.

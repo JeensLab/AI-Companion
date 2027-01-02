@@ -134,7 +134,7 @@ final class CompanionCreeperWall {
         if (set.isEmpty() && pending.isEmpty()) return false;
         if (c.level() instanceof ServerLevel level && !level.dimension().equals(world)) { set.clear(); pending.clear(); }
         if (c.level() instanceof ServerLevel level) set.removeIf(cell -> !level.hasChunkAt(cell) || !CompanionSeal.kind(level.getBlockState(cell))
-                || c.distanceToSqr(Vec3.atCenterOf(cell)) > CompanionSeal.REACH * CompanionSeal.REACH);
+                || c.distanceToSqr(Vec3.atCenterOf(cell)) > CompanionSight.REACH_SQR);
         if (set.isEmpty()) pending.clear();
         return !set.isEmpty();
     }

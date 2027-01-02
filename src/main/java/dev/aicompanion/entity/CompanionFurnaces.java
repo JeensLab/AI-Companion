@@ -115,7 +115,7 @@ final class CompanionFurnaces {
         boolean carriesFurnace = carries(Items.FURNACE);
         if (smoker || w.lots.size() < wanted && carriesFurnace && w.furnacesPlaced < CompanionWork.MAX_FURNACES + 2) {
             BlockPos group = w.lots.isEmpty() ? null : w.lots.getFirst().pos;
-            if (group != null && w.owner.distanceToSqr(group.getCenter()) > 4.5 * 4.5) {
+            if (group != null && w.owner.distanceToSqr(group.getCenter()) > CompanionSight.REACH_SQR) {
                 // Set the new furnaces down next to the free one, not where he happens to stand.
                 if (!group.equals(w.heading)) { w.heading = group; w.resetApproach(); }
                 w.owner.movementIntent(group);
@@ -505,7 +505,7 @@ final class CompanionFurnaces {
     /** Nothing to do right now: stand by the furnaces and look at the one with the most left. */
     private void waitAtFurnaces(ServerLevel level) {
         CompanionWork.Lot nearest = w.lots.stream().filter(CompanionWork.Lot::open).min(Comparator.comparingDouble(lot -> w.owner.distanceToSqr(lot.pos.getCenter()))).orElseThrow();
-        if (w.owner.distanceToSqr(nearest.pos.getCenter()) > 4.5 * 4.5) {
+        if (w.owner.distanceToSqr(nearest.pos.getCenter()) > CompanionSight.REACH_SQR) {
             if (!nearest.pos.equals(w.heading)) { w.heading = nearest.pos; w.resetApproach(); }
             w.owner.movementIntent(nearest.pos);
             if (w.approach(level, nearest.pos, 2.8D)) return;

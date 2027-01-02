@@ -449,7 +449,7 @@ public final class CompanionCrafting {
     }
 
     private static int count(List<ItemStack> bag, Item item) {
-        return bag.stream().filter(stack -> plain(stack, item)).mapToInt(ItemStack::getCount).sum();
+        return CompanionTools.count(bag, stack -> plain(stack, item));
     }
 
     /**

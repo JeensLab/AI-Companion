@@ -14,13 +14,11 @@ import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
@@ -512,11 +510,8 @@ final class CompanionPen {
     private boolean visible(ServerLevel level, Vec3 eye, BlockPos pos) {
         double x = Math.clamp(eye.x, pos.getX() + .01, pos.getX() + .99), z = Math.clamp(eye.z, pos.getZ() + .01, pos.getZ() + .99);
         double y = Math.clamp(eye.y, pos.getY() + .01, pos.getY() + .99);
-        for (Vec3 aim : new Vec3[]{new Vec3(x, y, z), new Vec3(x, pos.getY() + .49, z), pos.getCenter()}) {
-            if (eye.distanceToSqr(aim) > 4.5 * 4.5) continue;
-            var hit = level.clip(new ClipContext(eye, aim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, w.owner));
-            if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos)) return true;
-        }
+        for (Vec3 aim : new Vec3[]{new Vec3(x, y, z), new Vec3(x, pos.getY() + .49, z), pos.getCenter()})
+            if (CompanionSight.sees(level, w.owner, eye, aim, pos, CompanionSight.REACH)) return true;
         return false;
     }
 

@@ -3,38 +3,39 @@ package dev.aicompanion.entity;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.util.function.Consumer;
+import java.util.function.IntFunction;
+import java.util.function.Predicate;
+
 /** What the orders among the {@code /companion} commands do: gather, craft, place, hand over, wear (CompanionEvents registers them). */
 final class CompanionOrderCommands {
     private CompanionOrderCommands() {
     }
 
     static int gatherWood(ServerPlayer player, int count) {
-        CompanionEntity companion = CompanionEvents.resolveCanonical(player, true);
-        if (companion == null) {
-            player.sendSystemMessage(Component.literal("Компаньон пока не загружен в мир."));
-            return 0;
-        }
-        if (companion.isGatheringLogs()) {
-            player.sendSystemMessage(Component.literal("Компаньон уже выполняет сбор: " + companion.getLastTaskResult()));
-            return 1;
-        }
-        companion.startGatheringLogs(count);
-        player.sendSystemMessage(Component.literal("Компаньон ищет дерево, цель — " + count + " брёвен."));
-        return 1;
+        return gather(player, count, CompanionEntity::isGatheringLogs, companion -> companion.startGatheringLogs(count),
+                "Компаньон уже выполняет сбор: ", wanted -> "Компаньон ищет дерево, цель — " + wanted + " брёвен.");
     }
 
     static int gatherDirt(ServerPlayer player, int count) {
+        return gather(player, count, CompanionEntity::isGatheringTask, companion -> companion.startWork("gather_dirt", "", count),
+                "Компаньон уже выполняет задачу: ", wanted -> "Компаньон ищет открытый участок земли, цель — " + wanted + " блоков.");
+    }
+
+    /** The common reply of a gather order: the companion loaded, not busy, started and told the goal. */
+    private static int gather(ServerPlayer player, int count, Predicate<CompanionEntity> busy, Consumer<CompanionEntity> starter,
+                             String busyText, IntFunction<String> status) {
         CompanionEntity companion = CompanionEvents.resolveCanonical(player, true);
         if (companion == null) {
             player.sendSystemMessage(Component.literal("Компаньон пока не загружен в мир."));
             return 0;
         }
-        if (companion.isGatheringTask()) {
-            player.sendSystemMessage(Component.literal("Компаньон уже выполняет задачу: " + companion.getLastTaskResult()));
+        if (busy.test(companion)) {
+            player.sendSystemMessage(Component.literal(busyText + companion.getLastTaskResult()));
             return 1;
         }
-        companion.startWork("gather_dirt", "", count);
-        player.sendSystemMessage(Component.literal("Компаньон ищет открытый участок земли, цель — " + count + " блоков."));
+        starter.accept(companion);
+        player.sendSystemMessage(Component.literal(status.apply(count)));
         return 1;
     }
 

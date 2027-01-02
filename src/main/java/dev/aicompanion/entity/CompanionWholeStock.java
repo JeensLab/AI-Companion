@@ -11,7 +11,6 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Blocks;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -108,11 +107,7 @@ final class CompanionWholeStock {
     /** Whether the plan takes from the bag anything but {@code direct}. */
     private boolean spends(CompanionCrafting.Plan plan, Set<Item> direct) {
         return w.owner.companionInventory.stream().filter(stack -> !stack.isEmpty() && !direct.contains(stack.getItem()))
-                .anyMatch(stack -> count(plan.inventory(), stack.getItem()) < count(w.owner.companionInventory, stack.getItem()));
-    }
-
-    private static int count(List<ItemStack> bag, Item item) {
-        return bag.stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum();
+                .anyMatch(stack -> CompanionTools.count(plan.inventory(), stack.getItem()) < CompanionTools.count(w.owner.companionInventory, stack.getItem()));
     }
 
     /** What a craft that ran out says: planks of one step are of one wood, so the logs still carried are of others. */

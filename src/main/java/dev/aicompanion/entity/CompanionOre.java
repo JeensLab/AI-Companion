@@ -95,7 +95,6 @@ public final class CompanionOre {
         return false;
     }
 
-
     /** What lines lush and dripstone caves, and the shell of a geode: one moss block over his head shut the stairs up on every side, and the dragon goal with them (game 30.12). */
     private static final java.util.Set<net.minecraft.world.level.block.Block> CAVE_LINING = java.util.Set.of(Blocks.MOSS_BLOCK, Blocks.MOSS_CARPET, Blocks.AZALEA,
             Blocks.FLOWERING_AZALEA, Blocks.CLAY, Blocks.DRIPSTONE_BLOCK, Blocks.CALCITE, Blocks.SMOOTH_BASALT);
@@ -276,14 +275,13 @@ public final class CompanionOre {
      * eyes, the radius (up to his sight, a work zone of autonomy up to its leash) from {@code origin}: the zone's edge is no edge of his sight.
      */
     public static final class Search {
-        private record Section(int cx, int cz, int index) { }
         private final Kind kind;
         private final BlockPos origin;
         private final Entity who;
         private final int radius;
         private final int minY;
         private final int maxY;
-        private final Deque<Section> pending = new ArrayDeque<>();
+        private final Deque<CompanionSectionScan.Section> pending = new ArrayDeque<>();
         /** The ore of the sections read, within his sight; nearest first once all are read, looked at up to {@code next}. */
         private final List<BlockPos> unchecked = new ArrayList<>();
         private int next = -1;
@@ -314,33 +312,19 @@ public final class CompanionOre {
             // of his sight, and the depth of a short ore order never cuts what his eyes see above him.
             maxY = Math.min(level.getMaxBuildHeight() - 1, Math.max(origin.getY(), who.getBlockY()) + Math.max(SIGHT, depth));
             int across = this.radius + 1;
-            for (int cx = (origin.getX() - across) >> 4; cx <= (origin.getX() + across) >> 4; cx++)
-                for (int cz = (origin.getZ() - across) >> 4; cz <= (origin.getZ() + across) >> 4; cz++) {
-                    var chunk = level.getChunkSource().getChunkNow(cx, cz);
-                    if (chunk == null) continue;
-                    for (int index = level.getSectionIndex(minY); index <= level.getSectionIndex(maxY); index++) {
-                        sectionsScanned++;
-                        var section = chunk.getSection(index);
-                        if (!section.hasOnlyAir() && section.maybeHas(kind::is)) pending.add(new Section(cx, cz, index));
-                    }
-                }
+            pending.addAll(CompanionSectionScan.sections(level, origin.getX(), origin.getZ(), across, minY, maxY, kind::is, n -> sectionsScanned += n));
         }
 
         /** Up to four sections more; true when all are read. */
         private boolean read(ServerLevel level) {
             Vec3 eye = who.getEyePosition();
             for (int budget = 0; budget < 4 && !pending.isEmpty(); budget++) {
-                Section next = pending.removeFirst();
-                var chunk = level.getChunkSource().getChunkNow(next.cx, next.cz);
-                if (chunk == null) continue;
-                var section = chunk.getSection(next.index);
+                CompanionSectionScan.Section next = pending.removeFirst();
+                if (level.getChunkSource().getChunkNow(next.cx(), next.cz()) == null) continue;
                 sectionsRead++;
-                int bottom = level.getSectionYFromSectionIndex(next.index) << 4;
-                for (int y = Math.max(minY, bottom); y <= Math.min(maxY, bottom + 15); y++) for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
-                    if (!kind.is(section.getBlockState(x, y & 15, z))) continue;
-                    BlockPos pos = new BlockPos((next.cx << 4) + x, y, (next.cz << 4) + z);
+                CompanionSectionScan.forEachBlock(level, next, minY, maxY, kind::is, (pos, state) -> {
                     if (covers(pos) && eye.distanceToSqr(pos.getCenter()) <= (long) reach() * reach()) unchecked.add(pos);
-                }
+                });
             }
             return pending.isEmpty();
         }

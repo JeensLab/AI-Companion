@@ -172,7 +172,7 @@ public final class CompanionBrewing {
         for (ItemStack stack : all) {
             Item item = stack.getItem();
             if (item == Items.POTION || fetch.containsKey(item)) continue;
-            int used = count(all, item) - count(left, item), from = used - count(bag, item);
+            int used = CompanionTools.count(all, item) - CompanionTools.count(left, item), from = used - CompanionTools.count(bag, item);
             if (from > 0) fetch.put(item, from);
         }
         return null;
@@ -182,10 +182,6 @@ public final class CompanionBrewing {
         for (CompanionPotion kind : CompanionPotion.values()) if (item == kind.ingredient) return kind.ingredientName;
         return item == Items.NETHER_WART ? "адский нарост" : item == Items.GLASS_BOTTLE ? "склянки или стекло"
                 : item == Items.BREWING_STAND ? "зельеварка" : CompanionWork.itemName(item);
-    }
-
-    private static int count(List<ItemStack> stacks, Item item) {
-        return stacks.stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum();
     }
 
     private static boolean take(List<ItemStack> stacks, Item item) {
