@@ -78,7 +78,7 @@ final class CompanionCourseEye {
 
     /** The second eye is due. Null to throw it; empty to walk on for open sky; else why the walk ends here. */
     String secondDue(ServerLevel level, BlockPos place) {
-        if (roofed(level)) return ++walkedOn <= WALK_ON ? "" : "Над головой всё крыша или камень, око отсюда не достать. Выйди под открытое небо и скажи «веди к крепости». Летело на " + flewTo(level, place) + ".";
+        if (roofed(level)) return ++walkedOn <= WALK_ON ? "" : "Над головой всё ещё крыша или камень, око отсюда не достать. Выйди под открытое небо и скажи «веди к крепости». Летело на " + flewTo(level, place) + ".";
         if (spare()) return null;
         warned = level.getGameTime();
         return kept() + " Летело на " + flewTo(level, place) + ", а по одному броску крепость не найти. Скажи «веди к крепости» ещё раз — брошу.";
