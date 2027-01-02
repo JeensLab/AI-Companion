@@ -132,7 +132,7 @@ public final class CompanionCourse {
     private boolean swim;
     private int shift;
     /** The order as given («east:village», «stronghold»): the same one again from the shore is «плывём», another is not. */
-    private String item;
+    String item;
     /** Wide water met at {@code seenAt} along the line: how far aside it is gone round (0: not) and how wide it is (-1: not known). */
     private double seenAt = Double.NaN;
     private int seenRound, seenWalk, seenWidth;
@@ -150,7 +150,7 @@ public final class CompanionCourse {
     /** «Плывём» to his own question: across by boat and on. */
     final CompanionWaterAnswer water;
     final CompanionCourseEye eyes = new CompanionCourseEye(this);
-    private final CompanionWayRound round = new CompanionWayRound(this);
+    final CompanionWayRound round = new CompanionWayRound(this);
 
     CompanionCourse(CompanionWork w) { this.w = w; memory = new CompanionCourseMemory(w); water = new CompanionWaterAnswer(w); }
 
@@ -417,10 +417,11 @@ public final class CompanionCourse {
             else if (!crossing.on() && crossing.starved()) { if (sites.active()) sites.closed(level); else closedWay(level, along); } // walking the shore brings no blocks
             return;
         }
+        hill.resume(level);
         if (hill.on()) {
             hill.tick(level);
             lastAdvance = now;
-            if (!hill.on()) { aside = failed = 0; closed = null; if (hill.why() != null) closedWay(level, along); }
+            if (!hill.on()) { aside = failed = 0; closed = null; if (hill.gaveUp()) closedWay(level, along); }
             return;
         }
         if (villageApproach != null) {
