@@ -76,8 +76,10 @@ public final class CompanionFacts {
     private static BooleanSupplier inSight(CompanionEntity c, CompanionOre.Kind kind, int radius, boolean dry) {
         Boolean[] seen = {null};
         return () -> {
+            // The facts of a goal look no farther than a player's eyes: the setting's sixty-four blocks are the mine's, not this look's.
+            int sight = Math.min(radius, CompanionOre.SIGHT);
             if (seen[0] == null) seen[0] = c.level() instanceof ServerLevel level
-                    && new CompanionOre.Search(level, c.blockPosition(), c, radius, kind).anyInSight(level, dry);
+                    && new CompanionOre.Search(level, c.blockPosition(), c, sight, kind).anyInSight(level, dry);
             return seen[0];
         };
     }
