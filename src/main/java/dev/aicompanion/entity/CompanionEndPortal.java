@@ -49,6 +49,8 @@ public final class CompanionEndPortal {
     private boolean broke, missed;
     /** A cell to stand on by the frame he goes to was refused for lava in it or beside it; so it was by a frame he could not come to. */
     private boolean wet, byLava;
+    /** A look for the ring that found nothing is not made again before this tick, unless a word of the player's asks. */
+    private long missedUntil;
     /** Frames he could not come to: the others are filled before he says so. */
     private final List<BlockPos> unreached = new ArrayList<>();
 
@@ -96,7 +98,7 @@ public final class CompanionEndPortal {
     /** A frame of the End within the box he looks round in for one (the client asks round the player): a bare «активируй портал» is then this. */
     public static boolean frameNear(net.minecraft.world.level.Level level, BlockPos from) { return near(level, from, Blocks.END_PORTAL_FRAME); }
 
-    /** An open portal of the End in that box round him or round the player, in the overworld: nothing is left to put in it. */
+    /** An open portal of the End in that box round him or round the player, in the overworld, seen or not: no way up is offered from it. */
     static boolean openAbout(CompanionEntity c) {
         var player = c.getOwnerPlayer();
         return c.level().dimension() == net.minecraft.world.level.Level.OVERWORLD && (near(c.level(), c.blockPosition(), Blocks.END_PORTAL)
@@ -127,16 +129,26 @@ public final class CompanionEndPortal {
     /**
      * The frames still empty of the ring by him, 0 with its portal open; -1 unless he, or the player beside him, sees a frame of it:
      * asked with no word of the player's, so nothing is learnt through stone. With the player away, 0 for an open portal in the player's
-     * sight: they have found it, and nothing is left to get ready.
+     * sight: they have found it, and nothing is left to get ready. The ring is looked for round him, then round the player. {@code now}: a
+     * word of the player's asks; else a look that found nothing is not made again for five seconds (a whole box of blocks and its rays).
      */
-    static int emptySeen(CompanionEntity c) {
+    static int emptySeen(CompanionEntity c, boolean now) {
         if (!(c.level() instanceof ServerLevel level) || level.dimension() != net.minecraft.world.level.Level.OVERWORLD) return -1;
+        CompanionEndPortal portal = c.work.endPortal;
+        if (!now && level.getGameTime() < portal.missedUntil) return -1;
         var player = c.getOwnerPlayer();
-        if (CompanionFacts.beside(player, c)) return emptyBy(level, c.blockPosition(), c, player);
-        int here = emptyBy(level, c.blockPosition(), c);
-        if (here >= 0 || player == null || !player.isAlive() || player.level() != level) return here;
-        return emptyBy(level, player.blockPosition(), player) == 0 ? 0 : -1;
+        boolean beside = CompanionFacts.beside(player, c);
+        int empty = beside ? emptyBy(level, c.blockPosition(), c, player) : emptyBy(level, c.blockPosition(), c);
+        if (empty < 0 && player != null && player.isAlive() && player.level() == level) {
+            int there = beside ? emptyBy(level, player.blockPosition(), player, c) : emptyBy(level, player.blockPosition(), player);
+            if (beside || there == 0) empty = there;
+        }
+        portal.missedUntil = empty < 0 ? level.getGameTime() + 100 : 0;
+        return empty;
     }
+
+    /** The portal is open and he or the player sees its ring: what he may say as a fact. */
+    static boolean openSeen(CompanionEntity c) { return openAbout(c) && emptySeen(c, false) == 0; }
 
     private static int emptyBy(ServerLevel level, BlockPos from, net.minecraft.world.entity.Entity... viewers) {
         if (!frameNear(level, from)) return -1;

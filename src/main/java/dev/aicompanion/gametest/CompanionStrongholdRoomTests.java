@@ -93,7 +93,10 @@ public final class CompanionStrongholdRoomTests {
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
     public static void aGoalAlreadyTakenDoesNotClimbFromThePortal(GameTestHelper h) {
         var s = deep(h);
+        // Taken with the player away, no look is made for it: the first one is the one before the way up.
+        stand(h, s.p(), 2.5, 1, 90.5);
         s.start();
+        stand(h, s.p(), 2.5, 8.5);
         portal(h, true);
         stays(h, s, "открыть портал и войти в Край");
     }
@@ -220,8 +223,103 @@ public final class CompanionStrongholdRoomTests {
         stays(h, s, "открыть портал и войти в Край");
     }
 
-    private static void stand(GameTestHelper h, net.minecraft.world.entity.Entity who, double x, double z) {
-        var at = net.minecraft.world.phys.Vec3.atLowerCornerOf(h.absolutePos(BlockPos.ZERO)).add(x, 1, z);
+    /** He stands twenty over the player, beside him as the crow flies: the ring is past his own box and in the player's sight. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void twentyOverThePlayerAtThePortalHeKnowsItByThePlayer(GameTestHelper h) {
+        var s = deep(h);
+        for (int x = 2; x <= 6; x++) for (int z = 6; z <= 10; z++) h.setBlock(new BlockPos(x, 20, z), Blocks.STONE);
+        portal(h, true);
+        stand(h, s.c(), 4.5, 20, 8.5);
+        s.start();
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 20 && s.state().equals("TOGETHER") && s.mark("открыть портал и войти в Край").equals("CURRENT"), s.told()));
+    }
+
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void goOnTwiceAtTheOpenPortalDoesNotLeadUp(GameTestHelper h) { goOnAtTheOpenPortal(h, false); }
+
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void goOnAfterTheWorldIsReadBackAtTheOpenPortalDoesNotLeadUp(GameTestHelper h) { goOnAtTheOpenPortal(h, true); }
+
+    /** No arrow at the open portal: he asks for them and offers no way up, and «продолжай» to those words takes him nowhere. */
+    private static void goOnAtTheOpenPortal(GameTestHelper h, boolean readBack) {
+        var s = deep(h);
+        for (int slot : new int[]{8, 20}) s.c().setItem(slot, ItemStack.EMPTY);
+        portal(h, true);
+        s.start();
+        int y = s.c().blockPosition().getY();
+        h.runAtTickTime(60, () -> {
+            String said = s.c().autonomyLine();
+            h.assertTrue(said.contains("дай стрел") && !said.contains("поищу"), "Said: " + said);
+            if (readBack) s.reload();
+            s.order("goal_resume");
+        });
+        h.runAtTickTime(160, () -> s.order("goal_resume"));
+        h.onEachTick(() -> {
+            h.assertTrue(s.c().blockPosition().getY() < y + 2, "Off up to " + h.relativePos(s.c().blockPosition()) + ": " + s.told());
+            if (h.getTick() < 400) return;
+            h.assertTrue(s.state().equals("TOGETHER"), s.told());
+            h.succeed();
+        });
+    }
+
+    /** The goal knows the stronghold and an open portal lies behind a wall: it is not spoken of as open. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void anOpenPortalNobodySeesIsNotCalledOpen(GameTestHelper h) {
+        var s = deep(h);
+        s.start();
+        s.order("stop");
+        for (String kept : new String[]{"set_out", "trip:stronghold", "eyes"}) s.restore(kept);
+        for (int z = 0; z < 32; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(7, y, z), Blocks.STONE);
+        portal(h, true);
+        s.order("goal_resume");
+        h.runAtTickTime(150, () -> {
+            String said = s.c().autonomyLine();
+            h.assertTrue(said.contains("Дальше вместе") && !said.contains("Портал открыт"), "Said: " + said);
+            h.succeed();
+        });
+    }
+
+    /** Farther off than he walks to a portal from, he promises no walk behind the player. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void farFromThePlayerHeDoesNotPromiseToFollowHimIn(GameTestHelper h) {
+        var s = deep(h);
+        s.start();
+        s.order("stop");
+        for (String kept : new String[]{"set_out", "trip:stronghold", "eyes"}) s.restore(kept);
+        portal(h, true);
+        stand(h, s.p(), 2.5, 1, 90.5);
+        s.order("goal_resume");
+        h.succeedWhen(() -> {
+            String said = s.c().autonomyLine();
+            h.assertTrue(said.contains("далеко") && !said.contains("а я за тобой"), "Said: " + said);
+        });
+    }
+
+    /** Between two steps a look that found no ring waits five seconds; a word of the player's looks at once. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void aLookThatFoundNoPortalIsNotMadeAgainAtOnce(GameTestHelper h) {
+        var s = deep(h);
+        for (int z = 0; z < 32; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(7, y, z), Blocks.STONE);
+        portal(h, true);
+        h.assertTrue(look(s, false) == -1, "Seen through the wall");
+        for (int y = 1; y <= 3; y++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(7, y, z), Blocks.AIR);
+        h.assertTrue(look(s, false) == -1, "Looked again at once");
+        h.assertTrue(look(s, true) == 0, "Not seen at a word of the player's");
+        h.succeed();
+    }
+
+    private static int look(CompanionDragonGoalTests.Scene s, boolean asked) {
+        try {
+            var method = dev.aicompanion.entity.CompanionEndPortal.class.getDeclaredMethod("emptySeen", dev.aicompanion.entity.CompanionEntity.class, boolean.class);
+            method.setAccessible(true);
+            return (int) method.invoke(null, s.c(), asked);
+        } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+    }
+
+    private static void stand(GameTestHelper h, net.minecraft.world.entity.Entity who, double x, double z) { stand(h, who, x, 1, z); }
+
+    private static void stand(GameTestHelper h, net.minecraft.world.entity.Entity who, double x, double y, double z) {
+        var at = net.minecraft.world.phys.Vec3.atLowerCornerOf(h.absolutePos(BlockPos.ZERO)).add(x, y, z);
         who.teleportTo(at.x, at.y, at.z);
     }
 

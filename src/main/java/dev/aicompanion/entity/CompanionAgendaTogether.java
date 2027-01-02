@@ -133,16 +133,18 @@ final class CompanionAgendaTogether {
      * a frame in sight, and the portal open or eyes between the two for every empty one. Short of eyes the goal gets ready as ever.
      * Looked for when the goal is taken, at «продолжай» and down in his mine between two steps, not every tick. True when he is at the portal.
      */
-    static boolean atPortal(Goal goal, CompanionEntity c) {
+    static boolean atPortal(Goal goal, CompanionEntity c) { return atPortal(goal, c, true); }
+
+    private static boolean atPortal(Goal goal, CompanionEntity c, boolean asked) {
         if (!goal.playbook().equals("defeat_ender_dragon")) return false;
-        int empty = CompanionEndPortal.emptySeen(c);
+        int empty = CompanionEndPortal.emptySeen(c, asked);
         if (empty < 0 || CompanionFacts.of(c).ours(Items.ENDER_EYE) < empty) return false;
         framesCounted(c, empty);
         return true;
     }
 
     /** {@link #atPortal} between two steps: only while the stronghold is news to the goal, and then the step is picked anew. */
-    static boolean foundAtPortal(Goal goal, CompanionEntity c) { return !goal.reached.contains(STRONGHOLD) && atPortal(goal, c); }
+    static boolean foundAtPortal(Goal goal, CompanionEntity c) { return !goal.reached.contains(STRONGHOLD) && atPortal(goal, c, false); }
 
     /**
      * Before the way to the Nether a shield, once: up between his shots, it spares him a quarter to two fifths of what blazes take of him. One that does not come off
@@ -292,7 +294,9 @@ final class CompanionAgendaTogether {
     private static String shortAtTheEnd(CompanionFacts facts) {
         String lack = lack(facts);
         int arrows = facts.carried(Items.ARROW);
-        String shot = lack != null ? "Кристаллы в Краю сбивать нечем, " + lack + ": дай или скажи «продолжай», поищу. "
+        String ask = !CompanionEndPortal.openAbout(facts.companion()) ? "дай или скажи «продолжай», поищу. "
+                : facts.carried(Items.BOW) == 0 ? "дай лук и стрелы. " : "дай стрел. ";
+        String shot = lack != null ? "Кристаллы в Краю сбивать нечем, " + lack + ": " + ask
                 : arrows < CompanionMilestones.ARROWS_ENOUGH ? "Стрел у меня всего " + arrows + ", дай ещё: сам за ними не пойду. " : "";
         return shot + (CompanionMilestones.portionsShort(null, facts) > 0 ? "Еды мало, дай готовой. " : "");
     }
@@ -308,7 +312,8 @@ final class CompanionAgendaTogether {
         if (!goal.reached.contains(STRONGHOLD)) { goal.reached.remove(SET_OUT); return; }
         goal.reached.add(SET_OUT);
         goal.reached.remove(BOW_AGAIN);
-        if (offered && lack(CompanionFacts.of(c)) != null) goal.reached.add(BOW_AGAIN);
+        // From an open portal no «продолжай» leads up: arrows are asked of the player.
+        if (offered && lack(CompanionFacts.of(c)) != null && !CompanionEndPortal.openAbout(c)) goal.reached.add(BOW_AGAIN);
     }
 
     /** «Дальше к дракону» and «продолжай цель» go on with the road: from the stronghold on they are no leave to go up for arrows. */
@@ -393,6 +398,15 @@ final class CompanionAgendaTogether {
         return goal.state == State.TOGETHER && facts.home() && !goal.reached.contains(STRONGHOLD) ? " Скажи «продолжай», и сперва добуду: " : " Дальше: ";
     }
 
+    /** The words for the last step of the way: no «я за тобой» from farther off than he walks to a portal from. */
+    private static String atTheDoor(CompanionEntity c) {
+        var player = c.getOwnerPlayer();
+        boolean far = player == null || player.level() != c.level() || player.distanceToSqr(c) > CompanionPortals.WALKS_FROM * CompanionPortals.WALKS_FROM;
+        String away = " Я от тебя далеко и могу не дойти: подожди или подойди ко мне.";
+        if (CompanionEndPortal.openSeen(c)) return far ? " Портал открыт." + away : " Портал открыт: заходи первым, а я за тобой.";
+        return far ? away + " Потом веди к порталу Края и скажи «вставь очи»." : " Отведи меня к порталу Края — иди первым, а я за тобой — и скажи «вставь очи».";
+    }
+
     /** What the two of them do next: said once as the wait begins, and the same in «как там цель», on the screen and to the model. */
     static String words(Milestone next, CompanionFacts facts) {
         return switch (next.kind()) {
@@ -402,8 +416,7 @@ final class CompanionAgendaTogether {
                 case FORTRESS -> " Скажи «веди к крепости» — поищу её и поведу сам.";
                 // In the Nether «веди к крепости» is the way to the Nether's own fortress, and that is where the last pearl comes from.
                 case STRONGHOLD -> (facts.home() ? " Скажи " : " Она в обычном мире: скажи ") + toStronghold(facts) + ", и я брошу око.";
-                case END -> CompanionEndPortal.openAbout(facts.companion()) ? " Портал открыт: заходи первым, а я за тобой."
-                        : " Отведи меня к порталу Края — иди первым, а я за тобой — и скажи «вставь очи».";
+                case END -> atTheDoor(facts.companion());
                 default -> "";
             };
             case PREY -> (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(left(next.item(), next.toGet(facts)), facts)
