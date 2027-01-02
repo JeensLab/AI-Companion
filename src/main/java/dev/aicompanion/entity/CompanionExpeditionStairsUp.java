@@ -191,6 +191,9 @@ final class CompanionExpeditionStairsUp {
                 List<BlockPos> column = up ? List.of(here.above(2), step, step.above()) : List.of(step, step.above());
                 // The floor of a step of his stairs, or a step over one of them (its floor would be laid into it): see keepsStairs.
                 if (keepsStairs && (column.stream().anyMatch(w.mine::carriesStand) || w.mine.carriesStand(step.below(2)))) { shutBy.put(side, "own_stairs"); continue; }
+                // To the surface too, another side comes first: a floor laid into the feet or the head of an old step corks the stairs, and no walk up them
+                // breaks his own block (run 0101b: two minutes shut in under it). Only with every other side shut is it laid there.
+                if (forbidden == shut && (w.mine.carriesStand(step.below(2)) || w.mine.carriesStand(step.below(3)))) { shutBy.put(side, "own_stairs"); continue; }
                 CompanionShaftPlan.Hazard hazard = CompanionShaftPlan.assess(level, here, column, List.of(step.below()), w.mine.seals(), avoid, true);
                 switch (hazard.kind()) {
                     case BLOCKED -> { shutBy.put(side, hazard.rule().equals("shunned") ? "built_near" : hazard.rule()); continue; }

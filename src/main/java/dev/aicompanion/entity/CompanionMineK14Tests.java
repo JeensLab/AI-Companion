@@ -310,6 +310,45 @@ public final class CompanionMineK14Tests {
         h.succeedWhen(() -> h.assertTrue(done[0], "He has not turned off the tunnel yet, he is at " + h.relativePos(c.blockPosition())));
     }
 
+    /**
+     * Run 0101b: the stairs to the surface came out beside the first step of his old ones, and the last level step laid its floor into that step. No walk
+     * breaks his own block, so he was shut in under it. With another side open the old step stays free.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = 400)
+    public static void theStairsUpLeaveTheFirstStepOfHisOldStairsFree(GameTestHelper h) { besideOldStairs(h, false); }
+
+    /** With every other side shut the climb still ends at the entrance: the floor goes into the old step. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 400)
+    public static void theStairsUpCrossHisOldStairsWhenNoOtherSideIsLeft(GameTestHelper h) { besideOldStairs(h, true); }
+
+    private static void besideOldStairs(GameTestHelper h, boolean shut) {
+        mountain(h);
+        BlockPos entrance = new BlockPos(CENTER, GROUND + 1, CENTER), first = entrance.south().below(), start = entrance.south().east();
+        for (int k = 0; k < 4; k++) for (int y = 0; y <= 2; y++) h.setBlock(first.south(k).below(k).above(y), Blocks.AIR);
+        if (shut) for (Direction side : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH)) for (int y = 0; y <= 1; y++) {
+            h.setBlock(start.relative(side).above(y), Blocks.BEDROCK);
+        }
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), start);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        c.setItem(1, new ItemStack(Items.COBBLESTONE, 32));
+        c.work.mine.start(h.absolutePos(entrance), Direction.SOUTH);
+        for (int k = 0; k < 4; k++) c.work.mine.reached(h.absolutePos(first.south(k).below(k)));
+        var stairs = new CompanionExpeditionStairsUp(c.work, new CompanionExpeditionDig(c.work), false, null);
+        stairs.begin(h.absolutePos(entrance));
+        boolean[] up = {false};
+        h.onEachTick(() -> {
+            if (up[0]) return;
+            var ticked = stairs.tick(h.getLevel());
+            h.assertTrue(ticked == CompanionExpeditionStairsUp.Result.WORKING || ticked == CompanionExpeditionStairsUp.Result.ARRIVED, "The stairs up: " + ticked + " «" + stairs.why() + "»");
+            up[0] = ticked == CompanionExpeditionStairsUp.Result.ARRIVED;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(up[0], "He has not come to the entrance yet, he is at " + h.relativePos(c.blockPosition()));
+            if (shut) h.assertBlockPresent(Blocks.COBBLESTONE, first);
+            else h.assertBlockPresent(Blocks.AIR, first);
+        });
+    }
+
     private static void mountain(GameTestHelper h) {
         for (int x = 0; x < SIZE; x++) for (int z = 0; z < SIZE; z++) for (int y = 0; y <= GROUND; y++) {
             boolean edge = x == 0 || z == 0 || x == SIZE - 1 || z == SIZE - 1;
