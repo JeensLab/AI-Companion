@@ -40,6 +40,8 @@ final class CompanionSpan {
     private BlockPos toPlayer;
     /** Since when a ghast holds him off the bridge (0: none does, kept past the rescue it ended: {@link #heldOff}), and when one was last about. */
     private long driven, seen;
+    /** When a ghast, and a walk to a player who has gone elsewhere, were looked for last: each is a search, and the rule is asked by several goals a tick. */
+    private long looked, asked;
     /** A ghast that has shot him, not only been seen. */
     private Ghast foe;
     /** Waited a ghast out: the bridge begun goes on, whether or not there is still a drop beside him. */
@@ -65,8 +67,12 @@ final class CompanionSpan {
         long now = level.getGameTime();
         if (driven == 0 || now - driven > CompanionCrossing.BESIEGED || shore == null || !c.blockPosition().closerThan(shore, 4)) return false;
         var player = c.getOwnerPlayer();
-        if (toPlayer != null && player != null && !player.blockPosition().closerThan(toPlayer, GONE)) return false;
-        if (now - seen >= 10 && about(level)) seen = now;
+        // Gone elsewhere, and a way there on foot: nothing to wait for. With none he would be led out on the unfinished bridge, under the ghast.
+        if (toPlayer != null && player != null && !player.blockPosition().closerThan(toPlayer, GONE) && now - asked >= 20) {
+            asked = now;
+            if (c.work.route.toCells(Set.of(player.blockPosition()), 1) != null) { driven = 0; return false; }
+        }
+        if (now - seen >= 10 && now - looked >= 10) { looked = now; if (about(level)) seen = now; }
         return now - seen < CompanionCrossing.QUIET;
     }
 
