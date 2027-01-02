@@ -31,7 +31,8 @@ final class CompanionPortals {
     /** The player's last cell here, and how far from it the portal he took may be: the End portal takes him a little above its plane. */
     private static final int PORTAL_SEEN_WITHIN = 3;
     /** Farther off he stays; the walk is given this long, then he stays and says so. */
-    private static final int WALKS_FROM = 64, PATIENCE_TICKS = 20 * 60, RETRY_TICKS = 20;
+    static final int WALKS_FROM = 64;
+    private static final int PATIENCE_TICKS = 20 * 60, RETRY_TICKS = 20;
     /** From this close to the place before the portal he walks straight in, past the end of any route: a portal is no place a route stands on. */
     private static final double STEP_IN_FROM = 2.5, BEFORE_THE_PLANE = 1.5;
     /** Higher over his feet than he jumps, the place is walked to: a stronghold's ring hangs two blocks over the floor, its steps on one side. */

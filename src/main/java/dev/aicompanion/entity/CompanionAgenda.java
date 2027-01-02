@@ -252,7 +252,7 @@ public final class CompanionAgenda {
             c.mineSite().stopForgotten();
             goal.hungryWaits = 0; goal.foodClimbs = 0; goal.waitUntil = 0; goal.descendForOre = false;
             CompanionAgendaMine.anew(goal); goal.counter(CompanionLavaTrip.STEP)[0] = 0;
-        }
+        } else { CompanionAgendaTogether.onward(player); CompanionAgendaTogether.atPortal(goal, c); } // «победи дракона» again: the road goes on, no leave to go up for arrows
         if (explicit || goal.state == State.BLOCKED) {
             goal.counters.values().forEach(counter -> counter[1] = 0);
             goal.workTicks = 0; goal.deaths = 0; c.work.obsidian.seen.retry();
@@ -452,7 +452,7 @@ public final class CompanionAgenda {
         if (!next.supported()) { if (!CompanionAgendaTogether.bowOnceMore(goal, next, facts)) CompanionAgendaTogether.meet(server, data, owner, goal, c, next, facts); return; }
         Milestone pick = pick(goal, facts, c);
         if (pick == null) { waiting(data, owner, goal, c, "жду, пока в печи доготовится партия"); return; }
-        if (CompanionAgendaWaits.stillDusk(data, goal, c, pick, facts)) return;
+        if (facts.belowMine() && CompanionAgendaTogether.foundAtPortal(goal, c) || CompanionAgendaWaits.stillDusk(data, goal, c, pick, facts)) return;
         if (CompanionAgendaWaits.hungryBelow(data, owner, goal, c, pick, facts)) return;
         if (goal.ascendForWood || facts.belowMine() && (pick.doneAbove(facts, goal.fallback) || CompanionLavaTrip.portalAbove(goal, pick, facts))) {
             goal.ascendForWood = false;

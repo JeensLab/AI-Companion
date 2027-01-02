@@ -49,6 +49,8 @@ public final class CompanionEndPortal {
     private boolean broke, missed;
     /** A cell to stand on by the frame he goes to was refused for lava in it or beside it; so it was by a frame he could not come to. */
     private boolean wet, byLava;
+    /** A look for the ring that found nothing is not made again before this tick, unless a word of the player's asks. */
+    private long missedUntil;
     /** Frames he could not come to: the others are filled before he says so. */
     private final List<BlockPos> unreached = new ArrayList<>();
 
@@ -94,7 +96,20 @@ public final class CompanionEndPortal {
     }
 
     /** A frame of the End within the box he looks round in for one (the client asks round the player): a bare «активируй портал» is then this. */
-    public static boolean frameNear(net.minecraft.world.level.Level level, BlockPos from) {
+    public static boolean frameNear(net.minecraft.world.level.Level level, BlockPos from) { return near(level, from, Blocks.END_PORTAL_FRAME); }
+
+    /** An open portal of the End in that box round him or round the player, in the overworld, seen or not: no way up is offered from it. */
+    static boolean openAbout(CompanionEntity c) {
+        var player = c.getOwnerPlayer();
+        return c.level().dimension() == net.minecraft.world.level.Level.OVERWORLD && (near(c.level(), c.blockPosition(), Blocks.END_PORTAL)
+                || player != null && player.level() == c.level() && near(c.level(), player.blockPosition(), Blocks.END_PORTAL));
+    }
+
+    private static boolean near(net.minecraft.world.level.Level level, BlockPos from, Block block) { return !inBox(level, from, block, 1).isEmpty(); }
+
+    /** The blocks of that kind in the box round {@code from}, no more than {@code most}. */
+    private static List<BlockPos> inBox(net.minecraft.world.level.Level level, BlockPos from, Block block, int most) {
+        List<BlockPos> found = new ArrayList<>();
         BlockPos min = from.offset(-NEAR, -NEAR_Y, -NEAR), max = from.offset(NEAR, NEAR_Y, NEAR);
         int bottom = Math.max(min.getY(), level.getMinBuildHeight()), top = Math.min(max.getY(), level.getMaxBuildHeight() - 1);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
@@ -105,21 +120,66 @@ public final class CompanionEndPortal {
             var chunk = level.getChunk(cx, cz);
             for (int sy = bottom >> 4; sy <= top >> 4; sy++) {
                 var section = chunk.getSection(chunk.getSectionIndexFromSectionY(sy));
-                if (section.hasOnlyAir() || !section.maybeHas(state -> state.is(Blocks.END_PORTAL_FRAME))) continue;
+                if (section.hasOnlyAir() || !section.maybeHas(state -> state.is(block))) continue;
                 for (int x = Math.max(min.getX(), cx << 4); x <= Math.min(max.getX(), (cx << 4) + 15); x++)
                     for (int y = Math.max(bottom, sy << 4); y <= Math.min(top, (sy << 4) + 15); y++)
                         for (int z = Math.max(min.getZ(), cz << 4); z <= Math.min(max.getZ(), (cz << 4) + 15); z++)
-                            if (chunk.getBlockState(pos.set(x, y, z)).is(Blocks.END_PORTAL_FRAME)) return true;
+                            if (chunk.getBlockState(pos.set(x, y, z)).is(block)) {
+                                found.add(pos.immutable());
+                                if (found.size() == most) return found;
+                            }
             }
         }
+        return found;
+    }
+
+    /**
+     * The frames still empty of the ring by him, 0 with its portal open; -1 unless he, or the player beside him, sees a frame of it:
+     * asked with no word of the player's, so nothing is learnt through stone. With the player away, 0 for an open portal in the player's
+     * sight: they have found it, and nothing is left to get ready. The ring is looked for round him, then round the player. {@code now}: a
+     * word of the player's asks; else a look that found nothing is not made again for five seconds (a whole box of blocks and its rays).
+     */
+    static int emptySeen(CompanionEntity c, boolean now) {
+        if (!(c.level() instanceof ServerLevel level) || level.dimension() != net.minecraft.world.level.Level.OVERWORLD) return -1;
+        CompanionEndPortal portal = c.work.endPortal;
+        if (!now && level.getGameTime() < portal.missedUntil) return -1;
+        var player = c.getOwnerPlayer();
+        boolean beside = CompanionFacts.beside(player, c);
+        int empty = beside ? emptyBy(level, c.blockPosition(), c, player) : emptyBy(level, c.blockPosition(), c);
+        if (empty < 0 && player != null && player.isAlive() && player.level() == level) {
+            int there = beside ? emptyBy(level, player.blockPosition(), player, c) : emptyBy(level, player.blockPosition(), player);
+            if (beside || there == 0) empty = there;
+        }
+        portal.missedUntil = empty < 0 ? level.getGameTime() + 100 : 0;
+        return empty;
+    }
+
+    /** The portal is open and he or the player sees its ring: what he may say as a fact. */
+    static boolean openSeen(CompanionEntity c) { return openAbout(c) && emptySeen(c, false) == 0; }
+
+    private static int emptyBy(ServerLevel level, BlockPos from, net.minecraft.world.entity.Entity... viewers) {
+        if (!frameNear(level, from)) return -1;
+        List<BlockPos> frames = ringNear(level, from);
+        if (frames.stream().noneMatch(frame -> java.util.Arrays.stream(viewers).anyMatch(viewer -> seen(level, viewer, frame)))) return -1;
+        if (frames.stream().anyMatch(frame -> Direction.Plane.HORIZONTAL.stream().anyMatch(side -> level.getBlockState(frame.relative(side)).is(Blocks.END_PORTAL))))
+            return 0;
+        return (int) frames.stream().map(level::getBlockState).filter(state -> state.is(Blocks.END_PORTAL_FRAME) && !state.getValue(EndPortalFrameBlock.HAS_EYE)).count();
+    }
+
+    /**
+     * A ray from the eyes to the middle, a side or a corner of the frame's top meets the frame first. Bars and glass are seen through, and
+     * a sliver past a step is enough (game 02.01: from the barred doorway under the portal only the edges of two frames show).
+     */
+    private static boolean seen(ServerLevel level, net.minecraft.world.entity.Entity viewer, BlockPos frame) {
+        for (double x : new double[]{.02, .5, .98}) for (double z : new double[]{.02, .5, .98})
+            if (level.clip(new net.minecraft.world.level.ClipContext(viewer.getEyePosition(), new Vec3(frame.getX() + x, frame.getY() + .8, frame.getZ() + z),
+                    net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, viewer)).getBlockPos().equals(frame)) return true;
         return false;
     }
 
     /** The frames of the ring whose frame is nearest to him: those at its height within a ring's width of it. */
     private static List<BlockPos> ringNear(ServerLevel level, BlockPos from) {
-        List<BlockPos> frames = new ArrayList<>();
-        for (BlockPos pos : BlockPos.betweenClosed(from.offset(-NEAR, -NEAR_Y, -NEAR), from.offset(NEAR, NEAR_Y, NEAR)))
-            if (level.hasChunkAt(pos) && level.getBlockState(pos).is(Blocks.END_PORTAL_FRAME)) frames.add(pos.immutable());
+        List<BlockPos> frames = inBox(level, from, Blocks.END_PORTAL_FRAME, Integer.MAX_VALUE);
         BlockPos nearest = frames.stream().min(Comparator.comparingDouble(pos -> pos.distSqr(from))).orElse(null);
         if (nearest == null) return List.of();
         frames.removeIf(pos -> pos.getY() != nearest.getY() || Math.abs(pos.getX() - nearest.getX()) > RING || Math.abs(pos.getZ() - nearest.getZ()) > RING);
