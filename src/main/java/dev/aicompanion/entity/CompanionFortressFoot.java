@@ -100,7 +100,7 @@ final class CompanionFortressFoot {
         course.sites.climb.reset();
         course.w.route.stop();
         int up = height - course.w.owner.blockPosition().getY();
-        String again = " Подойдём с другой стороны — скажи «веди " + CompanionSites.Site.FORTRESS.to + "».";
+        String again = " Подойдём с другой стороны — скажи «веди к адской крепости».";
         if (up <= -CompanionSites.LEVEL) course.w.finish(true, "Пришли: крепость рядом, только ниже на " + -up + ", а пути вниз я не нашёл." + again);
         else course.w.finish(false, "Крепость рядом" + (up > 0 ? ", выше на " + up : "") + ", но внутрь отсюда не зайти: ни прохода, ни пути не нашёл." + again);
     }
