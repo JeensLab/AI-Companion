@@ -92,7 +92,7 @@ public final class CompanionSites {
                 "Ремонт за чей счёт?"),
         STRONGHOLD("to_stronghold", "к крепости Края", "Крепость Края", "крепости Края", key(BuiltinStructures.STRONGHOLD), 1600, "ней", true,
                 "Дракон уже нервничает."),
-        // Biomes of the overworld («пойдём в пустыню»), not buildings: searched by CompanionBiomeSearch.
+        // Biomes («пойдём в пустыню»), not buildings: searched by CompanionBiomeSearch.
         BIOME_SNOWY("to_biome_snowy", "в снежный биом", "Снежный биом", "снежного биома", "ним",
                 b -> b.is(Tags.Biomes.IS_SNOWY) && !b.is(BiomeTags.IS_BEACH), "Шапку не взял? Я тоже."),
         BIOME_JUNGLE("to_biome_jungle", "в джунгли", "Джунгли", "джунглей", "ними", b -> b.is(BiomeTags.IS_JUNGLE), "Бананами пахнет, а бананов не завезли."),
@@ -115,6 +115,8 @@ public final class CompanionSites {
                 "Горки в полоску: кто-то долго красил."),
         BIOME_HOT("to_biome_hot", "в жаркое место", "Жаркое место", "жаркого места", "ним",
                 b -> b.is(Tags.Biomes.IS_DESERT) || b.is(BiomeTags.IS_SAVANNA) || b.is(BiomeTags.IS_BADLANDS), "Жарко. Мороженого не будет."),
+        BIOME_WARPED("to_biome_warped", "в искажённый лес", "Искажённый лес", "искажённого леса", "ним", Level.NETHER,
+                "Искажённый лес — это в Незере: сначала портал туда.", b -> b.is(Biomes.WARPED_FOREST), "Эндерменам в глаза не смотри."),
         /** Never searched in its own world: the answer is about the portal. */
         END_CITY("to_end_city", "к городу Края", "Город Края", "города Края", key(BuiltinStructures.END_CITY), 0, "ним", false, "");
 
@@ -142,10 +144,14 @@ public final class CompanionSites {
         }
 
         Site(String item, String to, String name, String none, String over, Predicate<Holder<Biome>> biome, String joke) {
+            this(item, to, name, none, over, Level.OVERWORLD, "Этот биом — в верхнем мире: сначала вернись туда через портал.", biome, joke);
+        }
+
+        Site(String item, String to, String name, String none, String over, ResourceKey<Level> world, String elsewhere,
+                Predicate<Holder<Biome>> biome, String joke) {
             this.item = item; this.to = to; this.name = name; this.none = Character.toUpperCase(none.charAt(0)) + none.substring(1);
-            this.world = Level.OVERWORLD; this.match = structure -> false; this.radius = CompanionBiomeSearch.RADIUS; this.over = over;
-            this.under = false; this.joke = joke; this.biome = biome;
-            this.elsewhere = "Биомы я ищу в верхнем мире: сначала вернись туда через портал.";
+            this.world = world; this.match = structure -> false; this.radius = CompanionBiomeSearch.RADIUS; this.over = over;
+            this.under = false; this.joke = joke; this.biome = biome; this.elsewhere = elsewhere;
         }
 
         /** The like biome offered when there is none of this one near; null when there is no like one. */
@@ -154,7 +160,7 @@ public final class CompanionSites {
                     : this == BIOME_BADLANDS ? BIOME_DESERT : this == BIOME_SAVANNA ? BIOME_PLAINS : this == BIOME_PLAINS ? BIOME_SAVANNA : null;
         }
 
-        /** A building or a biome of the overworld, led to beside the player. */
+        /** A building or a biome, led to beside the player. */
         boolean building() { return joke != null; }
 
         private static Predicate<Holder<Structure>> key(ResourceKey<Structure> key) { return structure -> structure.is(key); }
@@ -230,7 +236,7 @@ public final class CompanionSites {
     /** A GameTest, whose world is one biome, puts the biomes of its surface here. */
     CompanionBiomeSearch.At biomes;
     /** The player's switch «Водить к постройкам», not saved. */
-    private boolean leads = true;
+    boolean leads = true;
     /** The map being read for the walk; the one read for an alternative when none of the kind is near. */
     private Search map;
     private CompanionMapSearch offer;
@@ -340,7 +346,8 @@ public final class CompanionSites {
         if (arena != null) return null;
         if (wanted == Site.END_CITY) return level.dimension() == Level.END ? "Город Края где-то за пустотой, туда я тебя не проведу: нужны мосты или элитры."
                 : "Город Края есть только в Краю — нужен портал. Скажи «веди к крепости Края»: там он и есть.";
-        if (level.dimension() != wanted.world) return wanted.elsewhere;
+        // A GameTest's biomes of the Nether lie in its arena, which is in the overworld.
+        if (level.dimension() != wanted.world && !(biomes != null && wanted.world == Level.NETHER)) return wanted.elsewhere;
         if (wanted.building() ? !leads : !on) return "Постройки не ищу: «" + (wanted.building() ? "Водить к постройкам" : "Находит постройки") + "» выключено в настройках.";
         if (found == null && wanted.biome == null && !level.getServer().getWorldData().worldGenOptions().generateStructures()) return "В этом мире построек нет: их отключили, когда его создавали.";
         return null;
@@ -467,6 +474,8 @@ public final class CompanionSites {
         var owner = course.w.owner;
         double far = far(owner.getX(), owner.getZ());
         if (site.biome == null) return far <= (site.under ? OVER_IT : BESIDE);
+        // Not in the middle of his bridge: the walk's end would cut it off there. It takes him on to the shore or to the place.
+        if (course.crossing.on()) return false;
         return here || far <= OVER_IT || within(level, far) || CompanionBiomeSearch.atShore(level, biomes(level), site, owner.blockPosition(), nearest());
     }
 
@@ -507,8 +516,7 @@ public final class CompanionSites {
         int up = nearest().getY() - owner.blockPosition().getY();
         course.w.route.stop();
         if (site.biome != null) {
-            course.w.finish(true, here ? "Мы уже здесь: " + site.name.toLowerCase(Locale.ROOT) + " вокруг. Хочешь дальше — скажи «веди в другую»."
-                    : "Пришли: вот " + site.name.toLowerCase(Locale.ROOT) + ". " + site.joke);
+            course.w.finish(true, CompanionBiomeArrival.words(site, here, (ServerLevel) owner.level(), owner.blockPosition()));
             return;
         }
         String there = (Math.abs(up) < LEVEL ? "." : ", только " + (up > 0 ? "выше" : "ниже") + " на " + Math.abs(up) + " " + CompanionCourse.blocksWord(Math.abs(up)) + ".");

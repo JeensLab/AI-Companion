@@ -19,6 +19,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
@@ -388,7 +389,7 @@ final class CompanionAgendaTogether {
             };
             case PREY -> (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(left(next.item(), next.toGet(facts)), facts)
                     : "На очи Края нужно ещё: " + left(next.item(), next.toGet(facts))
-                    + (next.item() == Items.BLAZE_ROD ? blazes(facts.companion()) : ". Увижу рядом эндермена — возьмусь.")) + recount(next);
+                    + (next.item() == Items.BLAZE_ROD ? blazes(facts.companion()) : ". Увижу рядом эндермена — возьмусь." + warped(facts.companion()))) + recount(next);
             case EYES -> {
                 int eyes = next.count() - facts.ours(Items.ENDER_EYE), pearls = eyes - facts.carried(Items.ENDER_PEARL);
                 int rods = (eyes - facts.carried(Items.BLAZE_POWDER) + 1) / 2 - facts.carried(Items.BLAZE_ROD);
@@ -402,6 +403,17 @@ final class CompanionAgendaTogether {
             case DRAGON -> "Остался дракон Края: бьём его вместе.";
             case PIECE, MATERIALS, FOOD, STOCK, BOW, PORTAL, EXPEDITION -> next.label(false);
         };
+    }
+
+    /** The order that leads to where endermen are many, by where the player is; nothing when it would not help. */
+    private static String warped(CompanionEntity c) {
+        // Wherever he is: getOwnerPlayer knows him in the companion's own world only.
+        var player = c.getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var level = player == null ? c.level() : player.level();
+        if (!c.work.course.sites.leads || level.dimension() == Level.END) return "";
+        if (level.dimension() != Level.NETHER) return " В Незере их полно: пройди в портал и скажи «веди в искажённый лес».";
+        return level.getBiome(player == null ? c.blockPosition() : player.blockPosition()).is(Biomes.WARPED_FOREST) ? ""
+                : " В Незере их полно: скажи «веди в искажённый лес».";
     }
 
     /**

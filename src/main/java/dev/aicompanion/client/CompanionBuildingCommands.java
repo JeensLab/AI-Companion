@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 
 /**
  * «Пойдём в деревню», «отведи меня к хижине ведьмы», «найди клад», «веди в пустыню» (CompanionBiomeWords) — the walk to a building or
- * a biome of the overworld (walk_heading to_…), and
+ * a biome of the overworld or the warped forest of the Nether (walk_heading to_…), and
  * «где ближайшая деревня?» — only the direction and how far. As with the other walks the whole phrase is the order: «не пойдём в
  * деревню», «в деревне был», «построй деревню» go to the model. A word that may mean several buildings gets one question, and the bare
  * answer to it («в пустыне») is taken for half a minute.
