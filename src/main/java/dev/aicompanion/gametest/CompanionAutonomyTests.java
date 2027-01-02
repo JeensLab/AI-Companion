@@ -169,6 +169,34 @@ public final class CompanionAutonomyTests {
         finish(a, "autonomy-request-first");
     }
 
+    /** Issue 260: after a refused plan no new deed begins for a while; a running one is named and goes on, an order is not held. */
+    @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 8)
+    public static void afterARefusedPlanHeStartsNothingNew(GameTestHelper h) {
+        var a = arena(h);
+        long[] quietEnd = {0};
+        MarathonChat.Said[] said = {null};
+        int[] stoneAtOrder = {0};
+        a.script
+                .order("Займись чем-нибудь")
+                .then("the plan refused before his first deed", () -> {
+                    String own = a.oleg.autonomy().planRefused();
+                    a.expect(own.isEmpty(), "A deed named with none running: " + own);
+                    quietEnd[0] = h.getTick() + CompanionAutonomy.REFUSED_QUIET_TICKS - 20;
+                }, () -> a.oleg.autonomy().running() || h.getTick() >= quietEnd[0], CompanionAutonomy.REFUSED_QUIET_TICKS)
+                .check("nothing new of his own", () -> a.expect(!a.oleg.autonomy().running(), "A deed right after the refusal: " + a.oleg.autonomy().deedName()))
+                .waitUntil("his deed after the quiet", () -> a.oleg.autonomy().running(), 20 * 30)
+                .check("the running one named", () -> {
+                    String deed = a.oleg.autonomy().deedName(), own = a.oleg.autonomy().planRefused();
+                    a.expect(own.contains(deed), "Running «" + deed + "», said: " + own);
+                })
+                .pause(20)
+                .check("and not dropped", () -> a.expect(a.oleg.autonomy().running(), "The refusal ended his running deed"))
+                .then("«добудь 6 камня» in the quiet", () -> { stoneAtOrder[0] = stone(a); said[0] = a.chat.say("Олег, добудь 6 камня"); },
+                        () -> said[0].done(), 20 * 60 * 4)
+                .check("the order done", () -> a.expect(stone(a) >= stoneAtOrder[0] + 6, "Stone not got: " + a.chat.history()));
+        finish(a, "autonomy-plan-refused");
+    }
+
     /** «Стоп», then «стой», in the middle of his deed: he stops, and does not take up anything by himself afterwards. */
     @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 12)
     public static void stopAndStayKeepHimFromStartingAgain(GameTestHelper h) {
@@ -486,6 +514,26 @@ public final class CompanionAutonomyTests {
         a.h.setBlock(a.cell(x, y + 1, z), leaves);
         a.h.setBlock(a.cell(x + 1, y, z), leaves);
         return log;
+    }
+
+    @GameTest(template = "marathon_valley", batch = "autonomy_cover_now", timeoutTicks = 100)
+    public static void heDescribesTheCoverHeIsGivingNow(GameTestHelper h) {
+        var a = arena(h);
+        a.script.check("cover while a deed waits", () -> {
+            var zombie = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, a.at(PLAYER_X + 4, PLAYER_Z));
+            zombie.setNoAi(true);
+            zombie.setTarget(a.player);
+            var mode = a.oleg.autonomy();
+            mode.setEnabled(true);
+            String nearby = mode.setEnabled(true).message();
+            a.expect(nearby.equals("Рядом монстры — прикрываю тебя, делом займусь потом."), "Nearby: " + nearby);
+            a.player.setLastHurtByMob(zombie);
+            String fighting = mode.setEnabled(true).message();
+            a.expect(fighting.equals("Ты в бою — прикрываю тебя, делом займусь потом."), "Fighting: " + fighting);
+            a.expect(!mode.running(), "Started a deed during the fight");
+            zombie.discard();
+        });
+        finish(a, "autonomy-cover-now");
     }
 
     /** Safe work can continue through the night; an actual nearby monster pauses it. */

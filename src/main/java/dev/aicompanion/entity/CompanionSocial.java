@@ -24,6 +24,8 @@ final class CompanionSocial {
     private static final int IDLE_FOE = 20 * 4;
     /** Ticks a foe has been about with him fighting none; out of sight for a moment, it goes down as slowly. */
     private int idleFoe;
+    /** Ticks of fights that hold a walk, his own rescues apart: a walk not ticked through one takes them off its time. */
+    long foughtTicks;
     private boolean environmentInitialized;
     private final CompanionUrgent urgent = new CompanionUrgent();
     private String urgentKey = "";
@@ -302,6 +304,7 @@ final class CompanionSocial {
         idleFoe = fights ? 0 : attacked ? Math.min(idleFoe + 1, 2 * IDLE_FOE) : Math.max(0, idleFoe - 1);
         owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_SAFE, !danger && !combat && !owner.nearbySocialThreat && owner.tickCount - owner.lastHurtTick > 200
                 && (owner.getOwnerPlayer() == null || owner.getOwnerPlayer().getHealth() > 8 && owner.getOwnerPlayer().hurtTime == 0));
+        if (fightHolds() && !owner.recovery.active()) foughtTicks++;
     }
     /** A fight that a walk he leads waits for: not a blaze behind a wall that only looks at them, he stood by it for good (the fortress, 01.01). */
     boolean fightHolds() { return owner.fighting() && idleFoe <= IDLE_FOE; }

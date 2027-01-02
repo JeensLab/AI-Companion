@@ -188,13 +188,19 @@ final class CompanionRecovery {
         return missing;
     }
     boolean canStart() {
-        return !active && owner.level().getGameTime() >= retryAfter && stalled >= DUE && owner.canRecoverRoute() && owner.onGround();
+        return !active && owner.level().getGameTime() >= retryAfter && stalled >= DUE && owner.canRecoverRoute() && owner.onGround()
+                && !heldOff();
     }
+    /** A ghast that keeps him from his bridge to the player ({@link CompanionSpan#keptOffBy}). */
+    boolean keptOffBy(net.minecraft.world.entity.LivingEntity one) { return span.keptOffBy(one); }
+
+    /** Waits by the start of his bridge for a ghast to go ({@link CompanionSpan#heldOff}). */
+    boolean heldOff() { return owner.level() instanceof ServerLevel level && span.heldOff(level); }
     void begin() {
         previousHand = owner.getMainHandItem().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(owner.getMainHandItem().getItem()).toString();
         active = true; begun++; elapsed = placed = dug = jumpTicks = 0; climbing = false; stairDirection = null; stepUp = aside = null; blockedStairs.clear(); asides = 0;
         destination = owner.recoveryDestination(); start = owner.position();
-        span.begin();
+        span.begin(destination);
         sites = owner.level() instanceof ServerLevel level ? CompanionPicking.sites(owner, level) : pos -> false; wild = null;
         var player = owner.getOwnerPlayer();
         exitingToPlayer = player != null && destination != null && destination.equals(player.blockPosition());
@@ -316,7 +322,7 @@ final class CompanionRecovery {
         for (int slot = 0; slot < owner.getContainerSize(); slot++) {
             ItemStack candidate = owner.getItem(slot);
             if (!spare(candidate)) continue;
-            int rank = CompanionTools.soilItem(candidate) ? 0 : candidate.is(ItemTags.PLANKS) ? 2 : 1;
+            int rank = CompanionTools.soilItem(candidate) ? 0 : candidate.is(ItemTags.PLANKS) ? 2 : candidate.is(Items.END_STONE) ? 3 : 1;
             if (rank < best) { best = rank; chosen = candidate; }
         }
         if (!chosen.isEmpty()) return owner.equipForSupport(BuiltInRegistries.ITEM.getKey(chosen.getItem()).toString()).success();
@@ -340,13 +346,15 @@ final class CompanionRecovery {
         if (!buildingBlock(stack) || owner.carriedForPlayer(stack) || stack.getCount() <= owner.work.handOver.reserved(stack)) return false;
         if (CompanionTools.soilItem(stack) || stack.is(Items.STONE) || stack.is(Items.NETHERRACK) || stack.is(Items.BASALT)) return true;
         if (stack.is(ItemTags.PLANKS)) return owner.workWoodSpare();
+        // Comes back only to a pickaxe (issue 473: 66 of it in the End, and not one block to climb out of a hole on).
+        if (stack.is(Items.END_STONE)) return CompanionPillarPlan.hasPickaxe(owner.temporaryPillar);
         long reserve = owner.workStoneReserve();
         return CompanionTools.count(owner, ItemTags.STONE_TOOL_MATERIALS) - reserve >= 1;
     }
     private boolean buildingBlock(ItemStack stack) {
         return !stack.isEmpty() && stack.getItem() instanceof BlockItem && (CompanionTools.soilItem(stack) || stack.is(ItemTags.PLANKS)
                 || stack.is(Items.COBBLESTONE) || stack.is(Items.STONE) || stack.is(Items.COBBLED_DEEPSLATE)
-                || stack.is(Items.NETHERRACK) || stack.is(Items.BASALT) || stack.is(Items.BLACKSTONE));
+                || stack.is(Items.NETHERRACK) || stack.is(Items.BASALT) || stack.is(Items.BLACKSTONE) || stack.is(Items.END_STONE));
     }
     /** A stair or tunnel cell of his mine, feet or head: a block set there shuts his own way, and the climb or the walk back cannot open it again. */
     private boolean ownMineCell(BlockPos cell) {

@@ -145,7 +145,7 @@ public final class CompanionDialogue {
             // The server answers at once, by what really happens: «сыграю» promised here came before «тут неспокойно» (stream С(47)), and
             // «сыграю другую» over the same recording.
             case "campfire_song" -> "";
-            case "remember_place" -> "Запомнил это место как «" + actions.getFirst().item() + "».";
+            case "remember_place" -> actions.size() == 1 ? "" : "Попробую запомнить место «" + actions.getFirst().item() + "».";
             case "go_to_place" -> PlannedAction.LEAD.equals(actions.getFirst().slot()) ? "Пошли, провожу. Не отставай."
                     : "Ага, иду к метке «" + actions.getFirst().item() + "».";
             case "follow" -> "Буду держаться рядом.";

@@ -237,6 +237,8 @@ final class CompanionBag {
      * is no answer for the gold block still standing on his staircase).
      */
     private final java.util.Map<String, Integer> obtainBaselines = new java.util.HashMap<>();
+    /** What obtain_item is getting now, empty when nothing; left by a cancelled order till the next one, which only keeps more. */
+    String getting = "";
     /** The order being planned said the breaking («сломай 5 досок»): the planks that stand are taken, and only those. Set anew with every plan. */
     boolean breaksPlanks;
 
@@ -247,13 +249,14 @@ final class CompanionBag {
      */
     public void beginObtain(String item, boolean newOnly, boolean keepBaseline) {
         String id = item == null ? "" : item;
+        getting = id;
         if (!newOnly) { obtainBaselines.remove(id); return; }
         if (keepBaseline && obtainBaselines.containsKey(id)) return;
         obtainBaselines.put(id, id.startsWith("#") ? groupCarried(id) : carriedCount(id));
     }
 
     /** The obtain order for this item is over: its starting count is no longer kept. */
-    public void endObtain(String item) { breaksPlanks = false; obtainBaselines.remove(item == null ? "" : item.trim()); }
+    public void endObtain(String item) { breaksPlanks = false; getting = ""; obtainBaselines.remove(item == null ? "" : item.trim()); }
 
     /**
      * What the running order for this item itself brought: the bag now, less what it held when the order began. A member of a
