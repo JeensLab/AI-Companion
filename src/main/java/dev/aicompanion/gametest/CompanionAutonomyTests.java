@@ -516,6 +516,26 @@ public final class CompanionAutonomyTests {
         return log;
     }
 
+    @GameTest(template = "marathon_valley", batch = "autonomy_cover_now", timeoutTicks = 100)
+    public static void heDescribesTheCoverHeIsGivingNow(GameTestHelper h) {
+        var a = arena(h);
+        a.script.check("cover while a deed waits", () -> {
+            var zombie = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, a.at(PLAYER_X + 4, PLAYER_Z));
+            zombie.setNoAi(true);
+            zombie.setTarget(a.player);
+            var mode = a.oleg.autonomy();
+            mode.setEnabled(true);
+            String nearby = mode.setEnabled(true).message();
+            a.expect(nearby.equals("Рядом монстры — прикрываю тебя, делом займусь потом."), "Nearby: " + nearby);
+            a.player.setLastHurtByMob(zombie);
+            String fighting = mode.setEnabled(true).message();
+            a.expect(fighting.equals("Ты в бою — прикрываю тебя, делом займусь потом."), "Fighting: " + fighting);
+            a.expect(!mode.running(), "Started a deed during the fight");
+            zombie.discard();
+        });
+        finish(a, "autonomy-cover-now");
+    }
+
     /** Safe work can continue through the night; an actual nearby monster pauses it. */
     @GameTest(template = "marathon_valley", batch = "autonomy_night", timeoutTicks = 20 * 60 * 8)
     public static void nightOrAMonsterKeepsHimByThePlayer(GameTestHelper h) {
