@@ -206,7 +206,7 @@ final class CompanionStronghold {
                 stairs = new CompanionStairsDown(w, level, entrance, way, goal, boxes(rooms), boxes(rooms.stream().filter(room -> !room.stairs).toList()));
                 stage(level, Stage.DIG);
             }
-            case DIG -> { if (!awaits(level, goal)) dig(level); }
+            case DIG -> { if (!stairs.taking(level) && !awaits(level, goal)) dig(level); }
             case WALK -> walk(level);
         }
     }

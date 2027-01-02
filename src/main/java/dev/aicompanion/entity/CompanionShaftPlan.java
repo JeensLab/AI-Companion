@@ -249,10 +249,10 @@ public final class CompanionShaftPlan {
     }
 
     /** A block of a player's making in the two cells of a stand or beside them (the floor under, the walls round, the roof over): a house, a yard with a door, a chest. */
-    static boolean builtAround(ServerLevel level, BlockPos feet) {
+    static boolean builtAround(ServerLevel level, BlockPos feet, Set<BlockPos> his) {
         for (BlockPos cell : List.of(feet, feet.above())) {
-            if (built(level, cell)) return true;
-            for (Direction side : Direction.values()) if (built(level, cell.relative(side))) return true;
+            if (!his.contains(cell) && built(level, cell)) return true;
+            for (Direction side : Direction.values()) if (!his.contains(cell.relative(side)) && built(level, cell.relative(side))) return true;
         }
         return false;
     }

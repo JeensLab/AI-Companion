@@ -145,6 +145,9 @@ final class CompanionStairsDown {
 
     private Result lacking() { return pickaxe.begin() ? Result.WORKING : Result.NO_TOOL; }
 
+    /** A bench of his still standing is taken up before anything else, a wait for the player too. */
+    boolean taking(ServerLevel level) { return pickaxe.taking(level); }
+
     /** Gravel begins to fall two ticks after what held it is gone. */
     private void settle(ServerLevel level, BlockPos about) {
         if (CompanionDescentGround.falling(level, about)) settle = level.getGameTime() + 5;

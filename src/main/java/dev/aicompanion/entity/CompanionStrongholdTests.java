@@ -290,6 +290,20 @@ public final class CompanionStrongholdTests {
         });
     }
 
+    /** One log is six planks short of nothing: a bench and sticks take six, a log gives four (review of ticket 459). */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1500)
+    public static void oneLogIsNoPickaxeSoHeAsksForOne(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        c.setItem(1, new ItemStack(Items.COBBLESTONE, 16));
+        c.setItem(2, new ItemStack(Items.BIRCH_LOG));
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(result.message().contains("дай каменную кирку"), result.message());
+            h.assertTrue(CompanionTools.count(c, net.minecraft.tags.ItemTags.LOGS) == 1, "The log spent for nothing");
+        });
+    }
+
     /** The bench he set down is in his bag again and none stands in the hill. */
     private static void benchTaken(GameTestHelper h, CompanionEntity c) {
         for (int x = X0; x <= X1; x++) for (int z = Z0; z <= Z1; z++) for (int y = 0; y <= TOP + 3; y++)
