@@ -51,6 +51,7 @@ repo/
 **/saves/
 **/screenshots/
 **/crash-reports/
+*.log
 **/aicompanion-client*.toml*
 *.bak
 *.pem

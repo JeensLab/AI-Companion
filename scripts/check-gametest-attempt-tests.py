@@ -4,6 +4,7 @@
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 
@@ -15,10 +16,12 @@ FAIL = "[minecraft/LogTestReporter]: guard#2 failed at 10, 20, 30! Target was nu
 
 
 class AttemptTests(unittest.TestCase):
-    def check(self, log, code=0, expected=None):
+    def check(self, log, code=0, expected=None, report=None):
         args = [sys.executable, str(CHECK), str(code)]
         if expected is not None:
             args.append(str(expected))
+        if report is not None:
+            args.extend(["--report", str(report)])
         return subprocess.run(args, text=True, input=log, capture_output=True)
 
     def test_shard_and_endurance(self):
@@ -51,6 +54,24 @@ class AttemptTests(unittest.TestCase):
         self.assertIn('"-PgameTestMethods=guard"', result.stdout)
         self.assertIn('"-PgameTestRepeat=16"', result.stdout)
         self.assertNotIn("-PgameTestMethods=guard#", result.stdout)
+
+    def test_report_keeps_only_selection_totals_and_failed_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "report.log"
+            result = self.check(SELECTION + "private chat line\n" + FAIL + DONE + "1 required tests failed :(\n",
+                                code=1, report=report)
+            self.assertNotEqual(result.returncode, 0)
+            text = report.read_text(encoding="utf-8")
+            self.assertIn("Game test selection: pool=50 selected=3 pool-required=50 selected-required=3", text)
+            self.assertIn("1 required tests failed", text)
+            self.assertIn("failed guard", text)
+            self.assertNotIn("private chat line", text)
+            self.assertNotIn("Target was null", text)
+            result = self.check(SELECTION + DONE + PASS, report=report)
+            self.assertEqual(result.returncode, 0)
+            text = report.read_text(encoding="utf-8")
+            self.assertIn("All 3 required tests passed", text)
+            self.assertIn("selected-required=3", text)
 
 
 if __name__ == "__main__":

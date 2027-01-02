@@ -31,6 +31,8 @@ jobs:
         run: python3 scripts/check-gametest-attempt-tests.py
       - name: Test changes-requested dismissal
         run: node --test scripts/check-clear-changes-requested-tests.js
+      - name: Test mine-world retries worktree safety
+        run: python3 scripts/verify-mine-world-retries-tests.py
       - name: Setup JDK 21
         uses: actions/setup-java@v4
         with:
@@ -105,20 +107,43 @@ jobs:
         timeout-minutes: 40
         run: |
           set -uo pipefail
-          log="gametest-endurance.log"
-          run_long() {
-            local from=$(( $( [ -f "$log" ] && wc -l < "$log" || echo 0 ) + 1 ))
-            local rc=0
-            ./gradlew runGameTestServer -PgameTestMethods=twoHoursForestToolsStorageAndReturningPlayer,ninetyMinutesCaveFoodOreLightAndChangingPassage,hundredMinutesFullBagOrdersCancellationAndReloads --console=plain 2>&1 | tee -a "$log" || rc=$?
-            tail -n +"$from" "$log" | python3 scripts/check-gametest-attempt.py "$rc" 3
+          mkdir -p build/diagnostics
+          log="$RUNNER_TEMP/gametest-endurance.log"
+          report="build/diagnostics/gametest-endurance.log"
+          # Stop Gradle before the 40-minute step limit so its tail can still be printed to the step log.
+          deadline=$(( SECONDS + 2340 ))
+          show_tail() {
+            echo "::warning::$1; last 200 lines of the Gradle log:"
+            tail -n 200 "$log" || true
           }
-          run_long || { echo "::warning::the long scenarios failed once, retrying"; rm -rf run/world; run_long; }
-      - name: Upload endurance log
+          run_long() {
+            local rc=0 status=0 left=$(( deadline - SECONDS ))
+            if [ "$left" -le 30 ]; then echo "::error::no time left for another long-scenario attempt"; return 1; fi
+            timeout -k 20s "${left}s" ./gradlew runGameTestServer -PgameTestMethods=twoHoursForestToolsStorageAndReturningPlayer,ninetyMinutesCaveFoodOreLightAndChangingPassage,hundredMinutesFullBagOrdersCancellationAndReloads --console=plain > "$log" 2>&1 || rc=$?
+            python3 scripts/check-gametest-attempt.py "$rc" 3 --report "$report" < "$log" || status=$?
+            cat "$report" 2>/dev/null || true
+            if [ "$rc" -eq 124 ]; then
+              show_tail "the long scenarios timed out"
+            elif [ "$status" -ne 0 ] && ! grep -Eq "required tests (passed|failed)" "$log"; then
+              show_tail "the long scenarios failed without a test summary (Gradle exit $rc)"
+            fi
+            rm -f "$log"
+            if [ "$rc" -eq 124 ]; then return 124; fi
+            return "$status"
+          }
+          run_long || {
+            rc=$?
+            if [ "$rc" -eq 124 ]; then exit 1; fi
+            echo "::warning::the long scenarios failed once, retrying"
+            rm -rf run/world
+            run_long
+          }
+      - name: Upload endurance report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gametest-log-endurance
-          path: gametest-endurance.log
+          path: build/diagnostics/gametest-endurance.log
           retention-days: 7
           if-no-files-found: ignore
 
@@ -148,20 +173,43 @@ jobs:
         timeout-minutes: 40
         run: |
           set -uo pipefail
-          log="gametest-shard-${{ matrix.shard }}.log"
-          run_shard() {
-            local from=$(( $( [ -f "$log" ] && wc -l < "$log" || echo 0 ) + 1 ))
-            local rc=0
-            ./gradlew runGameTestShard${{ matrix.shard }} -PgameTestShards=${{ strategy.job-total }} --console=plain 2>&1 | tee -a "$log" || rc=$?
-            tail -n +"$from" "$log" | python3 scripts/check-gametest-attempt.py "$rc"
+          mkdir -p build/diagnostics
+          log="$RUNNER_TEMP/gametest-shard-${{ matrix.shard }}.log"
+          report="build/diagnostics/gametest-shard-${{ matrix.shard }}.log"
+          # Stop Gradle before the 40-minute step limit so its tail can still be printed to the step log.
+          deadline=$(( SECONDS + 2340 ))
+          show_tail() {
+            echo "::warning::$1; last 200 lines of the Gradle log:"
+            tail -n 200 "$log" || true
           }
-          run_shard || { echo "::warning::GameTests shard ${{ matrix.shard }} failed once, retrying"; rm -rf "run/shard-${{ matrix.shard }}/world" "run/shard-${{ matrix.shard }}/logs/latest.log"; run_shard; }
-      - name: Upload shard log
+          run_shard() {
+            local rc=0 status=0 left=$(( deadline - SECONDS ))
+            if [ "$left" -le 30 ]; then echo "::error::no time left for another GameTests shard attempt"; return 1; fi
+            timeout -k 20s "${left}s" ./gradlew runGameTestShard${{ matrix.shard }} -PgameTestShards=${{ strategy.job-total }} --console=plain > "$log" 2>&1 || rc=$?
+            python3 scripts/check-gametest-attempt.py "$rc" --report "$report" < "$log" || status=$?
+            cat "$report" 2>/dev/null || true
+            if [ "$rc" -eq 124 ]; then
+              show_tail "GameTests shard ${{ matrix.shard }} timed out"
+            elif [ "$status" -ne 0 ] && ! grep -Eq "required tests (passed|failed)" "$log"; then
+              show_tail "GameTests shard ${{ matrix.shard }} failed without a test summary (Gradle exit $rc)"
+            fi
+            rm -f "$log"
+            if [ "$rc" -eq 124 ]; then return 124; fi
+            return "$status"
+          }
+          run_shard || {
+            rc=$?
+            if [ "$rc" -eq 124 ]; then exit 1; fi
+            echo "::warning::GameTests shard ${{ matrix.shard }} failed once, retrying"
+            rm -rf "run/shard-${{ matrix.shard }}/world" "run/shard-${{ matrix.shard }}/logs/latest.log"
+            run_shard
+          }
+      - name: Upload shard report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gametest-log-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
-          path: gametest-shard-${{ matrix.shard }}.log
+          path: build/diagnostics/gametest-shard-${{ matrix.shard }}.log
           retention-days: 7
           if-no-files-found: ignore
 
