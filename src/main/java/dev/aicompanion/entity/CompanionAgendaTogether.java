@@ -175,7 +175,7 @@ final class CompanionAgendaTogether {
         // Tried again for something new since it failed, not for what was there then: more string or wood in the bag, or a spider come about.
         // ponytail: a cell freed in a full bag is no news and arrows alone are not watched for, «продолжай» does it; a spider that comes and
         // goes out of sight is new each time, a try a minute at most.
-        if (goal.bowPutOff && facts.home() && !goal.reached.contains(NETHER) && c.level().getGameTime() >= goal.restUntil && facts.carried(Items.BOW) == 0) {
+        if (goal.bowPutOff && facts.home() && !goal.reached.contains(NETHER) && !goal.reached.contains(STRONGHOLD) && c.level().getGameTime() >= goal.restUntil && facts.carried(Items.BOW) == 0) {
             boolean prey = facts.prey(Items.STRING);
             int stock = bowStock(facts);
             if (!prey) goal.bowPrey = false;
@@ -184,7 +184,7 @@ final class CompanionAgendaTogether {
             goal.bowStock = Math.min(goal.bowStock, stock);
         }
         // Announced already, the step would not be looked at again: home from the Nether with the arrows spent.
-        if (at != null && !at.key().equals(END)) bowOnceMore(goal, at, facts);
+        if (at != null) bowOnceMore(goal, at, facts);
         if (at != null && at.key().equals(goal.announced) && (!facts.home() || goal.reached.contains(SET_OUT) && !goal.reached.contains(BOW_AGAIN)) && handy(goal, c, at, facts).isEmpty()) {
             tellOfTheBlazes(data, goal, c, at, facts);
             return false;
@@ -235,14 +235,15 @@ final class CompanionAgendaTogether {
     }
 
     /**
-     * Before they set out through the portal the bow put off, and at the End's door with nothing to shoot with, is tried once more: a full bag
-     * or bare ground is often behind him by then. Short of arrows it is tried once more before the portal and once before the way to the
-     * stronghold, and only by day, above ground and with the player beside him; otherwise the try is kept. True when the bow is the next step.
+     * Before they set out through the portal the bow put off is tried once more: a full bag or bare ground is often behind him by then. Short
+     * of arrows it is tried once more before the portal and once before the way to the stronghold, and only by day, above ground and with the
+     * player beside him; otherwise the try is kept. Never from the stronghold itself: there he says what is short and goes for it only at a
+     * «продолжай» ({@link #again}). True when the bow is the next step.
      */
     static boolean bowOnceMore(Goal goal, Milestone next, CompanionFacts facts) {
         String at = next.key();
-        if (!facts.home() || !at.equals(END) && !at.equals(NETHER) && !at.equals(STRONGHOLD)) return false;
-        boolean due = at.equals(END) ? lack(facts) != null : at.equals(NETHER) && goal.bowPutOff || shortOfArrows(goal, facts);
+        if (!facts.home() || !at.equals(NETHER) && !at.equals(STRONGHOLD)) return false;
+        boolean due = at.equals(NETHER) && goal.bowPutOff || shortOfArrows(goal, facts);
         if (!due || !goal.bowTried.add(at)) return false;
         goal.bowPutOff = false; goal.reached.add(BOW_AGAIN);
         return true;
@@ -261,23 +262,50 @@ final class CompanionAgendaTogether {
         return facts.carried(Items.BOW) == 0 ? "лука нет" : facts.carried(Items.ARROW) == 0 ? "стрел нет" : null;
     }
 
+    /** What the fight wants and they are short of, said at the End's door: he does not leave the stronghold for it by himself. */
+    private static String shortAtTheEnd(CompanionFacts facts) {
+        String lack = lack(facts);
+        int arrows = facts.carried(Items.ARROW);
+        String shot = lack != null ? "Кристаллы в Краю сбивать нечем, " + lack + ": дай или скажи «продолжай», поищу. "
+                : arrows < CompanionMilestones.ARROWS_ENOUGH ? "Стрел у меня всего " + arrows + ", дай ещё: сам за ними не пойду. " : "";
+        return shot + (CompanionMilestones.portionsShort(null, facts) > 0 ? "Еды мало, дай готовой. " : "");
+    }
+
     /** «Продолжай»: the put off is tried again, and at home what he makes alone is looked over, unless they stand at the End's portal already. */
     static void again(Goal goal, CompanionEntity c) {
+        // The words at the End's door offer to go for arrows; after «стой», a failed way up or another step nothing of the kind was offered.
+        boolean offered = goal.state == State.TOGETHER && END.equals(goal.announced);
         goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.bowLine = ""; goal.blazesSaid = 0; goal.bowTried.clear();
         if (c.level().dimension() != Level.OVERWORLD) return;
         // They set out by the player's own word too, with no step of the goal that said so (game 30.12: from the open portal up for cobblestone).
-        if (goal.reached.contains(STRONGHOLD)) goal.reached.add(SET_OUT); else goal.reached.remove(SET_OUT);
+        if (!goal.reached.contains(STRONGHOLD)) { goal.reached.remove(SET_OUT); return; }
+        goal.reached.add(SET_OUT);
+        goal.reached.remove(BOW_AGAIN);
+        if (offered && lack(CompanionFacts.of(c)) != null) goal.reached.add(BOW_AGAIN);
+    }
+
+    /** «Дальше к дракону» and «продолжай цель» go on with the road: from the stronghold on they are no leave to go up for arrows. */
+    static void onward(ServerPlayer player) {
+        Goal goal = CompanionAgendaData.get(player.server).active(player.getUUID());
+        if (goal != null && goal.reached.contains(STRONGHOLD)) goal.reached.remove(BOW_AGAIN);
+    }
+
+    /** The way up from the stronghold for what he offered to go for is named as he takes it. */
+    static void leaving(Goal goal, CompanionEntity c) {
+        if (goal.reached.contains(STRONGHOLD) && goal.reached.contains(BOW_AGAIN)) c.autonomySay("Пошёл наверх за стрелами.");
     }
 
     /** Keeps the places the two of them have come to (he is asked only beside the player) and the eyes once made. True for a new one. */
     private static boolean arrived(Goal goal, CompanionEntity c, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
-        boolean came = false;
+        boolean came = false, stood = goal.reached.contains(STRONGHOLD);
         if (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES) came = goal.reached.add(TWELVE);
         else if (goal.reached.contains(TWELVE)) came = goal.reached.add("eyes");
         for (Milestone milestone : all)
             if (!milestone.done() && (milestone.kind() == Kind.TRIP && here(milestone.key(), c) || milestone.kind() == Kind.EYES && milestone.satisfied(facts, goal.fallback, all)))
                 came |= goal.reached.add(milestone.key());
+        // Come to the stronghold, he is set out whatever led them there, and a try for the bow begun on the way is over: no climb out by himself.
+        if (came && goal.reached.contains(STRONGHOLD) && !stood) { goal.reached.add(SET_OUT); goal.reached.remove(BOW_AGAIN); }
         return came;
     }
 
@@ -291,7 +319,7 @@ final class CompanionAgendaTogether {
         CompanionAgendaData data = CompanionAgendaData.get(c.getServer());
         Goal goal = data.active(c.getOwnerId());
         if (goal == null || !goal.playbook().equals("defeat_ender_dragon")) return;
-        goal.reached.removeIf(key -> key.startsWith(CompanionMilestones.FRAMES_LEFT) || key.equals(TWELVE));
+        goal.reached.removeIf(key -> key.startsWith(CompanionMilestones.FRAMES_LEFT) || key.equals(TWELVE) || key.equals(BOW_AGAIN));
         // By the ring: the stronghold is found, however they came to it.
         goal.reached.add(STRONGHOLD); goal.reached.add(SET_OUT);
         if (CompanionFacts.of(c).ours(Items.ENDER_EYE) >= empty) goal.reached.add("eyes");
@@ -341,7 +369,7 @@ final class CompanionAgendaTogether {
     /** What the two of them do next: said once as the wait begins, and the same in «как там цель», on the screen and to the model. */
     static String words(Milestone next, CompanionFacts facts) {
         return switch (next.kind()) {
-            case TRIP -> (next.key().equals(END) && lack(facts) != null ? "Кристаллы в Краю сбивать нечем, " + lack(facts) + ": дай или скажи «продолжай», поищу. " : "")
+            case TRIP -> (next.key().equals(END) ? shortAtTheEnd(facts) : "")
                     + "Дальше вместе: " + next.label(false) + "." + switch (next.key()) {
                 case NETHER -> " Как соберёшься, заходи в портал, я следом. Или скажи «веди к порталу» — поведу сам.";
                 case FORTRESS -> " Скажи «веди к крепости» — поищу её и поведу сам.";
