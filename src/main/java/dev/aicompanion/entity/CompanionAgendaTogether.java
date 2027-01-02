@@ -352,7 +352,7 @@ final class CompanionAgendaTogether {
             };
             case PREY -> (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(left(next.item(), next.toGet(facts)), facts)
                     : "На очи Края нужно ещё: " + left(next.item(), next.toGet(facts))
-                    + (next.item() == Items.BLAZE_ROD ? blazes(facts.companion()) : ". Увижу рядом эндермена — возьмусь.")) + recount(next);
+                    + (next.item() == Items.BLAZE_ROD ? blazes(facts.companion()) : ". Увижу рядом эндермена — возьмусь. В Незере их полно: скажи «веди в искажённый лес».")) + recount(next);
             case EYES -> {
                 int eyes = next.count() - facts.ours(Items.ENDER_EYE), pearls = eyes - facts.carried(Items.ENDER_PEARL);
                 int rods = (eyes - facts.carried(Items.BLAZE_POWDER) + 1) / 2 - facts.carried(Items.BLAZE_ROD);

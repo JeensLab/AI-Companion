@@ -24,7 +24,7 @@ import java.util.Set;
  * flooded over the same grid first and left out. Of the ocean the shore on the side it is come from is walked to.
  */
 final class CompanionBiomeSearch implements CompanionSites.Search {
-    /** The biome of the surface at a column. */
+    /** The biome of the surface at a column; under a ceiling (the Nether), at the height of whoever asks. */
     interface At { Holder<Biome> at(int x, int z); }
 
     static final int RADIUS = 3200, STEP = 32;
@@ -58,10 +58,10 @@ final class CompanionBiomeSearch implements CompanionSites.Search {
         here = under && !again && before.isEmpty();
     }
 
-    static At surface(ServerLevel level) {
+    static At surface(ServerLevel level, int near) {
         var source = level.getChunkSource().getGenerator().getBiomeSource();
         var sampler = level.getChunkSource().randomState().sampler();
-        int y = QuartPos.fromBlock(Math.min(HIGH, level.getMaxBuildHeight() - 4));
+        int y = QuartPos.fromBlock(level.dimensionType().hasCeiling() ? near : Math.min(HIGH, level.getMaxBuildHeight() - 4));
         return (x, z) -> source.getNoiseBiome(QuartPos.fromBlock(x), y, QuartPos.fromBlock(z), sampler);
     }
 
