@@ -123,8 +123,15 @@ public final class CompanionDragonBlade {
     private java.util.List<Vec3> way = java.util.List.of();
     private int wayAt, wayMovedAt;
     private double wayBest;
-    /** A walk came no nearer: the next one alone is not straight, and after a walk on the circle the other way round comes first. */
+    /**
+     * A walk came no nearer: until a blow, real progress toward the stand or the take-off, no way is straight, and after a walk on the circle the
+     * other way round comes first.
+     */
     private boolean notStraight;
+    /** How far from the stand he was then: real progress is WAY_NEAR nearer than that. */
+    private double stuckAway;
+    /** He is up against a step he may not jump (the last {@link #walkTo}). */
+    private boolean held;
     /** Which way round the dragon the chosen way goes (1 or -1, 0 straight), and which way he got stuck on: the shorter side may be another from where he stuck. */
     private int wayDir, stuckDir;
 
@@ -439,7 +446,8 @@ public final class CompanionDragonBlade {
             double dx = c.getX() - dragon.getX(), dz = c.getZ() - dragon.getZ(), d = Math.max(.1, Math.hypot(dx, dz));
             c.travel().reset();
             c.getNavigation().stop();
-            walkTo(c.getX() + dx / d * 4, c.getY(), c.getZ() + dz / d * 4);
+            // Held at a step he may not jump, the way out is the breath reflex's: it searches for one.
+            if (walkTo(c.getX() + dx / d * 4, c.getY(), c.getZ() + dz / d * 4)) leaving = false;
             return;
         }
         if (!told) { told = true; c.endCrystals.say(GOING_IN); }
@@ -455,7 +463,9 @@ public final class CompanionDragonBlade {
             return;
         }
         if (stand == null) { if (waiting) c.getNavigation().stop(); return; }
-        if (!stand.equals(wayFor)) { way = wayTo(stand); notStraight = false; stuckDir = 0; wayFor = stand; wayAt = 0; wayBest = Double.MAX_VALUE; wayMovedAt = c.tickCount; }
+        if (!stand.equals(wayFor)) { way = wayTo(stand); held = false; wayFor = stand; wayAt = 0; wayBest = Double.MAX_VALUE; wayMovedAt = c.tickCount; }
+        double toStand = Math.hypot(stand.x - c.getX(), stand.z - c.getZ());
+        if (notStraight && toStand < stuckAway - WAY_NEAR) { notStraight = false; stuckDir = 0; }
         // Steered along the lines it was found clear on, as a player walks to a spot he sees: the search for a way knows nothing of the wings.
         Vec3 next = way.get(wayAt);
         double away = Math.hypot(next.x - c.getX(), next.z - c.getZ());
@@ -470,14 +480,22 @@ public final class CompanionDragonBlade {
         // since): walked into, the ring walks him back out, over and over. Short of the stand the way is chosen again now and then.
         if (there || !waiting && laneAhead(next)) {
             c.getNavigation().stop();
-            if (c.tickCount - wayMovedAt >= LOOK_EVERY && Math.hypot(stand.x - c.getX(), stand.z - c.getZ()) > NEAR) wayFor = null;
+            if (c.tickCount - wayMovedAt >= LOOK_EVERY && toStand > NEAR) wayFor = null;
             return;
         }
         if (away + .1 < wayBest) { wayBest = away; wayMovedAt = c.tickCount; }
-        else if (c.tickCount - wayMovedAt > STUCK_FOR) { notStraight = true; stuckDir = wayDir; stand = wayFor = null; coolUntil = c.tickCount + COOL; return; }
+        // Held at a step he may not jump, another way is chosen soon: standing it out, he would stand the whole sitting.
+        else if (c.tickCount - wayMovedAt > (held ? LOOK_EVERY : STUCK_FOR)) {
+            notStraight = true;
+            stuckDir = wayDir;
+            stuckAway = toStand;
+            wayFor = null;
+            if (!held) { stand = null; coolUntil = c.tickCount + COOL; }
+            return;
+        }
         c.travel().reset();
         c.getNavigation().stop();
-        walkTo(next.x, next.y, next.z);
+        held = walkTo(next.x, next.y, next.z);
     }
 
     /** Whether the straight way to {@code to} goes over the lane before its head within the next three blocks. */
@@ -492,12 +510,16 @@ public final class CompanionDragonBlade {
      * Straight there at a sprint (a sitting with nobody by lasts five seconds), over a step in the ground: with no path, the steering itself
      * jumps only right under its aim. Not up into the bite: under its head he passes by a hand. Nor up into what the breath's reflex walks him
      * out of higher up (the cloud on the slope, the wings): under it he is clear, and the reflex would catch him at the top of the jump and let him
-     * go as he lands, over and over.
+     * go as he lands, over and over. The cloud is not kept farther off here than his ways keep from it. Returns whether he is up against a step
+     * and may not jump it.
      */
-    private void walkTo(double x, double y, double z) {
+    private boolean walkTo(double x, double y, double z) {
         c.getMoveControl().setWantedPosition(x, y, z, 1.3);
-        if (c.horizontalCollision && c.onGround() && !bites(c.getBoundingBox().expandTowards(0, JUMP, 0), TOO_NEAR) && !cloudNear(c.getX(), c.getY() + JUMP, c.getZ())
-                && !c.dragonBreath.ram.hits(c.getX(), c.getY() + JUMP, c.getZ(), 0)) c.getJumpControl().jump();
+        if (!c.horizontalCollision || !c.onGround()) return false;
+        if (bites(c.getBoundingBox().expandTowards(0, JUMP, 0), TOO_NEAR) || cloudNear(c.getX(), c.getY() + JUMP, c.getZ(), WAY_CLOUD)
+                || c.dragonBreath.ram.hits(c.getX(), c.getY() + JUMP, c.getZ(), 0)) return true;
+        c.getJumpControl().jump();
+        return false;
     }
 
     private DamageSource source(ServerLevel level) {
@@ -570,6 +592,8 @@ public final class CompanionDragonBlade {
         DamageSource source = source(level);
         if (!part.hurt(source, damage)) return;
         blows++;
+        notStraight = false;
+        stuckDir = 0;
         c.setLastHurtMob(dragon);
         level.playSound(null, part.getX(), part.getY(), part.getZ(), SoundEvents.PLAYER_ATTACK_STRONG, c.getSoundSource(), 1F, 1F);
         EnchantmentHelper.doPostAttackEffects(level, dragon, source);

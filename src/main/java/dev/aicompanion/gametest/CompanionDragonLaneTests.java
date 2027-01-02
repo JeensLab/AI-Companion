@@ -22,6 +22,7 @@ public final class CompanionDragonLaneTests {
     private CompanionDragonLaneTests() { }
 
     @AfterBatch(batch = "lane_under_wings") public static void afterUnderWings(ServerLevel level) { CompanionDragonBladeTests.clean(level); }
+    @AfterBatch(batch = "lane_step") public static void afterStep(ServerLevel level) { CompanionDragonBladeTests.clean(level); }
     @AfterBatch(batch = "lane_slope") public static void afterSlope(ServerLevel level) { CompanionDragonBladeTests.clean(level); }
     @AfterBatch(batch = "lane_far") public static void afterFar(ServerLevel level) { CompanionDragonBladeTests.clean(level); }
 
@@ -39,7 +40,10 @@ public final class CompanionDragonLaneTests {
             Vec3 at = c.position().subtract(seat);
             if (at.z > 0 && Math.abs(at.x) < 2.4) h.fail("Before its head at tick " + h.getTick() + ": " + at);
         });
-        h.runAtTickTime(95, h::succeed);
+        h.runAtTickTime(95, () -> {
+            h.assertTrue(c.position().subtract(start).horizontalDistance() > 2, "He stood where he began: " + c.position().subtract(seat));
+            h.succeed();
+        });
     }
 
     /**
@@ -68,12 +72,18 @@ public final class CompanionDragonLaneTests {
         cloud.setRadius(3);
         cloud.setDuration(600);
         h.getLevel().addFreshEntity(cloud);
+        double from = Math.hypot(c.getX() - dragon.getX(), c.getZ() - dragon.getZ());
+        double[] nearest = {from};
         h.onEachTick(() -> {
+            nearest[0] = Math.min(nearest[0], Math.hypot(c.getX() - dragon.getX(), c.getZ() - dragon.getZ()));
             // As the breath's reflex has it: at the height of his feet, within two of its edge.
             if (Math.hypot(c.getX() - at.x, c.getZ() - at.z) <= 5 && c.getY() < at.y + 1 && at.y < c.getY() + 2)
                 h.fail("In the breath's margin at tick " + h.getTick() + ": " + c.position().subtract(at) + " from the cloud");
         });
-        h.runAtTickTime(95, h::succeed);
+        h.runAtTickTime(95, () -> {
+            h.assertTrue(nearest[0] < from - 1, "He came no nearer than " + nearest[0] + " of " + from);
+            h.succeed();
+        });
     }
 
     /**
@@ -94,10 +104,44 @@ public final class CompanionDragonLaneTests {
         }
         Vec3 start = h.absoluteVec(new Vec3(portal + .5 - 17.8, floor, portal + .5 - 8));
         c.moveTo(start.x, start.y, start.z);
+        double[] nearest = {Double.MAX_VALUE};
         h.onEachTick(() -> {
+            nearest[0] = Math.min(nearest[0], Math.hypot(c.getX() - dragon.getX(), c.getZ() - dragon.getZ()));
             if (c.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.isRunning() && g.getGoal().getClass().getSimpleName().equals("DragonBreathGoal")))
                 h.fail("Walked back out at tick " + h.getTick() + " from " + c.position().subtract(dragon.position()));
         });
-        h.runAtTickTime(95, h::succeed);
+        h.runAtTickTime(95, () -> {
+            h.assertTrue(nearest[0] < 12, "He came no nearer than " + nearest[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A step on his way with the breath two and a half blocks aside of it: his ways pass there, so the jump up it is not kept farther off than
+     * they are.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "lane_step")
+    public static void aStepByTheBreathHeStillJumps(GameTestHelper h) {
+        CompanionDragonBladeTests.arena(h);
+        CompanionEntity c = CompanionDragonBladeTests.oleg(h, true);
+        EnderDragon dragon = CompanionDragonBladeTests.sitting(h);
+        dragon.moveTo(dragon.getX(), dragon.getY() + 1, dragon.getZ(), 90, 0);
+        int portal = CompanionDragonBladeTests.PORTAL, floor = CompanionDragonBladeTests.FLOOR;
+        // A block higher up to nine and a half blocks past the portal's middle: the step is there.
+        for (int x = 0; x < portal + 10; x++) for (int z = 0; z < 32; z++)
+            if (Math.hypot(x - portal, z - portal) >= 4.5) h.setBlock(new BlockPos(x, floor, z), Blocks.END_STONE);
+        Vec3 start = h.absoluteVec(new Vec3(portal + .5 + 11, floor, portal + .5 - 7));
+        c.moveTo(start.x, start.y, start.z);
+        // Five and a half from where he comes to the step, aside of his way.
+        Vec3 at = h.absoluteVec(new Vec3(portal + .5 + 6.5, floor + 1, portal + .5 - 10.5));
+        AreaEffectCloud cloud = new AreaEffectCloud(h.getLevel(), at.x, at.y, at.z);
+        cloud.setParticle(ParticleTypes.DRAGON_BREATH);
+        cloud.setRadius(3);
+        cloud.setDuration(600);
+        h.getLevel().addFreshEntity(cloud);
+        h.runAtTickTime(95, () -> {
+            h.assertTrue(dragon.getHealth() < dragon.getMaxHealth(), "No blow in the sitting; he is " + c.position().subtract(dragon.position()));
+            h.succeed();
+        });
     }
 }
