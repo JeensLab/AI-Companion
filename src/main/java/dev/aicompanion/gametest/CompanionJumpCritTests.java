@@ -45,15 +45,22 @@ public final class CompanionJumpCritTests {
         CompanionEntity c = armed(h);
         Zombie zombie = dummy(h, MIDDLE + 3, MIDDLE);
         zombie.setNoAi(false);
+        zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(0);
+        zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
         zombie.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
         // Three blows must not kill it: a killing blow takes only what health is left, a crit of 9 counted as less.
         zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(40);
         zombie.setHealth(40);
+        // Awake so the step back sees a foe, held still so the coming on is scripted: the crit is judged by the blows alone.
+        c.getRandom().setSeed(0);
+        zombie.getRandom().setSeed(0);
         long begun = h.getTick();
         float[] last = {zombie.getHealth()};
         List<Float> blows = new ArrayList<>();
         h.onEachTick(() -> {
             if (h.getTick() == begun + SETTLE) { c.setTarget(zombie); zombie.setTarget(c); }
+            double dx = c.getX() - zombie.getX(), dz = c.getZ() - zombie.getZ(), gap = Math.hypot(dx, dz);
+            if (h.getTick() >= begun + SETTLE && gap > 2.0) zombie.setPos(zombie.getX() + dx / gap * .05, zombie.getY(), zombie.getZ() + dz / gap * .05);
             if (zombie.getHealth() < last[0]) blows.add(last[0] - zombie.getHealth());
             last[0] = zombie.getHealth();
             String trace = " | blows " + blows + ", his health " + c.getHealth();
