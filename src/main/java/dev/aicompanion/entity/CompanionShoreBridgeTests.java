@@ -1,8 +1,6 @@
-package dev.aicompanion.gametest;
+package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
-import dev.aicompanion.entity.CompanionEntity;
-import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -27,11 +25,105 @@ public final class CompanionShoreBridgeTests {
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void fromThePlatformHeBridgesToTheNearShoreAndWalksUp(GameTestHelper h) {
         CompanionEntity c = platform(h, ALL);
-        h.succeedWhen(() -> {
-            there(h, c);
-            h.assertTrue(count(c) >= ALL - 24, "A longer bridge than the limit: " + count(c));
-            platformWhole(h);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(h.getLevel().getBlockState(c.getOnPos()).is(Blocks.END_STONE), "Not over: " + at(h, c) + " | " + c.getLastTaskResult()))
+                // On the island the legs are the follow's again, not a rescue's walk to where the player stood.
+                .thenExecuteAfter(10, () -> h.assertTrue(!c.isSelfRescuing(), "Still in the rescue on the island"))
+                .thenWaitUntil(() -> {
+                    there(h, c);
+                    h.assertTrue(count(c) >= ALL - 24, "A longer bridge than the limit: " + count(c));
+                    platformWhole(h);
+                })
+                .thenSucceed();
+    }
+
+    /** Stopped on the bridge (a blow, a fight, the walk failing) with a foe about: no column from its end over the void; then on. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void brokenOffOnTheBridgeHeRaisesNoColumn(GameTestHelper h) {
+        CompanionEntity c = platform(h, ALL);
+        var husk = new net.minecraft.world.entity.monster.Husk[1];
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(count(c) <= ALL - 8, "No bridge yet: " + at(h, c)))
+                .thenExecute(() -> {
+                    husk[0] = h.spawn(net.minecraft.world.entity.EntityType.HUSK, 2, FLOOR, 21);
+                    husk[0].setNoAi(true); husk[0].setInvulnerable(true);
+                    c.setTarget(husk[0]); c.getNavigation().stop();
+                })
+                .thenExecuteFor(200, () -> noColumn(h))
+                .thenExecute(() -> { husk[0].discard(); c.setTarget(null); })
+                .thenWaitUntil(() -> { noColumn(h); there(h, c); })
+                .thenSucceed();
+    }
+
+    /** The player in a jump as the rescue begins: waited with, not answered by a column. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void toAPlayerInAJumpHeRaisesNoColumn(GameTestHelper h) {
+        CompanionEntity c = platform(h, ALL);
+        var owner = owner(h, c);
+        owner.setOnGround(false);
+        h.startSequence().thenExecuteFor(300, () -> {
+                    owner.setOnGround(false);
+                    noColumn(h);
+                    h.assertTrue(count(c) == ALL, "Laid while he was in the air: " + count(c));
+                })
+                .thenExecute(() -> owner.setOnGround(true))
+                .thenWaitUntil(() -> { noColumn(h); there(h, c); })
+                .thenSucceed();
+    }
+
+    /** Short of blocks and the player walking about the island: one line of it, no other «не могу», a look now and then. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void toAPlayerWalkingAboutHeSaysItOnce(GameTestHelper h) {
+        CompanionEntity c = platform(h, 10);
+        var owner = owner(h, c);
+        int[] said = {0}, other = {0}, serial = {c.autonomyLineSerial()};
+        h.onEachTick(() -> {
+            long t = h.getTick();
+            if (t % 30 == 0) {
+                BlockPos to = h.absolutePos(new BlockPos(30, FLOOR, 3 + (int) (t / 30 % 2) * 9));
+                owner.teleportTo(to.getX() + .5, to.getY(), to.getZ() + .5);
+                owner.setOnGround(true);
+            }
+            if (c.autonomyLineSerial() == serial[0]) return;
+            serial[0] = c.autonomyLineSerial();
+            if (c.autonomyLine().contains("нужно ещё")) said[0]++;
+            if (c.autonomyLine().startsWith("Не могу пройти")) other[0]++;
         });
+        h.runAtTickTime(1500, () -> h.succeedIf(() -> h.assertTrue(said[0] == 1 && other[0] == 0 && c.recovery.span.looks <= 5 && count(c) == 10,
+                "Told " + said[0] + ", «не могу» " + other[0] + ", looks " + c.recovery.span.looks + ", blocks " + count(c))));
+    }
+
+    /** The player comes back while he is on the bridge: he comes back too, the rest of the bridge left unlaid. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aPlayerComeBackIsMetAndTheBridgeLeft(GameTestHelper h) {
+        CompanionEntity c = platform(h, ALL);
+        var owner = owner(h, c);
+        int[] left = {0};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(count(c) <= ALL - 8, "No bridge yet: " + at(h, c)))
+                .thenExecute(() -> {
+                    BlockPos to = h.absolutePos(new BlockPos(1, FLOOR, 20));
+                    owner.teleportTo(to.getX() + .5, to.getY(), to.getZ() + .5);
+                    owner.setOnGround(true);
+                })
+                .thenExecuteAfter(10, () -> left[0] = count(c))
+                .thenWaitUntil(() -> { noColumn(h); there(h, c); h.assertTrue(count(c) >= left[0], "Laid on to where the player was: " + count(c) + " of " + left[0]); })
+                .thenSucceed();
+    }
+
+    /** By a wall he can cut steps into, short of blocks for the bridge: he cuts them, as without it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void byAWallHeCutsStepsAsBefore(GameTestHelper h) {
+        CompanionEntity c = platform(h, 3);
+        for (int z = 20; z <= 24; z++) for (int y = FLOOR; y < FLOOR + 4; y++) h.setBlock(new BlockPos(4, y, z), Blocks.STONE);
+        c.setItem(1, new ItemStack(Items.IRON_PICKAXE));
+        h.succeedWhen(() -> {
+            int dug = 0;
+            for (int z = 20; z <= 24; z++) for (int y = FLOOR; y < FLOOR + 4; y++) if (h.getBlockState(new BlockPos(4, y, z)).isAir()) dug++;
+            h.assertTrue(dug > 0, "No step cut: " + at(h, c) + " | " + c.getLastTaskResult() + " | " + c.autonomyLine());
+        });
+    }
+
+    private static void noColumn(GameTestHelper h) {
+        for (BlockPos pos : BlockPos.betweenClosed(0, FLOOR, 0, 31, FLOOR + 12, 31))
+            h.assertTrue(!h.getBlockState(pos).is(Blocks.COBBLESTONE), "A column at " + pos.toShortString());
     }
 
     /** Ten blocks for a bridge of nineteen: said once how many more, none laid, no column raised of them; with the rest given he crosses. */

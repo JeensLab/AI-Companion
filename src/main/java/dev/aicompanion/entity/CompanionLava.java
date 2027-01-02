@@ -215,7 +215,8 @@ final class CompanionLava {
     /** Plug blocks in his bag. */
     static int plugsCarried(CompanionEntity owner) {
         int count = 0;
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (plugRank(owner, slot) >= 0) count += owner.getItem(slot).getCount();
+        for (int slot = 0; slot < owner.getContainerSize(); slot++)
+            if (plugRank(owner, slot) >= 0) count += owner.getItem(slot).getCount() - owner.work.handOver.reserved(owner.getItem(slot));
         return count;
     }
 
@@ -242,7 +243,8 @@ final class CompanionLava {
     /** The rank of the plug in this slot (0 is the cheapest), or -1 if what lies there is no plug or is carried for the player. */
     private static int plugRank(CompanionEntity owner, int slot) {
         ItemStack stack = owner.getItem(slot);
-        return owner.carriedForPlayer(stack) ? -1 : PLUGS.indexOf(stack.getItem());
+        // Nor what an order to hand over keeps for the player on the way to him.
+        return owner.carriedForPlayer(stack) || stack.getCount() <= owner.work.handOver.reserved(stack) ? -1 : PLUGS.indexOf(stack.getItem());
     }
 
     /**

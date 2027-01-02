@@ -668,7 +668,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     public void setFollowing(boolean following) {
         // Following resumes pickup; «стой» still stops movement and pickup until the next real order.
-        setFollowing(following, following);
+        setFollowing(following, following); recovery.span.called();
         if (following) loot.resumeCollection();
     }
     void setFollowing(boolean following, boolean keepHarvest) {

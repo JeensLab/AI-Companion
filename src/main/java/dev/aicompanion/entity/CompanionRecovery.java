@@ -22,7 +22,7 @@ import net.minecraft.world.phys.Vec3;
 final class CompanionRecovery {
     private final CompanionEntity owner;
     private final CompanionBlockBreaking breaking;
-    private final CompanionSpan span;
+    final CompanionSpan span;
     private Vec3 observed;
     private BlockPos destination;
     private BlockPos jumpCell;
@@ -38,7 +38,7 @@ final class CompanionRecovery {
     private int jumpTicks;
     private long retryAfter;
     private boolean active;
-    private boolean exitingToPlayer;
+    private boolean exitingToPlayer, forPlayer;
     /** The climb to the portal he leads to (CompanionPortalClimb): up and over to it as to the player. */
     private boolean toPortal;
     private String previousHand;
@@ -202,8 +202,13 @@ final class CompanionRecovery {
         exitingToPlayer = player != null && destination != null && destination.equals(player.blockPosition());
         toPortal = destination != null && owner.work.course.sites.climb.leadsTo(destination);
         exitingToPlayer |= toPortal;
+        // Towards him at all, by the edge of the dragon's breath too.
+        forPlayer = !toPortal && (exitingToPlayer || player != null && destination != null && (owner.isFollowing() || owner.isProtecting())
+                && destination.equals(owner.dragonBreath.meetingPoint(player, false)));
         jumpCell = digTarget = pickaxeCheckedFor = bench = null; breaking.reset(); owner.getNavigation().stop(); owner.syncWorkState();
     }
+    /** The bridge to a bank says what is to be said of the way. */
+    boolean bridgeSpeaks() { return owner.level() instanceof ServerLevel level && span.speaks(level); }
     void cancel() {
         restoreHand();
         active = false; stalled = 0; observed = owner.position(); jumpCell = digTarget = null; stepUp = aside = null;
@@ -237,7 +242,8 @@ final class CompanionRecovery {
             if (dx * dx + dz * dz > 2.25 || owner.distanceToSqr(destination.getCenter()) < 9) stop(true);
             return;
         }
-        if (exitingToPlayer && !climbing && placed == 0 && (span.ashore(level, destination) || span.aside(level, destination))) return;
+        if (forPlayer && !climbing && placed == 0 && span.ashore(level)) return;
+        if (exitingToPlayer && !climbing && placed == 0 && !span.noColumn() && span.aside(level, destination)) return;
         if (digTarget != null) {
             if (!safeTarget(level, digTarget)) { digTarget = null; breaking.reset(); }
             else { dig(level); return; }
@@ -259,7 +265,7 @@ final class CompanionRecovery {
         // Pushed to the very edge of his column (the player stands there too), nothing is under his own cell: back to its middle first.
         if (toPortal && destination.getY() > owner.getY() + .5 && toTheMiddle(level)) return;
         // To the portal no column is begun with fewer blocks than its height takes; what a bridge from its top would take is not counted.
-        if (destination.getY() > owner.getY() + .5 && !leftHere() && !(toPortal && blocksCarried() < destination.getY() - owner.getY() - .5) && prepareBlock() && canJump(level)) {
+        if (destination.getY() > owner.getY() + .5 && !span.noColumn() && !leftHere() && !(toPortal && blocksCarried() < destination.getY() - owner.getY() - .5) && prepareBlock() && canJump(level)) {
             BlockPos cell = feet();
             double horizontal = Math.pow(owner.getX() - cell.getX() - .5, 2) + Math.pow(owner.getZ() - cell.getZ() - .5, 2);
             if (horizontal > .0144) {
