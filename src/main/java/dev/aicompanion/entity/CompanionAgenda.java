@@ -239,6 +239,7 @@ public final class CompanionAgenda {
         String title = goal.book().title();
         // At work with something put aside, «продолжай» says the player has seen to it (a gate opened, a cell freed).
         boolean again = explicit && goal.state == State.ACTIVE && (goal.bowPutOff || !goal.aside.isEmpty());
+        if (explicit) CompanionAgendaWaits.askAgain(goal);
         if (!again && (goal.state == State.ACTIVE || goal.state == State.PAUSED_DANGER)) return CompanionActionResult.ok(CompanionAgendaSaid.brief(owner, goal, CompanionFacts.of(c)));
         String retried = explicit || goal.state == State.BLOCKED ? CompanionAgendaDetour.takeBack(goal) : "";
         // An explicit «продолжай» is a fresh start, whatever state the goal was in (a deferred one comes back HELD even if it was blocked):
@@ -451,6 +452,7 @@ public final class CompanionAgenda {
         if (!next.supported()) { if (!CompanionAgendaTogether.bowOnceMore(goal, next, facts)) CompanionAgendaTogether.meet(server, data, owner, goal, c, next, facts); return; }
         Milestone pick = pick(goal, facts, c);
         if (pick == null) { waiting(data, owner, goal, c, "жду, пока в печи доготовится партия"); return; }
+        if (CompanionAgendaWaits.stillDusk(data, goal, c, pick, facts)) return;
         if (CompanionAgendaWaits.hungryBelow(data, owner, goal, c, pick, facts)) return;
         if (goal.ascendForWood || facts.belowMine() && (pick.doneAbove(facts, goal.fallback) || CompanionLavaTrip.portalAbove(goal, pick, facts))) {
             goal.ascendForWood = false;

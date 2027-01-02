@@ -211,6 +211,7 @@ public final class CompanionMilestones {
                     least.accept(Items.ARROW, ARROWS);
                     if (satisfied(facts, fallback, List.of())) return;
                     least.accept(Items.STRING, 3); least.accept(Items.FLINT, ARROWS / 4); least.accept(Items.FEATHER, ARROWS / 4); least.accept(Items.STICK, ARROWS / 4);
+                    least.accept(Items.GRAVEL, 64); // flint comes of it, placed and broken again
                 }
                 case PORTAL -> { least.accept(Items.OBSIDIAN, 10); least.accept(Items.BUCKET, 1); }
                 case EYES -> {
