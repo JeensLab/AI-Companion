@@ -43,6 +43,7 @@ final class CompanionEating {
         if (!urgent && (c.tickCount % 20 != 0 || missing < 4 && c.getHealth() > c.getMaxHealth() / 2 && !mends && !held)) return;
         if (!urgent && c.getTarget() != null && c.getTarget().isAlive() && (expedition ? c.distanceToSqr(c.getTarget()) < ARMS_REACH_SQR : c.distanceToSqr(c.getTarget()) < 16 && c.getHealth() > 6)) return;
         ItemStack food = bestFood(missing);
+        if (held && tooDear(food, missing)) food = ItemStack.EMPTY;
         // Held out of the fight and nothing else mends him: raw meat then, as a player would, with nothing at his side.
         if (food.isEmpty() && held && !foeAtHand()) food = rawMeat();
         if (food.isEmpty()) {
@@ -70,7 +71,9 @@ final class CompanionEating {
     static boolean starved(CompanionEntity c) {
         if (c.satiety > 0 || c.eatTicks > 0 || !c.endCrystals.tooHurt()) return false;
         CompanionEating eating = new CompanionEating(c);
-        return eating.bestFood(c.getMaxHealth() - c.getHealth()).isEmpty() && eating.rawMeat().isEmpty();
+        float missing = c.getMaxHealth() - c.getHealth();
+        ItemStack food = eating.bestFood(missing);
+        return (food.isEmpty() || tooDear(food, missing)) && eating.rawMeat().isEmpty();
     }
 
     /** Between two words that he is wounded with nothing to eat. */
@@ -223,6 +226,9 @@ final class CompanionEating {
     private static boolean golden(ItemStack stack) {
         return stack.is(net.minecraft.world.item.Items.GOLDEN_APPLE) || stack.is(net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE) || stack.is(net.minecraft.world.item.Items.GOLDEN_CARROT);
     }
+
+    /** No golden apple or carrot for the heart or less the fight may ask for. */
+    private static boolean tooDear(ItemStack food, float missing) { return missing < 3 && golden(food); }
 
     /** Safe food only (no rotten flesh, spider eyes, poison, chorus fruit); the one that closes the missing health with the least left over. */
     private ItemStack bestFood(float missing, boolean playersToo, boolean goldenToo) {
