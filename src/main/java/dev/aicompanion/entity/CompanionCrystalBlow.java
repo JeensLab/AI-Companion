@@ -74,6 +74,7 @@ final class CompanionCrystalBlow {
     /** The stone a pickaxe takes, off the blocks for the column; and how far round him, and from his eyes, he digs for more. */
     private static final int PICKAXE_STONE = 3, DIG_ROUND = 3;
     private static final double DIG_REACH = 4;
+    private static final int CRAFT_AGAIN = 20 * 5;
 
     private final CompanionEntity c;
     private final CompanionBlockBreaking breaking;
@@ -89,6 +90,8 @@ final class CompanionCrystalBlow {
     private int lookedAt = -1;
     private Boolean crafts;
     private List<BlockPos> around;
+    /** A pickaxe did not come of the bag (no cell for the bench): not tried again before this tick. */
+    private int noCraftUntil;
     private int worked, rise, waitsSince = -1;
     private boolean raising, forWantOfArrows, toldAway, toldClimb;
     private final Map<UUID, Integer> tries = new HashMap<>();
@@ -198,7 +201,7 @@ final class CompanionCrystalBlow {
         look();
         if (crafts == null) {
             // As CompanionTools.craft, which takes up no tool without wood in the bag.
-            crafts = !ownPickaxe() && (CompanionTools.count(c, ItemTags.LOGS) > 0 || CompanionTools.count(c, ItemTags.PLANKS) > 0);
+            crafts = c.tickCount >= noCraftUntil && !ownPickaxe() && (CompanionTools.count(c, ItemTags.LOGS) > 0 || CompanionTools.count(c, ItemTags.PLANKS) > 0);
             if (crafts) {
                 boolean bench = c.hasCraftingTableNearby();
                 crafts = CompanionCrafting.plan(level, c.companionInventory, "minecraft:stone_pickaxe", 1, bench).success()
@@ -213,8 +216,12 @@ final class CompanionCrystalBlow {
         if (!canMakePickaxe(level)) return false;
         boolean allowed = c.newBenchAllowed;
         c.allowNewBench(true);
-        try { return CompanionTools.craft(c, "pickaxe", Blocks.END_STONE.defaultBlockState(), ItemTags.PICKAXES); }
-        finally { c.allowNewBench(allowed); lookedAt = -1; }
+        try {
+            boolean made = CompanionTools.craft(c, "pickaxe", Blocks.END_STONE.defaultBlockState(), ItemTags.PICKAXES);
+            // Till then he asks for one like with nothing to make it of.
+            if (!made) noCraftUntil = c.tickCount + CRAFT_AGAIN;
+            return made;
+        } finally { c.allowNewBench(allowed); lookedAt = -1; }
     }
 
     private void look() {

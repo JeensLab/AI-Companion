@@ -79,6 +79,7 @@ public final class CompanionCrystalBlowTests {
     @AfterBatch(batch = "crystal_blow_caged_wounded") public static void afterCagedWounded(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_full") public static void afterFull(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_walking") public static void afterWalking(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_again") public static void afterAgain(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_dig_stop") public static void afterDigStop(ServerLevel level) { clean(level); }
 
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_bare")
@@ -531,6 +532,30 @@ public final class CompanionCrystalBlowTests {
             h.assertTrue(crystal.isAlive() && said.stream().filter(line -> line.startsWith("А дашь ещё блоки")).count() == 1
                     && said.stream().filter(line -> line.startsWith("К остальным кристаллам")).count() == 1, "Said " + said);
         }));
+    }
+
+    /** The pickaxe given him wears out too: once a crystal is broken, what he lacks is said anew. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_again")
+    public static void withThePickaxeGoneAgainHeAsksAgain(GameTestHelper h) {
+        EndCrystal first = tower(h, 2);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        c.setItem(2, ItemStack.EMPTY);
+        double floor = c.getY();
+        java.util.function.LongSupplier asked = () -> CompanionEndCrystals.said(c).stream().filter(line -> line.startsWith("А дашь кирку")).count();
+        h.runAtTickTime(100, () -> {
+            h.assertTrue(asked.getAsLong() == 1, "Not told: " + CompanionEndCrystals.said(c));
+            c.setItem(2, new ItemStack(Items.IRON_PICKAXE));
+        });
+        boolean[] gone = {false};
+        h.onEachTick(() -> {
+            if (gone[0] || !first.isRemoved() || !c.onGround() || c.getY() > floor + .5 || c.temporaryPillar().isActive()) return;
+            gone[0] = true;
+            for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.IRON_PICKAXE)) c.setItem(slot, ItemStack.EMPTY);
+            if (c.getMainHandItem().is(Items.IRON_PICKAXE)) c.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+            EndCrystal second = new EndCrystal(h.getLevel(), first.getX(), first.getY(), first.getZ());
+            h.getLevel().addFreshEntity(second);
+        });
+        h.succeedWhen(() -> h.assertTrue(gone[0] && asked.getAsLong() == 2, "Said " + CompanionEndCrystals.said(c) + "; " + CompanionEndCrystals.state(c)));
     }
 
     /** Only the caged one left and no pickaxe: what he lacks is said, and to «продолжай»; with wood in the bag he makes one and breaks it. */

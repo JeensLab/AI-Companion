@@ -441,7 +441,13 @@ public final class CompanionEndCrystals {
 
     void tick() {
         if (cage.working()) { shooting = false; c.archery.lowerBow(); cage.tick((ServerLevel) c.level()); return; }
-        if (hand.working()) { shooting = false; c.archery.lowerBow(); if (hand.tick((ServerLevel) c.level(), friendBy(hand.crystal()))) broke++; return; }
+        if (hand.working()) {
+            shooting = false;
+            c.archery.lowerBow();
+            // One broken: what he lacks for the next is news again, as with a second pickaxe worn out.
+            if (hand.tick((ServerLevel) c.level(), friendBy(hand.crystal()))) { broke++; toldNoBow.clear(); toldCaged = false; }
+            return;
+        }
         if (crystal == null || !crystal.isAlive()) return;
         shooting = true;
         if (!chosenTold) { chosenTold = true; event("end_crystal_chosen", ""); }
