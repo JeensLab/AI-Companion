@@ -25,8 +25,8 @@ public final class CompanionGiftKind {
     private static final Map<String, CompanionItemWords.Forms> FORMS = Map.of(
             "logs", new CompanionItemWords.Forms("дерево", "дерево", "дерева"), "stone", new CompanionItemWords.Forms("камень", "камень", "камня"),
             "planks", new CompanionItemWords.Forms("доски", "доски", "досок"), "clay", new CompanionItemWords.Forms("глина", "глину", "глины"),
-            "coal", new CompanionItemWords.Forms("уголь", "уголь", "угля"), "potion:healing", potion("лечения"),
-            "potion:fire_resistance", potion("огнестойкости"), "potion:strength", potion("силы"), "food", new CompanionItemWords.Forms("еда", "еду", "нормальной еды"),
+            "coal", new CompanionItemWords.Forms("уголь", "уголь", "угля"), CompanionPotion.HEALING.gift(), potion("лечения"),
+            CompanionPotion.FIRE_RESISTANCE.gift(), potion("огнестойкости"), CompanionPotion.STRENGTH.gift(), potion("силы"), "food", new CompanionItemWords.Forms("еда", "еду", "нормальной еды"),
             "spare", new CompanionItemWords.Forms("что-нибудь ненужное", "что-нибудь ненужное", "лишнего"));
 
     private CompanionGiftKind() { }

@@ -25,50 +25,98 @@ final class CompanionQuarry {
     }
 
     static Plan find(CompanionEntity owner, int wantedStone, java.util.Set<BlockPos> rejected) {
-        ServerLevel level = (ServerLevel)owner.level();
-        BlockPos origin = owner.blockPosition();
-        // No stairs through a floor or a wall the player laid himself.
-        var playersOwn = CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level);
-        for (int radius = 1; radius <= 12; radius += radius < 4 ? 1 : 2) for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
-            if (Math.abs(dx) != radius && Math.abs(dz) != radius) continue;
-            for (int dy : new int[]{0, -1, 1, -2, 2}) {
-                BlockPos start = origin.offset(dx, dy, dz);
-                if (!CompanionMiningNavigation.standable(owner, start) || !level.getFluidState(start).isEmpty() || !diggable(level.getBlockState(start.below()))) continue;
-                if (owner.autonomy().running() && !CompanionMiningNavigation.canWalkBackUp(owner, start, owner.autonomy().center().getY())) continue;
-                for (Direction direction : Direction.Plane.HORIZONTAL) {
-                    List<BlockPos> cells = new ArrayList<>();
-                    java.util.Set<BlockPos> supports = new java.util.HashSet<>();
-                    supports.add(start.below().immutable());
-                    int stone = 0;
-                    for (int depth = 1; depth <= MAX_DEPTH && stone < Math.max(1, wantedStone); depth++) {
-                        BlockPos foot = start.relative(direction, depth).below(depth);
-                        // Clear the jump envelope as well as the standing body. Two-high diagonal
-                        // stairs can be mined from above but cannot be walked back out by this mob.
-                        List<BlockPos> step = new ArrayList<>();
-                        int stepStone = 0;
-                        boolean safe = level.getBlockState(foot.below()).isFaceSturdy(level, foot.below(), Direction.UP);
-                        for (BlockPos pos : new BlockPos[]{foot.above(2), foot.above(), foot}) {
-                            if (!safe) break;
-                            if (rejected.contains(pos) || playersOwn.test(pos) || mineFloor(owner, pos) || !owner.leashAllows(pos) || !safeCell(level, pos) || !owner.work.foundation.allowsDig(level, pos) || underSomeone(owner, pos)) { safe = false; break; }
-                            BlockState state = level.getBlockState(pos);
-                            if (CompanionWork.isStone(state)) { step.add(pos.immutable()); stepStone++; }
-                            else if (soil(state)) step.add(pos.immutable());
-                            else if (!state.isAir() && !state.canBeReplaced()) safe = false;
-                        }
-                        if (!safe) break;
-                        cells.addAll(step); stone += stepStone; supports.add(foot.below().immutable());
-                    }
-                    if (stone == 0 || cells.isEmpty() || cells.size() > 3 * MAX_DEPTH) continue;
-                    if (owner.autonomy().running() && !CompanionMiningNavigation.preservesAutonomousReturn(owner, cells.getFirst())) continue;
-                    int busy = owner.work.route.busyAnswers();
-                    boolean way = owner.work.route.toCells(java.util.Set.of(start)) != null;
-                    // This tick's cells are spent: every start after this one would only be told the same. The caller asks again next tick.
-                    if (!way && owner.work.route.busyAnswers() != busy) return null;
-                    if (way) return new Plan(List.copyOf(cells), start.immutable(), java.util.Set.copyOf(supports), stone);
-                }
-            }
+        return new Search(owner, wantedStone, rejected).plan();
+    }
+
+    /** One search: the candidate starts about him, nearest rings first, each tried in every direction. */
+    private static final class Search {
+        private final CompanionEntity owner;
+        private final ServerLevel level;
+        private final int wantedStone;
+        private final java.util.Set<BlockPos> rejected;
+        private final java.util.function.Predicate<BlockPos> playersOwn;
+        /** This tick's way searches are spent: every start after this one would only be told the same. */
+        private boolean spent;
+
+        private Search(CompanionEntity owner, int wantedStone, java.util.Set<BlockPos> rejected) {
+            this.owner = owner;
+            this.level = (ServerLevel)owner.level();
+            this.wantedStone = wantedStone;
+            this.rejected = rejected;
+            // No stairs through a floor or a wall the player laid himself.
+            playersOwn = CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level);
         }
-        return null;
+
+        private Plan plan() {
+            for (BlockPos start : candidateStarts(owner.blockPosition())) {
+                if (!startable(start)) continue;
+                Plan plan = tryStart(start);
+                if (plan != null) return plan;
+                if (spent) return null;
+            }
+            return null;
+        }
+
+        /** The surface cells a stair may begin at: the open rings about him, five heights each. */
+        private static List<BlockPos> candidateStarts(BlockPos origin) {
+            List<BlockPos> starts = new ArrayList<>();
+            for (int radius = 1; radius <= 12; radius += radius < 4 ? 1 : 2) for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
+                if (Math.abs(dx) != radius && Math.abs(dz) != radius) continue;
+                for (int dy : new int[]{0, -1, 1, -2, 2}) starts.add(origin.offset(dx, dy, dz));
+            }
+            return starts;
+        }
+
+        /** Whether a stair may begin here: he can stand and dig a floor, and walk back up from an autonomous one. */
+        private boolean startable(BlockPos start) {
+            return CompanionMiningNavigation.standable(owner, start) && level.getFluidState(start).isEmpty() && diggable(level.getBlockState(start.below()))
+                    && (!owner.autonomy().running() || CompanionMiningNavigation.canWalkBackUp(owner, start, owner.autonomy().center().getY()));
+        }
+
+        private Plan tryStart(BlockPos start) {
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                Plan plan = tryDirection(start, direction);
+                if (plan != null || spent) return plan;
+            }
+            return null;
+        }
+
+        private Plan tryDirection(BlockPos start, Direction direction) {
+            List<BlockPos> cells = new ArrayList<>();
+            java.util.Set<BlockPos> supports = new java.util.HashSet<>();
+            supports.add(start.below().immutable());
+            int stone = 0;
+            for (int depth = 1; depth <= MAX_DEPTH && stone < Math.max(1, wantedStone); depth++) {
+                BlockPos foot = start.relative(direction, depth).below(depth);
+                // Clear the jump envelope as well as the standing body. Two-high diagonal
+                // stairs can be mined from above but cannot be walked back out by this mob.
+                List<BlockPos> step = new ArrayList<>();
+                int stepStone = 0;
+                boolean safe = level.getBlockState(foot.below()).isFaceSturdy(level, foot.below(), Direction.UP);
+                for (BlockPos pos : new BlockPos[]{foot.above(2), foot.above(), foot}) {
+                    if (!safe) break;
+                    if (!canStep(pos)) { safe = false; break; }
+                    BlockState state = level.getBlockState(pos);
+                    if (CompanionWork.isStone(state)) { step.add(pos.immutable()); stepStone++; }
+                    else if (soil(state)) step.add(pos.immutable());
+                    else if (!state.isAir() && !state.canBeReplaced()) safe = false;
+                }
+                if (!safe) break;
+                cells.addAll(step); stone += stepStone; supports.add(foot.below().immutable());
+            }
+            if (stone == 0 || cells.isEmpty() || cells.size() > 3 * MAX_DEPTH) return null;
+            if (owner.autonomy().running() && !CompanionMiningNavigation.preservesAutonomousReturn(owner, cells.getFirst())) return null;
+            int busy = owner.work.route.busyAnswers();
+            boolean way = owner.work.route.toCells(java.util.Set.of(start)) != null;
+            if (!way && owner.work.route.busyAnswers() != busy) { spent = true; return null; }
+            return way ? new Plan(List.copyOf(cells), start.immutable(), java.util.Set.copyOf(supports), stone) : null;
+        }
+
+        /** Whether every step's cell may be dug: not tried before, not the player's own, not a mine floor, allowed and safe. */
+        private boolean canStep(BlockPos pos) {
+            return !rejected.contains(pos) && !playersOwn.test(pos) && !mineFloor(owner, pos) && owner.leashAllows(pos)
+                    && safeCell(level, pos) && owner.work.foundation.allowsDig(level, pos) && !underSomeone(owner, pos);
+        }
     }
 
     /**

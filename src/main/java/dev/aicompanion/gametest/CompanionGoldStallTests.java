@@ -208,7 +208,7 @@ public final class CompanionGoldStallTests {
         String[] last = {""};
         h.onEachTick(() -> {
             if (!climbed[0]) {
-                CompanionPillar.Outcome outcome = c.temporaryPillar().tickToward(firstAt, false, c.temporaryPillar().waySpan());
+                CompanionPillar.Outcome outcome = c.temporaryPillar().tickBlock(firstAt, c.temporaryPillar().waySpan());
                 last[0] = outcome + "/" + c.temporaryPillar().failureReason() + "/" + c.temporaryPillar().isActive() + "/" + c.getTemporarySupportCount();
                 if (c.getTemporarySupportCount() == 4) {
                     climbed[0] = true;

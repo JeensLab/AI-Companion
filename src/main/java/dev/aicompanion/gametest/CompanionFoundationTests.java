@@ -351,7 +351,7 @@ public final class CompanionFoundationTests {
         h.assertTrue(order.workId() != 0, "Foundation was refused: " + order.refusal());
         BlockPos target = BASE.offset(0, 8, 0);
         h.setBlock(target, Blocks.STONE);
-        var outcome = setup.companion().temporaryPillar().tickToward(h.absolutePos(target), false, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
+        var outcome = setup.companion().temporaryPillar().tickBlock(h.absolutePos(target), CompanionPillar.MAX_FOUNDATION_SUPPORTS);
         h.assertTrue(!setup.companion().temporaryPillar().failureReason().contains("switch off"),
                 "The foundation scaffold was refused by the way switch: " + outcome + " " + setup.companion().temporaryPillar().failureReason());
         h.succeed();

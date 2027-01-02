@@ -64,7 +64,7 @@ public final class DreamRewards {
     public static void pickedUp(ItemEntityPickupEvent.Post event) {
         var drop = event.getItemEntity();
         if (!(event.getPlayer() instanceof ServerPlayer player) || !player.getUUID().equals(drop.getTarget())
-                || !drop.getPersistentData().getBoolean("aicompanion:gift") || !event.getCurrentStack().isEmpty()
+                || !drop.getPersistentData().getBoolean(dev.aicompanion.entity.CompanionData.GIFT) || !event.getCurrentStack().isEmpty()
                 || !Dreams.enabled(player)) return;
         var journal = Dreams.read(player);
         Dream dream = journal.active();

@@ -122,7 +122,7 @@ public final class CompanionCampfire {
     public CompanionActionResult request(ServerPlayer player, String mood) {
         if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для музыки нужен загруженный мир.");
         if (!MOODS.contains(mood)) return CompanionActionResult.failed("Не понял, какую мелодию сыграть.");
-        if (!c.playsByTheFire()) return CompanionActionResult.failed("Играть у костра выключено в настройках поведения.");
+        if (!c.playsByTheFire()) return CompanionActionResult.failed(CompanionSettingsText.CAMPFIRE_OFF);
         if (active()) {
             // The folder is read again for the request: what was put there since the last scan is heard without a reload, and a
             // folder whose files were taken away and put back is read as it is now.

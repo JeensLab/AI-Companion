@@ -109,7 +109,7 @@ public final class CompanionPillar {
     boolean holdGivenUp;
     /** Ticks a held column may stand before the cleanup asked for goes on (another player may need the ground). */
     static final int HOLD_TICKS = 600;
-    /** The steps this climb may take: a leaf crown's six, a way up's sixteen (set by tickToward). */
+    /** The steps this climb may take: a leaf crown's six, a way up's sixteen (set by a climb). */
     int limit = LEAF_SUPPORTS;
     /** Whether this column is a way up to a block no walk reaches (PATH7), not a leaf crown's climb. */
     boolean way;
@@ -182,23 +182,25 @@ public final class CompanionPillar {
     public int supportCount() { return supports.size(); }
     public String failureReason() { return failureReason; }
 
+    /** What a climb is toward: a trunk's log, a block or leaf on the ground, a drop's cell or a block no walk reaches. */
+    enum ClimbMode {
+        LOG(true, false, false), BLOCK(false, false, false), CELL(false, true, true), WAY(false, false, true);
+
+        final boolean wood, cellWay, way;
+        ClimbMode(boolean wood, boolean cellWay, boolean way) { this.wood = wood; this.cellWay = cellWay; this.way = way; }
+    }
+
     /** Called every server tick while harvesting. READY means that a normal log swing is in range. */
-    public Outcome tickToward(BlockPos log) { return tickToward(log, true, LEAF_SUPPORTS, false, false); }
-    /**
-     * The same climb toward a block he breaks — a log of the trunk, or a leaf of a crown that stands above every stand cell
-     * (a tree grown with bone meal, the owner 17.11: «он должен понимать что до него можно добраться если прокопать что то
-     * или подстроиться»). A crown of leaves has no branch to switch to, so {@code wood} only decides what a swing over the
-     * column means.
-     */
-    public Outcome tickToward(BlockPos block, boolean wood) { return tickToward(block, wood, LEAF_SUPPORTS, false, false); }
+    public Outcome tickToward(BlockPos log) { return tick(log, ClimbMode.LOG, LEAF_SUPPORTS); }
+
+    /** The same climb toward a block or a leaf of a crown above every stand cell, with an axe swing over the column only for a log. */
+    public Outcome tickBlock(BlockPos block) { return tick(block, ClimbMode.BLOCK, LEAF_SUPPORTS); }
 
     /**
      * The same climb with its own limit on the steps. This entry is the foundation's scaffolding, not the new way: its
      * sixteen supports are still a short climb and the «Строить себе путь» switch does not apply to it.
      */
-    public Outcome tickToward(BlockPos block, boolean wood, int maxSupports) {
-        return tickToward(block, wood, maxSupports, false, false);
-    }
+    public Outcome tickBlock(BlockPos block, int maxSupports) { return tick(block, ClimbMode.BLOCK, maxSupports); }
 
     /**
      * The same climb toward a cell a drop lies in rather than a block (PATH7, #105: a drop and a block are one question of
@@ -206,14 +208,12 @@ public final class CompanionPillar {
      * cell — the top support one below it, or beside it where that cell's floor is the drop's own block. The cell is air (the
      * drop lies in it), which a block's climb refuses. This is the new way, so the player's switch applies.
      */
-    public Outcome tickTowardCell(BlockPos cell, int maxSupports) {
-        return tickToward(cell, false, maxSupports, true, true);
-    }
+    public Outcome tickTowardCell(BlockPos cell, int maxSupports) { return tick(cell, ClimbMode.CELL, maxSupports); }
 
     /** The same, for a column standing right under the cell: READY only with his feet in that very cell (CompanionCrystalBlow). */
     Outcome tickUnder(BlockPos cell, int maxSupports) {
         under = true;
-        try { return tickToward(cell, false, maxSupports, true, true); } finally { under = false; }
+        try { return tick(cell, ClimbMode.CELL, maxSupports); } finally { under = false; }
     }
 
     /** {@link #soilCarried} for that column. */
@@ -223,15 +223,14 @@ public final class CompanionPillar {
     }
 
     /** The way to a block no walk reaches: the switch applies, but the block itself is not the air cell a drop lies in. */
-    public Outcome tickTowardWay(BlockPos block, int maxSupports) {
-        return tickToward(block, false, maxSupports, false, true);
-    }
-    Outcome tickToward(BlockPos block, boolean wood, int maxSupports, boolean cellWay, boolean way) {
+    public Outcome tickTowardWay(BlockPos block, int maxSupports) { return tick(block, ClimbMode.WAY, maxSupports); }
+
+    private Outcome tick(BlockPos block, ClimbMode mode, int maxSupports) {
         if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
-        this.cellWay = cellWay;
-        this.wood = wood;
+        this.cellWay = mode.cellWay;
+        this.wood = mode.wood;
         limit = Math.clamp(maxSupports, 1, waySpan());
-        this.way = way;
+        this.way = mode.way;
         // The wait is decided anew every tick: a tick that returns before the fight is looked at must not carry the last one's
         // answer (the pause read as unspent long after its bound, the judge's 30.11 bound).
         waitingForFight = false;
@@ -244,7 +243,7 @@ public final class CompanionPillar {
         // the column standing with no watchdog at all, so the pause is counted and spent — after PAUSE_TICKS the same column goes
         // on. While it waits the work's own stall watchdog does not age (waitingForFight), or the order would die of «стоял без
         // продвижения» for standing exactly as the owner asked (the judge, 30.11).
-        if (way && !cellWay && owner.getTarget() != null && owner.getTarget().isAlive()) {
+        if (mode.way && !mode.cellWay && owner.getTarget() != null && owner.getTarget().isAlive()) {
             if (!pauseSpent) {
                 waitingForFight = true;
                 if (++pauseTicks <= PAUSE_TICKS) return Outcome.WORKING;
@@ -256,7 +255,7 @@ public final class CompanionPillar {
             pauseSpent = false;
         }
         waitingForFight = false;
-        if (!level.hasChunkAt(block) || (wood ? !level.getBlockState(block).is(BlockTags.LOGS) : !cellWay && level.getBlockState(block).isAir())) return Outcome.FAILED;
+        if (!level.hasChunkAt(block) || (mode.wood ? !level.getBlockState(block).is(BlockTags.LOGS) : !mode.cellWay && level.getBlockState(block).isAir())) return Outcome.FAILED;
         if (CompanionPillarPlan.reached(this, block)) {
             if (jumpCell == null && owner.onGround()) return Outcome.READY;
         }
@@ -284,7 +283,7 @@ public final class CompanionPillar {
         if (needed > limit) return CompanionPillarPlan.footFailed(this, level, block, "верхушка слишком высокая для короткой опоры");
         if (CompanionPillarPlan.soilCount(this) < Math.max(0, needed - supports.size())) return fail("Для подъёма не хватает земли в сумке");
         if (++attemptTicks > attemptBudget() || !level.hasChunkAt(base)) return fail("Не получилось подняться, поищу дерево пониже");
-        if (way && attemptTicks % 40 == 0) dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "way_climb", "entity", owner.getUUID(),
+        if (mode.way && attemptTicks % 40 == 0) dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "way_climb", "entity", owner.getUUID(),
                 "base", base, "supports", supports.size(), "needed", needed, "limit", limit,
                 "jump", jumpCell, "jumpTicks", jumpTicks, "ground", owner.onGround(), "feetY", Math.round(owner.getY() * 100) / 100D,
                 "cooldown", cooldown, "soil", CompanionPillarPlan.soilCount(this));
@@ -321,11 +320,11 @@ public final class CompanionPillar {
         owner.getNavigation().stop();
         if (!owner.onGround()) return Outcome.WORKING;
         if (Math.abs(owner.getY() - surfaceY) > 0.2D) return fail("Здесь неудобно подниматься, поищу другое место");
-        if (owner.distanceToSqr(block.getX() + 0.5D, block.getY() + 0.5D, block.getZ() + 0.5D) <= REACH_SQR && !cellWay) return Outcome.READY;
+        if (owner.distanceToSqr(block.getX() + 0.5D, block.getY() + 0.5D, block.getZ() + 0.5D) <= REACH_SQR && !mode.cellWay) return Outcome.READY;
         if (supports.size() >= needed || supports.size() >= limit || cooldown > 0) return Outcome.WORKING;
         BlockPos placement = base.above(supports.size());
         // A branch of the same crown hanging over the column is not an obstacle: it is the next log to chop from here.
-        BlockPos overhead = wood ? CompanionPillarPlan.reachableLogAbove(this, level, placement) : null;
+        BlockPos overhead = mode.wood ? CompanionPillarPlan.reachableLogAbove(this, level, placement) : null;
         if (overhead != null) { branch = overhead; return Outcome.WORKING; }
         if (!CompanionPillarPlan.clearJumpSpace(this, level, placement, block)) return CompanionPillarPlan.footFailed(this, level, block, "над опорой не хватает свободного места");
         // Clearing one leaf at a time is visible; wait until the next tick before jumping.

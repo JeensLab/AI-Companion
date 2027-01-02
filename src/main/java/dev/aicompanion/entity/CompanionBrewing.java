@@ -588,42 +588,59 @@ public final class CompanionBrewing {
         return goal ? "свари " + kind.counted(count) : "продолжай";
     }
 
+    /** The pack-up of a finished order: the walk to the stand, his things and his own stand back, then the report. */
     private void packUp(ServerLevel level) {
-        CompanionEntity c = w.owner;
-        boolean standing = stand != null && level.hasChunkAt(stand) && standAt(level) != null;
-        String left = "";
-        BrewingStandBlockEntity brewer = standing ? standAt(level) : null;
+        BrewingStandBlockEntity brewer = stand != null && level.hasChunkAt(stand) ? standAt(level) : null;
         boolean his = brewer != null && (mine != 0 || put != null && brewer.getItem(3).is(put));
+        String left = "";
         if (brewer != null && (his || ownStand)) {
-            if (!near(level, 3.2)) {
-                if (!c.onGround() && !c.isInWater()) return;
-                if (!stand.equals(w.heading)) { w.heading = stand; w.resetApproach(); }
-                if (w.approach(level, stand, 2.8)) { nextAt = 0; return; }
-            }
-            if (!near(level, 4.5)) left = his ? " До стойки на " + stand.toShortString() + " не дотянуться: мои вещи остались в ней."
-                    : " Свою зельеварку оставил на " + stand.toShortString() + ".";
-            else {
-                takeBack(level);
-                if (ownStand) {
-                    // Breaking it would throw out what is not his to move.
-                    if (!brewer.isEmpty()) left = " Зельеварку оставил: в ней ещё что-то лежит.";
-                    else if (w.items.carriedItems().stream().noneMatch(stack -> stack.is(net.minecraft.tags.ItemTags.PICKAXES)))
-                        left = " Зельеварку оставил: без кирки она рассыплется.";
-                    else {
-                        CompanionHandOver.Taking taking = w.handOver.takeUp(level, stand, "Забираю свою зельеварку.");
-                        switch (taking) {
-                            case WORKING -> { nextAt = 0; return; }
-                            case FULL -> left = " Зельеварку оставил: в сумке нет места.";
-                            case DONE -> { ownStand = false; nextAt = 0; return; }
-                        }
-                    }
-                }
-            }
+            Leaving leaving = settleStand(level, brewer, his);
+            if (!leaving.finished()) return;
+            left = leaving.note();
         }
         CompanionActionResult result = ending;
-        CompanionActionResult.Evidence evidence = new CompanionActionResult.Evidence(w.taskId, ACTION, potion.id, done, c.getUUID(), null, null);
+        CompanionActionResult.Evidence evidence = new CompanionActionResult.Evidence(w.taskId, ACTION, potion.id, done, w.owner.getUUID(), null, null);
         clear();
         w.finish(new CompanionActionResult(result.success(), result.message() + left).withEvidence(evidence));
+    }
+
+    /** What is left of the stand after this tick: the walk or the take goes on, or the order ends with its note. */
+    private Leaving settleStand(ServerLevel level, BrewingStandBlockEntity brewer, boolean his) {
+        if (!near(level, 3.2) && walkToStand(level)) return Leaving.GOING;
+        if (!near(level, 4.5)) return Leaving.done(his ? " До стойки на " + stand.toShortString() + " не дотянуться: мои вещи остались в ней."
+                : " Свою зельеварку оставил на " + stand.toShortString() + ".");
+        takeBack(level);
+        return ownStand ? takeOwnStand(level, brewer) : Leaving.done("");
+    }
+
+    /** The walk up to the stand: true while it takes the tick (still in the air, or the way is being walked). */
+    private boolean walkToStand(ServerLevel level) {
+        CompanionEntity c = w.owner;
+        if (!c.onGround() && !c.isInWater()) return true;
+        if (!stand.equals(w.heading)) { w.heading = stand; w.resetApproach(); }
+        if (!w.approach(level, stand, 2.8)) return false;
+        nextAt = 0;
+        return true;
+    }
+
+    /** His own stand comes back: done with the note why it stays, or the take goes on. */
+    private Leaving takeOwnStand(ServerLevel level, BrewingStandBlockEntity brewer) {
+        // Breaking it would throw out what is not his to move.
+        if (!brewer.isEmpty()) return Leaving.done(" Зельеварку оставил: в ней ещё что-то лежит.");
+        if (w.items.carriedItems().stream().noneMatch(stack -> stack.is(net.minecraft.tags.ItemTags.PICKAXES)))
+            return Leaving.done(" Зельеварку оставил: без кирки она рассыплется.");
+        CompanionHandOver.Taking taking = w.handOver.takeUp(level, stand, "Забираю свою зельеварку.");
+        return switch (taking) {
+            case WORKING -> { nextAt = 0; yield Leaving.GOING; }
+            case FULL -> Leaving.done(" Зельеварку оставил: в сумке нет места.");
+            case DONE -> { ownStand = false; nextAt = 0; yield Leaving.GOING; }
+        };
+    }
+
+    /** The end of the pack-up: still going this tick (a walk, a take), or done with what is left at the stand. */
+    private record Leaving(boolean finished, String note) {
+        static final Leaving GOING = new Leaving(false, "");
+        static Leaving done(String note) { return new Leaving(true, note); }
     }
 
     /** His bottles and ingredient go back into the bag, what fits. */

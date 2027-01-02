@@ -37,7 +37,7 @@ final class CompanionCaveExit {
         CompanionEntity owner = work.owner;
         if (count != 1 || !"".equals(item) || !"near_player".equals(location))
             return CompanionActionResult.failed("Чтобы искать выход, достаточно попросить вывести тебя из пещеры.");
-        if (!owner.places.caveTrail.enabled()) return CompanionActionResult.blocked("Поиск выхода из пещеры выключен в настройках.");
+        if (!owner.places.caveTrail.enabled()) return CompanionActionResult.blocked(CompanionSettingsText.CAVE_EXIT_OFF);
         if (!level.dimensionType().hasSkyLight() || level.dimensionType().hasCeiling())
             return CompanionActionResult.blocked("Здесь я не смогу вывести тебя под открытое небо.");
         var player = owner.getOwnerPlayer();

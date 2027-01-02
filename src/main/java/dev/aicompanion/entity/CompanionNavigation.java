@@ -727,7 +727,6 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     public Path wide(Set<BlockPos> targets, int accuracy) { return search(targets, accuracy, followRange(3), false, true); }
     float followRange(int times) { return (float)(mob.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE) * times); }
 
-
     /** Choosing a partial route while a search runs is work outside the search slice. */
     Path partial(CompanionSearch search) {
         long start = System.nanoTime();

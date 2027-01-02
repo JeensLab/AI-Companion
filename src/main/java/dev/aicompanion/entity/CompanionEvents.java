@@ -292,12 +292,12 @@ public final class CompanionEvents {
         if ("enter_room".equals(action)) {
             if (count != 1 || !"".equals(item) || !"auto".equals(slot) || !"near_player".equals(location))
                 return CompanionActionResult.failed("Не понял просьбу зайти в помещение.");
-            if (!companion.roomShelter.enabled) return CompanionActionResult.blocked("Понимание помещений выключено в настройках.");
+            if (!companion.roomShelter.enabled) return CompanionActionResult.blocked(CompanionSettingsText.ROOM_ENTRY_OFF);
         }
         if ("find_cave_exit".equals(action)) {
             if (count != 1 || !"".equals(item) || !"auto".equals(slot) || !"near_player".equals(location))
                 return CompanionActionResult.failed("Не понял просьбу о выходе из пещеры.");
-            if (!companion.places.caveTrail.enabled()) return CompanionActionResult.blocked("Поиск выхода из пещеры выключен в настройках.");
+            if (!companion.places.caveTrail.enabled()) return CompanionActionResult.blocked(CompanionSettingsText.CAVE_EXIT_OFF);
         }
         LandmarkMemory.Entry landmark = null;
         if ("recall_landmark".equals(action) || "guide_landmark".equals(action)) {

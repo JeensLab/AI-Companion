@@ -17,7 +17,7 @@ final class CompanionMarkedChest {
 
     /** An explicitly named marker never falls back to the house, even when the name is «дом». */
     CompanionActionResult select(CompanionWork w, ServerLevel level, String name) {
-        if (!w.owner.markersEnabled()) return CompanionActionResult.failed("Метки на карте выключены.");
+        if (!w.owner.markersEnabled()) return CompanionActionResult.failed(CompanionMarkers.OFF);
         String refusal = CompanionMarkerNames.refusal(name);
         if (!refusal.isEmpty()) return CompanionActionResult.failed(refusal);
         var markers = CompanionMarkers.get(level.getServer());

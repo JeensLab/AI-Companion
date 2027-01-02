@@ -111,7 +111,7 @@ public final class CompanionLoot {
     }
     private boolean ours(ItemEntity item) {
         CompoundTag data = item.getPersistentData();
-        if (data.getBoolean("aicompanion:gift")) return false; // handed to the player, never taken back
+        if (data.getBoolean(CompanionData.GIFT)) return false; // handed to the player, never taken back
         if (data.getBoolean(CompanionPickUp.LEFT)) return false; // «всё, кроме него»: his own harvest stays lying too
         if (data.getBoolean(GIVEN_UP)) return false;
         if (data.hasUUID(HARVESTER)) return owner.getUUID().equals(data.getUUID(HARVESTER));
@@ -833,7 +833,7 @@ public final class CompanionLoot {
         int found = 0;
         for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, new net.minecraft.world.phys.AABB(center).inflate(radius, 8, radius))) {
             CompoundTag data = item.getPersistentData();
-            if (!item.isAlive() || pending.contains(item.getUUID()) || reclaimedAt.containsKey(item.getUUID()) || data.getBoolean("aicompanion:gift")
+            if (!item.isAlive() || pending.contains(item.getUUID()) || reclaimedAt.containsKey(item.getUUID()) || data.getBoolean(CompanionData.GIFT)
                     || !data.hasUUID(HARVESTER) || !owner.getUUID().equals(data.getUUID(HARVESTER))
                     || !owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)))) continue;
             reclaimedAt.put(item.getUUID(), now);

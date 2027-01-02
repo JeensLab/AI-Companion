@@ -231,7 +231,7 @@ public final class CompanionBuildPlacement {
     private static FoundationSite checkFoundation(ServerPlayer player, CompanionFoundation.Plan plan, Site house) {
         var companion = CompanionEvents.getOwnedCompanion(player);
         if (companion == null || companion.level() != player.level()) return new FoundationSite("Меня сейчас нет в этом мире.");
-        if (!companion.work.foundation.enabled()) return new FoundationSite("Фундаменты выключены в настройках стройки.");
+        if (!companion.work.foundation.enabled()) return new FoundationSite(CompanionSettingsText.FOUNDATIONS_OFF);
         if (plan == null || !plan.valid() || plan.corner().distSqr(player.blockPosition()) > (double) MAX_DISTANCE * MAX_DISTANCE)
             return new FoundationSite("Размер или место фундамента вне доступной области.");
         var level = player.serverLevel();
