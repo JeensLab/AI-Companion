@@ -13,53 +13,25 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /** Connects the server's suggestions with the next text or transcribed answer in the same world. */
 public final class CompanionActivityClient {
-    private static final CompanionActivityOfferSession session = new CompanionActivityOfferSession();
-    private static CompanionActivityOffers.Kind last;
-    private static Offer offered;
-    private static ClientLevel offeredWorld;
-    private static long generation;
-    private static int revision;
-    /** Who was asked: after a death the player is another object, and the old question is theirs no more. */
-    private static Object asked;
-    private static long nextHomeLook;
+    private static final CompanionActivityState STATE = new CompanionActivityState();
 
     private CompanionActivityClient() { }
 
     static boolean enabled() { return OpenRouterConfig.ACTIVITY_OFFERS.get() && OpenRouterConfig.AUTONOMOUS_SPEECH.get(); }
 
-    public static void reset() {
-        session.reset();
-        last = null;
-        forgetQuestion();
-        nextHomeLook = 0;
-        revision++;
-    }
+    public static void reset() { STATE.reset(); }
 
-    /** The player goes with the world: through the former one the whole former world would stay in memory. */
-    private static void forgetQuestion() {
-        offered = null;
-        offeredWorld = null;
-        asked = null;
-    }
-
-    static void superseded() {
-        forgetQuestion();
-        session.cancel();
-        revision++;
-    }
+    static void superseded() { STATE.superseded(); }
 
     static long question() {
-        var level = Minecraft.getInstance().level;
-        return level != null && level == offeredWorld && samePlayer() && enabled()
-                && generation == CompanionActionExecutor.currentPlanGeneration() ? session.question(level.getGameTime()) : 0;
+        var client = Minecraft.getInstance();
+        var level = client.level;
+        var player = client.player;
+        return level == null ? 0 : STATE.question(level.getGameTime(), player, level, player != null && player.isAlive(),
+                enabled(), CompanionActionExecutor.currentPlanGeneration());
     }
 
-    private static boolean samePlayer() {
-        var player = Minecraft.getInstance().player;
-        return player == asked && player != null && player.isAlive();
-    }
-
-    static boolean waiting(long now) { return enabled() && session.waiting(now); }
+    static boolean waiting(long now) { return STATE.waiting(now, enabled()); }
 
     static boolean poll(CompanionEntity speaker, long conversationRevision) {
         var client = Minecraft.getInstance();
@@ -67,18 +39,18 @@ public final class CompanionActivityClient {
         var server = client.getSingleplayerServer();
         if (server == null || client.player == null || level == null || !enabled()) return false;
         long now = level.getGameTime();
-        if (now % 20 != 0) return false;
-        boolean errand = session.due(now, OpenRouterConfig.ACTIVITY_OFFER_MINUTES.get());
-        boolean home = now >= nextHomeLook && CompanionHomeOffer.night(level);
+        if (now % CompanionActivityOfferSession.CHECK_TICKS != 0) return false;
+        boolean errand = STATE.due(now, OpenRouterConfig.ACTIVITY_OFFER_MINUTES.get());
+        boolean home = STATE.homeDue(now, CompanionHomeOffer.night(level));
         if (!errand && !home || !CompanionAmbientClient.activityAllowed(speaker, conversationRevision)) return false;
-        if (errand) session.checked(now);
-        if (home) nextHomeLook = now + 100;
+        if (errand) STATE.checked(now);
+        if (home) STATE.homeChecked(now);
         var owner = client.player.getUUID();
         var speakerId = speaker.getUUID();
         var dimension = level.dimension();
-        var previous = last;
+        var previous = STATE.last();
         var plan = CompanionActionExecutor.currentPlanGeneration();
-        int request = revision;
+        var attempt = new CompanionActivityState.Attempt(level, speakerId, STATE.revision(), plan);
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(owner);
             if (player == null || !player.level().dimension().equals(dimension)) return;
@@ -86,21 +58,15 @@ public final class CompanionActivityClient {
             var offer = led != null || !errand ? led : CompanionActivityOffers.choose(player, speakerId, previous, ThreadLocalRandom.current());
             if (offer == null) return;
             client.execute(() -> {
-                if (client.level != level || revision != request || !enabled()
-                        || plan != CompanionActionExecutor.currentPlanGeneration()) return;
                 var current = CompanionVoiceAudio.speaker();
-                if (current == null || !speakerId.equals(current.getUUID())
-                        || !CompanionAmbientClient.activityAllowed(current, conversationRevision)) return;
-                offered = offer;
-                offeredWorld = level;
-                asked = client.player;
+                if (!STATE.accepts(client.level, attempt, enabled(), CompanionActionExecutor.currentPlanGeneration(),
+                        current == null ? null : current.getUUID(),
+                        current != null && CompanionAmbientClient.activityAllowed(current, conversationRevision))) return;
+                STATE.offer(level, client.player, offer, plan, level.getGameTime());
                 if (offer.kind() == CompanionActivityOffers.Kind.LEAD_HOME) server.execute(() -> {
                     var told = server.getPlayerList().getPlayer(owner);
                     if (told != null) CompanionHomeOffer.asked(told);
                 });
-                if (offer.kind() != CompanionActivityOffers.Kind.LEAD_HOME) last = offer.kind(); // the errands take turns among themselves
-                generation = plan;
-                session.offered(level.getGameTime());
                 CompanionChatScreen.activityOffer(offer.question(), CompanionVoiceAudio.audible(current));
             });
         });
@@ -109,20 +75,16 @@ public final class CompanionActivityClient {
 
     static boolean answer(String text, String trace) {
         var client = Minecraft.getInstance();
-        if (client.level == null || !enabled()) return false;
-        Offer offer = offered;
-        ClientLevel level = offeredWorld;
-        if (offer != null && !samePlayer()) { superseded(); return false; }
-        forgetQuestion();
-        var answer = session.answer(CompanionActivityOfferSession.withoutName(text, CompanionChatScreen.companionName()), client.level.getGameTime(),
-                offer != null && offer.kind() == CompanionActivityOffers.Kind.LEAD_HOME);
-        if (offer == null || answer == CompanionActivityOfferSession.Answer.UNRELATED) return false;
+        var level = client.level;
+        if (level == null || !enabled()) return false;
+        var player = client.player;
         var speaker = CompanionVoiceAudio.speaker();
-        if (client.level != level || speaker == null || !speaker.getUUID().equals(offer.companion())
-                || !client.level.dimension().equals(offer.dimension()) || generation != CompanionActionExecutor.currentPlanGeneration()) return false;
-        String command = answer == CompanionActivityOfferSession.Answer.AGREED ? offer.steps().getFirst().type() : null;
-        CompanionMemoryFlow.playerSaid(text, command);
-        if (answer == CompanionActivityOfferSession.Answer.AGREED) CompanionChatScreen.runActivity(offer, trace);
+        var decision = STATE.answer(new CompanionActivityState.AnswerInput(text, level.getGameTime(), enabled(), level, player,
+                player != null && player.isAlive(), CompanionActionExecutor.currentPlanGeneration(),
+                speaker == null ? null : speaker.getUUID(), level.dimension()), CompanionChatScreen.companionName());
+        if (!decision.handled()) return false;
+        CompanionMemoryFlow.playerSaid(text, decision.command());
+        if (decision.answer() == CompanionActivityOfferSession.Answer.AGREED) CompanionChatScreen.runActivity(decision.offer(), trace);
         else CompanionChatScreen.declineActivity(trace);
         return true;
     }
