@@ -683,7 +683,7 @@ public final class CompanionDeathTrip {
         }
         if (under != null) {
             String part = taken > 0 ? "Забрал часть вещей." : "";
-            if (!told) say((part.isEmpty() ? "Мои вещи" : part + " Остальное") + " под водой на " + under.toShortString() + ": на одном вдохе туда и обратно не донырну.");
+            if (!told) say((part.isEmpty() ? "Мои вещи" : part + " Остальное") + " под водой на " + under.toShortString() + ": на одном вдохе туда и обратно не донырну. Будет воздух рядом — достану.");
             else if (!part.isEmpty()) say(part);
         } else if (taken > 0 || !quiet) say(taken > 0 ? "Забрал часть вещей." : noWay ? "К своим вещам отсюда не пройду. Подведи ближе — заберу." : "Не смог забрать вещи.");
     }
