@@ -214,6 +214,23 @@ public final class CompanionTreeDescentTests {
         });
     }
 
+    /** The player on a column of one block, twelve up, and he with the blocks for one beside it: he comes up by the player and does not fall off at the top. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void upBesideThePlayersColumnHeDoesNotFallOff(GameTestHelper h) {
+        CompanionEntity c = onPillars(h, true);
+        for (int y = FOOT.getY(); y <= TRUNK.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.AIR);
+        var foot = h.absolutePos(PLAYER.east()).getBottomCenter();
+        c.moveTo(foot.x, foot.y, foot.z);
+        c.setItem(2, new ItemStack(Items.DIRT, 14));
+        float health = c.getHealth();
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        h.onEachTick(() -> h.assertTrue(c.getHealth() >= health, "Fell: " + c.getHealth() + " at " + h.relativeVec(c.position()) + ", dirt " + CompanionSingleRouteTests.count(c, Items.DIRT)));
+        h.succeedWhen(() -> {
+            h.assertTrue(c.getY() > owner.getY() - 1.5 && c.onGround(), "Not up by the player: " + h.relativeVec(c.position()) + " | " + c.watchDetail());
+            h.assertTrue(h.getTick() > 400, "Not yet");
+        });
+    }
+
     private record GuardScene(CompanionEntity companion, EnderMan enderman) {}
 
     /** His dirt column, and the player two blocks over its top on an end stone one. */
