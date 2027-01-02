@@ -12,7 +12,8 @@ import net.minecraft.world.level.pathfinder.Path;
  * The last piece of the way to the player: he is as high as the player (often on a column of his own, CompanionRecovery) with a drop or lava between
  * them and no way round. As a player does it, a bridge of his own blocks, laid as where he leads (CompanionCrossing), and left for a ghast as there. In game 30.12, under a Nether
  * fortress: up twenty blocks by himself, and then he stood on top of his column eight blocks from the player. And before the climb: from under the
- * very floor the player stands on, where a column ends at the ceiling, aside to where the way up is open.
+ * very floor the player stands on, where a column ends at the ceiling, aside to where the way up is open. And across to a player farther off than a
+ * bridge is long, with the near bank of his land not that far (the End's arrival platform and the island): over to that bank, on from it on foot.
  */
 final class CompanionSpan {
     /** Cells between them: nearer is a step or a jump, farther a journey of its own. */
@@ -29,6 +30,8 @@ final class CompanionSpan {
     private static final int GONE = 8;
     /** How far aside he goes for an open way up, and how high such a way is at most. */
     private static final int ASIDE = 10, HIGH = 32;
+    /** How long a look for a bank that gave no bridge holds, from the same place with the same blocks: that search is a dear one. */
+    private static final int LOOK_AGAIN = 20 * 60;
 
     private final CompanionEntity c;
     private boolean tried, triedAside, outside, walking;
@@ -49,7 +52,27 @@ final class CompanionSpan {
     /** Said of this ghast that it does not let him go on. */
     private boolean told;
 
+    /** The player he laid a bridge to a bank for: on that bridge again («стоп», «продолжай») it goes on, however near the player by then. */
+    private BlockPos bridged;
+    /** The last look for a bank with no bridge laid after it: from where, to whom, with how many blocks, when, and whether only those were short. */
+    private BlockPos noneFrom, noneTo;
+    private int noneCarried;
+    private long noneAt;
+    private boolean noneShort;
+    /** Where the player was when the blocks short for a bridge were last told: once for that place. */
+    private BlockPos shortSaid;
+
     CompanionSpan(CompanionEntity c) { this.c = c; }
+
+    /** Farther off than a bridge to him is long: what may be bridged is the gap to the near bank of his land. */
+    private boolean far(ServerLevel level, BlockPos to) {
+        BlockPos feet = c.blockPosition();
+        return !c.work.course.sites.climb.leadsTo(to) && (Math.max(Math.abs(to.getX() - feet.getX()), Math.abs(to.getZ() - feet.getZ())) > FAR
+                || bridged != null && to.closerThan(bridged, FAR) && CompanionCrossing.overSea(level, feet));
+    }
+
+    /** Before any climb towards a player far off: the bridge to the near bank, if there is one; false when that has nothing to do with his legs. */
+    boolean ashore(ServerLevel level, BlockPos to) { return far(level, to) && tick(level, to); }
 
     void begin(BlockPos to) {
         // The rescue that a ghast ended goes on with the same bridge; till it is laid again the ghast is not forgotten (driven).
@@ -108,15 +131,29 @@ final class CompanionSpan {
         // To a portal from each of the last blocks of the column, through the rock too: the column came up into the roof beside it, where no bridge is laid.
         boolean portal = c.work.course.sites.climb.leadsTo(to);
         if (portal && c.getBlockY() != height) tried = false;
-        if (tried || !wanted(level, to, portal)) return false;
+        boolean far = far(level, to);
+        if (tried || !wanted(level, to, portal, far)) return false;
+        int carried = CompanionLava.plugsCarried(c);
+        if (far && noneFrom != null && level.getGameTime() - noneAt < LOOK_AGAIN && carried == noneCarried
+                && c.blockPosition().closerThan(noneFrom, 4) && to.closerThan(noneTo, GONE)) return noneShort && waits();
         CompanionSearch search = nav.cross(Set.of(to), portal);
         if (search != null && search.state() == CompanionSearch.State.RUNNING) return true;
         tried = true; height = c.getBlockY();
         Path way = search == null || !search.reached() ? null : search.from(c.position());
         int takes = way == null ? 0 : CompanionCrossing.take(level, way);
-        dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "span_bridge", "entity", c.getUUID(), "from", c.blockPosition().toShortString(), "player", to.toShortString(), "blocks", takes, "carried", CompanionLava.plugsCarried(c));
-        if (takes == 0 || takes > Math.min(FAR, CompanionLava.plugsCarried(c))) return false;
-        c.workStatus(c.work.course.sites.climb.leadsTo(to) ? "Кладу мост к порталу." : "Кладу к тебе мост.");
+        dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "span_bridge", "entity", c.getUUID(), "from", c.blockPosition().toShortString(), "player", to.toShortString(), "blocks", takes, "carried", carried);
+        if (takes == 0 || takes > Math.min(FAR, carried)) {
+            if (!far) return false;
+            noneFrom = c.blockPosition(); noneTo = to.immutable(); noneCarried = carried; noneAt = level.getGameTime();
+            noneShort = takes > carried && takes <= FAR;
+            if (!noneShort) return false;
+            if (shortSaid == null || !to.closerThan(shortSaid, GONE)) c.autonomySay("На мост к тебе не хватает блоков: нужно ещё " + (takes - carried) + ".");
+            shortSaid = to.immutable();
+            return waits();
+        }
+        noneFrom = shortSaid = null;
+        if (far) bridged = to.immutable();
+        c.workStatus(portal ? "Кладу мост к порталу." : "Кладу к тебе мост.");
         nav.moveTo(way, 1);
         // Gone on after a ghast from wherever he was: back is still where the bridge began.
         if (!resume || shore == null) shore = c.blockPosition();
@@ -155,6 +192,12 @@ final class CompanionSpan {
             Path back = nav.search(Set.of(shore), 0);
             if (back != CompanionNavigation.BUSY && back != null) nav.moveTo(back, 1);
         }
+        return true;
+    }
+
+    /** Short of blocks for the bridge found: no column and no digging that would take what he has, he waits where he is. */
+    private boolean waits() {
+        c.recovery.cancel();
         return true;
     }
 
@@ -211,12 +254,13 @@ final class CompanionSpan {
 
     private static boolean hollow(ServerLevel level, BlockPos cell) { return level.getBlockState(cell).getCollisionShape(level, cell).isEmpty(); }
 
-    private boolean wanted(ServerLevel level, BlockPos to, boolean portal) {
+    private boolean wanted(ServerLevel level, BlockPos to, boolean portal, boolean far) {
         BlockPos feet = c.blockPosition();
         int up = to.getY() - feet.getY(), across = Math.max(Math.abs(to.getX() - feet.getX()), Math.abs(to.getZ() - feet.getZ()));
         // The player has a floor under him: one who flies gets no bridge into the air.
-        return c.lavaBridgeOn && c.buildWay() && c.getTarget() == null && up <= (portal ? LAST : 1) && up >= -BELOW && across >= NEAR && across <= FAR
-                && !CompanionBridge.missing(level, to.below()) && (portal || resume || edge(level, feet))
+        // To a bank the player's height and distance say nothing: the search lays level and walks the rest, and no drop need be right beside him.
+        return c.lavaBridgeOn && c.buildWay() && c.getTarget() == null && !CompanionBridge.missing(level, to.below())
+                && (far || up <= (portal ? LAST : 1) && up >= -BELOW && across >= NEAR && across <= FAR && (portal || resume || edge(level, feet)))
                 && !CompanionCrossing.ghast(level, c);
     }
 

@@ -237,7 +237,7 @@ final class CompanionRecovery {
             if (dx * dx + dz * dz > 2.25 || owner.distanceToSqr(destination.getCenter()) < 9) stop(true);
             return;
         }
-        if (exitingToPlayer && !climbing && placed == 0 && span.aside(level, destination)) return;
+        if (exitingToPlayer && !climbing && placed == 0 && (span.ashore(level, destination) || span.aside(level, destination))) return;
         if (digTarget != null) {
             if (!safeTarget(level, digTarget)) { digTarget = null; breaking.reset(); }
             else { dig(level); return; }
