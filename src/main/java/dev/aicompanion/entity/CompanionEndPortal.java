@@ -94,7 +94,16 @@ public final class CompanionEndPortal {
     }
 
     /** A frame of the End within the box he looks round in for one (the client asks round the player): a bare «активируй портал» is then this. */
-    public static boolean frameNear(net.minecraft.world.level.Level level, BlockPos from) {
+    public static boolean frameNear(net.minecraft.world.level.Level level, BlockPos from) { return near(level, from, Blocks.END_PORTAL_FRAME); }
+
+    /** An open portal of the End in that box round him or round the player, in the overworld: nothing is left to put in it. */
+    static boolean openAbout(CompanionEntity c) {
+        var player = c.getOwnerPlayer();
+        return c.level().dimension() == net.minecraft.world.level.Level.OVERWORLD && (near(c.level(), c.blockPosition(), Blocks.END_PORTAL)
+                || player != null && player.level() == c.level() && near(c.level(), player.blockPosition(), Blocks.END_PORTAL));
+    }
+
+    private static boolean near(net.minecraft.world.level.Level level, BlockPos from, Block block) {
         BlockPos min = from.offset(-NEAR, -NEAR_Y, -NEAR), max = from.offset(NEAR, NEAR_Y, NEAR);
         int bottom = Math.max(min.getY(), level.getMinBuildHeight()), top = Math.min(max.getY(), level.getMaxBuildHeight() - 1);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
@@ -105,11 +114,11 @@ public final class CompanionEndPortal {
             var chunk = level.getChunk(cx, cz);
             for (int sy = bottom >> 4; sy <= top >> 4; sy++) {
                 var section = chunk.getSection(chunk.getSectionIndexFromSectionY(sy));
-                if (section.hasOnlyAir() || !section.maybeHas(state -> state.is(Blocks.END_PORTAL_FRAME))) continue;
+                if (section.hasOnlyAir() || !section.maybeHas(state -> state.is(block))) continue;
                 for (int x = Math.max(min.getX(), cx << 4); x <= Math.min(max.getX(), (cx << 4) + 15); x++)
                     for (int y = Math.max(bottom, sy << 4); y <= Math.min(top, (sy << 4) + 15); y++)
                         for (int z = Math.max(min.getZ(), cz << 4); z <= Math.min(max.getZ(), (cz << 4) + 15); z++)
-                            if (chunk.getBlockState(pos.set(x, y, z)).is(Blocks.END_PORTAL_FRAME)) return true;
+                            if (chunk.getBlockState(pos.set(x, y, z)).is(block)) return true;
             }
         }
         return false;
@@ -138,10 +147,15 @@ public final class CompanionEndPortal {
         return (int) frames.stream().map(level::getBlockState).filter(state -> state.is(Blocks.END_PORTAL_FRAME) && !state.getValue(EndPortalFrameBlock.HAS_EYE)).count();
     }
 
-    /** A ray from the eyes into the upper half of the frame meets it first. */
+    /**
+     * A ray from the eyes to the middle, a side or a corner of the frame's top meets the frame first. Bars and glass are seen through, and
+     * a sliver past a step is enough (game 02.01: from the barred doorway under the portal only the edges of two frames show).
+     */
     private static boolean seen(ServerLevel level, net.minecraft.world.entity.Entity viewer, BlockPos frame) {
-        return level.clip(new net.minecraft.world.level.ClipContext(viewer.getEyePosition(), Vec3.atBottomCenterOf(frame).add(0, .75, 0),
-                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, viewer)).getBlockPos().equals(frame);
+        for (double x : new double[]{.02, .5, .98}) for (double z : new double[]{.02, .5, .98})
+            if (level.clip(new net.minecraft.world.level.ClipContext(viewer.getEyePosition(), new Vec3(frame.getX() + x, frame.getY() + .8, frame.getZ() + z),
+                    net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, viewer)).getBlockPos().equals(frame)) return true;
+        return false;
     }
 
     /** The frames of the ring whose frame is nearest to him: those at its height within a ring's width of it. */

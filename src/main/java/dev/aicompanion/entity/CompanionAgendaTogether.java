@@ -138,8 +138,6 @@ final class CompanionAgendaTogether {
         int empty = CompanionEndPortal.emptySeen(c);
         if (empty < 0 || CompanionFacts.of(c).ours(Items.ENDER_EYE) < empty) return false;
         framesCounted(c, empty);
-        // Nor once more for the bow from here by himself; «продолжай» to the words at the End's door is still his to take (again).
-        goal.bowTried.add(END);
         return true;
     }
 
@@ -305,7 +303,7 @@ final class CompanionAgendaTogether {
         boolean offered = goal.state == State.TOGETHER && END.equals(goal.announced);
         goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.bowLine = ""; goal.blazesSaid = 0; goal.bowTried.clear();
         if (c.level().dimension() != Level.OVERWORLD) return;
-        if (!offered) atPortal(goal, c);
+        atPortal(goal, c);
         // They set out by the player's own word too, with no step of the goal that said so (game 30.12: from the open portal up for cobblestone).
         if (!goal.reached.contains(STRONGHOLD)) { goal.reached.remove(SET_OUT); return; }
         goal.reached.add(SET_OUT);
@@ -404,7 +402,8 @@ final class CompanionAgendaTogether {
                 case FORTRESS -> " Скажи «веди к крепости» — поищу её и поведу сам.";
                 // In the Nether «веди к крепости» is the way to the Nether's own fortress, and that is where the last pearl comes from.
                 case STRONGHOLD -> (facts.home() ? " Скажи " : " Она в обычном мире: скажи ") + toStronghold(facts) + ", и я брошу око.";
-                case END -> " Отведи меня к порталу Края — иди первым, а я за тобой — и скажи «вставь очи».";
+                case END -> CompanionEndPortal.openAbout(facts.companion()) ? " Портал открыт: заходи первым, а я за тобой."
+                        : " Отведи меня к порталу Края — иди первым, а я за тобой — и скажи «вставь очи».";
                 default -> "";
             };
             case PREY -> (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(left(next.item(), next.toGet(facts)), facts)

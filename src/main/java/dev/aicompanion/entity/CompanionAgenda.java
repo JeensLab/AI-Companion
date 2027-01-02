@@ -251,7 +251,7 @@ public final class CompanionAgenda {
             c.mineSite().stopForgotten();
             goal.hungryWaits = 0; goal.foodClimbs = 0; goal.waitUntil = 0; goal.descendForOre = false;
             CompanionAgendaMine.anew(goal); goal.counter(CompanionLavaTrip.STEP)[0] = 0;
-        } else CompanionAgendaTogether.atPortal(goal, c); // «победи дракона» said again of a goal that stopped: no «продолжай», the portal counts all the same
+        } else { CompanionAgendaTogether.onward(player); CompanionAgendaTogether.atPortal(goal, c); } // «победи дракона» again: the road goes on, no leave to go up for arrows
         if (explicit || goal.state == State.BLOCKED) {
             goal.counters.values().forEach(counter -> counter[1] = 0);
             goal.workTicks = 0; goal.deaths = 0; c.work.obsidian.seen.retry();

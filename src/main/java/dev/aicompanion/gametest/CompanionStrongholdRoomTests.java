@@ -168,6 +168,75 @@ public final class CompanionStrongholdRoomTests {
         });
     }
 
+    /**
+     * The room of the game of 02.01, block for block along its way in: the two of them on the floor behind the iron bars of the doorway, the
+     * portal two blocks up behind the steps, open. The goal is new: «победи дракона» keeps him there, and no eyes are asked for.
+     */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void behindTheBarsUnderTheStepsHeStaysAndAsksForNoEyes(GameTestHelper h) {
+        var s = deep(h);
+        s.c().setItem(12, ItemStack.EMPTY);
+        room(h, 0, 0);
+        stand(h, s.p(), 2.1375, 8.3);
+        stand(h, s.c(), 1.65, 9.5);
+        s.start();
+        stays(h, s, "открыть портал и войти в Край");
+        h.runAtTickTime(150, () -> {
+            String said = s.c().autonomyLine();
+            h.assertTrue(said.contains("Портал открыт") && !said.contains("вставь очи"), "Said: " + said);
+        });
+    }
+
+    /** The same room, the player behind the bars and he away down a passage: «продолжай» of a goal that never came to the stronghold. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void withThePlayerBehindTheBarsAndHimAwayHeComesToHim(GameTestHelper h) {
+        var s = deep(h);
+        s.c().setItem(12, ItemStack.EMPTY);
+        s.start();
+        s.order("stop");
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
+        for (int z = 0; z <= 20; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(7, y, z), Blocks.STONE);
+        room(h, 17, 20);
+        stand(h, s.p(), 2.1375 + 17, 8.3 + 20);
+        stand(h, s.c(), .5, .5);
+        h.assertTrue(s.c().distanceTo(s.p()) > 32, "The player is beside him");
+        int y = s.c().blockPosition().getY();
+        s.order("goal_resume");
+        h.onEachTick(() -> {
+            h.assertTrue(s.c().blockPosition().getY() < y + 2, "Off up to " + h.relativePos(s.c().blockPosition()) + ": " + s.told());
+            if (h.getTick() > 400 && s.c().distanceTo(s.p()) < 10) h.succeed();
+        });
+    }
+
+    /**
+     * After leaving the world and coming back the goal is what its record holds: the stronghold and the try for arrows among it. He sees no
+     * frame from where he is; «стоп», «победи дракона» — the try is dropped all the same and he does not go up.
+     */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void aTryForArrowsReadBackFromTheWorldDoesNotSendHimUp(GameTestHelper h) {
+        var s = keptTry(h);
+        s.reload();
+        s.start();
+        stays(h, s, "открыть портал и войти в Край");
+    }
+
+    private static void stand(GameTestHelper h, net.minecraft.world.entity.Entity who, double x, double z) {
+        var at = net.minecraft.world.phys.Vec3.atLowerCornerOf(h.absolutePos(BlockPos.ZERO)).add(x, 1, z);
+        who.teleportTo(at.x, at.y, at.z);
+    }
+
+    /** The portal room moved so far east and south: the bars at x 2, the steps from x 6, the ring at x 10..14 with its frames at y 3. */
+    private static void room(GameTestHelper h, int east, int south) {
+        var bars = Blocks.IRON_BARS.defaultBlockState().setValue(net.minecraft.world.level.block.IronBarsBlock.NORTH, true).setValue(net.minecraft.world.level.block.IronBarsBlock.SOUTH, true);
+        var stair = Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(net.minecraft.world.level.block.StairBlock.FACING, Direction.EAST);
+        for (int y = 1; y <= 3; y++) {
+            for (int z = 6; z <= 11; z++) h.setBlock(new BlockPos(2 + east, y, z + south), z == 9 && y < 3 ? Blocks.AIR.defaultBlockState() : z >= 8 && z <= 10 ? bars : Blocks.STONE_BRICKS.defaultBlockState());
+            for (int x = 5 + y; x <= 9; x++) for (int z = 8; z <= 10; z++)
+                h.setBlock(new BlockPos(x + east, y, z + south), x == 8 && y == 3 ? stair : Blocks.STONE_BRICKS.defaultBlockState());
+        }
+        portal(h, true, 1 + east, 3, 1 + south);
+    }
+
     /** Down in his mine, stopped, with what the stuck world kept of the goal. */
     private static CompanionDragonGoalTests.Scene keptTry(GameTestHelper h) {
         var s = deep(h);
