@@ -69,6 +69,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** The plan as the runner has it now: the class of the whole request decides how it interrupts a long goal. */
     private volatile List<PlannedAction> plan = List.of();
     private volatile int step;
+    /** An obtain_item chain is running: its mine_ore steps ask for the shortage only and count by what they bring. Server thread only. */
+    private boolean obtainActive;
     /** Where the player stood when he asked (taken on the client thread by the caller), or null. Fixed before the first step. */
     private volatile CompanionAskedPoint asked;
 
@@ -366,10 +368,15 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 dev.aicompanion.entity.CompanionDanger.sentAt(asked == null ? -1 : asked.tick());
                 if (action.equals(weighed)) dev.aicompanion.entity.CompanionDanger.alreadyWeighed();
                 weighed = null;
+                int split = "mine_ore".equals(action.type()) && !obtainActive ? oreSplitBefore(action) : -1;
+                CompanionEvents.planOreGain("mine_ore".equals(action.type()) && (obtainActive || split >= 0));
+                CompanionEvents.planOreSplit(split);
                 if (offer != null && offer.steps().getFirst().type().equals(action.type())) result = offer.start(player, trace);
                 else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
                 else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem(action) : action.item(), action.count(), slot(action), trace, action.location());
             } finally {
+                CompanionEvents.planOreGain(false);
+                CompanionEvents.planOreSplit(-1);
                 if (keeps) before.keepPutAside(false);
                 dev.aicompanion.entity.CompanionDanger.sentAt(-1);
                 if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
@@ -433,6 +440,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             boolean keep = resumed && companion.hasObtainBaseline(item);
             boolean mode = resumed ? keep : newOnly;
             companion.beginObtain(item, mode, keep);
+            obtainActive = true;
             return mode;
         });
     }
@@ -440,9 +448,28 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     @Override public void endObtain(String item) {
         onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            obtainActive = false;
             if (companion != null) companion.endObtain(item);
             return null;
         });
+    }
+
+    /**
+     * How much of one split ore order the steps before this one already asked for; -1 when this step is no continuation.
+     * The parts of one order are consecutive in the plan; a later order of the same ore stands apart and keeps its own stock.
+     * A continuation whose earlier parts were done before a plan was cut counts only what it brings (the max value leaves no stock).
+     */
+    private int oreSplitBefore(PlannedAction action) {
+        List<PlannedAction> current = plan;
+        int at = Math.min(step, current.size());
+        int before = 0;
+        for (int i = at - 1; i >= 0; i--) {
+            PlannedAction earlier = current.get(i);
+            if (!"mine_ore".equals(earlier.type()) || earlier.item() == null || !earlier.item().equals(action.item())) break;
+            before += earlier.count();
+        }
+        if (before > 0) return before;
+        return action.continuation() ? Integer.MAX_VALUE / 2 : -1;
     }
 
     @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) { return expand(action, false, false, java.util.Set.of()); }
