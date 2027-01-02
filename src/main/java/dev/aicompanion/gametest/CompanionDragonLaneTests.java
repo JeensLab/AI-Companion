@@ -125,15 +125,18 @@ public final class CompanionDragonLaneTests {
         CompanionDragonBladeTests.arena(h);
         CompanionEntity c = CompanionDragonBladeTests.oleg(h, true);
         EnderDragon dragon = CompanionDragonBladeTests.sitting(h);
-        dragon.moveTo(dragon.getX(), dragon.getY() + 1, dragon.getZ(), 90, 0);
+        dragon.moveTo(dragon.getX(), dragon.getY() + 1, dragon.getZ(), 270, 0);
         int portal = CompanionDragonBladeTests.PORTAL, floor = CompanionDragonBladeTests.FLOOR;
-        // A block higher up to nine and a half blocks past the portal's middle: the step is there.
-        for (int x = 0; x < portal + 10; x++) for (int z = 0; z < 32; z++)
+        // A block higher from twelve and a half blocks short of the portal's middle on, its head that way: the step is farther out than any stand.
+        for (int x = portal - 12; x < 32; x++) for (int z = 0; z < 32; z++)
             if (Math.hypot(x - portal, z - portal) >= 4.5) h.setBlock(new BlockPos(x, floor, z), Blocks.END_STONE);
-        Vec3 start = h.absoluteVec(new Vec3(portal + .5 + 11, floor, portal + .5 - 7));
-        c.moveTo(start.x, start.y, start.z);
-        // Five and a half from where he comes to the step, aside of his way.
-        Vec3 at = h.absoluteVec(new Vec3(portal + .5 + 6.5, floor + 1, portal + .5 - 10.5));
+        Vec3 start = h.absoluteVec(new Vec3(portal + .5 - 17, floor, portal + .5 - 3));
+        // Facing his way from the start: he comes to the step at the same place every run.
+        c.moveTo(start.x, start.y, start.z, -90, 0);
+        c.setYBodyRot(-90);
+        c.setYHeadRot(-90);
+        // Five and a half from where he comes to the step, aside of his way: two and a half from its edge.
+        Vec3 at = h.absoluteVec(new Vec3(portal + .5 - 12.8, floor + 1, portal + .5 + 2.6));
         AreaEffectCloud cloud = new AreaEffectCloud(h.getLevel(), at.x, at.y, at.z);
         cloud.setParticle(ParticleTypes.DRAGON_BREATH);
         cloud.setRadius(3);
