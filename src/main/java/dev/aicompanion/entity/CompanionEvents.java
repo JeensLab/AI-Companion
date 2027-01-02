@@ -387,12 +387,8 @@ public final class CompanionEvents {
                 yield status != null ? status : CompanionActionResult.ok(companion.goals().state() == null ? "Долгой цели нет, и заказа на кирки тоже." : companion.goals().status());
             }
             case "craft_item" -> {
-                // «Сделай забор»: a bare kind is made as the member of it the chain can make of what he carries.
-                if (item.startsWith("#")) {
-                    String member = CompanionItemLookup.craftableMember(companion, item, count);
-                    if (member == null) yield CompanionActionResult.failed("Не понял, какой предмет нужен.");
-                    item = member;
-                }
+                item = CompanionItemLookup.craftItem(companion, item, count);
+                if (item == null) yield CompanionActionResult.failed("Не понял, какой предмет нужен.");
                 boolean anew = dev.aicompanion.client.PlannedAction.FOR_PLAYER.equals(slot), more = dev.aicompanion.client.PlannedAction.FOR_PLAYER_MORE.equals(slot);
                 // For the player, only what was made for them and still not given counts; for himself, a second single thing right after the first.
                 if (anew && companion.owed(item) >= count) yield companion.recordActionResult(CompanionActionResult.ok("«" + CompanionWork.itemName(item) + "» для тебя уже сделал, лежит у меня."));

@@ -661,4 +661,14 @@ public final class CompanionPillarPlan {
         double dz = pillar.owner.getZ() - (pos.getZ() + 0.5D);
         return dx * dx + dz * dz;
     }
+
+    /** Whether the column stands under his feet now: he is on its top, a jump cell, or the column's own cells. */
+    public static boolean isUnderHim(CompanionPillar pillar) {
+        if (pillar.jumpCell != null || pillar.onTop()) return true;
+        BlockPos base = pillar.foot();
+        if (base == null) return false;
+        BlockPos at = pillar.owner.blockPosition();
+        if (at.getX() != base.getX() || at.getZ() != base.getZ()) return false;
+        return at.getY() >= base.getY() && at.getY() <= base.getY() + Math.max(1, pillar.supportCount());
+    }
 }
