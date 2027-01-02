@@ -196,8 +196,10 @@ public final class CompanionLostTests {
     public static void behindAPortalTheChunkOfHisLastSaveWaitsToo(GameTestHelper h) {
         ServerLevel level = h.getLevel(), nether = level.getServer().getLevel(Level.NETHER);
         BlockPos far = h.absolutePos(new BlockPos(16, 1, 16)).west(4800);
-        ChunkPos saved = new ChunkPos(far);
-        for (ServerLevel any : List.of(level, nether)) any.setChunkForced(saved.x, saved.z, true);
+        ChunkPos saved = new ChunkPos(far), there = new ChunkPos(far.west(160));
+        // Other coordinates beyond the portal: a save of the server's own within the scene lets the old chunk go, and by the same ones it is not told (CI 02.01, #929).
+        level.setChunkForced(saved.x, saved.z, true);
+        nether.setChunkForced(there.x, there.z, true);
         CompanionEntity companion = AICompanionMod.COMPANION.get().create(level);
         companion.setNoAi(true);
         companion.setNoGravity(true);
@@ -205,20 +207,20 @@ public final class CompanionLostTests {
         companion.setPos(Vec3.atCenterOf(far));
         UUID id = companion.getUUID();
         h.startSequence()
-                .thenWaitUntil(() -> h.assertTrue(level.areEntitiesLoaded(saved.toLong()) && nether.areEntitiesLoaded(saved.toLong()), "The far chunks did not load"))
+                .thenWaitUntil(() -> h.assertTrue(level.areEntitiesLoaded(saved.toLong()) && nether.areEntitiesLoaded(there.toLong()), "The far chunks did not load"))
                 .thenExecute(() -> level.addFreshEntity(companion))
                 // Right after a pass: the next one is a second away.
                 .thenWaitUntil(() -> h.assertTrue(level.getServer().getTickCount() % 20 == 1, "Not the tick after a pass"))
                 .thenExecute(() -> {
                     level.setChunkForced(saved.x, saved.z, false);
-                    companion.teleportTo(nether, far.getX() + .5, 130, far.getZ() + .5, Set.of(), 0, 0);
+                    companion.teleportTo(nether, far.getX() - 160 + .5, 130, far.getZ() + .5, Set.of(), 0, 0);
                     h.assertTrue(nether.getEntity(id) != null, "He is not in the Nether");
                 })
                 .thenExecuteFor(200, () -> h.assertTrue(level.areEntitiesLoaded(saved.toLong()) || !saved.equals(CompanionChunks.savedIn(id)),
                         "The chunk with his only saved copy was unloaded"))
                 .thenExecute(() -> {
                     nether.getEntity(id).discard();
-                    nether.setChunkForced(saved.x, saved.z, false);
+                    nether.setChunkForced(there.x, there.z, false);
                 })
                 .thenSucceed();
     }

@@ -298,9 +298,9 @@ final class CompanionSpan {
         return true;
     }
 
-    /** A ghast that keeps him from the bridge to his player is his to shoot, however far off over the lava the player is (live 02.01: nineteen blocks, and he only waited). */
+    /** A ghast that keeps him from the bridge to his player is his to shoot while an arrow gets to it, however far off over the lava the player is (live 02.01: nineteen blocks, and he only waited). */
     boolean keptOffBy(net.minecraft.world.entity.LivingEntity one) {
-        return one instanceof Ghast && barred != 0 && c.level().getGameTime() - barred <= CompanionCrossing.BESIEGED && c.following && !c.work.isHunting()
+        return one instanceof Ghast && c.distanceTo(one) <= CompanionArchery.FARTHEST && barred != 0 && c.level().getGameTime() - barred <= CompanionCrossing.BESIEGED && c.following && !c.work.isHunting()
                 && c.getOwnerPlayer() != null && c.getOwnerPlayer().level() == c.level() && c.combat.fairTarget(one, true);
     }
 

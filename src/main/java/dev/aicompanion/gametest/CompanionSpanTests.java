@@ -74,6 +74,24 @@ public final class CompanionSpanTests {
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void aGhastAboutBeforeTheBridgeIsShotFirst(GameTestHelper h) { farOver(h, true); }
 
+    /** Flown off farther than an arrow goes, still in sight: no target to stand with (he neither shot nor laid his bridge). */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aGhastOutOfABowsReachIsLetGo(GameTestHelper h) {
+        CompanionEntity c = column(h, true);
+        for (int x = 21; x <= 28; x++) for (int z = 13; z <= 17; z++) h.setBlock(new BlockPos(x, FLOOR - 1, z), Blocks.NETHER_BRICKS);
+        BlockPos far = h.absolutePos(new BlockPos(28, FLOOR, 15));
+        owner(h, c).teleportTo(far.getX() + .5, far.getY(), far.getZ() + .5);
+        c.setItem(1, new ItemStack(Items.BOW));
+        c.setItem(2, new ItemStack(Items.ARROW, 32));
+        Ghast ghast = h.spawn(EntityType.GHAST, 12, FLOOR + 2, 24);
+        ghast.setNoAi(true); ghast.setNoGravity(true);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(c.getTarget() == ghast, "Not his target: " + c.getTarget() + " | " + c.getLastTaskResult()))
+                .thenExecute(() -> ghast.moveTo(ghast.getX(), ghast.getY() + 38, ghast.getZ()))
+                .thenExecuteAfter(60, () -> h.assertTrue(c.hasLineOfSight(ghast) && c.distanceTo(ghast) < 46, "The scene: he does not see it at " + c.distanceTo(ghast)))
+                .thenExecuteAfter(1, () -> h.assertTrue(c.getTarget() == null, "Still his target at " + c.distanceTo(ghast)))
+                .thenSucceed();
+    }
+
     private static void farOver(GameTestHelper h, boolean before) {
         CompanionEntity c = column(h, true);
         for (int x = 21; x <= 28; x++) for (int z = 13; z <= 17; z++) h.setBlock(new BlockPos(x, FLOOR - 1, z), Blocks.NETHER_BRICKS);
