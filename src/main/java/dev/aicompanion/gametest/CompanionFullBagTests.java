@@ -538,7 +538,6 @@ public final class CompanionFullBagTests {
 
     // ---- fixtures for the bag ----
 
-
     /** A bag with every cell taken: the extras first, then filler things that are not wood, planks or a chest. */
     private static List<ItemStack> fullBag(ItemStack... extras) {
         List<ItemStack> bag = new java.util.ArrayList<>();

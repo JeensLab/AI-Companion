@@ -34,7 +34,7 @@ import java.util.List;
 @PrefixGameTestTemplate(false)
 public final class CompanionBiomeWalkTests {
     private static final int LINE = 64;
-    private static final String WALK = "companion work walk_heading 0 ", ASK = "companion where_going building ";
+    private static final String WALK = CompanionWalkTestsSupport.WALK, ASK = CompanionWalkTestsSupport.ASK;
 
     @GameTest(template = "empty")
     public static void biomePhrasesAreHeard(GameTestHelper h) {
@@ -164,18 +164,18 @@ public final class CompanionBiomeWalkTests {
         var threads = java.lang.management.ManagementFactory.getThreadMXBean();
         h.succeedWhen(() -> {
             if (kind[0] < kinds.size()) {
-            var site = kinds.get(kind[0]);
-            long began = System.nanoTime(), busy = threads.getCurrentThreadCpuTime();
-            if (search[0] == null) search[0] = new CompanionBiomeSearch(site, site.similar(), BlockPos.ZERO, List.of(), false, real, -64, 320);
-            var result = search[0].step(h.getLevel());
-            long took = System.nanoTime() - began;
-            worst[0] = Math.max(worst[0], took); total[0] += took; ticks[0]++;
-            busiest[0] = Math.max(busiest[0], threads.getCurrentThreadCpuTime() - busy);
-            if (result != null) {
-                if (!result.pieces().isEmpty()) found[0]++;
-                AICompanionMod.LOGGER.info("Biome search {}: {} ticks, {} ms, found {}", site.item, ticks[0], total[0] / 1_000_000, !result.pieces().isEmpty());
-                search[0] = null; kind[0]++; ticks[0] = 0; total[0] = 0;
-            }
+                var site = kinds.get(kind[0]);
+                long began = System.nanoTime(), busy = threads.getCurrentThreadCpuTime();
+                if (search[0] == null) search[0] = new CompanionBiomeSearch(site, site.similar(), BlockPos.ZERO, List.of(), false, real, -64, 320);
+                var result = search[0].step(h.getLevel());
+                long took = System.nanoTime() - began;
+                worst[0] = Math.max(worst[0], took); total[0] += took; ticks[0]++;
+                busiest[0] = Math.max(busiest[0], threads.getCurrentThreadCpuTime() - busy);
+                if (result != null) {
+                    if (!result.pieces().isEmpty()) found[0]++;
+                    AICompanionMod.LOGGER.info("Biome search {}: {} ticks, {} ms, found {}", site.item, ticks[0], total[0] / 1_000_000, !result.pieces().isEmpty());
+                    search[0] = null; kind[0]++; ticks[0] = 0; total[0] = 0;
+                }
             }
             h.assertTrue(kind[0] == kinds.size(), "Still reading");
             // The clock of the wall also counts the time a busy machine keeps the thread waiting; the bound is on its own.
@@ -368,10 +368,7 @@ public final class CompanionBiomeWalkTests {
     }
 
     private static void say(CompanionParkLink link, CompanionEntity c, String text) {
-        String command = CompanionLocalCommands.route(text, "Олег");
-        if (CompanionLocalCommands.cancelsPlans(command) || dev.aicompanion.client.CompanionHeadingCommands.leavesTheRound(command, c)) link.cancelAll(false, false, false);
-        if (!"companion stop".equals(command)) link.submit(CompanionLocalCommands.actions(command), "gametest-biome-walk", () -> false);
-        else CompanionEvents.executeAction(((net.minecraft.server.level.ServerLevel) c.level()).getServer().getPlayerList().getPlayer(c.getOwnerId()), "stop", "", 1);
+        CompanionWalkTestsSupport.say(link, c, text, "gametest-biome-walk", false);
     }
 
     private static Holder<Biome> biome(GameTestHelper h, ResourceKey<Biome> key) {
