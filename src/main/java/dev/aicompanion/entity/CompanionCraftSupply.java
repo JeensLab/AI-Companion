@@ -83,11 +83,19 @@ public final class CompanionCraftSupply {
 
     /**
      * The take_items that bring from the same chests what a wood or stone step of a craft's own chain would go for (a pickaxe's
-     * planks are not in the order's plan), no more than its count. None for any other step, or with the switch off.
+     * planks are not in the order's plan), no more than its count; for an ore step with no pickaxe in the bag, what its first one
+     * is made of: the mining makes it from the bag and else looks for a tree. None for any other step, or with the switch off.
      */
-    public static List<PlannedAction> instead(CompanionEntity c, PlannedAction gather) {
-        boolean wood = "gather_wood".equals(gather.type());
-        if (!wood && !"gather_stone".equals(gather.type()) || !(c.level() instanceof ServerLevel level) || !c.autonomy.storesInPlayersChests()) return List.of();
+    public static Supplier<List<PlannedAction>> instead(CompanionEntity c, PlannedAction gather) {
+        boolean wood = "gather_wood".equals(gather.type()), ore = "mine_ore".equals(gather.type());
+        if (!wood && !ore && !"gather_stone".equals(gather.type()) || !(c.level() instanceof ServerLevel level) || !c.autonomy.storesInPlayersChests()) return List::of;
+        if (ore) {
+            List<ItemStack> bag = bag(c);
+            if (bag.stream().anyMatch(stack -> stack.is(ItemTags.PICKAXES))) return List::of;
+            List<ItemStack> stock = stock(c, level);
+            boolean bench = bench(c), cutter = cutter(c);
+            return () -> takes(level, bag, stock, "minecraft:wooden_pickaxe", 1, bench, cutter);
+        }
         List<PlannedAction> takes = new ArrayList<>();
         int left = gather.count();
         for (var entry : takable(stock(c, level)).entrySet()) {
@@ -98,7 +106,7 @@ public final class CompanionCraftSupply {
             take(takes, entry.getKey(), amount);
             left -= amount;
         }
-        return takes;
+        return () -> takes;
     }
 
     /** «брёвна — 2», «Уголь — 16»: what the bag lacks for the order, through every craft on the way. Empty when the bag makes it. */

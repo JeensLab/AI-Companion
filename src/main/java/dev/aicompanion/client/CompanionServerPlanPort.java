@@ -554,8 +554,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     }
 
     @Override public CompletableFuture<java.util.List<PlannedAction>> chestInstead(PlannedAction gather) {
-        return onServer(player -> CompanionEvents.getOwnedCompanion(player) instanceof CompanionEntity companion
-                ? dev.aicompanion.entity.CompanionCraftSupply.instead(companion, gather) : java.util.List.of());
+        return offServer(player -> CompanionEvents.getOwnedCompanion(player) instanceof CompanionEntity companion
+                ? dev.aicompanion.entity.CompanionCraftSupply.instead(companion, gather) : java.util.List::of);
     }
 
     @Override public CompletableFuture<java.util.List<String>> craftLacking(String item, int count) {

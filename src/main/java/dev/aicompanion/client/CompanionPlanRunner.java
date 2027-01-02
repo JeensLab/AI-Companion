@@ -75,7 +75,7 @@ public final class CompanionPlanRunner {
         /** The take_items steps that bring from the chests what the craft lacks (CompanionCraftSupply); none for most. */
         default CompletableFuture<List<PlannedAction>> craftTakes(PlannedAction craft, boolean forPlayer) { return CompletableFuture.completedFuture(List.of()); }
 
-        /** The take_items that serve a gathering step of a craft's chain from the chests (CompanionCraftSupply.instead). */
+        /** The take_items that serve a gathering or ore step of a craft's chain from the chests (CompanionCraftSupply.instead). */
         default CompletableFuture<List<PlannedAction>> chestInstead(PlannedAction gather) { return CompletableFuture.completedFuture(List.of()); }
 
         /** «брёвна — 6»: each thing the bag lacks for the craft. */
@@ -330,7 +330,7 @@ public final class CompanionPlanRunner {
                 return step(run, index, run.plan.get(index), false);
             });
         // A gathering step of the chain a craft became is served by the chests first; three takes an order, a failing chest is not asked for ever.
-        if (run.craftRequested != null && run.obtain != null && index < run.obtainEnd && !retried && action.type().startsWith("gather_")
+        if (run.craftRequested != null && run.obtain != null && index < run.obtainEnd && !retried && (action.type().startsWith("gather_") || "mine_ore".equals(action.type()))
                 && run.asked.getOrDefault(run.obtain, 0) < 3 && run.asked.putIfAbsent(action, 1) == null)
             return port.chestInstead(action).thenCompose(takes -> {
                 if (!takes.isEmpty()) run.asked.merge(run.obtain, 1, Integer::sum);
