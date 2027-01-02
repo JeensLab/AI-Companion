@@ -137,6 +137,7 @@ final class CompanionCourseMemory {
         if (item != null) { kept.putString("Item", item); kept.putInt("Left", left); kept.putString("World", world.location().toString()); kept.putLong("At", at); kept.putLong("Task", task); }
         if (place != null) { kept.putLong("Place", place.asLong()); kept.putString("PlaceWorld", placeWorld.location().toString()); kept.putBoolean("Sunk", sunk); }
         w.course.water.save(kept);
+        w.course.hill.save(kept);
         if (!kept.isEmpty()) tag.put(KEY, kept);
     }
 
@@ -151,6 +152,7 @@ final class CompanionCourseMemory {
         placeWorld = place == null ? null : dimension(kept.getString("PlaceWorld"));
         sunk = kept.getBoolean("Sunk");
         w.course.water.load(kept);
+        w.course.hill.load(kept);
     }
 
     private static ResourceKey<Level> dimension(String id) { return ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(id)); }

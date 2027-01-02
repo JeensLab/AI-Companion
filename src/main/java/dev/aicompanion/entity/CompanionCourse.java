@@ -6,11 +6,9 @@ import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.StructureTags;
-import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.phys.AABB;
 
 import java.util.Locale;
 import java.util.Map;
@@ -126,7 +124,7 @@ public final class CompanionCourse {
     private boolean over;
     private int urged;
     final CompanionLagLine lagLine = new CompanionLagLine();
-    private String closed;
+    String closed;
     /**
      * The player said to swim (the same way again from the shore where wide water stopped him): no water stops this walk. {@code shift}:
      * the line moved this far aside, round wide water, till the line itself goes on.
@@ -134,7 +132,7 @@ public final class CompanionCourse {
     private boolean swim;
     private int shift;
     /** The order as given («east:village», «stronghold»): the same one again from the shore is «плывём», another is not. */
-    private String item;
+    String item;
     /** Wide water met at {@code seenAt} along the line: how far aside it is gone round (0: not) and how wide it is (-1: not known). */
     private double seenAt = Double.NaN;
     private int seenRound, seenWalk, seenWidth;
@@ -144,13 +142,15 @@ public final class CompanionCourse {
     final CompanionSites sites = new CompanionSites(this);
     /** Over the lava or the drop that closed the way. */
     final CompanionCrossing crossing = new CompanionCrossing(this);
+    /** Up the cliff that closed the way. */
+    final CompanionCourseHill hill = new CompanionCourseHill(this);
     /** Down to the stronghold and through its halls, once the eye has shown it. */
     final CompanionStronghold under = new CompanionStronghold(this);
     final CompanionCourseMemory memory;
     /** «Плывём» to his own question: across by boat and on. */
     final CompanionWaterAnswer water;
     final CompanionCourseEye eyes = new CompanionCourseEye(this);
-    private final CompanionWayRound round = new CompanionWayRound(this);
+    final CompanionWayRound round = new CompanionWayRound(this);
 
     CompanionCourse(CompanionWork w) { this.w = w; memory = new CompanionCourseMemory(w); water = new CompanionWaterAnswer(w); }
 
@@ -212,7 +212,7 @@ public final class CompanionCourse {
         this.item = item.trim().toLowerCase(Locale.ROOT);
         if (FORTRESS_HERE.equals(this.item)) this.item = w.owner.level().dimension() == net.minecraft.world.level.Level.NETHER ? CompanionSites.Site.FORTRESS.item : STRONGHOLD;
         String[] parts = this.item.split(":");
-        goal = null; shift = 0; seenAt = Double.NaN; sites.end(); under.end(); crossing.reset();
+        goal = null; shift = 0; seenAt = Double.NaN; sites.end(); under.end(); crossing.reset(); hill.reset();
         if (CompanionSites.where(this.item) != null) return beginSite(this.item);
         round.end();
         // The same order again from the shore where wide water stopped him: the player's «плывём». Forgotten once the walk begins.
@@ -252,7 +252,7 @@ public final class CompanionCourse {
 
     void cancel() {
         keep();
-        heading = null; point = villageApproach = null; goal = null; sites.end(); under.end(); crossing.reset();
+        heading = null; point = villageApproach = null; goal = null; sites.end(); under.end(); crossing.reset(); hill.reset();
     }
 
     /** The walk under way, for «продолжай» after «стой» or a loaded save. */
@@ -367,8 +367,9 @@ public final class CompanionCourse {
         if (sites.active() && sites.tick(level)) return;
         double along = along(owner.getX(), owner.getZ());
         if (along > best + 1) { failed = 0; sites.nearer(); best = along; lastAdvance = now; }
-        if (goal != null && eyeTick(level, now, along)) return;
-        if (blocks > 0 && along >= blocks - .5) { w.finish(true, "Прошли " + blocks + " " + blocksWord(blocks) + " на " + heading.name + "."); return; }
+        // On the stairs no eye is thrown (fallen into the slot it is never picked up) and no count ends the walk: out first.
+        if (goal != null && !hill.on() && eyeTick(level, now, along)) return;
+        if (!hill.on() && blocks > 0 && along >= blocks - .5) { w.finish(true, "Прошли " + blocks + " " + blocksWord(blocks) + " на " + heading.name + "."); return; }
         if (now - began >= LIMIT_SECONDS * 20L) {
             String to = sites.active() ? sites.site.to : "к крепости";
             if (goal != null || sites.active()) w.finish(false, "Идём " + to + " уже двадцать минут, остановился передохнуть. Скажи «продолжай» — пойдём дальше.");
@@ -387,7 +388,7 @@ public final class CompanionCourse {
                             .map(Villager::blockPosition).orElse(null);
                     if (villageApproach != null) { owner.travel().reset(); point = null; lastAdvance = now; }
                 }
-            } else if (found(level)) {
+            } else if (CompanionCourseSight.found(level, owner, target, animal, SCAN_RADIUS)) {
                 w.route.stop(); w.finish(true, "Нашли " + (animal != null ? animal.many : TARGETS.get(target)) + ", вон там."); return;
             }
         }
@@ -417,6 +418,13 @@ public final class CompanionCourse {
             else if (!crossing.on() && crossing.starved()) { if (sites.active()) sites.closed(level); else closedWay(level, along); } // walking the shore brings no blocks
             return;
         }
+        hill.resume(level);
+        if (hill.on()) {
+            hill.tick(level);
+            lastAdvance = now;
+            if (!hill.on()) { aside = failed = 0; closed = null; if (hill.gaveUp()) closedWay(level, along); }
+            return;
+        }
         if (villageApproach != null) {
             var step = w.route.legs(villageApproach, 5);
             if (step == CompanionTravel.Step.NEAR) {
@@ -429,12 +437,12 @@ public final class CompanionCourse {
             }
             return;
         }
-        if (now - lastAdvance > STUCK_TICKS) { if (!crossing.over(level)) { if (sites.active()) sites.closed(level); else closedWay(level, along); } return; }
+        if (now - lastAdvance > STUCK_TICKS) { if (!crossing.over(level) && !hill.over(level)) { if (sites.active()) sites.closed(level); else closedWay(level, along); } return; }
         if (point == null) {
             point = sites.active() ? sites.way(level) : nextPoint(level, along);
             if (point == null) {
                 if (sites.active()) { if (!sites.waits() && !crossing.over(level)) sites.closed(level); return; }
-                if (aside >= ASIDE.length && !crossing.over(level)) closedWay(level, along);
+                if (aside >= ASIDE.length && !crossing.over(level) && !hill.over(level)) closedWay(level, along);
                 return;
             }
         }
@@ -616,9 +624,10 @@ public final class CompanionCourse {
             if (seenRound != 0) offered = shift + seenRound - (int) Math.round(lateral(w.owner.getX(), w.owner.getZ()));
             reason = "большая вода, " + (seenWidth > 0 ? CompanionCourseEye.about(seenWidth) : "другого берега не видать") + ".";
         }
-        // No blocks for the bridge is no way closed for good: with more of them the same order goes over.
+        // No blocks for the bridge is no way closed for good: with more of them the same order goes over. Nor a cliff: tried aside.
         if (!water && crossing.why() != null) reason = "лава, обхода нет, " + crossing.why();
-        else closedWays.add(new Closed(heading, item, w.owner.getX(), w.owner.getZ(), level.getGameTime(),
+        else if (hill.why() != null) reason = hill.why();
+        else if (!hill.brokenOff()) closedWays.add(new Closed(heading, item, w.owner.getX(), w.owner.getZ(), level.getGameTime(),
                 water ? "большая вода" : closed != null && closed.startsWith("лава") ? "лава" : "нет прохода"));
         while (closedWays.size() > 16) closedWays.removeFirst();
         boolean island = water && HEADINGS.values().stream().noneMatch(other -> dry(level, other));
@@ -764,32 +773,6 @@ public final class CompanionCourse {
         for (BlockPos pos : BlockPos.betweenClosed(top.offset(-2, -2, -2), top.offset(2, 0, 2)))
             if (level.getFluidState(pos).is(FluidTags.LAVA)) return true;
         return false;
-    }
-
-    private boolean found(ServerLevel level) {
-        var owner = w.owner;
-        AABB around = owner.getBoundingBox().inflate(SCAN_RADIUS, 8, SCAN_RADIUS);
-        return switch (target) {
-            case "village" -> level.structureManager().getStructureWithPieceAt(owner.blockPosition(), StructureTags.VILLAGE).isValid()
-                    || !level.getEntitiesOfClass(Villager.class, around, Villager::isAlive).isEmpty();
-            case "jungle" -> level.getBiome(owner.blockPosition()).is(BiomeTags.IS_JUNGLE);
-            case "water", "forest" -> surface(level, target.equals("water")) >= 3;
-            default -> !level.getEntitiesOfClass(Animal.class, around, animal -> animal.isAlive()
-                    && (this.animal == null ? CompanionGame.Kind.of(animal) != null : animal.getType() == this.animal.type)).isEmpty();
-        };
-    }
-
-    /** Columns round him (every fourth block) whose top is water, or a tree trunk. */
-    private int surface(ServerLevel level, boolean water) {
-        int count = 0;
-        BlockPos at = w.owner.blockPosition();
-        for (int dx = -SCAN_RADIUS; dx <= SCAN_RADIUS; dx += 4) for (int dz = -SCAN_RADIUS; dz <= SCAN_RADIUS; dz += 4) {
-            BlockPos column = at.offset(dx, 0, dz);
-            if (!level.hasChunkAt(column)) continue;
-            BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column).below();
-            if (water ? level.getFluidState(top).is(FluidTags.WATER) : level.getBlockState(top).is(BlockTags.LOGS)) count++;
-        }
-        return count;
     }
 
     /** «1 блок», «3 блока», «200 блоков». */

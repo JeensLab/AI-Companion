@@ -54,6 +54,10 @@ final class CompanionExpeditionStairsUp {
     private boolean leavingOre;
     /** Cells no step touches: the blocks a player stands on (a climb to him must not dig out his floor). */
     private Set<BlockPos> kept = Set.of();
+    /** Blocks set by a player, and his homes: no step cuts them (a walk's stairs; {@link CompanionStairsDown} does the same). */
+    private Predicate<BlockPos> theirs = cell -> false;
+    /** A walk's stairs lay no floor under the open sky: that is a causeway over the flat before a wall, not a stair in it. */
+    private boolean roofedFloors;
     /** The stands this climb has stood on: a level step back onto one goes round a chamber with no way out, not up (a pit in bedrock). */
     private final Set<BlockPos> stood = new HashSet<>();
     /** The steps taken, the last one on top: out of a dead end he goes back down them. */
@@ -99,6 +103,8 @@ final class CompanionExpeditionStairsUp {
 
     /** The cells that stay as they are, taken again at every tick. */
     void keep(Set<BlockPos> cells) { kept = cells; }
+
+    void spare(Predicate<BlockPos> blocks) { theirs = blocks; roofedFloors = true; }
 
     int steps() { return steps; }
 
@@ -189,6 +195,7 @@ final class CompanionExpeditionStairsUp {
                 BlockPos step = up ? here.relative(d).above() : here.relative(d);
                 if (!up && stood.contains(step)) { shutBy.put(side, "stood"); continue; }
                 List<BlockPos> column = up ? List.of(here.above(2), step, step.above()) : List.of(step, step.above());
+                if (column.stream().anyMatch(theirs)) { shutBy.put(side, "theirs"); continue; }
                 // The floor of a step of his stairs, or a step over one of them (its floor would be laid into it): see keepsStairs.
                 if (keepsStairs && (column.stream().anyMatch(w.mine::carriesStand) || w.mine.carriesStand(step.below(2)))) { shutBy.put(side, "own_stairs"); continue; }
                 CompanionShaftPlan.Hazard hazard = CompanionShaftPlan.assess(level, here, column, List.of(step.below()), w.mine.seals(), avoid, true);
@@ -210,6 +217,7 @@ final class CompanionExpeditionStairsUp {
                         if (!level.getBlockState(under).isFaceSturdy(level, under, Direction.UP)) { shutBy.put(side, "floor_on_nothing"); continue; }
                         // With no block to lay, the side that needs none comes first (the rock cut at a wall is the floor blocks of the next steps).
                         if (CompanionSeal.available(owner) == 0) { noFloor = true; shutBy.put(side, "no_floor_block"); continue; }
+                        if (roofedFloors && CompanionExpeditionRecord.underSky(level, hazard.cell().above())) { shutBy.put(side, "open_floor"); continue; }
                         laying = new CompanionExpeditionFloor(hazard.cell());
                     }
                     case OK -> laying = null;
@@ -272,7 +280,7 @@ final class CompanionExpeditionStairsUp {
         if (!dig.reach(from)) return dig.walkStuck() ? giveUp(level, "walk") : Result.WORKING;
         BlockPos cell = cells.get(index);
         // The cell was free when the step was planned: a player who has walked onto it since keeps his floor, and this side is given up.
-        if (kept.contains(cell)) return giveUp(level, "protected");
+        if (kept.contains(cell) || theirs.test(cell)) return giveUp(level, "protected");
         CompanionShaftPlan.Avoid wading = new CompanionShaftPlan.Avoid(Set.of(), (stand, d) -> false, c -> false, waded(level, from));
         CompanionShaftPlan.Hazard flowed = CompanionShaftPlan.classify(level, from, cell, w.mine.seals(), wading, laying == null ? null : laying.cell);
         // A block put into the cell by a player since it was planned (a chest, planks) shuts this side; in his mine water he cannot seal is for the wading, not a block (a climb to the player gives the side up either way).
