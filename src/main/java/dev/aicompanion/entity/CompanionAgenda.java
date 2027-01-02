@@ -454,7 +454,7 @@ public final class CompanionAgenda {
         if (CompanionAgendaWaits.hungryBelow(data, owner, goal, c, pick, facts)) return;
         if (goal.ascendForWood || facts.belowMine() && (pick.doneAbove(facts, goal.fallback) || CompanionLavaTrip.portalAbove(goal, pick, facts))) {
             goal.ascendForWood = false;
-            if (facts.belowMine()) { start(server, owner, goal, c, ASCEND, null, List.of(new PlannedAction("dig_for_diamonds", 0, 1, CompanionExpedition.SURFACE))); return; }
+            if (facts.belowMine()) { CompanionAgendaTogether.leaving(goal, c); start(server, owner, goal, c, ASCEND, null, List.of(new PlannedAction("dig_for_diamonds", 0, 1, CompanionExpedition.SURFACE))); return; }
         }
         if (goal.descendForOre) {
             Milestone dig = CompanionAgendaMine.trip(goal, c, facts);
