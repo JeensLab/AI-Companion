@@ -208,9 +208,9 @@ final class CompanionExpeditionRetreat {
         return fit || level.getGameTime() >= restEnd || unmendable ? Result.DONE : Result.WORKING;
     }
 
-    /** Nothing left to heal him: no food to eat, and a stomach too empty to heal on its own. */
+    /** Nothing left to heal him: no food to eat, and a stomach that cannot heal on its own (empty, or eating switched off). */
     private boolean cannotMend() {
-        return owner.satiety <= 0 && owner.eatTicks <= 0 && !CompanionEating.hasFood(owner);
+        return !CompanionEating.canMendFromStomach(owner) && owner.eatTicks <= 0 && !CompanionEating.hasFood(owner);
     }
 
     /** Still on the move up (the climb, the plug, the last stretch): a slower foe is left behind. At rest, or stuck, there is nowhere further to go. */

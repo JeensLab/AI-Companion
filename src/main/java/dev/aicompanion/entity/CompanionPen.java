@@ -41,7 +41,7 @@ import java.util.stream.Collectors;
  * are made from his planks and sticks by the ordinary recipes, wood is cut when it is short; the blocks go in one by one with the
  * placing gesture, from outside the ring. An unfinished pen is gone on with where it stands.
  */
-final class CompanionPen {
+public final class CompanionPen {
     /** Cells inside along a side, and along a side of the ring of fences round them. */
     static final int INSIDE = 4, OUTER = INSIDE + 2, RING = 4 * OUTER - 4;
     private static final List<String> WOODS = List.of("oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "crimson", "warped");
@@ -83,11 +83,17 @@ final class CompanionPen {
     private long progressTime, waitingSince;
     private double bestDistance;
     private final Set<BlockPos> unreachable = new HashSet<>();
+    /** The player's switch «Строить загон и разводить животных». */
+    private boolean on = true;
 
     CompanionPen(CompanionWork w) { this.w = w; comfort = new CompanionPenComfort(this); herding = new CompanionPenHerding(this); }
 
+    /** The player's switch for pens and breeding, sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.work.pen.on = on; }
+
     /** Null if the order is taken. An unfinished pen of the same animals is not begun again from the first fence. */
     CompanionActionResult begin(String item, int count) {
+        if (!on) return CompanionActionResult.failed("Загоны у меня выключены в настройках.");
         boolean another = item != null && item.startsWith(CompanionPenHerding.ANOTHER);
         boolean into = item != null && item.startsWith(CompanionPenHerding.INTO);
         if (another || into) item = item.substring(another ? CompanionPenHerding.ANOTHER.length() : CompanionPenHerding.INTO.length());

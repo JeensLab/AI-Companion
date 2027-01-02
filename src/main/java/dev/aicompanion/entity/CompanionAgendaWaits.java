@@ -74,7 +74,7 @@ final class CompanionAgendaWaits {
         boolean hunts = goal.foodClimb || pick.kind() == Kind.FOOD
                 || pick.foodShort(facts) && (goal.descendForOre || CompanionAgendaMine.form(goal, c, pick, facts).kind() == Kind.EXPEDITION);
         if (!hunts) return false;
-        if (c.getHealth() <= CompanionCaveSense.HEALTH_WARY && c.satiety > 0) return true;
+        if (c.getHealth() <= CompanionCaveSense.HEALTH_WARY && CompanionEating.canMendFromStomach(c)) return true;
         if (goal.foodClimbs < FOOD_CLIMBS) { climbForFood(data, goal, c); return false; }
         if (!handsOverShort(data, goal, c)) CompanionAgenda.block(data, owner, goal, c, "еды мало, а я снова под землёй, хотя уже поднимался за ней." + bringFood(pick, facts));
         return true;

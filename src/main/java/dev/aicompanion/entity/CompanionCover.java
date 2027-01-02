@@ -109,7 +109,7 @@ final class CompanionCover extends Goal {
     }
 
     @Override public boolean canUse() {
-        if (!(c.level() instanceof ServerLevel level) || c.isPassenger() || c.isInWater() || c.bodyguard.active() || !canSearch()) return false;
+        if (!(c.level() instanceof ServerLevel level) || c.isPassenger() || c.isInWater() || !c.waterBucket.coverOn || c.bodyguard.active() || !canSearch()) return false;
         long now = level.getGameTime();
         if (now - lookedAt >= AGAIN && now >= nextSpent) {
             if (spent = spent(level)) return hides(level, now);
@@ -243,7 +243,7 @@ final class CompanionCover extends Goal {
     }
 
     @Override public boolean canContinueToUse() {
-        if (c.level().getGameTime() >= until || !anyAlive()) return false;
+        if (!c.waterBucket.coverOn || c.level().getGameTime() >= until || !anyAlive()) return false;
         // A fireball that missed him lit his cell: out of the fire first, a cover is looked for again from there.
         if (c.level() instanceof ServerLevel level && extinguish.inFlames(level)) return false;
         if (spent) return staysHidden();

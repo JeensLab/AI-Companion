@@ -115,7 +115,7 @@ final class CompanionCreeperWall {
 
     /** Too hurt to fight a creeper and with something to mend him ({@link CompanionAgendaBelongings} waits the same way). */
     private boolean mending() {
-        return c.getHealth() <= CompanionCreeperGuard.FIGHT_HEALTH && (c.satiety > 0 || c.eatTicks > 0 || CompanionEating.hasFood(c));
+        return c.getHealth() <= CompanionCreeperGuard.FIGHT_HEALTH && (CompanionEating.canMendFromStomach(c) || c.eatTicks > 0 || CompanionEating.hasFood(c));
     }
 
     /** True when the walk to the spot chosen can be made; a refusal is remembered for this cell, so the searches are not run again at once. */

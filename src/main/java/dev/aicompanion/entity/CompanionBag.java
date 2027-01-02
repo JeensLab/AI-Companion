@@ -327,9 +327,16 @@ final class CompanionBag {
         if (planks && natural.steps().stream().anyMatch(step -> "gather_wood".equals(step.type()) && !woodAvailable(serverLevel, step.item()))
                 && !CompanionGroupLookup.visibleCounts(c, "#minecraft:planks").isEmpty())
             return new CompanionObtain.Plan(List.of(), "Доски рядом есть только в постройках — ради заказа их не ломаю, а подходящего дерева для новых не вижу.");
-        if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows))) return c.places.withLava(natural);
+        if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows)))
+            return smeltRefusal(c.places.withLava(natural));
         var fallback = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, true, barren);
-        return c.places.withLava(fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback);
+        return smeltRefusal(c.places.withLava(fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback));
+    }
+
+    /** A chain that needs the furnace is refused at once with smelting off, before anything is gathered for it. */
+    private CompanionObtain.Plan smeltRefusal(CompanionObtain.Plan plan) {
+        if (c.batches().on() || plan.steps().stream().noneMatch(step -> "smelt_items".equals(step.type()))) return plan;
+        return new CompanionObtain.Plan(List.of(), CompanionFurnaceBatches.SMELT_OFF_REFUSAL);
     }
 
     private CompanionObtain.Plan planObtain(ServerLevel serverLevel, List<ItemStack> carried, boolean bench, String item, int count,

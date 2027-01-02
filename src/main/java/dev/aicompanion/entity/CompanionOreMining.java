@@ -147,6 +147,7 @@ final class CompanionOreMining {
             w.phase = CompanionWork.Phase.CRAFT; w.resetTarget();
             return;
         }
+        if (!w.owner.batches().on()) { w.finish(false, "Для " + tool + " нужны железные слитки, а плавка у меня выключена в настройках. Вещи у меня."); return; }
         int raw = w.items.countCarried(Items.RAW_IRON);
         if (raw > 0) {
             if (++w.ironSmelts > 3) { w.finish(false, "Для " + tool + " не хватает железных слитков: печь не отдала нужное. Вещи у меня."); return; }

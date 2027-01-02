@@ -295,6 +295,24 @@ public final class CompanionAbilitiesTests {
         h.succeed();
     }
 
+    /** «Сбивать кристаллы Края» off: all the crystal phrases leave the list, whatever the cage and column switches say. */
+    @GameTest(template = "empty")
+    public static void theCrystalsAreNotOfferedWithTheCrystalSwitchOff(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        try {
+            CompanionAbilities.dragonCrystals(false);
+            Set<String> off = new HashSet<>(items(CompanionAbilities.answer(command)));
+            h.assertTrue(!off.contains("сбиваю кристаллы Края стрелами") && !off.contains(CRYSTALS_FROM_A_COLUMN.get(0))
+                    && !off.contains(CRYSTALS_FROM_A_COLUMN.get(1)), "Crystal phrases offered with the switch off: " + off);
+            h.assertTrue(off.contains("берусь за долгую цель — броня, Незер, дракон — иду, докуда смогу"),
+                    "The crystal switch removed another ability: " + off);
+        } finally {
+            CompanionAbilities.dragonCrystals(true);
+        }
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void onlyTheBuildWayPhraseDisappearsWhenTheWayIsOff(GameTestHelper h) {
         String phrase = "расскажи все умения";

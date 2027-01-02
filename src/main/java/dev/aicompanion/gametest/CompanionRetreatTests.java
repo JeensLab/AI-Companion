@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionEating;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionMineSite;
 import dev.aicompanion.entity.CompanionShaftPlan;
@@ -353,6 +354,50 @@ public final class CompanionRetreatTests {
             h.assertTrue(tick - shotSince[0] < (wall ? 140 : 160), (tick - shotSince[0]) + " ticks after the first arrow he is " + (seen ? "still in the skeleton's sight" : "out of its sight since " + hiddenSince[0])
                     + " and has not struck it" + state);
         });
+    }
+
+    /** Wounded at the face of the tunnel with a full stomach but eating off: the rest at the entrance cannot mend him and ends at once. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
+    public static void withEatingOffAFullStomachDoesNotKeepHimResting(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        setSatiety(c, 10);
+        CompanionEating.setOn(c, false);
+        carveMine(h, c, TUNNEL);
+        long id = start(h, c, 16);
+        long[] hurtAt = {-1}, topAt = {-1};
+        h.onEachTick(() -> {
+            CompanionMineSite mine = c.mineSite();
+            h.assertTrue(c.isAlive(), "He died | " + report(c));
+            if (hurtAt[0] < 0) {
+                if (rel(h, c.blockPosition()).getY() != DIAMOND_FEET) return;
+                c.setHealth(LOW_HEALTH);
+                hurtAt[0] = h.getTick();
+                return;
+            }
+            if (topAt[0] < 0 && c.getBlockY() >= mine.entrance().getY() - 1) topAt[0] = h.getTick();
+            if (c.isWorking() || c.isGatheringTask()) {
+                if (topAt[0] >= 0) h.assertTrue(h.getTick() - topAt[0] < 120, "He rests on with eating off | " + report(c));
+                return;
+            }
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(result.message().contains("отступил"), "The order did not end as a retreat: " + result.message());
+            h.assertTrue(result.message().contains("не вышло") && result.message().contains("сытости"),
+                    "The rest did not say it could not mend: " + result.message());
+            h.assertTrue(c.getHealth() <= LOW_HEALTH, "He healed with eating off: " + c.getHealth());
+            h.assertTrue(topAt[0] >= 0 && h.getTick() - topAt[0] < 120, "The rest took too long: " + (h.getTick() - topAt[0]));
+            h.succeed();
+        });
+    }
+
+    private static void setSatiety(CompanionEntity c, int satiety) {
+        try {
+            var field = CompanionEntity.class.getDeclaredField("satiety");
+            field.setAccessible(true);
+            field.setInt(c, satiety);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
     }
 
     /** The first solid cell in the columns of the first stands below the entrance (absolute), or null. */

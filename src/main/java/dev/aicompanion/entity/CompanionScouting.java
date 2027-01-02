@@ -24,7 +24,7 @@ import java.util.UUID;
  * with a clear line, looks at the trader and is looked at for a second or two, reads the real offers on the server and keeps
  * them in {@link CompanionTraders}. A sleeper is counted, not asked. At most {@link #LIMIT} ticks; the report says whom he got to.
  */
-final class CompanionScouting {
+public final class CompanionScouting {
     static final int RADIUS = 64;
     /** Three minutes of the round; what is not reached by then is left. */
     static final int LIMIT = 20 * 60 * 3;
@@ -77,11 +77,20 @@ final class CompanionScouting {
     private BlockPos centre;
     private boolean walked;
     private final List<String> forgotten = new ArrayList<>();
+    /** The player's switch «Искать торговцев и торговать с ними». */
+    private boolean on = true;
 
     CompanionScouting(CompanionWork w) { this.w = w; walk = new CompanionTraderWalk(w); far = new CompanionFarWalk(w); }
 
+    /** The player's switch for scouting traders, sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.work.scouting.on = on; }
+
+    /** Whether traders are looked for at all (the activity offers ask it before offering a trader round). */
+    static boolean allowed(CompanionEntity c) { return c.work.scouting.on; }
+
     /** Null if the order is taken; no trader round him is a refusal that says so. */
     CompanionActionResult begin() {
+        if (!on) return CompanionActionResult.failed("Разведка торговцев у меня выключена в настройках.");
         cancel();
         if (!(w.owner.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Не могу осмотреться.");
         centre = w.owner.blockPosition();
@@ -103,8 +112,9 @@ final class CompanionScouting {
 
     private List<UUID> scan(ServerLevel level) { return nearby(level, w.owner).stream().map(AbstractVillager::getUUID).toList(); }
 
-    /** Traders within {@link #RADIUS} of him, nearest first. */
+    /** Traders within {@link #RADIUS} of him, nearest first; none when trading is switched off. */
     static List<AbstractVillager> nearby(ServerLevel level, CompanionEntity owner) {
+        if (!allowed(owner)) return List.of();
         List<AbstractVillager> traders = level.getEntitiesOfClass(AbstractVillager.class, new AABB(owner.blockPosition()).inflate(RADIUS, RADIUS, RADIUS),
                 trader -> isTrader(trader) && trader.distanceToSqr(owner) <= RADIUS * RADIUS);
         traders.sort(Comparator.comparingDouble(owner::distanceToSqr));

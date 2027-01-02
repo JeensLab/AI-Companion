@@ -567,7 +567,7 @@ public final class CompanionWork {
                 sample = new CompanionSampleSearch(this, BuiltInRegistries.ITEM.get(key), player.blockPosition());
                 job = Job.TAKE; phase = Phase.STORE;
             }
-            case "sort_chests" -> { job = Job.SORT; phase = Phase.SORT; }
+            case "sort_chests" -> { CompanionActionResult refusal = sorting.refusal(); if (refusal != null) return refusal; job = Job.SORT; phase = Phase.SORT; }
             case "place_chest" -> { job = Job.PLACE_CHEST; phase = Phase.STORE; }
             case "place_block" -> {
                 var id = ResourceLocation.tryParse(item);
@@ -620,7 +620,7 @@ public final class CompanionWork {
                 gameForFood = CompanionGame.foodRun(item);
             }
             case "smelt_items" -> {
-                smelt = CompanionSmelting.resolve(level, item, items.carriedItems());
+                if (!owner.batches().on()) return CompanionActionResult.failed(CompanionFurnaceBatches.SMELT_OFF_REFUSAL); smelt = CompanionSmelting.resolve(level, item, items.carriedItems());
                 if (smelt == null && CompanionGame.ANY_MEAT.equals(item)) return CompanionActionResult.shortage("У меня нет сырого мяса, жарить нечего.");
                 if (smelt == null) return CompanionActionResult.failed("Это в печи не переплавляется: в рецептах мира такой плавки нет.");
                 int carried = CompanionSmelting.count(items.carriedItems(), smelt.input());

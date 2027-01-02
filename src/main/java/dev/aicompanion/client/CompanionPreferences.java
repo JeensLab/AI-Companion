@@ -152,11 +152,26 @@ public final class CompanionPreferences {
                 companion.setLavaBridge(OpenRouterConfig.LAVA_BRIDGE.get());
                 companion.setDigThrough(OpenRouterConfig.DIG_THROUGH.get());
                 companion.setDeathRecoveryLimits(OpenRouterConfig.DEATH_RECOVERY_ATTEMPTS.get(), OpenRouterConfig.DEATH_RECOVERY_DEATHS.get());
+                dev.aicompanion.entity.CompanionWaterBucket.setCover(companion, OpenRouterConfig.COVER.get());
+                dev.aicompanion.entity.CompanionWaterBucket.setClutch(companion, OpenRouterConfig.WATER_BUCKET_CLUTCH.get());
+                dev.aicompanion.entity.CompanionEndCrystals.setOn(companion, OpenRouterConfig.DRAGON_CRYSTALS.get());
+                dev.aicompanion.entity.CompanionTrading.setOn(companion, OpenRouterConfig.TRADING.get());
+                dev.aicompanion.entity.CompanionScouting.setOn(companion, OpenRouterConfig.TRADING.get());
+                dev.aicompanion.entity.CompanionPen.setOn(companion, OpenRouterConfig.PEN_AND_BREEDING.get());
+                dev.aicompanion.entity.CompanionBreeding.setOn(companion, OpenRouterConfig.PEN_AND_BREEDING.get());
+                dev.aicompanion.entity.CompanionFurnaceBatches.setOn(companion, OpenRouterConfig.SMELTING.get());
+                dev.aicompanion.entity.CompanionSorting.setOn(companion, OpenRouterConfig.SORTING.get());
+                dev.aicompanion.entity.CompanionEndPortal.setOn(companion, OpenRouterConfig.END_PORTAL.get());
+                dev.aicompanion.entity.CompanionGolem.setOn(companion, OpenRouterConfig.GOLEM_BUILD.get());
+                dev.aicompanion.entity.CompanionGrinding.setOn(companion, OpenRouterConfig.GRINDING.get());
+                dev.aicompanion.entity.CompanionComposting.setOn(companion, OpenRouterConfig.COMPOSTING.get());
+                dev.aicompanion.entity.CompanionFishing.setOn(companion, OpenRouterConfig.FISHING.get());
+                dev.aicompanion.entity.CompanionEating.setOn(companion, OpenRouterConfig.EATING.get());
                 String remote = companion.getName().getString() + " находится на " + companion.blockPosition().toShortString()
                         + ", измерение=" + companion.level().dimension().location() + ", занят=" + companion.isGatheringTask()
                         + ", охрана=" + companion.isProtecting() + ", сумка=" + companion.getStoredItemsForAi()
                         + ", экипировка=" + companion.getEquipmentForAi() + ", текущая активность=" + companion.getActivityForAi()
-                        + ", знакомые постройки и замеченные по дороге находки=" + companion.getPlacesForAi() + ", исторический отчёт=" + companion.getLastTaskResult();
+                        + ", знакомые постройки и замеченные по дороге находки=" + companion.getPlacesForAi() + GameContext.switchedOffForAi() + ", исторический отчёт=" + companion.getLastTaskResult();
                 String traders = companion.getTradersForAi();
                 client.execute(() -> { if (client.level == clientWorld) GameContext.setRemoteState(clientWorld, remote, traders); });
             }

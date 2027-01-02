@@ -22,7 +22,7 @@ import java.util.UUID;
  * trade_items: picks a live trader with the required deal — one already traded with first, then by price, then by distance —
  * and makes the trade for real: the price leaves the bag, goods are dropped and picked up. The deal is repeated as the order counts.
  */
-final class CompanionTrading {
+public final class CompanionTrading {
     /** Three minutes to get to a trader. */
     private static final int LIMIT = 20 * 60 * 3;
     /** Remembered traders walked to at most for one order: the work's deadline below covers that many walks and approaches. */
@@ -57,6 +57,8 @@ final class CompanionTrading {
     private boolean paid, incomplete;
     /** The traders seen near with the deal, all of it out of stock: the memory's stock is older than what was just seen. */
     private final Set<UUID> outNear = new HashSet<>();
+    /** The player's switch «Искать торговцев и торговать с ними». */
+    private boolean on = true;
     private int bagBefore, trades, done, units;
     /** Why this trader was let go: the full refusal when nothing was traded, the short reason for the report when something was. */
     private String lastReason = "", lastWhy = "";
@@ -64,8 +66,15 @@ final class CompanionTrading {
 
     CompanionTrading(CompanionWork w) { this.w = w; walk = new CompanionTraderWalk(w); farWalk = new CompanionFarWalk(w); }
 
+    /** The player's switch for trading and for scouting traders, sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.work.trading.on = on; }
+
+    /** Whether trading is allowed (the activity offers ask it before offering a trader round). */
+    public static boolean allowed(CompanionEntity c) { return c.work.trading.on; }
+
     /** Null if the order is taken; otherwise the refusal, in words, with nothing paid. */
     CompanionActionResult begin(String packed) {
+        if (!on) return CompanionActionResult.failed("Торговля у меня выключена в настройках.");
         cancel();
         order = CompanionTradeOrder.parse(packed);
         if (order == null) return CompanionActionResult.failed("Не понял, что обменять.");

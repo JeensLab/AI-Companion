@@ -628,6 +628,32 @@ public final class CompanionAgendaTests {
         });
     }
 
+    /** Smelting off with a cooked batch of his own: the goal skips it and finishes its own work instead of repeating a refused collection. */
+    @GameTest(template = "tall_tree", batch = "agenda", timeoutTicks = 3600)
+    public static void switchedOffSmeltingGoalSkipsReadyOrphan(GameTestHelper h) {
+        var f = fixture(h); ingots(f, h);
+        parkOrphan(f);
+        boolean[] started = {false}, ready = {false};
+        h.onEachTick(() -> {
+            if (!started[0]) {
+                if (!parked(f)) return;
+                started[0] = true;
+                CompanionFurnaceBatches.setOn(f.c, false);
+                f.start("gear_up", 1);
+                return;
+            }
+            if (ready[0]) return;
+            var batches = f.c.batches().summaries();
+            if (!batches.isEmpty() && f.c.batches().state(batches.getFirst().id()).status() == CompanionFurnaceBatches.Status.READY) ready[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(ready[0], "The batch never came ready with smelting off: " + f.c.getLastTaskResult());
+            gearDone(f);
+            h.assertTrue(f.c.batches().summaries().size() == 1 && f.c.batches().summaries().getFirst().orphan(),
+                    "The ready batch of his own was touched with smelting off: " + f.c.batches().summaries());
+        });
+    }
+
     /** A goal held by «иди за мной» lets go of the batch it parked: he collects it the ordinary way and the goal stays held. */
     @GameTest(template = "tall_tree", batch = "agenda", timeoutTicks = 3000)
     public static void heldGoalReleasesItsParkedBatch(GameTestHelper h) {

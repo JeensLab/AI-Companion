@@ -193,6 +193,10 @@ final class CompanionWorkOre {
         if (nothingToMine(w, (ServerLevel) w.owner.level())) return;
         if (++w.orePickaxeAttempts > 3) { w.finish(false, "Не получилось подготовить кирку для «" + w.ore.oreName + "». Вещи у меня."); return; }
         if (w.ore.pickaxeIn(w.owner.level()) == Items.IRON_PICKAXE && w.items.countCarried(Items.IRON_INGOT) < CompanionCraftCosts.ingotCost("minecraft:iron_pickaxe")) {
+            if (!w.owner.batches().on()) {
+                w.finish(false, "Для «" + w.ore.oreName + "» нужна железная кирка, а плавка у меня выключена в настройках. Вещи у меня.");
+                return;
+            }
             // Like a player: iron first, smelted, then the pickaxe, then back to this ore.
             if (w.ironPrep || w.ironMines > 0) { w.finish(false, "Не получилось подготовить железную кирку для «" + w.ore.oreName + "». Вещи у меня."); return; }
             w.owner.workStatus("Для «" + w.ore.oreName + "» нужна железная кирка. Сначала добуду и переплавлю железо.");

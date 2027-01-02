@@ -31,7 +31,7 @@ import java.util.TreeSet;
  * The set is kept here for one work, what he carries until a sorting puts it away (a stopped one puts it back into the chests within reach,
  * the rest is left to the next sorting). His own things stay in his bag, where partial stacks may be merged to make room.
  */
-final class CompanionSorting {
+public final class CompanionSorting {
     private static final double RADIUS = CompanionAskedPoint.SAME_PLACE;
     /** How far from the player an asked point may be and still count: past it the player has gone elsewhere, and the sorting is around him. */
     private static final double MAX_ASKED_DISTANCE = 64;
@@ -66,8 +66,16 @@ final class CompanionSorting {
     private List<ItemStack> kinds = List.of();
     private int[][] keep;
     private int liveMask;
+    /** The player's switch «Раскладывать вещи по сундукам». */
+    private boolean on = true;
 
     CompanionSorting(CompanionWork w) { this.w = w; }
+
+    /** The player's switch for sorting, sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.work.sorting.on = on; }
+
+    /** Why a sorting order cannot begin; null when it can. */
+    CompanionActionResult refusal() { return on ? null : CompanionActionResult.failed("Раскладка по сундукам у меня выключена в настройках."); }
 
     /**
      * The set is fixed at the request: ordinary chests, and barrels while the setting allows other containers (not trapped, not under a block),

@@ -215,7 +215,7 @@ public final class CompanionAmbientClient {
     }
 
     private static boolean inviteFishing(dev.aicompanion.entity.CompanionEntity speaker) {
-        if (!OpenRouterConfig.FISHING_INVITATIONS.get() || now() % 20 != 0
+        if (!OpenRouterConfig.FISHING.get() || !OpenRouterConfig.FISHING_INVITATIONS.get() || now() % 20 != 0
                 || !fishing.due(now(), OpenRouterConfig.FISHING_INVITE_MINUTES.get(), java.util.concurrent.ThreadLocalRandom.current().nextInt())
                 || !conversation.ready(now()) || !conversation.canAskQuestion() || busy() || CompanionSpeech.isSpeaking()
                 || speaker.distanceToSqr(Minecraft.getInstance().player) > 12 * 12 || !safe(speaker)

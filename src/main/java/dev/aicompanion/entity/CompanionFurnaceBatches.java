@@ -91,6 +91,8 @@ public final class CompanionFurnaceBatches {
     }
 
     private static final String STATUS_PREFIX = "Жарится «";
+    /** Refusal of smelting work while the player's «Плавить и готовить в печах» switch is off. */
+    static final String SMELT_OFF_REFUSAL = "Плавка у меня выключена в настройках.";
     /** What a save may bring back: more is a damaged or hand-edited file, and every lot holds a chunk ticket. */
     public static final int MAX_BATCHES = 32;
     public static final int MAX_LOTS = 16;
@@ -106,8 +108,16 @@ public final class CompanionFurnaceBatches {
     private final List<String> lostNotes = new ArrayList<>();
     /** Whether the request queue holds a request, running or waiting its turn: he does not go for orphans then. Read on the server thread. */
     private BooleanSupplier queueBusy = () -> false;
+    /** The player's switch «Плавить и готовить в печах». */
+    private boolean on = true;
 
     CompanionFurnaceBatches(CompanionEntity owner) { this.owner = owner; }
+
+    /** The player's switch for smelting, its orders and its automatic collection, sent by the client like the others. */
+    public static void setOn(CompanionEntity c, boolean on) { c.batches.on = on; }
+
+    /** Whether smelting and its collection are allowed at all. */
+    boolean on() { return on; }
 
     public void queueBusy(BooleanSupplier busy) { queueBusy = busy; }
 
@@ -210,7 +220,7 @@ public final class CompanionFurnaceBatches {
      * afresh, since the once-a-second reading may come after the decision for the same second.
      */
     boolean ownReadyWaiting(ServerLevel level) {
-        if (queueBusy.getAsBoolean()) return false;
+        if (!on || queueBusy.getAsBoolean()) return false;
         for (Batch batch : List.copyOf(batches.values())) {
             if (!batch.orphan || batch.dimension != level.dimension() || batch.failures >= MAX_COLLECT_FAILURES) continue;
             refresh(batch, level);
@@ -241,26 +251,34 @@ public final class CompanionFurnaceBatches {
     /**
      * A batch nobody waits for is his own business: with no order, no work, no deed and no «стоп» he goes for the cooked ones as a deed of his
      * own (never through an order, which would lift the «стоп»). A cooked one in another dimension waits until he is there; one whose
-     * dimension is gone, whose furnaces are lost or that he gave up on is released wherever it lies.
+     * dimension is gone, whose furnaces are lost or that he gave up on is released wherever it lies, also with smelting switched off.
      */
     private void collectOrphans(ServerLevel here) {
         if (owner.hasActiveWorkOrder() || owner.goals().outstanding() || queueBusy.getAsBoolean()
                 || owner.autonomy().running() || owner.autonomy().playerStopped()) return;
+        if (releaseLost(here) || !on) return;
         boolean goalWorks = CompanionAgenda.suppressesDeeds(owner);
         for (Batch batch : List.copyOf(batches.values())) {
             if (!batch.orphan) continue;
-            boolean gone = here.getServer().getLevel(batch.dimension) == null;
-            if (gone || batch.failures >= MAX_COLLECT_FAILURES || batch.status == Status.LOST) {
-                String name = CompanionWork.itemName(batch.recipe.result().getItem());
-                String note = release(batch.id);
-                String why = gone ? "Печи с «" + name + "» остались в измерении, которого больше нет."
-                        : batch.status == Status.LOST ? "Плавка «" + name + "» не удалась: печей с продуктом не осталось."
-                        : "Не вышло забрать «" + name + "» из печей.";
-                owner.autonomy().report(why + (note.isBlank() ? "" : " " + note.strip()));
-                return;
-            }
             if (!goalWorks && batch.dimension == here.dimension() && batch.status == Status.READY && fetchable(batch) && owner.autonomy().collectOrphan(batch.id)) return;
         }
+    }
+
+    /** Releases one orphan whose dimension is gone, whose furnaces are lost or that he gave up on, with a word where its product lies. */
+    private boolean releaseLost(ServerLevel here) {
+        for (Batch batch : List.copyOf(batches.values())) {
+            if (!batch.orphan) continue;
+            boolean gone = here.getServer().getLevel(batch.dimension) == null;
+            if (!gone && batch.failures < MAX_COLLECT_FAILURES && batch.status != Status.LOST) continue;
+            String name = CompanionWork.itemName(batch.recipe.result().getItem());
+            String note = release(batch.id);
+            String why = gone ? "Печи с «" + name + "» остались в измерении, которого больше нет."
+                    : batch.status == Status.LOST ? "Плавка «" + name + "» не удалась: печей с продуктом не осталось."
+                    : "Не вышло забрать «" + name + "» из печей.";
+            owner.autonomy().report(why + (note.isBlank() ? "" : " " + note.strip()));
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -301,6 +319,7 @@ public final class CompanionFurnaceBatches {
 
     /** A cooked orphan here: a long goal collects it at the boundary of its steps, before anything else. -1 when there is none. */
     long readyOrphan(ServerLevel level) {
+        if (!on) return -1;
         for (Batch batch : List.copyOf(batches.values())) {
             if (!batch.orphan || batch.dimension != level.dimension() || batch.failures >= MAX_COLLECT_FAILURES) continue;
             refresh(batch, level);
@@ -311,6 +330,7 @@ public final class CompanionFurnaceBatches {
 
     /** What every batch {@link #readyOrphan} would send him for holds: whether the trip can wait is asked of all of them. */
     List<Item> readyOutputs(ServerLevel level) {
+        if (!on) return List.of();
         List<Item> outputs = new ArrayList<>();
         for (Batch batch : List.copyOf(batches.values())) {
             if (!batch.orphan || batch.dimension != level.dimension() || batch.failures >= MAX_COLLECT_FAILURES) continue;

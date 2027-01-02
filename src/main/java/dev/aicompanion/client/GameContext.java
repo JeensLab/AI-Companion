@@ -82,6 +82,7 @@ public final class GameContext {
                                 dev.aicompanion.OpenRouterConfig.SEARCH_RADIUS.get(), dev.aicompanion.OpenRouterConfig.OTHER_CONTAINERS.get())
                         + ", знакомые постройки и замеченные по дороге находки=" + companions.getFirst().getPlacesForAi()
                         + (companions.getFirst().getFurnacesForAi().isEmpty() ? "" : ", его печи=" + companions.getFirst().getFurnacesForAi())
+                        + switchedOffForAi()
                         + (companions.getFirst().getGoalForAi().isEmpty() ? "" : ", " + companions.getFirst().getGoalForAi())
                         + ", установленный верстак рядом=" + companions.getFirst().hasCraftingTableNearby()
                         + ", исторический отчёт (не описание текущей экипировки)=" + (companions.getFirst().getLastTaskResult().isBlank()
@@ -140,5 +141,10 @@ public final class GameContext {
 
     public static String timeOfDay(long dayTime) {
         return dev.aicompanion.entity.CompanionWorldClock.timeOfDay(dayTime);
+    }
+
+    /** The world-work switches turned off: the model asks nothing of a switched-off skill before a refusal. */
+    static String switchedOffForAi() {
+        return dev.aicompanion.client.settings.CompanionSettingsCatalog.switchedOffForAi();
     }
 }
