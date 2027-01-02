@@ -44,6 +44,8 @@ final class CompanionSpan {
     private long looked, asked;
     /** A ghast that has shot him, not only been seen. */
     private Ghast foe;
+    /** When a ghast last kept him from a bridge, begun or only wanted (0: never). */
+    private long barred;
     /** Waited a ghast out: the bridge begun goes on, whether or not there is still a drop beside him. */
     private boolean resume;
     /** Said of this ghast that it does not let him go on. */
@@ -73,7 +75,15 @@ final class CompanionSpan {
             if (c.work.route.toCells(Set.of(player.blockPosition()), 1) != null) { driven = 0; return false; }
         }
         if (now - seen >= 10 && now - looked >= 10) { looked = now; if (about(level)) seen = now; }
-        return now - seen < CompanionCrossing.QUIET;
+        if (now - seen >= CompanionCrossing.QUIET) return false;
+        barred = now;
+        return true;
+    }
+
+    /** A ghast that keeps him from the bridge to his player is his to shoot while an arrow gets to it, however far off over the lava the player is (live 02.01: nineteen blocks, and he only waited). */
+    boolean keptOffBy(net.minecraft.world.entity.LivingEntity one) {
+        return one instanceof Ghast && c.distanceTo(one) <= CompanionArchery.FARTHEST && barred != 0 && c.level().getGameTime() - barred <= CompanionCrossing.BESIEGED && c.following && !c.work.isHunting()
+                && c.getOwnerPlayer() != null && c.getOwnerPlayer().level() == c.level() && c.combat.fairTarget(one, true);
     }
 
     /** A ghast in sight, or the one that has shot him, heard from behind what he hides behind. */
@@ -116,7 +126,7 @@ final class CompanionSpan {
         int takes = way == null ? 0 : CompanionCrossing.take(level, way);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "span_bridge", "entity", c.getUUID(), "from", c.blockPosition().toShortString(), "player", to.toShortString(), "blocks", takes, "carried", CompanionLava.plugsCarried(c));
         if (takes == 0 || takes > Math.min(FAR, CompanionLava.plugsCarried(c))) return false;
-        c.workStatus(c.work.course.sites.climb.leadsTo(to) ? "Кладу мост к порталу." : "Кладу к тебе мост.");
+        c.workStatus(!portal ? "Кладу к тебе мост." : c.work.course.sites.portal() != null ? "Кладу мост к порталу." : "Кладу мост к крепости.");
         nav.moveTo(way, 1);
         // Gone on after a ghast from wherever he was: back is still where the bridge began.
         if (!resume || shore == null) shore = c.blockPosition();
@@ -215,9 +225,11 @@ final class CompanionSpan {
         BlockPos feet = c.blockPosition();
         int up = to.getY() - feet.getY(), across = Math.max(Math.abs(to.getX() - feet.getX()), Math.abs(to.getZ() - feet.getZ()));
         // The player has a floor under him: one who flies gets no bridge into the air.
-        return c.lavaBridgeOn && c.buildWay() && c.getTarget() == null && up <= (portal ? LAST : 1) && up >= -BELOW && across >= NEAR && across <= FAR
-                && !CompanionBridge.missing(level, to.below()) && (portal || resume || edge(level, feet))
-                && !CompanionCrossing.ghast(level, c);
+        if (!c.lavaBridgeOn || !c.buildWay() || c.getTarget() != null || up > (portal ? LAST : 1) || up < -BELOW || across < NEAR || across > FAR
+                || CompanionBridge.missing(level, to.below()) || !portal && !resume && !edge(level, feet)) return false;
+        if (!CompanionCrossing.ghast(level, c)) return true;
+        barred = level.getGameTime();
+        return false;
     }
 
     /** A drop or lava right beside him: no wall to dig through and no ledge to step off. */

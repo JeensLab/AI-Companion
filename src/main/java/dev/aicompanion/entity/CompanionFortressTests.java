@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -381,6 +382,187 @@ public final class CompanionFortressTests {
         }).thenSucceed();
     }
 
+    /** Game 0101b (448): «пришли» eight blocks from its bricks, in a pocket of netherrack. He goes on till he stands on its floor. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
+    public static void besideTheFortressHeGoesOnToItsFloor(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        corridor(h, Blocks.NETHER_BRICKS);
+        c.work.course.sites.arena = List.of(piece(h, START_X + 5, START_X + 11, LINE - 4, LINE + 4, 7));
+        long id = lead(h, c);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            BlockPos at = c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO));
+            h.assertTrue(result.success() && result.message().contains("крепость"), result.message());
+            h.assertTrue(at.getX() >= START_X + 5 && at.getY() == 3 && h.getBlockState(at.below()).is(Blocks.NETHER_BRICKS),
+                    "Not on its floor: " + at.toShortString() + " " + result.message());
+        });
+    }
+
+    /** As the game's: a buried corridor open into the rock, its floor too high to walk to. He cuts his way up to it; its bricks stay. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 4000)
+    public static void aFloorAboveInTheRockIsClimbedTo(GameTestHelper h) { climbed(h, 3, 64, false); }
+
+    /** A floor one brick thick over the rock, eight up and twelve up, with blocks in the bag and with none. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 6000)
+    public static void aThinFloorEightUpIsClimbedTo(GameTestHelper h) { climbed(h, -8, 64, false); }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 6000)
+    public static void aThinFloorEightUpIsClimbedToWithNoBlocks(GameTestHelper h) { climbed(h, -8, 0, false); }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void aThinFloorTwelveUpIsClimbedTo(GameTestHelper h) { climbed(h, -12, 64, false); }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void aThinFloorTwelveUpIsClimbedToWithNoBlocks(GameTestHelper h) { climbed(h, -12, 0, false); }
+
+    /** «Стоп» in the middle of the climb, then «продолжай»: he still comes up to the floor. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void stoppedOnTheClimbAndToldToGoOn(GameTestHelper h) { climbed(h, -8, 64, true); }
+
+    /** {@code rise} blocks from his feet to the floor; negative: the floor is one brick thick with netherrack under it. */
+    private static void climbed(GameTestHelper h, int rise, int blocks, boolean stop) {
+        CompanionEntity c = arena(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        if (blocks > 0) c.setItem(1, new ItemStack(Items.COBBLESTONE, blocks));
+        int up = Math.abs(rise), floor = 1 + up, roof = floor + 4;
+        box(h, START_X + 2, 2, LINE - 5, START_X + 4, roof + 1, LINE + 5, Blocks.NETHERRACK);
+        box(h, START_X + 5, 2, LINE - 4, START_X + 11, floor, LINE + 4, rise < 0 ? Blocks.NETHERRACK : Blocks.NETHER_BRICKS);
+        box(h, START_X + 5, floor, LINE - 4, START_X + 11, floor, LINE + 4, Blocks.NETHER_BRICKS);
+        for (int side : new int[]{-4, 4}) box(h, START_X + 5, floor + 1, LINE + side, START_X + 11, roof, LINE + side, Blocks.NETHER_BRICKS);
+        box(h, START_X + 11, floor + 1, LINE - 4, START_X + 11, roof, LINE + 4, Blocks.NETHER_BRICKS);
+        box(h, START_X + 5, roof, LINE - 4, START_X + 11, roof, LINE + 4, Blocks.NETHER_BRICKS);
+        c.work.course.sites.arena = List.of(new BoundingBox(h.absolutePos(new BlockPos(START_X + 5, floor, LINE - 4)).getX(),
+                h.absolutePos(new BlockPos(0, floor, 0)).getY(), h.absolutePos(new BlockPos(0, 0, LINE - 4)).getZ(), h.absolutePos(new BlockPos(START_X + 11, 0, 0)).getX(),
+                h.absolutePos(new BlockPos(0, roof + 1, 0)).getY(), h.absolutePos(new BlockPos(0, 0, LINE + 4)).getZ()));
+        int bricks = bricks(h, roof);
+        long[] id = {lead(h, c)};
+        int[] step = {0};
+        h.onEachTick(() -> {
+            if (!stop) return;
+            if (step[0] == 0 && c.blockPosition().getY() >= h.absolutePos(new BlockPos(0, 4, 0)).getY()) {
+                CompanionEvents.executeAction(owner(h, c), "stop", "", 0);
+                step[0] = 1;
+            } else if (step[0] > 0 && step[0]++ == 100) {
+                var on = CompanionEvents.executeAction(owner(h, c), "goal_resume", "", 0);
+                h.assertTrue(on.success() && c.isWorking(), "Did not go on: " + on.message());
+                id[0] = c.activeWorkId();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(!stop || step[0] > 101, "Not stopped and led again yet: " + c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)));
+            CompanionActionResult result = finished(h, c, id[0]);
+            BlockPos at = c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO));
+            h.assertTrue(result.success() && result.message().contains("Пришли"), result.message() + " at " + at.toShortString());
+            h.assertTrue(at.getX() >= START_X + 5 && at.getY() == floor + 1 && h.getBlockState(at.below()).is(Blocks.NETHER_BRICKS),
+                    "Not on its floor: " + at.toShortString() + " " + result.message());
+            h.assertTrue(bricks(h, roof) == bricks, "Bricks broken: " + (bricks - bricks(h, roof)));
+        });
+    }
+
+    private static int bricks(GameTestHelper h, int roof) {
+        int count = 0;
+        for (int x = START_X + 5; x <= START_X + 11; x++) for (int y = 2; y <= roof; y++) for (int z = LINE - 4; z <= LINE + 4; z++)
+            if (h.getBlockState(new BlockPos(x, y, z)).is(Blocks.NETHER_BRICKS)) count++;
+        return count;
+    }
+
+    /** An open deck of bricks in the air far over him, the ground under it: the climb goes onto it (448, review). */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void anOpenDeckTwentySixUpIsClimbedTo(GameTestHelper h) { deck(h, 26, START_X + 5, false); }
+
+    /** The same over lava, six cells from the shore. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void anOpenDeckOverLavaThirteenUpIsClimbedTo(GameTestHelper h) { deck(h, 13, START_X + 9, true); }
+
+    /** A floor one brick thick over the rock, twenty six up. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 10000)
+    public static void aThinFloorTwentySixUpIsClimbedTo(GameTestHelper h) { climbed(h, -26, 192, false); }
+
+    private static void deck(GameTestHelper h, int up, int x0, boolean overLava) {
+        CompanionEntity c = arena(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        for (int slot = 1; slot <= 3; slot++) c.setItem(slot, new ItemStack(Items.NETHERRACK, 64));
+        if (overLava) lava(h, START_X + 3, x0 + 12, LINE - 10, LINE + 10);
+        int floor = 1 + up;
+        box(h, x0, floor, LINE - 4, x0 + 6, floor, LINE + 4, Blocks.NETHER_BRICKS);
+        c.work.course.sites.arena = List.of(piece(h, x0, x0 + 6, LINE - 4, LINE + 4, floor + 5));
+        long id = lead(h, c);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            BlockPos at = c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO));
+            h.assertTrue(result.success() && at.getY() == floor + 1 && h.getBlockState(at.below()).is(Blocks.NETHER_BRICKS),
+                    "Not on the deck: " + at.toShortString() + " " + result.message());
+        });
+    }
+
+    /** Ordered right by it, the player then far off: he waits, and goes on in once the player is back. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
+    public static void orderedRightByItThePlayerGoneOffIsWaitedFor(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        corridor(h, Blocks.NETHER_BRICKS);
+        c.work.course.sites.arena = List.of(piece(h, START_X + 5, START_X + 11, LINE - 4, LINE + 4, 7));
+        ServerPlayer player = owner(h, c);
+        var accepted = CompanionEvents.executeAction(player, "walk_heading", "fortress", 0);
+        h.assertTrue(accepted.success(), accepted.message());
+        long id = c.activeWorkId();
+        var away = net.minecraft.world.phys.Vec3.atBottomCenterOf(h.absolutePos(new BlockPos(START_X, 2, LINE + 40)));
+        h.onEachTick(() -> {
+            if (h.getTick() < 200) player.teleportTo(away.x, away.y, away.z);
+            else player.teleportTo(c.getX() - 1, c.getY(), c.getZ());
+            if (h.getTick() < 200 && h.getTick() > 2) h.assertTrue(c.isWorking(), "Gave up: " + c.getLastTaskResult());
+        });
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(h.getTick() > 200 && result.success() && result.message().contains("крепость"), result.message());
+        });
+    }
+
+    /** Its floor far under him with no way down: still come to, and how far down it is said. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
+    public static void aFloorBelowWithNoWayDownIsToldSo(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        box(h, START_X - 5, 2, LINE - 5, START_X + 5, 25, LINE + 5, Blocks.BEDROCK);
+        box(h, START_X - 4, 26, LINE - 5, START_X + 4, 28, LINE + 5, Blocks.AIR);
+        box(h, START_X + 5, 2, LINE - 4, START_X + 11, 2, LINE + 4, Blocks.NETHER_BRICKS);
+        var stand = h.absolutePos(new BlockPos(START_X, 26, LINE));
+        c.setPos(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        c.work.course.sites.arena = List.of(piece(h, START_X + 5, START_X + 11, LINE - 4, LINE + 4, 30));
+        long id = lead(h, c);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(result.success() && result.message().contains("ниже на 23"), result.message() + " at " + c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)));
+        });
+    }
+
+    /** No way in at all: he says so and the walk ends, in bounded time. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
+    public static void aFortressWithNoWayInIsToldSo(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        corridor(h, Blocks.NETHER_BRICKS);
+        c.work.course.sites.arena = List.of(piece(h, START_X + 5, START_X + 11, LINE - 4, LINE + 4, 7));
+        box(h, START_X + 3, 2, LINE - 8, START_X + 3, 12, LINE + 8, Blocks.BEDROCK);
+        box(h, START_X + 13, 2, LINE - 8, START_X + 13, 12, LINE + 8, Blocks.BEDROCK);
+        for (int side : new int[]{-8, 8}) box(h, START_X + 3, 2, LINE + side, START_X + 13, 12, LINE + side, Blocks.BEDROCK);
+        box(h, START_X + 3, 12, LINE - 8, START_X + 13, 12, LINE + 8, Blocks.BEDROCK);
+        long id = lead(h, c);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(!result.success() && result.message().contains("внутрь отсюда не зайти"), result.message());
+        });
+    }
+
+    /** Behind a bank of netherrack, a corridor of the fortress open at its far end: its floor one block up, the pieces its box. */
+    private static void corridor(GameTestHelper h, Block bricks) {
+        box(h, START_X + 2, 2, LINE - 4, START_X + 4, 5, LINE + 4, Blocks.NETHERRACK);
+        box(h, START_X + 5, 2, LINE - 4, START_X + 11, 2, LINE + 4, bricks);
+        for (int side : new int[]{-4, 4}) box(h, START_X + 5, 3, LINE + side, START_X + 11, 5, LINE + side, bricks);
+        box(h, START_X + 5, 3, LINE - 4, START_X + 5, 5, LINE + 4, bricks);
+        box(h, START_X + 5, 6, LINE - 4, START_X + 11, 6, LINE + 4, bricks);
+    }
+
     private static void box(GameTestHelper h, int x0, int y0, int z0, int x1, int y1, int z1, Block block) {
         for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) h.setBlock(new BlockPos(x, y, z), block);
     }
@@ -429,6 +611,10 @@ public final class CompanionFortressTests {
 
     private static void lava(GameTestHelper h, int x0, int x1, int z0, int z1) {
         for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.LAVA);
+    }
+
+    private static BoundingBox piece(GameTestHelper h, int x0, int x1, int z0, int z1, int top) {
+        return BoundingBox.fromCorners(h.absolutePos(new BlockPos(x0, 2, z0)), h.absolutePos(new BlockPos(x1, top, z1)));
     }
 
     private static BoundingBox piece(GameTestHelper h, int x0, int x1, int z0, int z1) {

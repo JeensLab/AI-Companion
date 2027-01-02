@@ -425,9 +425,12 @@ public final class CompanionPlanCodec {
                     item = animal == null ? "any" : "minecraft:" + animal.key;
                 }
                 // One wood or ore step is time-bounded; a larger honest request becomes consecutive steps of at most 16.
+                // The parts after the first are marked continuation: they belong to the one order and share its stock.
                 if ("gather_wood".equals(type) || "mine_ore".equals(type) || "hunt_animals".equals(type)) {
                     int chunk = "mine_ore".equals(type) ? dev.aicompanion.entity.CompanionWork.MAX_ORE : "hunt_animals".equals(type) ? dev.aicompanion.entity.CompanionWork.MAX_GAME : WOOD_STEP;
-                    for (int left = count; left > 0; left -= chunk) result.add(new PlannedAction(type, 0, Math.min(chunk, left), item, slot, location));
+                    int part = 0;
+                    for (int left = count; left > 0; left -= chunk, part++)
+                        result.add(new PlannedAction(type, 0, Math.min(chunk, left), item, slot, location, false, "mine_ore".equals(type) && part > 0));
                 } else result.add(new PlannedAction(type, "wait".equals(type) ? seconds : 0, count, item, slot, location));
                 if (result.size() > MAX_STEPS) throw invalid();
             }

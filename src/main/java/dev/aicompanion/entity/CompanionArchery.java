@@ -46,7 +46,7 @@ final class CompanionArchery {
     /** What hangs higher over his feet than this the blade does not reach: the bow stays out for it right below it too. */
     private static final double OVERHEAD = 3;
     /** Past this he does not shoot; past the second he walks closer while drawing. */
-    private static final double FARTHEST = 32;
+    static final double FARTHEST = 32;
     static final double WALK_UP_FROM = 20;
     /** A full draw's arrow, as BowItem shoots it; the game's gravity on arrows. */
     private static final float ARROW_SPEED = 3F, SPREAD = 1F;
@@ -300,8 +300,14 @@ final class CompanionArchery {
 
     /** The game looks only four blocks up and down for a target: a ghast or a phantom hangs higher. */
     static final class FlierTargetGoal extends NearestAttackableTargetGoal<FlyingMob> {
-        FlierTargetGoal(CompanionEntity c) { super(c, FlyingMob.class, 10, true, false, target -> c.archery.armed() && c.combat.fliesAtOwner(target)); }
+        FlierTargetGoal(CompanionEntity c) { super(c, FlyingMob.class, 10, true, false, target -> c.archery.armed() && (c.combat.fliesAtOwner(target) || c.recovery.keptOffBy(target))); }
         @Override protected AABB getTargetSearchArea(double range) { return mob.getBoundingBox().inflate(range); }
+        /** A ghast gone out of a bow's reach, or with nobody to shoot it for any more, is let go: with a target in hand he lays no bridge. */
+        @Override public boolean canContinueToUse() {
+            var c = (CompanionEntity) mob;
+            return super.canContinueToUse() && (!(c.getTarget() instanceof net.minecraft.world.entity.monster.Ghast ghast)
+                    || c.distanceTo(ghast) <= FARTHEST && (c.combat.fliesAtOwner(ghast) || c.recovery.keptOffBy(ghast)));
+        }
     }
 
     /** Beside the melee goal: only one of the two has a target at a time, and they hand it over by distance. */

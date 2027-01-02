@@ -190,6 +190,9 @@ final class CompanionRecovery {
         return !active && owner.level().getGameTime() >= retryAfter && stalled >= DUE && owner.canRecoverRoute() && owner.onGround()
                 && !heldOff();
     }
+    /** A ghast that keeps him from his bridge to the player ({@link CompanionSpan#keptOffBy}). */
+    boolean keptOffBy(net.minecraft.world.entity.LivingEntity one) { return span.keptOffBy(one); }
+
     /** Waits by the start of his bridge for a ghast to go ({@link CompanionSpan#heldOff}). */
     boolean heldOff() { return owner.level() instanceof ServerLevel level && span.heldOff(level); }
     void begin() {

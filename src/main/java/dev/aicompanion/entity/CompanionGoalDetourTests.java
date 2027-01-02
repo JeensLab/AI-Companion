@@ -107,6 +107,29 @@ public final class CompanionGoalDetourTests {
         h.succeed();
     }
 
+    /** Arrows short (ticket 451): one stack of gravel for their flint is neither thrown out nor put in a chest; with the arrows made it is rubble again. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theGravelForTheArrowsIsNeitherThrownNorStored(GameTestHelper h) {
+        var f = scene(h);
+        f.start("defeat_ender_dragon", 0);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        for (int slot = 0; slot < f.c.getContainerSize(); slot++) f.c.setItem(slot, ItemStack.EMPTY);
+        f.c.setItem(0, new ItemStack(Items.GRAVEL, 64)); f.c.setItem(1, new ItemStack(Items.GRAVEL, 20));
+        f.c.setItem(2, new ItemStack(Items.FLINT, 5)); f.c.setItem(3, new ItemStack(Items.FLINT_AND_STEEL));
+        f.c.setItem(4, new ItemStack(Items.BOW)); f.c.setItem(5, new ItemStack(Items.ARROW, 16));
+        h.assertTrue(CompanionExpeditionDig.tossSpare(f.c, h.getLevel()) && f.count(Items.GRAVEL) == 64, "Not one stack left: " + f.count(Items.GRAVEL));
+        h.assertTrue(!CompanionExpeditionDig.tossSpare(f.c, h.getLevel()) && f.count(Items.GRAVEL) == 64, "The gravel was thrown");
+        int[] keeps = CompanionChests.leftoverKeeps(f.c, CompanionWork.SURPLUS);
+        h.assertTrue(keeps[0] == 64, "Of the gravel only " + keeps[0] + " stays from a chest");
+        f.c.setItem(5, new ItemStack(Items.ARROW, 64)); f.c.setItem(6, new ItemStack(Items.ARROW, 32));
+        // What a store keeps for the goal is counted anew once a second.
+        h.runAfterDelay(25, () -> {
+            h.assertTrue(CompanionChests.leftoverKeeps(f.c, CompanionWork.SURPLUS)[0] < 64, "Kept from the chest with the arrows made");
+            h.assertTrue(CompanionExpeditionDig.tossSpare(f.c, h.getLevel()) && f.count(Items.GRAVEL) == 0, "With the arrows made the gravel is rubble");
+            h.succeed();
+        });
+    }
+
     /** No food and no animals beside a lit portal: the two of them do not set out for the Nether on an empty bag. Its own batch: a portal is a way for the tests beside it. */
     @GameTest(template = "tall_tree", batch = "goal_detour_portal", timeoutTicks = 2000)
     public static void theNetherWaitsForWhatIsPutAsideAtHome(GameTestHelper h) {

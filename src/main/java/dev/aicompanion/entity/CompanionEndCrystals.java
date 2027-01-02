@@ -232,9 +232,13 @@ public final class CompanionEndCrystals {
                 : standing.stream().filter(one -> cage.shut(level, one)).toList();
     }
 
+    private int noBowAt;
+
     /** What is left is the player's, or his with what he names. */
     private void sayNoBow(ServerLevel level, List<EndCrystal> open) {
-        if (open.isEmpty()) return;
+        // What he lacks is looked for by every crystal's columns: not ten times over for a line told already.
+        if (open.isEmpty() || !toldNoBow.isEmpty() && c.tickCount - noBowAt < 40) return;
+        noBowAt = c.tickCount;
         // The dragon keeps him off them for long: he has not given them up, and does not say he has.
         boolean later = hand.hopes(level, open);
         String wants = later ? "" : hand.wants(level, open), key = later ? hand.shutOut() ? NO_WAY : LATER : wants.replaceAll("\\d+", "");
