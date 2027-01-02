@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.level.pathfinder.Path;
 
 import java.util.ArrayList;
@@ -26,8 +27,8 @@ final class CompanionOffEdge extends Goal {
     private static final double BETTER = .7, NEAR_PLAYER = 7.8, GUARDING = 3.8;
 
     private final CompanionEntity c;
-    /** Over the shooting of his bow, which stands where it is: between two shots he steps in from the edge. The other one is for when he stands about. */
-    private final boolean shooting;
+    /** The higher priority can interrupt bow shots and a walk under a blaze's fire. The other goal is for standing idle. */
+    private final boolean urgent;
     private long lookedAt = Long.MIN_VALUE / 2, until;
     private Path path;
     private BlockPos end;
@@ -35,18 +36,23 @@ final class CompanionOffEdge extends Goal {
     private Object order;
     private long task;
 
-    CompanionOffEdge(CompanionEntity c, boolean shooting) { this.c = c; this.shooting = shooting; setFlags(EnumSet.of(Flag.MOVE)); }
+    CompanionOffEdge(CompanionEntity c, boolean urgent) { this.c = c; this.urgent = urgent; setFlags(EnumSet.of(Flag.MOVE)); }
 
     @Override public boolean canUse() {
-        if (!(c.level() instanceof ServerLevel level) || c.inventoryViewers != 0 || c.isPassenger() || !c.onGround() || !c.getNavigation().isDone()) return false;
-        if (shooting && (c.isUsingItem() || !c.archery.wants(c.getTarget()))) return false;
+        if (!(c.level() instanceof ServerLevel level) || c.inventoryViewers != 0 || c.isPassenger() || !c.onGround()) return false;
+        boolean walking = !c.getNavigation().isDone();
+        if (walking) {
+            if (!urgent || !c.work.fightsByOrder() && (!c.following || c.hasActiveWorkOrder())) return false;
+        } else if (urgent && !c.archery.wants(c.getTarget())) return false;
+        if (urgent && (c.isUsingItem() || c.work.hunting.retreats())) return false;
         long now = level.getGameTime();
         if (now - lookedAt < AGAIN) return false;
         lookedAt = now;
         // The floor about him is a few block reads, the mobs about him are asked for only by an edge.
         if (!CompanionFootwork.byTheBrink(level, c.position())) return false;
         List<LivingEntity> shooters = shooters(level);
-        path = shooters.isEmpty() ? null : inland(level, shooters);
+        if (walking && (shooters.stream().noneMatch(Blaze.class::isInstance) || c.combat.danger.retreats(false))) return false;
+        path = shooters.isEmpty() ? null : inland(level, shooters, walking ? c.getNavigation().getPath().getTarget() : null);
         return path != null;
     }
 
@@ -72,7 +78,7 @@ final class CompanionOffEdge extends Goal {
     }
 
     /** The way to the nearest cells with floor enough behind them, or with the most of it where the bridge is too narrow for that. */
-    private Path inland(ServerLevel level, List<LivingEntity> shooters) {
+    private Path inland(ServerLevel level, List<LivingEntity> shooters, BlockPos destination) {
         double least = CompanionFootwork.shortage(level, c.position(), shooters) - BETTER;
         if (least < 0) return null;
         BlockPos at = c.blockPosition();
@@ -81,9 +87,13 @@ final class CompanionOffEdge extends Goal {
         int across = player == null ? WAITING : ACROSS;
         var stood = player == null ? c.combat.post.stood(WAITING + 1) : null;
         List<BlockPos> cells = new ArrayList<>();
-        for (BlockPos cell : BlockPos.betweenClosed(at.offset(-across, -1, -across), at.offset(across, 1, across)))
-            if (CompanionExtinguish.standable(level, cell) && c.leashAllows(cell) && (stood == null || stood.subtract(cell.getBottomCenter()).horizontalDistance() <= WAITING - .5)
-                    && (player == null || player.distanceToSqr(cell.getBottomCenter()) < near * near)) cells.add(cell.immutable());
+        for (BlockPos cell : BlockPos.betweenClosed(at.offset(-across, -1, -across), at.offset(across, 1, across))) {
+            // Keep gaining ground on the walk. Stepping back towards the player can trap a hunt in a loop.
+            if (destination != null ? cell.distSqr(destination) >= at.distSqr(destination)
+                    : player != null && player.distanceToSqr(cell.getBottomCenter()) >= near * near) continue;
+            if (CompanionExtinguish.standable(level, cell) && c.leashAllows(cell) && (stood == null || stood.subtract(cell.getBottomCenter()).horizontalDistance() <= WAITING - .5))
+                cells.add(cell.immutable());
+        }
         cells.sort(Comparator.comparingDouble(cell -> cell.distSqr(at)));
         Set<BlockPos> best = new HashSet<>();
         for (BlockPos cell : cells) {
