@@ -213,6 +213,10 @@ final class CompanionOreMining {
         // stands, so the column comes down now and the drop is taken from the ground (the owner, 27.11: half a minute on top of
         // the column over a drop below it, then the column broken by hand).
         if (!w.oreDone && CompanionLootWatches.waitsBelowHisColumn(w.owner.loot)) { w.owner.temporaryPillar.requestCleanup(); return; }
+        // The drop was taken in the air and no drop is pending: the column built to that ore has done its work and comes down.
+        if (!w.oreDone && !CompanionLootWatches.stillLies(w.owner.loot, brokenDrop) && CompanionWorkOre.wayColumnAbandoned(w, level)) {
+            w.owner.temporaryPillar.requestCleanup(); return;
+        }
         // His own way down is being walked: no next ore and no walk until it is down (the pickup waits for the same descent).
         if (w.owner.temporaryPillar.isRecovering() || w.owner.temporaryBridge.isRecovering()) return;
         // The bag answers, not the blocks broken: the drop it gained in the promise met is the order done (the owner, 26.11: the

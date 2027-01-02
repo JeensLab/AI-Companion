@@ -218,7 +218,7 @@ public final class CompanionPortalOreTests {
         });
     }
 
-    /** A corner past the hands and hidden from him (on its own tower): it is no part of the promise, and the exact count he got is said. */
+    /** A corner past the hands and hidden from him (on its own tower): the order finishes with the eight it promised and names the asked nine as the shortfall. */
     @GameTest(template = "empty", timeoutTicks = 3600)
     public static void aCornerPastTheHandsIsNotCountedInThePromise(GameTestHelper h) {
         // A bedrock floor: no soil in the bag and nothing to dig for a step, so the block five above really is out of reach.
@@ -234,12 +234,12 @@ public final class CompanionPortalOreTests {
             h.assertTrue(!c.hasActiveWorkOrder(), "The order never ended: " + c.getLastTaskResult());
             h.assertBlockPresent(Blocks.GOLD_ORE, high);
             String said = c.getLastTaskResult();
-            // The promise is what he sees: the hidden tower corner is not counted, so the order is done with the eight corners the
-            // ground gives and says the exact count it got, never «8 из 9» or «9» over a block he did not promise.
+            // The promise is what he sees: the hidden tower corner is not counted, so the order succeeds with exactly the eight
+            // corners the ground gives, and the explicit nine is named as the shortfall against what was asked.
             int taken = mined(h, corners());
-            h.assertTrue(taken >= 4, "Fewer than four corners were mined from the ground: " + taken + ", " + said);
-            h.assertTrue(said.contains("Добыл " + taken), "The order does not say the exact count it got: " + said);
-            h.assertTrue(!said.contains("из 9"), "The hidden corner was promised: " + said);
+            h.assertTrue(c.didLastTaskSucceed(), "The order did not finish with success: " + said);
+            h.assertTrue(taken == 8, "Expected exactly eight corners mined from the ground: " + taken + ", " + said);
+            h.assertTrue(said.contains("Добыл 8 из 9"), "The answer does not name the shortfall against nine: " + said);
         });
     }
 

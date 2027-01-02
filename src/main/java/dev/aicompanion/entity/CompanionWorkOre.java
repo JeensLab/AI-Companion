@@ -13,6 +13,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 /** What an ore order promises: what the bag, the drops on the ground and the ore in the world really give. */
 final class CompanionWorkOre {
@@ -148,6 +149,20 @@ final class CompanionWorkOre {
         return extra;
     }
     static String dropId(CompanionWork w) { return w.ore == null ? "" : BuiltInRegistries.ITEM.getKey(w.ore.drop).toString(); }
+    /** A way column built to a block that is gone and no remaining ore of the order can use from its top: it must come down. */
+    static boolean wayColumnAbandoned(CompanionWork w, ServerLevel level) {
+        var pillar = w.owner.temporaryPillar;
+        if (!pillar.isWayActive() || pillar.isRecovering() || pillar.cellWay || pillar.target == null
+                || !level.getBlockState(pillar.target).isAir()) return false;
+        if (w.oreCandidates == null && w.target == null) return false;
+        BlockPos top = pillar.base.above(pillar.supports.size());
+        Vec3 stand = new Vec3(top.getX() + .5, top.getY(), top.getZ() + .5), eye = stand.add(0, w.owner.getEyeHeight(), 0);
+        for (BlockPos pos : w.oreCandidates == null ? List.<BlockPos>of() : w.oreCandidates) {
+            if (pos.equals(pillar.target) || !w.ore.is(level.getBlockState(pos)) || w.oreRejected.contains(pos)) continue;
+            if (CompanionMiningNavigation.swingReach(eye, stand, pos)) return false;
+        }
+        return w.target == null || !w.ore.is(level.getBlockState(w.target)) || !CompanionMiningNavigation.swingReach(eye, stand, w.target);
+    }
     static boolean orePromiseMet(CompanionWork w) {
         return w.job == CompanionWork.Job.ORE && (w.oreDone || w.oreMined >= w.oreWanted || oreOrderMet(w));
     }
