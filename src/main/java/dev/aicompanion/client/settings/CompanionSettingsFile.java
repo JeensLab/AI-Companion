@@ -8,6 +8,7 @@ import com.google.gson.JsonPrimitive;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.aicompanion.client.AICompanionClient;
 import dev.aicompanion.client.OpenRouterClient;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Options;
@@ -30,7 +31,7 @@ import java.util.List;
 import static dev.aicompanion.OpenRouterConfig.*;
 
 /** Portable client preferences. Credentials and world data belong to the local installation. */
-final class CompanionSettingsFile {
+public final class CompanionSettingsFile {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String FORMAT = "oleg-settings-v1";
     private static final int MAX_BYTES = 1024 * 1024;
@@ -47,7 +48,7 @@ final class CompanionSettingsFile {
             }
         });
         for (KeyMapping key : options.keyMappings) {
-            if (key.getCategory().equals("key.categories.aicompanion")) {
+            if (key.getCategory().equals(AICompanionClient.KEY_CATEGORY)) {
                 String modifier = key.getKeyModifier() == KeyModifier.NONE ? "" : ":" + key.getKeyModifier().name();
                 keys.addProperty(key.getName(), key.saveString() + modifier);
             }
@@ -94,9 +95,9 @@ final class CompanionSettingsFile {
         }
     }
 
-    record Change(Runnable apply, Runnable undo) {}
+    public record Change(Runnable apply, Runnable undo) {}
 
-    record Import(List<Change> changes, String newServer) {
+    public record Import(List<Change> changes, String newServer) {
         void apply(Options options) {
             try {
                 changes.forEach(change -> change.apply.run());
@@ -126,7 +127,7 @@ final class CompanionSettingsFile {
             }
         });
         for (KeyMapping key : options.keyMappings) {
-            if (key.getCategory().equals("key.categories.aicompanion") && keys.has(key.getName()))
+            if (key.getCategory().equals(AICompanionClient.KEY_CATEGORY) && keys.has(key.getName()))
                 changes.add(keyChange(key, keys.get(key.getName())));
         }
         if (changes.isEmpty()) throw new IllegalArgumentException("No companion settings");

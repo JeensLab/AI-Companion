@@ -31,6 +31,8 @@ import org.lwjgl.glfw.GLFW;
 
 @Mod(value = AICompanionMod.MOD_ID, dist = Dist.CLIENT)
 public final class AICompanionClient {
+    /** The key binding category: one name for every mapping of the mod and the settings export. */
+    public static final String KEY_CATEGORY = "key.categories.aicompanion";
     private static final KeyMapping OPEN_INTERFACE = new CompanionKey("key.aicompanion.open_interface", GLFW.GLFW_KEY_J);
     static boolean interfaceKeyMatches(int key, int scan) { return OPEN_INTERFACE.matches(key, scan); }
     private static final KeyMapping OPEN_CHAT = new CompanionKey("key.aicompanion.open_chat", GLFW.GLFW_KEY_C);
@@ -127,14 +129,7 @@ public final class AICompanionClient {
     }
 
     private void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
-        OpenRouterClient.resetSession();
-        CompanionMemoryFlow.unbind();
-        CompanionAmbientClient.forgetWorld();
-        CompanionCampfireAudio.forget();
-        GameContext.forgetWorld();
-        CompanionMoodPanel.forgetWorld();
-        CompanionCamera.forgetWorld();
-        CompanionGhostPlacement.forgetWorld();
+        ClientSessionCleanup.defaults().run();
     }
 
     private void registerKeyMappings(RegisterKeyMappingsEvent event) {

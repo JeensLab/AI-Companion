@@ -117,6 +117,6 @@ public final class AICompanionMod {
             CompanionDiagnostics.event("", "server_stopping");
             CompanionDiagnostics.flush();
         });
-        LOGGER.info("AI Companion loaded for Minecraft 1.21.1 / NeoForge.");
+        LOGGER.info("AI Companion loaded for Minecraft " + GameVersion.minecraft() + " / " + GameVersion.EDITION + ".");
     }
 }

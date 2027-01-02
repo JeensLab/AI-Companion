@@ -11,7 +11,7 @@ import net.neoforged.neoforge.client.settings.KeyConflictContext;
  */
 final class CompanionKey extends KeyMapping {
     CompanionKey(String name, int code) {
-        super(name, KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, code, "key.categories.aicompanion");
+        super(name, KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, code, AICompanionClient.KEY_CATEGORY);
     }
 
     @Override public Component getTranslatedKeyMessage() {

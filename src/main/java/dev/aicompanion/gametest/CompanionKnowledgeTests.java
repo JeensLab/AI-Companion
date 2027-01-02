@@ -2,7 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionKnowledge;
-import dev.aicompanion.client.GameVersion;
+import dev.aicompanion.GameVersion;
 import dev.aicompanion.client.OpenRouterClient;
 import java.util.List;
 import java.util.Locale;

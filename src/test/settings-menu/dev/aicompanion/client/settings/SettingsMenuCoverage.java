@@ -17,7 +17,7 @@ import static dev.aicompanion.client.settings.CompanionSettingsCatalog.*;
 
 /** Compares the registered config with the controls reachable from «Все настройки» (all settings). */
 public final class SettingsMenuCoverage {
-    public static void main(String[] args) throws ReflectiveOperationException {
+    public static void main(String[] args) throws Exception {
         Set<ConfigValue<?>> editable = new HashSet<>();
         for (Section section : SECTIONS) {
             for (Group group : section.groups()) {
@@ -36,11 +36,20 @@ public final class SettingsMenuCoverage {
         checkFoeCallSwitch();
         checkBuildingCallSwitch();
         checkKeyClash();
+        checkActionRegistry();
+        dev.aicompanion.client.OutfitFilesCheck.run();
+        dev.aicompanion.client.SessionCleanupCheck.run();
+        SettingsTransferCheck.run();
+    }
+
+    /** Every catalog link action has a handler in the screen's registry. */
+    private static void checkActionRegistry() {
+        new CompanionSettingsActions();
     }
 
     /** The keys page names what else answers to a key of the mod in the world, and no key that is free there. */
     private static void checkKeyClash() {
-        KeyMapping ours = key("ours", KeyConflictContext.IN_GAME, GLFW.GLFW_KEY_B, "key.categories.aicompanion");
+        KeyMapping ours = key("ours", KeyConflictContext.IN_GAME, GLFW.GLFW_KEY_B, dev.aicompanion.client.AICompanionClient.KEY_CATEGORY);
         KeyMapping waypoint = key("waypoint", KeyConflictContext.UNIVERSAL, GLFW.GLFW_KEY_B, "key.categories.map");
         KeyMapping[] all = {ours, waypoint,
                 key("other_key", KeyConflictContext.IN_GAME, GLFW.GLFW_KEY_J, "key.categories.map"),
